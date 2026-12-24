@@ -2,7 +2,7 @@ import {registerAudioParticipant} from './audio-participant';
 import {Score} from '@webmusic/score';
 import {Effect, MidiAccessSource, ScorePlayerModule, ScoreRackModule, Sound, createMidiPlugins, soundModulePlugin} from '@webmusic/score/play/headless';
 import {AudioClip} from '@webmusic/audio';
-import {AudioClipPlayer, createBufferPlugins, sharedBuffersFor} from '@webmusic/audio/play/headless';
+import {AudioClipPlayer, createBufferPlugins, sharedBuffersFor, type BufferPluginOptions} from '@webmusic/audio/play/headless';
 import {acquireAudioTimeline, createAnalysisPlugins, type AudioTimelineOptions} from '@webmusic/audio/analyze/headless';
 import {InsertChain} from '@webmusic/kernel/effect';
 import {Drawing, type ScriptBuffers, createMessagePlugins} from '@webmusic/kernel/message';
@@ -20,9 +20,11 @@ const audioInsert = Object.freeze([{id: 'input', direction: 'input' as const, ki
 
 /**
  * Options of `createWebMusicProjectPlugins`: where module failures go and the
- * clock for timed messages, and the Web MIDI the MIDI modules share.
+ * clock for timed messages, the Web MIDI the MIDI modules share, and what opens
+ * the microphone of a project (see Audio's `BufferPluginOptions`), without which
+ * a microphone module stays unresolved.
  */
-export interface WebMusicProjectPluginOptions {
+export interface WebMusicProjectPluginOptions extends BufferPluginOptions {
   /** Where printing, script output and module failures go, and the clock for timed messages; see Kernel's `ModuleEnvironment`. */
   readonly modules?: ModuleEnvironment;
   /** Web MIDI for the MIDI modules; one is made when omitted, and asks for access only when a module needs a device. */
@@ -69,7 +71,7 @@ export function createWebMusicProjectPlugins(options: WebMusicProjectPluginOptio
     sequencerPlugin(environment),
     ...createMidiPlugins(options.midi ?? new MidiAccessSource()),
     soundModulePlugin(),
-    ...createBufferPlugins(environment),
+    ...createBufferPlugins(environment, {microphone: options.microphone}),
     // An offline analysis of a named buffer, as a job with one result (DEC-144).
     ...createAnalysisPlugins(environment),
   ]);

@@ -1,11 +1,12 @@
-// The control devices a component's bindings follow (DEC-100). A project's
+// The devices a component hears: when a person's press opens one, and the
+// control devices its bindings follow (DEC-100). A project's
 // bindings and mappings name their sources — a MIDI controller, a pitch
 // bend, a program change, a pressure, a computer key — and the runtime
 // applies an event to them when it is handed one; it listens to no device
 // itself. A mounted component is handed the keys pressed inside it by
-// `mountComponent`. This file is the other device: it hears the MIDI inputs
-// for a project that names one, so a controller bound in an editor still
-// drives the exported component in a page.
+// `mountComponent`. The other device is heard here: the MIDI inputs, for a
+// project that names one, so a controller bound in an editor still drives
+// the exported component in a page.
 //
 // Ownership: `listenToMidiControls` borrows the `MidiAccessSource` it is
 // given, whose one access request the project's MIDI modules share, and owns
@@ -15,6 +16,29 @@
 
 import type {ControlEvent, ModuleProject, ProjectBindingInput} from '@webmusic/kernel/module';
 import {MidiControlSource, type MidiAccessLike, type MidiAccessSource, type MidiDeviceInput} from '@webmusic/score/play/headless';
+
+/** The events a press shows itself by; `isPress` says which of them is one. */
+export const PRESS_EVENTS = ['pointerdown', 'pointerup', 'click', 'keydown'] as const;
+/** Keys that move through a page or modify another key: pressed in a component, they ask nothing of it. */
+const PASSING_KEYS: readonly string[] = ['Tab', 'Escape', 'Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock'];
+
+/**
+ * True when `event`, one of `PRESS_EVENTS`, is a person pressing something:
+ * the act on which a page may open a device, such as the microphone. The
+ * browser says whether somebody is acting, where it can. A touch counts as it
+ * ends, since its start may be a scroll's; a click with no pointer, which
+ * assistive technology sends, counts too.
+ */
+export function isPress(event: Event): boolean {
+  const {userActivation} = globalThis.navigator as {userActivation?: {readonly isActive: boolean}};
+  if (userActivation?.isActive === false) return false;
+  if (event.type === 'keydown') {
+    const {key, metaKey, ctrlKey, altKey} = event as KeyboardEvent;
+    return !metaKey && !ctrlKey && !altKey && !PASSING_KEYS.includes(key);
+  }
+  const {pointerType} = event as PointerEvent;
+  return event.type === 'click' || (event.type === 'pointerup') === (pointerType === 'touch' || pointerType === 'pen');
+}
 
 const MIDI_SOURCES: readonly string[] = ['cc', 'pitchbend', 'program', 'pressure'];
 

@@ -5,28 +5,24 @@
 import {loadClipFromUrl} from '@webmusic/audio/io';
 import {
   keepProjectSessionPreloaded, multichannelPlugin, wamPlugin,
-  type ModuleEnvironment, type ModuleProjectRuntime, type ProjectAssetReference, type ProjectFactoryRequest, type ProjectModuleInstance, type ProjectPluginFactory,
+  type ModuleProjectRuntime, type ProjectAssetReference, type ProjectFactoryRequest, type ProjectModuleInstance, type ProjectPluginFactory,
   type WamPluginOptions,
 } from '@webmusic/kernel/module';
 import {projectProcessorPlugin} from '@webmusic/kernel/processor';
 import {loadScoreFromUrl} from '@webmusic/score/io';
-import type {MidiAccessSource, ScorePlayerModule} from '@webmusic/score/play/headless';
+import type {ScorePlayerModule} from '@webmusic/score/play/headless';
 import type {ScoreEditor} from '@webmusic/score/view/headless';
-import {createWebMusicProjectPlugins} from '../project';
+import {createWebMusicProjectPlugins, type WebMusicProjectPluginOptions} from '../project';
 import type {ComponentSurfaces} from './surfaces';
 
 /**
  * Options of `createComponentPlugins`: where module failures go, the surfaces of
- * the official components, Web MIDI, Web Audio Modules and the plugins a host
- * adds.
+ * the official components, Web MIDI, what opens the microphone, Web Audio Modules
+ * and the plugins a host adds.
  */
-export interface ComponentPluginOptions {
-  /** Where printing, script output and module failures go; see Kernel's `ModuleEnvironment`. */
-  readonly modules?: ModuleEnvironment;
+export interface ComponentPluginOptions extends WebMusicProjectPluginOptions {
   /** The slots of the official components placed in a graph; omit for a component without them. */
   readonly surfaces?: ComponentSurfaces;
-  /** Web MIDI for the MIDI modules; one is made when omitted. */
-  readonly midi?: MidiAccessSource;
   /** Web Audio Modules: the host group and which URLs to load. Without it, `webmusic.wam` modules stay unresolved. */
   readonly wam?: WamPluginOptions;
   /** More factories, such as prepared DSP processors (`processorPlugin`). */
@@ -43,7 +39,7 @@ export interface ComponentPluginOptions {
  */
 export function createComponentPlugins(options: ComponentPluginOptions = {}): readonly ProjectPluginFactory[] {
   // A score player also offers its playback source, for a roll that follows it.
-  const bridge = createWebMusicProjectPlugins({modules: options.modules, midi: options.midi}).map(factory => factory.id === 'webmusic.score-player' ? withSourceOutlet(factory, options.surfaces) : factory);
+  const bridge = createWebMusicProjectPlugins(options).map(factory => factory.id === 'webmusic.score-player' ? withSourceOutlet(factory, options.surfaces) : factory);
   const effect = bridge.find(factory => factory.id === 'webmusic.effect')!;
   return Object.freeze([
     ...bridge,

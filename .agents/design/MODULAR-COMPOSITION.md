@@ -492,7 +492,8 @@ change rebinds. Rounds 3–6.
   root offers only transport. Views issue commands only through commands the
   transport port lends. Analysers reset history on seek, pause and end.
 - **Inputs** borrow the scope's audio environment: the microphone source creates
-  no private AudioContext. Web MIDI input, the note-input UI and the metronome are
+  no private AudioContext, and opens when its host says so, never by being
+  restored. Web MIDI input, the note-input UI and the metronome are
   note sources patched by containment to the nearest instrument. The Score
   recorder is a note sink that produces a `source`.
 - **Outputs** are sinks: the environment's device output is the default

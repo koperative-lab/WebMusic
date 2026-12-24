@@ -143,7 +143,8 @@ UI Kit and the families' Elements, so it needs `@webmusic/ui` installed:
 A mounted component shows the modules placed in the project's presentation,
 or every official component and interface object at its editing position when
 nothing is placed. Copies of a poly's voices are not shown. The first pointer
-or key in the component resumes its AudioContext.
+or key in the component resumes its AudioContext and opens the microphone of its
+project, which mounting never does.
 
 An exported module imports `@webmusic/bridge/component/element`, so a project
 that installs the five packages can import it and write the element. An exported

@@ -111,7 +111,7 @@ import type {PlayerLikeKernelContract} from './playerlike-contract';
 type _PlayerLikeKernelContractAnchor = PlayerLikeKernelContract;
 export {
   BufferModule, BufferPlayer, BufferRecorder, MicrophoneInput, SharedBuffers, createBufferPlugins, sharedBuffersFor,
-  type BufferModuleOptions, type BufferUserOptions,
+  type BufferModuleOptions, type BufferPluginOptions, type BufferUserOptions,
 } from './buffers';
 export {parameterGroupsOf, watchParameterGroups, type ParameterGroup} from './parameter-groups';
 export {playBufferRegion, type BufferRegionPlay} from './regions';

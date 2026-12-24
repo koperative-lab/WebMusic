@@ -20,13 +20,13 @@
 // desk placed in the project borrows the runtime's Session (DEC-084), which
 // this host preloads as members join (DEC-069).
 
-import {sharedBuffersFor} from '@webmusic/audio/play/headless';
+import {sharedBuffersFor, type MicrophoneInput} from '@webmusic/audio/play/headless';
 import {MidiAccessSource} from '@webmusic/score/play/headless';
-import {ModuleAudioEnvironment, ModuleProjectRuntime, ParamSurface, PublishedParameter, ProjectPluginRegistry, moduleControlOf, parseModuleProject,
+import {ModuleAudioEnvironment, ModuleProjectRuntime, ParamSurface, ProjectModuleUnavailableError, PublishedParameter, ProjectPluginRegistry, moduleControlOf, parseModuleProject,
   type ComponentBoundary, type ModuleProject, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord, type ProjectPluginFactory} from '@webmusic/kernel/module';
 import {mountModuleControl, type ModuleControlView} from './controls';
 import {COMPONENT_FRAME, componentContents, componentFrame, componentStage, controlCaption, controlKindOf, controlSize, type ComponentContent} from './layout';
-import {listenToMidiControls, projectFollowsMidi} from './devices';
+import {PRESS_EVENTS, isPress, listenToMidiControls, projectFollowsMidi} from './devices';
 import {createComponentPlugins, notYetApplied, resolveComponentAsset, type ComponentPluginOptions} from './plugins';
 import {componentManifestOf, manifestFor, migrateBufferViews, ownLevelContexts} from './manifest';
 import {ComponentSurfaces} from './surfaces';
@@ -48,8 +48,16 @@ import {bindComponentElement, componentTarget, configureComponentElement, create
  * the devices the host hands over itself.
  */
 export interface MountComponentOptions extends Omit<ComponentPluginOptions, 'surfaces'> {
-  /** Replace the standard plugins entirely; `extra`, `midi`, `wam` and `modules` are then ignored. */
+  /** Replace the standard plugins entirely; `extra`, `midi`, `microphone`, `wam` and `modules` are then ignored. */
   readonly plugins?: readonly ProjectPluginFactory[];
+  /**
+   * What opens the microphone of the project, given each `MicrophoneInput` it holds, still closed. By default the
+   * first press in the component does — a pointer, a tap or a key — and mounting it never; a refusal goes to
+   * `modules.onError` with the module's ID, or to `onError`, and is not asked about again. A host whose own button
+   * opens it keeps the inputs and calls their `connect()`; `input => input.connect()` asks as the project is
+   * restored, for an installation nobody presses anything in, and `ready` waits for the answer.
+   */
+  readonly microphone?: ComponentPluginOptions['microphone'];
   /**
    * Load an asset; defaults to `resolveComponentAsset` relative to `base`.
    * It is asked for the pictures and fonts a style names as well (DEC-101),
@@ -214,7 +222,15 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   const registry = new ProjectPluginRegistry();
   // One access to MIDI for the project's MIDI modules and for the devices its bindings follow.
   const midi = options.midi ?? new MidiAccessSource();
-  const registrations = (options.plugins ?? createComponentPlugins({...options, midi, surfaces, modules: {onError: report, ...options.modules}}))
+  const modules = {onError: report, ...options.modules};
+  // The microphone of the project opens with the first press in the component, and never by showing it: a page may
+  // show somebody else's project, which would hear whoever looks at it.
+  let pressed = false;
+  const closed = new Set<MicrophoneInput>();
+  const listen = (input: MicrophoneInput) => { input.connect().catch((error: unknown) => (modules.onError ?? report)(
+    new ProjectModuleUnavailableError(`The microphone is unavailable: ${error instanceof Error ? error.message : String(error)}`, {cause: error}), input.id)); };
+  const microphone = options.microphone ?? ((input: MicrophoneInput) => { if (pressed) listen(input); else closed.add(input); });
+  const registrations = (options.plugins ?? createComponentPlugins({...options, midi, surfaces, modules, microphone}))
     .map(plugin => registry.register(plugin));
   const runtime = new ModuleProjectRuntime({
     audio, plugins: registry, connect: surfaces.connect, onCleanupError: report,
@@ -344,9 +360,21 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     const context = audio.peek() as AudioContext | undefined;
     if (context?.state === 'suspended' && typeof context.resume === 'function') void context.resume();
   };
+  const releases: (() => void)[] = [];
+  const press = (event: Event) => {
+    resume();
+    if (pressed || !isPress(event)) return;
+    pressed = true;
+    for (const input of closed) listen(input);
+    closed.clear();
+  };
+  /** Hear a press in `target` on its way down, whatever a box makes of it. */
+  const hearPresses = (target: EventTarget) => {
+    for (const type of PRESS_EVENTS) target.addEventListener(type, press, true);
+    releases.push(() => { for (const type of PRESS_EVENTS) target.removeEventListener(type, press, true); });
+  };
   const gestures: EventTarget = placing ? host : root;
-  gestures.addEventListener('pointerdown', resume);
-  gestures.addEventListener('keydown', resume);
+  hearPresses(gestures);
   // A key pressed inside the component goes to the project's key bindings and mappings (DEC-100): one plain
   // character, as an editor learns it, and never one typed into a field of the component.
   const typing = (target: EventTarget | null): boolean => {
@@ -372,7 +400,6 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   const controls = new Map<string, ModuleControlView>();
   // Each control a skin may draw, with what it was last drawn with and how to give its box its natural size.
   const skinned: {record: ProjectModuleRecord; kind: string; view: ModuleControlView; signature: string; resize?: (skin: LayeredSkinDefinition | undefined) => void}[] = [];
-  const releases: (() => void)[] = [];
   const buffers = () => { const context = audio.prepare(); return {store: sharedBuffersFor(context), context}; };
   const shown = componentContents(project);
   // The stage's corner, as componentFrame places it: the box furthest up and left. Sizes do not move it.
@@ -439,6 +466,8 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       cell.className = 'wmc__placed';
       cell.style.left = cell.style.top = '';
       releases.push(() => cell.remove());
+      // The place may be anywhere in the host's page.
+      hearPresses(cell);
     }
     const stage = place ?? container;
     const at = {x: x - left, y: y - top};
@@ -506,7 +535,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       keep({cell, ...at, width: sizedWidth ?? manifest.width, height: sizedHeight ?? 180});
       const needsBuffers = manifest.parameters.some(parameter => parameter.buffer);
       releases.push(bindComponentElement(element, manifest, surfaces.slot(record.id), record.config, {
-        onGesture: resume, onError: report, editableBuffers: options.editableBuffers, ...(needsBuffers ? {buffers: buffers()} : {}),
+        onError: report, editableBuffers: options.editableBuffers, ...(needsBuffers ? {buffers: buffers()} : {}),
       }));
       // Bound before it connects, a player finds the graph's Session on its box at once (DEC-084).
       stage.append(cell);
@@ -716,8 +745,6 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       runtime.dispose();
       for (const registration of registrations) registration.release();
       if (!options.audio) audio.dispose();
-      gestures.removeEventListener('pointerdown', resume);
-      gestures.removeEventListener('keydown', resume);
       gestures.removeEventListener('keydown', keyed);
       gestures.removeEventListener('keyup', keyed);
       stopMidi?.();

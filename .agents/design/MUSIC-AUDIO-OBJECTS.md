@@ -163,7 +163,9 @@ keeps the samples, so a rebuilt graph keeps a recording; writes from `record`
 or an editor keep the owners. `groove` starts and stops at the message's time.
 `record` captures with a ScriptProcessor, as the Audio recorder does. `adc`
 shares one microphone stream per AudioContext, stops it with its last user,
-and never follows the default route, which would feed back.
+and never follows the default route, which would feed back. Restoring a project
+does not open it: the host says what does, and in a mounted component it is the
+first press in the component, since a page may show somebody else's project.
 
 I/O's `clipFromAudioBuffer(buffer)` (DEC-173) copies a buffer into an `AudioClip` for
 `<audio-clip>` and `AudioClipEditor`; `renderAudioDocument(editor)` (Audio
@@ -193,7 +195,7 @@ and both report `open`, `closed` and `error` and reconnect every 2 s.
 | MIDI access, device fan-out | `MidiAccessSource` | Last object using a device |
 | Shared buffer entry | `buffer` objects | Last owning `buffer` object |
 | Groove source nodes, record capture nodes | The object | The object's `stop` or disposal |
-| Microphone stream | First `adc` of a context | Last `adc` of that context |
+| Microphone stream | First `adc` of a context that is opened | Last `adc` of that context |
 | Gamepad poll, HID listener, OSC socket | The object | The object's disposal |
 
 ## Acceptance

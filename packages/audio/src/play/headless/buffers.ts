@@ -373,13 +373,16 @@ export class BufferRecorder extends GraphModule {
   protected override onDispose(): void { this.stop(); this.#input.disconnect(); }
 }
 
-const microphones = new WeakMap<BaseAudioContext, {stream: Promise<MediaStream>; users: number}>();
+/** The microphone of a context: what was asked for, the stream once it is given, and how many inputs wait for it or use it. */
+interface SharedMicrophone { readonly asked: Promise<MediaStream>; stream?: MediaStream; users: number }
+const microphones = new WeakMap<BaseAudioContext, SharedMicrophone>();
+const stopStream = (stream: MediaStream): void => { for (const track of stream.getTracks()) track.stop(); };
 
 /**
  * The microphone, asked for once per AudioContext and shared, at the audio
  * port `output`. It never follows the default route — wire it on, or it would
- * feed back through the speakers. Construct it, then `await open()`. Needs a
- * context.
+ * feed back through the speakers. It is closed until `connect()`, which a page
+ * calls when somebody presses something. Needs a context.
  */
 export class MicrophoneInput extends GraphModule {
   static get type() { return 'webmusic.microphone' as const; }
@@ -387,7 +390,8 @@ export class MicrophoneInput extends GraphModule {
   readonly #output: GainNode;
   readonly #port: AudioOutputPort;
   #source?: MediaStreamAudioSourceNode;
-  #stream?: MediaStream;
+  #shared?: SharedMicrophone;
+  #opening?: Promise<void>;
 
   constructor(options: GraphModuleOptions = {}) {
     super(MicrophoneInput.type, options);
@@ -403,49 +407,74 @@ export class MicrophoneInput extends GraphModule {
   get open(): boolean { return !!this.#source; }
   getPort(id: string): AudioOutputPort | undefined { return id === 'output' ? this.#port : undefined; }
 
-  /** Ask for the microphone and connect it. Rejects when the browser gives none or the user refuses. */
-  async connect(): Promise<void> {
-    if (this.#source || this.disposed) return;
-    const media = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
-    if (!media?.getUserMedia) throw new Error('This browser gives no microphone access.');
-    const audio = this.#audio;
-    let entry = microphones.get(audio);
-    if (!entry) {
-      entry = {stream: media.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}}), users: 0};
-      microphones.set(audio, entry);
-    }
-    let stream: MediaStream;
-    try { stream = await entry.stream; }
-    catch (error) { microphones.delete(audio); throw error; }
-    entry.users++;
-    this.#stream = stream;
-    if (this.disposed) { this.#releaseStream(); return; }
-    this.#source = audio.createMediaStreamSource(stream);
-    this.#source.connect(this.#output);
+  /**
+   * Ask for the microphone and connect it. Rejects when the browser gives none or the user refuses; it may
+   * then be called again. A call while one is under way returns the same promise.
+   */
+  connect(): Promise<void> {
+    if (this.#source || this.disposed) return Promise.resolve();
+    return this.#opening ??= this.#open().finally(() => { this.#opening = undefined; });
   }
 
   exportOptions(): ModuleOptionsJson { return {}; }
   protected override onDispose(): void {
     this.#port.dispose(); this.#source?.disconnect(); this.#output.disconnect();
     this.#source = undefined;
-    this.#releaseStream();
+    this.#release();
   }
-  #releaseStream(): void {
-    const stream = this.#stream;
-    if (!stream) return;
-    this.#stream = undefined;
-    const shared = microphones.get(this.#audio);
-    if (shared && --shared.users <= 0) { microphones.delete(this.#audio); for (const track of stream.getTracks()) track.stop(); }
+
+  async #open(): Promise<void> {
+    const media = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+    if (!media?.getUserMedia) throw new Error('This browser gives no microphone access.');
+    const audio = this.#audio;
+    let shared = microphones.get(audio);
+    if (!shared) microphones.set(audio, shared = {asked: media.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}}), users: 0});
+    // An input that waits is a user already, so one that goes in the meantime does not stop the stream of another.
+    shared.users += 1;
+    this.#shared = shared;
+    try {
+      shared.stream = await shared.asked;
+      if (this.disposed) return;
+      const source = audio.createMediaStreamSource(shared.stream);
+      source.connect(this.#output);
+      this.#source = source;
+    } catch (error) {
+      this.#release();
+      // A refusal is an answer to this request, not to the next one.
+      if (microphones.get(audio) === shared) microphones.delete(audio);
+      throw error;
+    }
   }
+  /** Leave the shared stream, which stops with the last to leave it: at once, or as it arrives when they left before. */
+  #release(): void {
+    const shared = this.#shared;
+    if (!shared) return;
+    this.#shared = undefined;
+    if (--shared.users > 0) return;
+    if (microphones.get(this.#audio) === shared) microphones.delete(this.#audio);
+    if (shared.stream) stopStream(shared.stream); else shared.asked.then(stopStream, () => { /* None was given. */ });
+  }
+}
+
+/** What `createBufferPlugins` asks of a host beside the environment of its modules. */
+export interface BufferPluginOptions {
+  /**
+   * What opens the microphone of a project. It is given each `MicrophoneInput` as the project is restored, still
+   * closed, and calls its `connect()` when it will: from a press, as a browser expects. What it returns is waited
+   * for, so `input => input.connect()` asks while the project is restored, and a refusal then leaves the module
+   * unresolved with the reason. Without it nothing would open the module, which is left unresolved and says so.
+   */
+  readonly microphone?: (input: MicrophoneInput) => void | Promise<void>;
 }
 
 /**
  * Project plugins that restore `BufferModule`, `BufferPlayer`,
  * `BufferRecorder` and `MicrophoneInput`. A buffer record names its buffer,
- * and loads the recording of its `source` asset when it has one. A refused or
- * missing microphone leaves its module unresolved with the reason.
+ * and loads the recording of its `source` asset when it has one. Restoring a
+ * project opens no microphone by itself: its host says what does, with
+ * `options.microphone`.
  */
-export function createBufferPlugins(environment: ModuleEnvironment = {}): readonly ProjectPluginFactory[] {
+export function createBufferPlugins(environment: ModuleEnvironment = {}, options: BufferPluginOptions = {}): readonly ProjectPluginFactory[] {
   const unavailable = (error: unknown) => new ProjectModuleUnavailableError(error instanceof Error ? error.message : String(error), {cause: error});
   const buffer: ProjectPluginFactory = Object.freeze({
     id: BufferModule.type, version: MODULE_PLUGIN_VERSION,
@@ -471,9 +500,10 @@ export function createBufferPlugins(environment: ModuleEnvironment = {}): readon
       let module: MicrophoneInput | undefined;
       try {
         if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) throw new Error('This browser gives no microphone access.');
+        if (!options.microphone) throw new Error('This project has a microphone, and its host does not say what opens it.');
         module = new MicrophoneInput(moduleBaseOptions(request, environment));
       } catch (error) { throw unavailable(error); }
-      try { await module.connect(); }
+      try { await options.microphone(module); }
       catch (error) {
         module.dispose();
         throw new ProjectModuleUnavailableError(`The microphone is unavailable: ${error instanceof Error ? error.message : String(error)}`, {cause: error});

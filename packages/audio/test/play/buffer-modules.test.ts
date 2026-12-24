@@ -3,7 +3,7 @@ import {ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, Projec
 import {ModuleContext, moduleControlOf} from '@webmusic/kernel/module';
 import {createMessagePlugins} from '@webmusic/kernel/message';
 import {createAudioClip} from '../../src/core';
-import {BufferModule, BufferPlayer, createBufferPlugins, sharedBuffersFor} from '../../src/play/headless/buffers';
+import {BufferModule, BufferPlayer, MicrophoneInput, createBufferPlugins, sharedBuffersFor} from '../../src/play/headless/buffers';
 import {clipFromAudioBuffer} from '../../src/io';
 import {moduleRecord, portOf} from '../../../../test/module-text';
 
@@ -204,5 +204,120 @@ describe('buffer classes without a project runtime (FORM-A2)', () => {
     buffer.dispose(); buffer.dispose();
     expect(sharedBuffersFor(audio as unknown as BaseAudioContext).get('loop')).toBeUndefined();
     expect(() => new BufferModule({name: '', context})).toThrow(/needs the name of its buffer/);
+  });
+});
+
+describe('the microphone of a project', () => {
+  /** A context that can take a stream, and a browser that gives one when told to, or refuses. */
+  function microphone() {
+    const audio = new Context() as Context & {createMediaStreamSource(stream: unknown): Node};
+    const sources: Node[] = [];
+    audio.createMediaStreamSource = () => { const node = audio.node('microphone'); sources.push(node); return node; };
+    const streams: {tracks: {stop: ReturnType<typeof vi.fn>}[]}[] = [];
+    const answers: {give(): void; refuse(message: string): void}[] = [];
+    const getUserMedia = vi.fn(() => new Promise((resolve, reject) => {
+      answers.push({
+        give: () => { const tracks = [{stop: vi.fn()}]; streams.push({tracks}); resolve({getTracks: () => tracks}); },
+        refuse: message => reject(new Error(message)),
+      });
+    }));
+    vi.stubGlobal('navigator', {mediaDevices: {getUserMedia}});
+    const context = new ModuleContext({id: 'scope', audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext})});
+    return {audio, sources, streams, answers, getUserMedia, context, stopped: () => streams.map(({tracks}) => tracks[0]!.stop.mock.calls.length)};
+  }
+  const project = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'm', contexts: [{id: 'root'}],
+    modules: [{id: 'mic', contextId: 'root', plugin: {id: 'webmusic.microphone', version: '1.0.0'}, config: {}}, object('log', 'print', '')], connections: []});
+  const restore = async (audio: Context, ...options: unknown[]) => {
+    const plugins = new ProjectPluginRegistry();
+    for (const plugin of [...createMessagePlugins(), ...(createBufferPlugins as (...all: unknown[]) => ReturnType<typeof createBufferPlugins>)({}, ...options)]) plugins.register(plugin);
+    const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext}), plugins});
+    runtimes.push(runtime);
+    await runtime.restore(project);
+    return {runtime, unresolved: () => runtime.snapshot().unresolved.map(item => [item.id, item.reason])};
+  };
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('is not asked for as the project is restored: a host that does not say what opens it is told so', async () => {
+    const {audio, getUserMedia} = microphone();
+    const {runtime, unresolved} = await restore(audio);
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(unresolved()).toEqual([['mic', expect.stringMatching(/its host does not say what opens it/)]]);
+    expect(runtime.getModule('log')).toBeDefined();
+  });
+
+  it('is given to the host closed, which opens it when it will, without holding the project', async () => {
+    const {audio, sources, answers, getUserMedia} = microphone();
+    const given: MicrophoneInput[] = [];
+    const {runtime, unresolved} = await restore(audio, {microphone: (input: MicrophoneInput) => { given.push(input); }});
+    expect([given.map(input => [input.id, input.open]), unresolved()]).toEqual([[['mic', false]], []]);
+    expect(getUserMedia).not.toHaveBeenCalled();
+    const opened = given[0]!.connect();
+    answers[0]!.give();
+    await opened;
+    expect([given[0]!.open, sources.length]).toEqual([true, 1]);
+    // The module the graph holds is the one the host opened: the stream reaches its output.
+    expect(sources[0]!.connections.has((runtime.getModule('mic')!.getPort!('output') as unknown as {node: Node}).node)).toBe(true);
+  });
+
+  it('is waited for when the host returns its opening, and a refusal leaves the module unresolved with the reason', async () => {
+    const {audio, answers, getUserMedia} = microphone();
+    const open = {microphone: (input: MicrophoneInput) => input.connect()};
+    const pending = restore(audio, open);
+    await vi.waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(1));
+    answers[0]!.refuse('Permission denied');
+    const {runtime, unresolved} = await pending;
+    expect(unresolved()).toEqual([['mic', 'The microphone is unavailable: Permission denied']]);
+    expect(runtime.getModule('log')).toBeDefined();
+    const again = restore(audio, open);
+    await vi.waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(2));
+    answers[1]!.give();
+    expect((await again).unresolved()).toEqual([]);
+  });
+
+  it('is asked for once however often it is told to connect, and let go with its module', async () => {
+    const {context, sources, answers, getUserMedia, stopped} = microphone();
+    const input = new MicrophoneInput({context});
+    const both = Promise.all([input.connect(), input.connect()]);
+    answers[0]!.give();
+    await both;
+    expect([getUserMedia.mock.calls.length, sources.length, input.open]).toEqual([1, 1, true]);
+    input.dispose();
+    expect(stopped()).toEqual([1]);
+  });
+
+  it('stays open for one module when another that waited for it goes', async () => {
+    const {context, answers, getUserMedia, stopped} = microphone();
+    const first = new MicrophoneInput({context, id: 'first'}), second = new MicrophoneInput({context, id: 'second'});
+    const both = Promise.all([first.connect(), second.connect()]);
+    first.dispose();
+    answers[0]!.give();
+    await both;
+    expect([getUserMedia.mock.calls.length, first.open, second.open, stopped()]).toEqual([1, false, true, [0]]);
+    second.dispose();
+    expect(stopped()).toEqual([1]);
+  });
+
+  it('is let go when nobody waits for the answer any more, and can be asked for again', async () => {
+    const {context, answers, getUserMedia, stopped} = microphone();
+    const input = new MicrophoneInput({context});
+    const opened = input.connect();
+    input.dispose();
+    const next = new MicrophoneInput({context, id: 'next'});
+    const reopened = next.connect();
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+    answers[0]!.give(); answers[1]!.give();
+    await Promise.all([opened, reopened]);
+    await vi.waitFor(() => expect(stopped()).toEqual([1, 0]));
+    expect([input.open, next.open]).toEqual([false, true]);
+  });
+
+  it('is let go when the context refuses its stream, as one of another sample rate may', async () => {
+    const {audio, context, answers, stopped} = microphone();
+    audio.createMediaStreamSource = () => { throw new Error('another sample rate'); };
+    const input = new MicrophoneInput({context});
+    const opened = input.connect();
+    answers[0]!.give();
+    await expect(opened).rejects.toThrow('another sample rate');
+    expect([input.open, stopped()]).toEqual([false, [1]]);
   });
 });

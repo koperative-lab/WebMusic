@@ -186,8 +186,10 @@ need both domains, with the module types each package registers — Kernel's
 [buffer modules](/audio/api/play/#shared-buffers-and-buffer-modules).
 `WebMusicProjectPluginOptions`: `modules`, a Kernel `ModuleEnvironment` (where
 printing, script output and module failures go, and the clock for timed
-messages), and `midi`, a `MidiAccessSource` (one is made when omitted, and
-asks for access only when a module needs a device). Register them in
+messages), `midi`, a `MidiAccessSource` (one is made when omitted, and
+asks for access only when a module needs a device), and `microphone`, what opens
+the microphone of a project ([Audio's option](/audio/api/play/#shared-buffers-and-buffer-modules)),
+without which a microphone module stays unresolved. Register them in
 `ProjectPluginRegistry` explicitly. Calling this function
 creates no graph, loads no asset and registers nothing globally. Each factory
 creates a fresh instance owned by `ModuleProjectRuntime`; all use the project's
@@ -329,4 +331,4 @@ Every value the root exports, then every type with the first sentence of its doc
 | `CreateScoreAudioSessionOptions` | type | Options of `createScoreAudioSession`: a borrowed context, the Score synth, and where the Score and Audio timelines sit against the Session's. |
 | `ScoreAudioSession` | type | One Session conducting a Score engine and an Audio player (DEC-068). |
 | `ScoreFromTranscriptionOptions` | type | Options of `scoreFromTranscription`: the score's tempo, time signature and notation grid. |
-| `WebMusicProjectPluginOptions` | type | Options of `createWebMusicProjectPlugins`: where module failures go and the clock for timed messages, and the Web MIDI the MIDI modules share. |
+| `WebMusicProjectPluginOptions` | type | Options of `createWebMusicProjectPlugins`: where module failures go and the clock for timed messages, the Web MIDI the MIDI modules share, and what opens the microphone of a project. |
