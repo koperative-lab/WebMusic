@@ -118,6 +118,25 @@ export interface PlaceAhead {
 }
 
 /**
+ * Where reading begins for clock time `from`, which is now or a moment ahead:
+ * the place the transport has then, in the pass that plays then, and the pass
+ * after that one. Undefined while the transport does not play. A pass is the
+ * one that is read from now on, also when reading begins further into it.
+ */
+export function beginsAt(source: TransportTime, now: number, from: number): (PlaceAhead & {readonly next: TransportPass | undefined}) | undefined {
+  let pass: TransportPass | undefined, next: TransportPass | undefined;
+  for (const item of transportPasses(source, now)) {
+    if (pass && pass.referenceEnd > from) { next = item; break; }
+    // It is not looked for through passes too short to follow.
+    if (pass && item.referenceEnd - item.referenceStart < SHORTEST_PASS) break;
+    pass = item;
+  }
+  if (!pass) return undefined;
+  const time = Math.max(from, pass.referenceStart);
+  return {position: pass.positionStart + (time - pass.referenceStart) * pass.rate, time, pass, next};
+}
+
+/**
  * The passes from the one that reaches a place on, read from now or from the
  * place's own time where that has come: a pass that is still to begin is whole.
  * None where the transport does not reach it at that time, as it does not reach
@@ -393,21 +412,22 @@ export class GridReader<Line extends PlaceAhead = GridLine> {
     const time = this.#time, now = this.#now(), out = this.#out;
     // Playback stopped before what was given out ahead: that is still to come.
     if (!time.playing()) { out.stop(now, time.position()); return undefined; }
-    const [present, second] = transportPasses(time, now, Math.max(now, this.#from));
-    if (!present) return undefined;
-    const map = tempoMapOf(time), grid = this.#grid(), start = (pass: TransportPass): ReadMark => ({position: pass.positionStart, quarter: map.quarterAt(pass.positionStart), time: pass.referenceStart, pass});
-    if (this.#changed || !out.held(time, now)) { this.#changed = false; this.#turn(map, start(present), second, now); }
+    const here = beginsAt(time, now, Math.max(now, this.#from));
+    if (!here) return undefined;
+    const {pass: present, next: second} = here, map = tempoMapOf(time), grid = this.#grid();
+    const markAt = (pass: TransportPass, position = pass.positionStart, at = pass.referenceStart): ReadMark => ({position, quarter: map.quarterAt(position), time: at, pass});
+    if (this.#changed || !out.held(time, now)) { this.#changed = false; this.#turn(map, markAt(present, here.position, here.time), second, now); }
     for (;;) {
       const last = out.last!, [first = present, then = second] = passesFrom(time, now, last);
       const line = nextPlace(then ? [first, then] : [first], (place, inclusive) => lineAt(map, grid, place, inclusive), {from: last.position, inclusive: !last.line, jumps: this.#jumps}) as Line & Partial<GridLine> | undefined;
       if (!line) return undefined;
       // It has read up to where the pass of that line begins.
-      if (!line.jump && line.pass !== first) { out.read(start(line.pass), now); continue; }
+      if (!line.jump && line.pass !== first) { out.read(markAt(line.pass), now); continue; }
       const given = (mark: ReadMark) => line.jump ? mark.jump === true : mark.line === true;
       if (this.late(line)) {
         // It fell behind: go on from now.
         const [pass = present] = transportPasses(time, now, now - CATCH_UP);
-        out.read(start(pass), now);
+        out.read(markAt(pass), now);
       } else if (out.known(line.time, mark => given(mark) && (line.jump === true || Math.abs(mark.quarter - line.quarter!) < 1e-6), halfPass(second, line.position), given)) {
         out.read(this.#mark(line, map), now);
       } else return line;

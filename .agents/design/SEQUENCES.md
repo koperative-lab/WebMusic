@@ -147,7 +147,9 @@ points are not part of this delivery.
 `seq [loop]` holds its sequence in `config.sequence` and its running and loop
 state in `config.state`, so a saved component reopens and plays as it was. It
 follows the graph's Session while it is on: `start`/1, `stop`/0 and `loop 0/1`
-in its left inlet. `note track time duration pitch [velocity]`, `event track
+in its left inlet. A start and a stop act at the time their message is for, not
+when it is delivered, a moment ahead: a note that lasts to the bar that stops the
+sequence ends on it. `note track time duration pitch [velocity]`, `event track
 time message…`, `length n` and `clear` edit it by message. `note` tracks leave
 through `notes`; each `message` track's events leave the left outlet as
 `<track> message…`, so `route` separates tracks; the right outlet bangs when a

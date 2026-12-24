@@ -123,9 +123,11 @@ the one clock event it has pending.
 | `onError(error)` | — | Receives a sink's or callback's failure; playback continues |
 | `catchUp` | `0.02` | When a start, a seek or a loop puts playback at a place, events that started up to this many seconds before it still play, those that have played excepted |
 
-`start()` follows the transport and `stop()` stops following and releases what
-the sinks hold; `running`, `loop` and `offset` read and change the state;
-`refresh()` schedules again after the sequence changed; `dispose()` is final.
+`start(time?)` follows the transport from that clock time on, and `stop(time?)`
+stops following and releases what the sinks hold at that time: now without one,
+or up to a moment ahead, as a message comes. `running`, `loop` and `offset` read
+and change the state; `refresh()` schedules again after the sequence changed;
+`dispose()` is final.
 A sink's `event(played)` receives a `SequencePlayedEvent`: `track`, `event`,
 the clock `time` it starts at, its `duration` in clock seconds and `pass`, the
 number of the sequence's own loops before it at that place: a jump of the
@@ -184,12 +186,12 @@ context or the `musicalTime` option, and throws a `TypeError` without one.
 
 | Port | Carries |
 | --- | --- |
-| `control` (message input) | `start`/1 and `stop`/0; `loop 0/1` repeats it, or lets the repetition that plays be the last; `note track time duration pitch [velocity 0–127]` and `event track time message…` add an event; `length n` sets where it ends; `clear` empties every track |
+| `control` (message input) | `start`/1 and `stop`/0, at the message's own time; `loop 0/1` repeats it, or lets the repetition that plays be the last; `note track time duration pitch [velocity 0–127]` and `event track time message…` add an event; `length n` sets where it ends; `clear` empties every track |
 | `notes` (note output) | The `note` tracks, on the audio clock, each attack stamped with the Session's scheduling epoch |
 | `events` (message output) | Each `message` track's events as `<track> message…` |
 | `done` (message output) | A bang when a sequence that does not loop ends, in each pass of the Session's loop that reaches its end |
 
-Members: `document`, `running`, `loop`, `start()`, `stop()`, and the
+Members: `document`, `running`, `loop`, `start(time?)`, `stop(time?)`, and the
 `GraphModule` members. `exportOptions()` is `{sequence, running, loop}`.
 `sequencerPlugin(environment?)` is its restore registration: without a
 Session's musical time, or with a saved sequence that does not read, the

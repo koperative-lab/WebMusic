@@ -43,6 +43,28 @@ describe.each(['ahead', 'due'] as const)('a Session that loops, on a clock that 
     expect([it.work.spun, it.errors]).toEqual([false, []]);
   });
 
+  it('starts and stops a sequence at the time of the message that asks for it, which comes a moment ahead', async () => {
+    const it = await sessionRig({clock, sequence: {running: false}, tracks: [
+      {id: 'fx', kind: 'message', events: [{time: 1890, value: 'before'}, {time: 1920, value: 'on'}, {time: 2400, value: 'after'}]},
+      {id: 'lead', kind: 'note', events: [{time: 2880, duration: 960, value: {pitch: 60, velocity: 0.8}}]},
+    ]});
+    await it.play();
+    // On from the bar at 2 s, and not from 1.96 s: what comes 31 ms before it is not played.
+    await it.run(1.96);
+    await it.send('seq', 'start', 2);
+    await it.run(3.46);
+    expect([it.log('fx'), it.log('notes')]).toEqual([['on@2', 'after@2.5'], ['on 60@3']]);
+    // Off at 3.5 s, where the note that sounds is released, and not before.
+    await it.send('seq', 'stop', 3.5);
+    await it.run(4.5);
+    expect(it.log('notes')).toEqual(['off 60@3.5']);
+    // Put beyond its end by then, a sequence says so at that time as well.
+    await it.send('seq', 'length 2400');
+    await it.send('seq', 'start', 4.54);
+    await it.run(5);
+    expect([it.log('done'), it.work.spun, it.errors]).toEqual([bangs(4.54), false, []]);
+  });
+
   it('goes on from its last tick when a timer is started again, or given another interval, a moment before or after it', async () => {
     const it = await sessionRig({clock});
     await it.session.setLoop({startSeconds: 0, endSeconds: 2});

@@ -111,10 +111,10 @@ export class Sequencer extends GraphModule {
   /** Whether it plays the sequence again when it reaches its length. Switched off while a repetition plays, that one is the last. */
   get loop(): boolean { return this.#player.loop; }
   set loop(value: boolean) { this.#player.loop = value; }
-  /** Follow the transport. Activates the module if it is not yet active. */
-  start(): void { this.#running = true; if (!this.active) this.activate(); else this.#follow(); }
-  /** Stop playing and release the notes that sound. */
-  stop(): void { this.#running = false; this.#follow(); }
+  /** Follow the transport from clock time `time` on, now by default. Activates the module if it is not yet active. */
+  start(time?: number): void { this.#running = true; if (!this.active) this.activate(); else this.#follow(time); }
+  /** Stop playing and release the notes that sound, at clock time `time`, now by default. */
+  stop(time?: number): void { this.#running = false; this.#follow(time); }
 
   exportOptions(): ModuleOptionsJson {
     return {sequence: this.document.snapshot.sequence as unknown as ProjectJson, running: this.#running, loop: this.#player.loop};
@@ -128,15 +128,16 @@ export class Sequencer extends GraphModule {
     this.document.dispose();
   }
 
-  #follow(): void { if (this.#running && this.active && !this.disposed) this.#player.start(); else this.#player.stop(); }
+  #follow(time?: number): void { if (this.#running && this.active && !this.disposed) this.#player.start(time); else this.#player.stop(time); }
 
   #receive(value: Message): void {
     const atoms = value.atoms;
     const document = this.document;
     switch (value.selector) {
-      case 'start': this.#running = true; this.#follow(); return;
-      case 'stop': this.#running = false; this.#follow(); return;
-      case 'int': case 'float': this.#running = number(atoms[0]) !== 0; this.#follow(); return;
+      // At the message's own time, which lies a little ahead.
+      case 'start': this.#running = true; this.#follow(value.time); return;
+      case 'stop': this.#running = false; this.#follow(value.time); return;
+      case 'int': case 'float': this.#running = number(atoms[0]) !== 0; this.#follow(value.time); return;
       case 'loop': this.#player.loop = number(atoms[0]) !== 0; return;
       case 'clear':
         document.commit(current => ({...current, tracks: current.tracks.map(track => ({...track, events: []}))}));

@@ -69,8 +69,8 @@ again with `refresh()`; sounding events finish.
 | `disposed` | getter | True once `dispose()` has run. |
 | `loop` | property | Whether it plays the sequence again from its start when it reaches its length. Switched off while a repetition plays, that one is the last. |
 | `offset` | property | The transport position, in seconds, at which the sequence begins. |
-| `start()` | method | Follow the transport: events play while it plays. Starting twice changes nothing. |
-| `stop()` | method | Stop following the transport and release what the sinks hold. |
+| `start(time?)` | method | Follow the transport: events play while it plays, from clock time `time` on, now by default. Starting twice changes nothing. |
+| `stop(time?)` | method | Stop following the transport and release what the sinks hold, at clock time `time`, now by default: a message asks for it a moment ahead. |
 | `refresh()` | method | The sequence changed: schedule again from what `read()` returns now. Sounding events finish, and an event put where playback has been does not play. |
 | `dispose()` | method | Stop and refuse further use. Repeatable. |
 
@@ -85,8 +85,8 @@ again with `refresh()`; sounding events finish.
 | `capabilities` | getter | Capabilities this module lends, when it has any. |
 | `running` | getter | Whether it follows the transport. |
 | `loop` | property | Whether it plays the sequence again when it reaches its length. Switched off while a repetition plays, that one is the last. |
-| `start()` | method | Follow the transport. Activates the module if it is not yet active. |
-| `stop()` | method | Stop playing and release the notes that sound. |
+| `start(time?)` | method | Follow the transport from clock time `time` on, now by default. Activates the module if it is not yet active. |
+| `stop(time?)` | method | Stop playing and release the notes that sound, at clock time `time`, now by default. |
 | `exportOptions()` | method | The options a project saves: those the module was made with and the state it keeps, so that `new Type(module.exportOptions())` restores it. A value an input merely stored for the next output is not saved. |
 | `Sequencer.type` | readonly property | The module type a project saves it as. |
 

@@ -290,6 +290,23 @@ describe('SequencePlayer', () => {
     expect(log()).toEqual([['e1', 3]]);
   });
 
+  it('goes on from what it handed out, whatever a source says when it is asked again', () => {
+    // A source whose rate comes out a little different at every call, on a clock that calls 50 ms ahead.
+    const clock = new ManualMessageClock(0), played: string[] = [];
+    let calls = 0, asked = 0;
+    const source: SequenceTimeSource = {
+      tempo: () => createMusicalTempo({bpm: 120}), playing: () => true, position: () => clock.now(), subscribe: () => () => {},
+      timeAt: at => clock.now() + (at - clock.now()) * (1 + (++calls % 7) * 1e-4),
+    };
+    const player = new SequencePlayer({read: () => line, time: source, sinks: {'*': {event: event => { played.push(event.event.id); }, invalidate: () => {}}}, clock: {
+      now: () => clock.now(),
+      schedule(time, callback) { if (++asked > 100) throw new Error('Scheduled without end.'); return clock.schedule(Math.max(clock.now(), time - 0.05), () => callback(time)); },
+    }});
+    player.start();
+    for (let at = 0; at < 1.5; at += 0.005) clock.advance(Math.max(clock.now(), at));
+    expect([played, asked < 10]).toEqual([['e1', 'e2', 'e3'], true]);
+  });
+
   it('starts at its offset, skips muted tracks and follows edits and tempo', () => {
     const {time, player, log, holder, run} = rig(line, {offset: 1});
     player.start();
