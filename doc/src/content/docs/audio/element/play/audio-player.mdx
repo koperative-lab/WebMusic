@@ -334,9 +334,10 @@ wait of more than a quarter of a second shows the loading animation and sets
 `aria-busy`; an ordinary start shows neither.
 
 `.waiting` is true during such a wait, and again while a stream has run out of data
-in the middle of a song: the position stands, the button keeps offering Pause, and
-playback goes on by itself. `.playing` says that the position moves, so it is false
-then. `webaudio:waitingchange` and `webaudio:statechange` tell the two.
+in the middle of a song, or while the next `src` still loads although the last song
+is over: the position stands, the button keeps offering Pause, and playback goes on
+by itself. `.playing` says that the position moves, so it is false then.
+`webaudio:waitingchange` and `webaudio:statechange` tell the two.
 
 A browser grants sound only inside the user's press or for a few seconds after it.
 `play()` therefore asks for it in the call itself, before anything loads: call it

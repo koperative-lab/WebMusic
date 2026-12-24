@@ -36,6 +36,9 @@ export class SessionWatch {
   /** Whether a start has yet to end, be it one that another command has replaced. */
   get waits(): boolean { return this.starts.size > 0; }
 
+  /** Whether it runs on in silence: its only source is over, and it goes on with the next one once that has come. */
+  get awaitsNext(): boolean { return this.idle && !this.session.clock.paused && this.session.snapshot.pendingSourceCount > 0; }
+
   /** Whether it plays, or is about to. */
   get sounds(): boolean { return this.starting || !this.over && (this.stalled || !this.session.clock.paused); }
 

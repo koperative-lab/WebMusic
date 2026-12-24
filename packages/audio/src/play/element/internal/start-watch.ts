@@ -30,10 +30,11 @@ export class StartWatch {
     private readonly repaint: () => void,
   ) {}
 
-  /** A play was asked for: whether the browser counts it as the user's press, where it says so. */
+  /** A play was asked for: whether the browser counts it as the user's press, where it says so. It may find a start on its way, of which nothing more is told until it is heard. */
   press(): void {
     this.stop();
     this.permitted = this.host.ownerDocument.defaultView?.navigator.userActivation?.isActive ?? true;
+    this.follow();
   }
 
   /** Call it whenever the wait may have begun or ended. */

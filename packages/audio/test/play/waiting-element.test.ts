@@ -433,6 +433,96 @@ describe('<audio-player> with a streamed clip', () => {
     expect([w.element.playing, w.offers, w.told]).toEqual([false, 'Play', ['waiting true', 'waiting false', 'playing true', 'playing false']]);
   });
 
+  it('is shown as busy where it takes the place of one that plays and play() finds it on its way', async () => {
+    const w = world({}, (stream) => { if (stream.url === '/next.mp3') stream.data = 0; });
+    w.element.clip = streamedClip('/first.mp3');
+    await w.settle();
+    await w.press();
+    await w.advance(1);
+    w.element.clip = streamedClip('/next.mp3');
+    await w.settle();
+    void w.element.play();
+    await w.advance(1);
+    expect([w.element.waiting, w.offers, w.busy, w.status]).toEqual([true, 'Pause', true, 'loading']);
+    w.streams.at(-1)!.load();
+    await w.advance(1);
+    expect([w.element.playing, w.offers, w.busy, w.status]).toEqual([true, 'Pause', false, undefined]);
+  });
+
+  it.each([
+    ['another engine', (w: ReturnType<typeof world>) => { w.element.setAttribute('engine', 'media'); }],
+    ['another stream', (w: ReturnType<typeof world>) => { w.element.clip = streamedClip('/other.mp3'); }],
+    ['a list', (w: ReturnType<typeof world>) => { w.element.setTransport(new AudioPlaylist({entries: [{id: 'a', clip: streamedClip('/entry.mp3')}], audioContext: w.context as unknown as AudioContext, mediaAdapterFactory: media.open as never})); }],
+  ])('goes on waiting with %s that takes its place, and tells of no other wait', async (_name, change) => {
+    const w = world({}, (stream) => { stream.data = 0; });
+    w.element.clip = streamedClip('/slow.mp3');
+    await w.settle();
+    await w.press();
+    await w.advance(0.5);
+    change(w);
+    expect([w.element.waiting, w.offers, w.busy, w.status]).toEqual([true, 'Pause', true, 'loading']);
+    await w.advance(0.5);
+    expect([w.element.waiting, w.offers, w.busy, w.status, w.told]).toEqual([true, 'Pause', true, 'loading', ['waiting true']]);
+    w.streams.at(-1)!.load();
+    await w.advance(0.5);
+    expect([w.element.playing, w.offers, w.busy, w.told]).toEqual([true, 'Pause', false, ['waiting true', 'waiting false', 'playing true']]);
+  });
+
+  it('goes on waiting with a clip or another src in the place of a src that loads, and tells of no other wait', async () => {
+    const w = world({}, (stream) => { stream.data = 0; });
+    w.element.setAttribute('src', '/first.wav');
+    await w.settle();
+    await w.press();
+    await w.advance(0.5);
+    w.element.setAttribute('src', '/second.wav');
+    await w.advance(0.5);
+    w.element.clip = streamedClip('/slow.mp3');
+    await w.advance(0.5);
+    w.element.setAttribute('src', '/third.wav');
+    await w.advance(0.5);
+    expect([w.element.waiting, w.offers, w.busy, w.told]).toEqual([true, 'Pause', true, ['waiting true']]);
+    loads.at(-1)!.resolve(decoded());
+    await w.advance(0.5);
+    expect([w.element.playing, w.offers, w.busy, w.told]).toEqual([true, 'Pause', false, ['waiting true', 'waiting false', 'playing true']]);
+  });
+
+  it('goes on waiting for another src of a player nested in it, and tells of no other wait', async () => {
+    const w = world(), nested = document.createElement('audio-player') as AudioPlayerElement, told: unknown[] = [];
+    w.element.addEventListener('webaudio:waitingchange', (event) => { if (event.target === w.element) told.push((event as CustomEvent).detail.waiting); });
+    nested.setAttribute('src', '/first.wav');
+    w.element.append(nested);
+    await w.settle();
+    await w.press();
+    await w.advance(0.5);
+    nested.setAttribute('src', '/second.wav');
+    await w.advance(0.5);
+    expect([w.element.waiting, w.offers, w.busy, told]).toEqual([true, 'Pause', true, [true]]);
+    loads.at(-1)!.resolve(decoded());
+    await w.advance(0.5);
+    expect([w.element.playing, w.offers, w.busy, told]).toEqual([true, 'Pause', false, [true, false]]);
+  });
+
+  it.each(['comes', 'fails', 'is given up'])('waits for the next src once the last source is over, until that %s', async (how) => {
+    const w = world({}, (stream) => { stream.duration = 2; });
+    w.element.clip = streamedClip('/last.mp3');
+    await w.settle();
+    await w.press();
+    w.element.setAttribute('src', '/next.wav');
+    await w.advance(2.1);
+    w.told.length = 0;
+    w.streams[0]!.finish();
+    await w.advance(0.5);
+    expect([w.element.waiting, w.element.playing, w.offers, w.busy, w.told]).toEqual([true, false, 'Pause', true, ['waiting true', 'playing false', 'end, playing false']]);
+    w.told.length = 0;
+    if (how === 'comes') loads[0]!.resolve(decoded());
+    else if (how === 'fails') loads[0]!.reject(new Error('not found'));
+    else await w.press();
+    await w.advance(0.5);
+    const plays = how === 'comes';
+    expect([w.element.waiting, w.element.playing, w.offers]).toEqual([false, plays, plays ? 'Pause' : 'Play']);
+    expect(w.told).toEqual(plays ? ['waiting false', 'playing true'] : how === 'fails' ? ['waiting false', 'error not found'] : ['waiting false']);
+  });
+
   it('stands still where the data ends and goes on by itself', async () => {
     const w = stream((one) => { one.data = 3; });
     await w.settle();
