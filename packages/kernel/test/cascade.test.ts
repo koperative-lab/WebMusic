@@ -1,10 +1,10 @@
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   AudioMessageClock, MAX_MESSAGE_DEPTH, MAX_WAITING_MESSAGES, ManualMessageClock, MessageInputPort, MessageOutputPort, MessageStackOverflowError, NoteMaker,
   bang, currentMessageDepth, floatAtom, intMessage, message, moduleControlOf, numberOf, parseMessage, symbolAtom,
 } from '../src/module';
 import {Delay, Line, MessageBox, Metro, Pipe, SessionControl, TEXT_FIELD_MOST, ValueList} from '../src/message';
-import type {ModuleSession} from '../src/session';
+import {SessionTransport} from '../src/session';
 import {TempoMap, createMusicalTempo} from '../src/transport';
 
 /** What would go on for good is stopped by the test itself after so many messages: it then fails by what it counts, and does not hang. */
@@ -12,6 +12,8 @@ const FUSE = 300_000;
 /** Run `work` under so many calls, as a page between two modules does. */
 const under = (calls: number, work: () => void): void => { if (calls) under(calls - 1, work); else work(); };
 const limits = (errors: readonly unknown[]) => errors.map(error => error instanceof MessageStackOverflowError ? error.limit : String(error));
+/** Let the page have turns of its own. */
+const page = async (turns = 1) => { for (let turn = 0; turn < turns; turn++) await new Promise(resolve => setTimeout(resolve, 0)); };
 
 describe('a message that sets off others', () => {
   it('ends a loop of two cords in a moment, says so once and delivers the next message', () => {
@@ -139,9 +141,9 @@ describe('a message that sets off others', () => {
   });
 
   it('counts a command to the Session for more than a message, since it goes on after it', () => {
-    const errors: unknown[] = [];
+    const errors: unknown[] = [], session = new SessionTransport(() => 0);
     let asked = 0;
-    const session = {snapshot: {paused: true, rate: 1}, play: () => { asked++; return Promise.resolve(); }} as unknown as ModuleSession;
+    session.subscribe(event => { if (event.type === 'invalidate') asked++; });
     const control = new SessionControl({clock: new ManualMessageClock(0), session, onError: error => errors.push(error)});
     burst(90_000, () => bang(), control.inputs.command);
     expect(asked).toBeGreaterThan(100);
@@ -150,13 +152,37 @@ describe('a message that sets off others', () => {
     const before = asked;
     control.inputs.command.receive(bang());
     expect(asked).toBe(before + 1);
+    // So does one that a page gives, of whatever it is made.
+    const start = new MessageOutputPort({onListenerError: error => errors.push(error)}), feed = new MessageOutputPort();
+    feed.subscribe(() => { void session.pause(); });
+    start.subscribe(() => { for (let step = 0; step < 90_000; step++) feed.send(bang()); });
+    start.send(bang());
+    expect(asked - before).toBeLessThan(250);
+    expect(limits(errors)).toEqual(['deliveries', 'deliveries']);
   });
 
-  it('is over after two seconds, whatever one delivery costs', () => {
-    const errors: unknown[] = [];
-    let time = 1000, cost = 10;
-    const clock = vi.spyOn(performance, 'now').mockImplementation(() => time);
-    try {
+  describe('and holds the page', () => {
+    let time = 1000;
+    beforeEach(() => { time = 1000; vi.spyOn(performance, 'now').mockImplementation(() => time); });
+    afterEach(() => { vi.restoreAllMocks(); });
+    const FEEDS_BACK = /probably feeding back into itself/;
+
+    it('is over after two seconds where it goes round, however much one delivery costs', () => {
+      for (const cost of [5, 20, 100, 400]) {
+        const errors: unknown[] = [], output = new MessageOutputPort({onListenerError: error => errors.push(error)}), from = time;
+        for (let cord = 0; cord < 2; cord++) new MessageInputPort(() => { time += cost; output.send(bang()); }).connect(output);
+        output.send(bang());
+        expect(time - from).toBeGreaterThanOrEqual(2000);
+        // The deliveries under way when it is seen, and those before the time was looked at first.
+        expect(time - from).toBeLessThanOrEqual(2000 + Math.max(3 * cost, 40));
+        expect(limits(errors)).toEqual(['time']);
+        expect(String(errors[0])).toMatch(FEEDS_BACK);
+      }
+    });
+
+    it('is over after two seconds where it makes many deliveries, and does not say that it feeds back', () => {
+      const errors: unknown[] = [];
+      let cost = 1;
       /** A module that takes so many milliseconds for a message, as one does that builds an instrument's voice for it. */
       const slow = new MessageInputPort(() => { time += cost; }), output = new MessageOutputPort({onListenerError: error => errors.push(error)}), start = new MessageOutputPort();
       slow.connect(output);
@@ -164,16 +190,25 @@ describe('a message that sets off others', () => {
       start.subscribe(() => { for (let step = 0; step < 20_000; step++) { const before = time; output.send(bang()); if (time > before) sent++; } });
       start.send(bang());
       expect(time - 1000).toBeGreaterThanOrEqual(2000);
-      expect(time - 1000).toBeLessThan(2700);
+      expect(time - 1000).toBeLessThan(2050);
       expect(limits(errors)).toEqual(['time']);
       expect(String(errors[0])).toMatch(/held the page for 2 seconds/);
+      expect(String(errors[0])).not.toMatch(FEEDS_BACK);
       // The next message has its own time, and one that costs little is delivered whole.
       cost = 0.01;
       sent = 0;
       start.send(bang());
       expect(sent).toBe(20_000);
       expect(errors).toHaveLength(1);
-    } finally { clock.mockRestore(); }
+    });
+
+    it('goes on where a few of its deliveries are slow: a long score laid out, a dialog', () => {
+      const errors: unknown[] = [], output = new MessageOutputPort({onListenerError: error => errors.push(error)}), heard: number[] = [];
+      for (let index = 0; index < 200; index++) output.subscribe(() => { heard.push(index); if (index === 40) time += 2100; else if (index > 150) time += 50; });
+      output.send(parseMessage('open 1'));
+      expect(heard).toHaveLength(200);
+      expect(errors).toEqual([]);
+    });
   });
 
   it('is all that a module sends for one message from outside, a click or a cord alike', () => {
@@ -326,37 +361,92 @@ describe('a loop through a timer', () => {
   });
 });
 
-describe('a loop through promises', () => {
-  const page = () => new Promise(resolve => setTimeout(resolve, 0));
+describe('messages from outside', () => {
   afterEach(() => { vi.restoreAllMocks(); });
 
-  it('is cut when the page has waited for half a second, says so once, and a later message passes', async () => {
-    let now = 0, calls = 0;
-    vi.spyOn(performance, 'now').mockImplementation(() => now);
-    const errors: unknown[] = [], output = new MessageOutputPort({onListenerError: error => errors.push(error)});
-    // As a module answers once a command has settled: every message is one from outside, and none waits for a task.
-    const loop = output.subscribe(value => { now++; void Promise.resolve().then(() => { if (++calls < FUSE) output.send(value); }); });
-    output.send(bang());
-    await page();
-    expect(calls).toBeGreaterThan(500);
-    expect(calls).toBeLessThan(1000);
-    expect(limits(errors)).toEqual(['time']);
-    loop();
-    await page();
-    const heard = vi.fn();
-    output.subscribe(heard);
-    output.send(bang());
-    expect(heard).toHaveBeenCalledTimes(1);
-    expect(errors).toHaveLength(1);
-  });
-
-  it('is none where the page has its turns: any number of messages, one after the other', async () => {
+  it('all arrive, however many come while the page is busy or without a turn for it', async () => {
     let now = 0, heard = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => now);
     const errors: unknown[] = [], output = new MessageOutputPort({onListenerError: error => errors.push(error)});
-    output.subscribe(() => { heard++; now += 100; });
-    for (let index = 0; index < 1000; index++) { output.send(bang()); if (index % 50 === 0) await page(); else await Promise.resolve(); }
+    output.subscribe(() => { heard++; now += 5; });
+    // A loop of the host whose promises are settled.
+    for (let index = 0; index < 1000; index++) { await null; output.send(bang()); }
     expect([heard, errors]).toEqual([1000, []]);
+    // Packets of a socket, or what a Worker of the host says: each is a task of its own, and all came while the page did something else.
+    const {port1, port2} = new MessageChannel();
+    port1.onmessage = () => output.send(bang());
+    for (let index = 0; index < 1000; index++) port2.postMessage(index);
+    now += 1500;
+    for (let turn = 0; heard < 2000 && turn < 1000; turn++) await page();
+    port1.close();
+    expect([heard, errors]).toEqual([2000, []]);
+  });
+
+  it('do not count for each other, though each comes from a promise of the one before', async () => {
+    const errors: unknown[] = [], output = new MessageOutputPort({onListenerError: error => errors.push(error)});
+    let calls = 0;
+    // The host's own loop: it ends when the host ends it.
+    output.subscribe(value => { void Promise.resolve().then(() => { if (++calls < 5000) output.send(value); }); });
+    output.send(bang());
+    await page();
+    expect([calls, errors]).toEqual([5000, []]);
+  });
+});
+
+describe('a loop through promises', () => {
+  /** A Session that starts when it is stopped and stops when it is started, by two controls of it, until `rounds` are over. */
+  const looped = (session: SessionTransport, rounds = FUSE) => {
+    const errors: unknown[] = [], clock = new ManualMessageClock(0);
+    const [one, other] = ['one', 'other'].map(id => new SessionControl({id, clock, session, onError: error => errors.push(error)}));
+    let starts = 0, looping = true;
+    one!.outputs.start.subscribe(() => { starts++; if (looping && starts < rounds) other!.inputs.command.receive(parseMessage('pause')); });
+    other!.outputs.stop.subscribe(() => { if (looping) one!.inputs.command.receive(parseMessage('play')); });
+    one!.activate();
+    other!.activate();
+    return {errors, play: () => one!.inputs.command.receive(parseMessage('play')), starts: () => starts, end: () => { looping = false; }};
+  };
+
+  it('of the Session ends as one that takes no time, says so once and takes the next command', async () => {
+    const session = new SessionTransport(() => 0), loop = looped(session);
+    loop.play();
+    await page(3);
+    // A command counts as a thousand deliveries.
+    expect(loop.starts()).toBeGreaterThan(80);
+    expect(loop.starts()).toBeLessThan(110);
+    expect(limits(loop.errors)).toEqual(['deliveries']);
+    loop.end();
+    await session.pause();
+    const before = loop.starts();
+    loop.play();
+    await page(3);
+    expect(loop.starts()).toBe(before + 1);
+    expect(session.snapshot.paused).toBe(false);
+    expect(loop.errors).toHaveLength(1);
+  });
+
+  it('of the Session is over after two seconds where each round takes long', async () => {
+    let time = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => time);
+    try {
+      const session = new SessionTransport(() => 0);
+      session.subscribe(event => { if (event.type === 'commit') time += 50; });
+      const loop = looped(session);
+      loop.play();
+      await page(3);
+      expect(time - 1000).toBeGreaterThanOrEqual(2000);
+      expect(time - 1000).toBeLessThan(2300);
+      expect(limits(loop.errors)).toEqual(['time']);
+      expect(String(loop.errors[0])).toMatch(/feeding back into itself/);
+    } finally { vi.restoreAllMocks(); }
+  });
+
+  it('of the Session goes on where it leaves the page a turn each time, as one through a timer does', async () => {
+    const session = new SessionTransport(() => 0), loop = looped(session, 300);
+    // An instrument that is ready a task later.
+    session.register({play: () => {}, pause: () => {}, stop: () => {}, seek: () => {}, position: 0}, {axis: 'player-seconds', durationSeconds: null, activate: () => page()});
+    loop.play();
+    for (let turn = 0; loop.starts() < 300 && turn < 5000; turn++) await page();
+    expect([loop.starts(), loop.errors]).toEqual([300, []]);
   });
 
   it('that a clock wakes each time leaves the page its turns', async () => {

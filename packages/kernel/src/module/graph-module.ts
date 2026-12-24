@@ -247,7 +247,7 @@ export abstract class GraphModule implements ModuleHandle {
 
   /** Run work whose failure is reported and stops nothing; all it sends counts as set off by one message. */
   protected guard(work: () => void): void {
-    try { asOne(this.#limited, work); } catch (error) { this.fail(error); }
+    try { asOne(work); } catch (error) { this.fail(error); }
   }
 
   /** Tell watchers that the displayed state changed. */

@@ -91,8 +91,7 @@ messages the module it reaches sends for it
 | `MAX_MESSAGE_DEPTH` | 512, or fewer where the call stack is full before | A loop of one cord; the rest of the cascade goes on |
 | `MAX_MESSAGE_DELIVERIES` | 200,000, by the work they are: a message counts as one more for each 4 atoms and each 512 characters, where it is sent and at each delivery; a failure counts as 20, a command to the Session and a branch cut for its depth as 1,000 | A loop of several cords, and one of a single cord in which a text or a list grows at each round |
 | `MAX_WAITING_MESSAGES` | 100,000 clock events of one module or of one descent, or messages between the page and one thread | A loop through a timer or a script that sends more at each round, and a script that sends without end |
-| Two seconds in which one cascade held the page | — | A cascade whose deliveries cost far more than others, such as a plot drawn again for each. What costs no more than usual reaches the count long before, also on a slow machine |
-| Half a second in which the page had no turn | — | A loop through promises, such as a Session command and what follows from it |
+| Two seconds in which one cascade held the page | — | A cascade that leads back into itself, or has made more than 1,000 deliveries, and whose deliveries cost far more than others, such as a plot drawn again for each. What costs no more than usual reaches the count long before, also on a slow machine. A few slow listeners, a long score laid out or a dialog, end nothing |
 
 - A cascade that passes a limit delivers nothing more, now or later, and is
   reported once, when it is over, as a `MessageStackOverflowError` whose `limit`
@@ -104,9 +103,20 @@ messages the module it reaches sends for it
   calls as it can between two deliveries, and what code gives to `receive` in the
   middle of one, as an app's page does, is a level of its own. A stack that is
   full all the same ends the branch as the depth does.
+- Only what one message sets off is limited. Messages from outside, a socket's
+  packets or a loop of the host, each begin a cascade of their own and are never
+  refused for those before them.
 - Time does not hide a loop. A clock event set for the same moment, less than a
   millisecond away, goes on with what is left of its cascade. A later one has a
   whole budget again but keeps its descent, which ends when it multiplies.
+- Nor does a promise. The Session does a command after the message that gave it,
+  and what it then says may lead to the next one, with no turn for the page
+  between. So what follows from a command goes on with what is left of the
+  cascade that gave it, until the page has had a turn. The Session counts the
+  command, whoever gives it: its control, an app's action or a listener of the
+  host's ([session.ts](../../packages/kernel/src/session.ts)). A loop through
+  commands that wait for a player leaves the page its turns and goes on, as one
+  through a timer does.
 - What a timer sets for itself outside any delivery is no descendant, so a
   metronome outlives a tick that was cut. A loop of one cord that takes time is
   no error and goes on.
@@ -194,4 +204,4 @@ steps through them in place when there is none.
 | MSG-A4 | `sig` and `ramp` change a modulated parameter on the scheduled sample in an offline render |
 | MSG-A5 | A rebuild keeps a running `metro`, a `counter`'s count and a `toggle`'s value; a failed rebuild emits nothing |
 | MSG-A6 | Every control is operable by pointer and keyboard, announces its value and follows the visual checklist |
-| MSG-A7 | A graph that feeds back into itself, by one cord or several, does not hold the page. A loop without time ends within a second as a rule and within two in any case, one through Session commands once the page has waited for half a second. One through a timer, a script or a processor leaves the page its turns and ends when it multiplies. One `MessageStackOverflowError` names the module where it was cut, and the next message passes |
+| MSG-A7 | A graph that feeds back into itself, by one cord or several, does not hold the page. A loop without time, also one through Session commands, ends within a second as a rule; one whose deliveries cost much ends with the delivery at which it has held the page for two. One through a timer, a script or a processor leaves the page its turns and ends when it multiplies. One `MessageStackOverflowError` names the module where it was cut, and the next message passes. No message from outside is lost, however many come and however long the page was busy |

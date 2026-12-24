@@ -174,6 +174,26 @@ describe('an app page, live (DEC-142, APPS-A4)', () => {
     }
   });
 
+  it('ends a Session that its start stops and its stop starts, says so once and does the next command', async () => {
+    const told: unknown[] = [], onError = (error: unknown) => { told.push((error as {limit?: string}).limit ?? String(error)); };
+    const on = (port: string) => ({event: {module: 'session', port}});
+    const {handle} = await mount(app({id: 'page', type: 'box', version: 2, children: [],
+      interactions: [{id: 'start', on: on('start'), do: [{session: 'pause'}]}, {id: 'stop', on: on('stop'), do: [{session: 'play'}]}]}), {onError, component: {onError}});
+    const session = handle.component.runtime.session!;
+    let given = 0;
+    session.subscribe(event => { if (event.type === 'invalidate') given++; });
+    handle.act({session: 'play'});
+    await settled();
+    await settled();
+    expect(given).toBeGreaterThan(100);
+    expect(given).toBeLessThan(250);
+    expect(told).toEqual(['deliveries']);
+    const before = given;
+    handle.act({session: 'toggle'});
+    await settled();
+    expect(given).toBeGreaterThan(before);
+  });
+
   it('delivers each indexed level even when that outlet also changes a parameter', async () => {
     const event = {module: 'session', port: 'beat'};
     const project = app({id: 'page', type: 'box', version: 2, children: [

@@ -19,7 +19,7 @@ import {
   DEFAULT_MUSICAL_TEMPO, TempoMap, secondsAtBarsBeatsTicks, timeValueSeconds,
   type MusicalTempo,
 } from '../transport';
-import {COMMAND, countWork} from '../module/cascade';
+import {following, reportingTo} from '../module/cascade';
 import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
 import {isGivenSaved, sentWhileOpening} from '../module/opening';
 import {atomsOf, bang, intMessage, type Atom, type Message} from '../module/message';
@@ -189,9 +189,10 @@ export class SessionControl extends GraphModule {
     if (!(rate >= min && rate <= max)) throw new RangeError(`A playback rate is a number from ${min} to ${max}; 1 plays as written.`);
     this.#run(async session => {
       ++this.#rates;
+      const follow = following() ?? (work => work());
       try { await session.setRate(rate, when); } finally {
         // What the Session says once the last one settled, also when it refused.
-        if (--this.#rates === 0) this.#sync(this.#rate, this.#clampRate(session.snapshot.rate));
+        if (--this.#rates === 0) follow(() => this.#sync(this.#rate, this.#clampRate(session.snapshot.rate)));
       }
     });
   }
@@ -268,10 +269,9 @@ export class SessionControl extends GraphModule {
   }
 
   #run(command: (session: ModuleSession) => Promise<unknown>): void {
-    const session = this.#session;
-    // A command goes on after the message, in what follows from its promise.
-    if (!session || !countWork(COMMAND, error => this.fail(error))) return;
-    void command(session).catch(error => this.fail(error));
+    const session = this.#session, report = (error: unknown): void => this.fail(error);
+    // The Session counts it, as part of the message that gives it.
+    if (session) void reportingTo(report, () => command(session)).catch(report);
   }
 
   #onSession(event: SessionTransportEvent): void {

@@ -1,3 +1,4 @@
+import {COMMAND, countWork, following} from './module/cascade';
 import type {ConnectionLease} from './module/lease';
 import {SessionSchedulingAuthority, type SessionSchedulingBinding} from './session-scheduling';
 export type {SessionSchedulingBinding, SessionSchedulingSnapshot, SessionSchedulingEvent, SessionScheduleSegment} from './session-scheduling';
@@ -207,6 +208,8 @@ export class SessionTransport implements ModuleSession {
   readonly #members = new Set<Member>();
   readonly #pendingSources = new Set<SessionPendingSourceLease>();
   readonly #listeners = new Set<(event: SessionTransportEvent) => void>();
+  /** How what follows from a command that a message gave is run, by its revision, until it is done. */
+  readonly #following = new Map<number, (work: () => void) => void>();
   readonly #range: Readonly<SyncLoopRegion> | null;
   readonly #leadIn: number;
   #requestedStart?: number;
@@ -303,7 +306,7 @@ export class SessionTransport implements ModuleSession {
       reconcile: (time) => this.#reconcile(time),
       dispose: () => { ++this.#generation; clock.pause(now()); this.#scheduling.dispose(); },
     }, now, options);
-    this.#group.subscribe((event) => this.#publish({...event, snapshot: this.#extend(event.snapshot)}));
+    this.#group.subscribe((event) => this.#hear(event));
   }
 
   /** The Session's own clock, read-only: its anchor, rate and pause state. */
@@ -730,6 +733,25 @@ export class SessionTransport implements ModuleSession {
       participantCount: this.#members.size, pendingSourceCount: this.#pendingSources.size,
       membershipRevision: this.#membershipRevision,
       ended: this.#ended, range: this.#range});
+  }
+
+  /**
+   * Tell what the group says. A command goes on after the message that gave
+   * it, and everything that follows the Session is told: so it counts for more
+   * than a delivery, and what is sent once it is done goes on with that message.
+   */
+  #hear(event: TransportEvent): void {
+    const publish = () => this.#publish({...event, snapshot: this.#extend(event.snapshot)});
+    if (event.type === 'invalidate') {
+      countWork(COMMAND);
+      const follow = following();
+      if (follow) this.#following.set(event.revision, follow);
+    }
+    const revision = event.type === 'commit' ? event.commit.revision : event.type === 'error' ? event.revision : undefined;
+    const follow = revision === undefined ? undefined : this.#following.get(revision);
+    if (!follow) { publish(); return; }
+    this.#following.delete(revision!);
+    follow(publish);
   }
 
   #publish(event: SessionTransportEvent): void {

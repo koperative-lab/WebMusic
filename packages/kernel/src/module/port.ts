@@ -58,11 +58,9 @@ export class PortListeners<T> {
     return () => { this.#entries.delete(entry); };
   }
 
-  /** Call every listener with `value`, for as long as `admit`, asked before each call for its `cost`, allows it. */
-  emit(value: T, admit?: (cost: number) => boolean, cost = 1): void {
+  emit(value: T): void {
     for (const entry of [...this.#entries]) {
       if (!this.#entries.has(entry)) continue;
-      if (admit && !admit(cost)) return;
       try {
         const result: unknown = entry.listener(value);
         if (result && typeof (result as PromiseLike<unknown>).then === 'function') {

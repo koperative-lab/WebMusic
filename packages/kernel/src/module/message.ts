@@ -1,9 +1,9 @@
 import {currentMessageDepth, deliver, eventLeft, planEvent, runEvent, stackWasFull, weightOf, type CascadeOrigin, type Delivery} from './cascade';
 import {EventQueue} from './event-queue';
 import {createConnectionLease, type ConnectionLease} from './lease';
-import {PortListeners, type PortMultiplicity, type PortReadiness} from './port';
+import type {PortMultiplicity, PortReadiness} from './port';
 import type {ParamHandle} from './parameter';
-import {Turns, pageWait} from '../turns';
+import {Turns, mayGoOn} from '../turns';
 import {wakeEvery} from '../wake';
 
 export {MAX_MESSAGE_DELIVERIES, MAX_MESSAGE_DEPTH, MAX_WAITING_MESSAGES, MessageStackOverflowError, currentMessageDepth, type MessageLimit} from './cascade';
@@ -178,6 +178,34 @@ export interface MessageOutputPortOptions {
   onListenerError?: (error: unknown) => void;
 }
 
+/** Who hears an output. Each is asked for by `admit` before it is called, and what one throws or rejects with does not starve the others. */
+class MessageListeners implements Delivery {
+  readonly #entries = new Set<{readonly listener: (value: Message) => void}>();
+  readonly #report: (error: unknown) => void;
+  constructor(report: (error: unknown) => void) { this.#report = error => { try { report(error); } catch { /* Delivery goes on after a failure to report one. */ } }; }
+
+  add(listener: (value: Message) => void): () => void {
+    if (typeof listener !== 'function') throw new TypeError('Listener must be a function');
+    const entry = {listener};
+    this.#entries.add(entry);
+    return () => { this.#entries.delete(entry); };
+  }
+
+  emit(value: Message, admit: (cost: number) => boolean, cost: number): void {
+    for (const entry of [...this.#entries]) {
+      // One that was removed meanwhile is not called.
+      if (!this.#entries.has(entry)) continue;
+      if (!admit(cost)) return;
+      try {
+        const result: unknown = entry.listener(value);
+        if (result && typeof (result as PromiseLike<unknown>).then === 'function') void Promise.resolve(result).catch(this.#report);
+      } catch (error) { this.#report(error); }
+    }
+  }
+
+  clear(): void { this.#entries.clear(); }
+}
+
 /** Producer side of the message family. */
 export class MessageOutputPort {
   readonly id: string;
@@ -185,14 +213,14 @@ export class MessageOutputPort {
   readonly direction = 'output' as const;
   readonly multiplicity = 'sum' as const;
   readonly schemaVersion = 1 as const;
-  readonly #listeners: PortListeners<Message>;
+  readonly #listeners: MessageListeners;
   readonly #onError?: (error: unknown) => void;
   #disposed = false;
 
   constructor(options: MessageOutputPortOptions = {}) {
     this.id = options.id ?? 'outlet';
     this.#onError = options.onListenerError;
-    this.#listeners = new PortListeners(error => { if (!stackWasFull(error, this.#onError)) this.#onError?.(error); });
+    this.#listeners = new MessageListeners(error => { if (!stackWasFull(error, this.#onError)) this.#onError?.(error); });
     Object.freeze(this);
   }
 
@@ -428,7 +456,7 @@ export class AudioMessageClock extends QueueClock {
     const tick = () => { if (this.#turns.begin()) this.#tick(this.#turns); };
     this.#sleep = wakeEvery(this.#interval, tick);
     // What is due now need not wait for the timer, unless promises have set it so often that the page waits.
-    if (pageWait() === undefined) queueMicrotask(tick);
+    if (mayGoOn()) queueMicrotask(tick);
   }
 
   /** Deliver all that is due now. A renderer that moves the context itself calls it at each step; the clock's own timer leaves the page room when it is far behind. */

@@ -14,8 +14,9 @@
 // taken all the memory. So does a failure, which somebody is told of, and a
 // command to the Session, which goes on after the message and is told to
 // everything that follows the Session. What else a module does for a message no
-// count can know, a voice of an instrument or a picture: a cascade is also over
-// when it has held the page for two seconds.
+// count can know, a voice of an instrument or a picture. So a cascade that goes
+// round, or has made many deliveries, is also over when it has held the page
+// for two seconds. One slow listener ends nothing.
 //
 // Time does not hide a loop. A clock event set for the same moment goes on with
 // what is left of its cascade, so a loop through a timer of no length ends too.
@@ -28,15 +29,18 @@
 // the same descent, which each names to the other by a number; so a loop that
 // leads through scripts ends as a whole when too much waits for one of them.
 //
-// Nor does a promise. A module may answer when a command has settled, as the
-// Session does, and that answer lead to the next command: each is a message of
-// its own, but the page gets no turn between them. Such rounds are cut when the
-// page has waited for half a second.
+// Nor does a promise. The Session does a command after the message that asked
+// for it, and what it then says may lead to the next command, with no turn for
+// the page between them. So what follows goes on with what is left of the
+// cascade that asked, until the page has had a turn.
+//
+// Only what a message sets off is limited. However many come from outside, and
+// however fast, each begins a cascade of its own.
 //
 // A cascade that was cut says so once, when it is over: from there a handler
 // may send again, and the next message finds the graph as it was.
 
-import {pageWait} from '../turns';
+import {pageTurn} from '../turns';
 import type {Message} from './message';
 
 /** Nesting limit for synchronous deliveries, shared by every message port. */
@@ -46,18 +50,25 @@ export const MAX_MESSAGE_DEPTH = 512;
  * together. A message counts as one more for each 4 atoms and each 512
  * characters, when it is sent and at each delivery; a failure counts as 20, a
  * command to the Session and a branch cut at `MAX_MESSAGE_DEPTH` as 1,000. A
- * loop of several cords is over in milliseconds. Whatever its deliveries cost,
- * one message holds the page for two seconds at most.
+ * loop of several cords is over in milliseconds, and one whose deliveries cost
+ * much when it has held the page for two seconds.
  */
 export const MAX_MESSAGE_DELIVERIES = 200_000;
 /** How many messages may wait: a module's clock events, those one message leads to, or what the page and a script, a drawing or a processor have not taken from each other. */
 export const MAX_WAITING_MESSAGES = 100_000;
 
-/** What ended a cascade: its nesting, its number of deliveries, how many messages waited, for their time or for another thread, or the time the page had to wait. */
+/** What ended a cascade: its nesting, its number of deliveries, how many messages waited, for their time or for another thread, or how long it held the page. */
 export type MessageLimit = 'depth' | 'deliveries' | 'waiting' | 'time';
 
-/** How long one cascade may hold the page, in milliseconds: far longer than the largest whose deliveries cost what deliveries do. The time is looked at once in so many of them. */
-const LONGEST = 2000, LOOK = 32;
+/**
+ * How long a cascade that goes round may hold the page, in milliseconds, or one
+ * that has made more deliveries than so many: far longer than the largest whose
+ * deliveries cost what deliveries do. A few that are slow, a long score laid
+ * out or a dialog, are what their listeners are.
+ */
+const LONGEST = 2000, FEW = 1000;
+/** The time is looked at once in so many deliveries, and at each while the last ones took longer than so many milliseconds. */
+const LOOK = 8, SLOW = 8;
 
 const REASONS: Readonly<Record<MessageLimit, string>> = {
   depth: `Message delivery nested deeper than ${MAX_MESSAGE_DEPTH}`,
@@ -103,8 +114,13 @@ interface Cascade {
   reason?: string;
   report?: Report;
   told: boolean;
-  /** When this run of it first looked at the time. */
-  begun?: number;
+  /** While it holds the page: how many deliveries it has made, at which of them the time is looked at, and when that was done first and last. */
+  made: number;
+  look: number;
+  begun: number;
+  looked: number;
+  /** How often it went on from a promise. */
+  rounds: number;
   /** True for what another thread said: what it sets for later is a descendant, though no delivery set it. */
   readonly heard?: boolean;
 }
@@ -129,16 +145,17 @@ const LONG = 512;
 const NESTED = 8;
 /** More events than a message that does not multiply has waiting. */
 export const MANY = 1000;
-/** How long messages that set each other off by promises may keep the page waiting, in milliseconds. */
-const HELD = 500;
+/** So often one message does not go on from a promise unless each time leads to the next. */
+const ROUNDS = 8;
 
 let running: Cascade | undefined;
 let depth = 0;
-/** Where each level reports: the handler of its port, or of the nearest port above that has one. */
-const reports: (Report | undefined)[] = [];
+/** What each level delivers to, and where it reports: the handler of its port, or of the nearest port above that has one. */
+const path: (Delivery | undefined)[] = [], reports: (Report | undefined)[] = [];
 let telling = false;
 
-const begin = (lineage: Lineage = {waiting: 0, over: false}): Cascade => ({lineage, left: MAX_MESSAGE_DELIVERIES, at: 0, since: 0, told: false});
+const begin = (lineage: Lineage = {waiting: 0, over: false}): Cascade =>
+  ({lineage, left: MAX_MESSAGE_DELIVERIES, at: 0, since: 0, told: false, made: 0, look: 2, begun: 0, looked: 0, rounds: 0});
 
 /** How deep the message being delivered now is: 0 outside delivery, 1 for a first send. */
 export function currentMessageDepth(): number { return depth; }
@@ -157,15 +174,34 @@ function cut(limit: MessageLimit, report: Report | undefined, reason?: string): 
 
 function spend(cascade: Cascade, deliveries: number, report?: Report): boolean {
   if (cascade.left < 0) return false;
-  const look = Math.floor(cascade.left / LOOK);
   cascade.left -= deliveries;
-  if (cascade.left < 0) { cut('deliveries', report); return false; }
-  if (Math.floor(cascade.left / LOOK) === look) return true;
-  const now = performance.now();
-  if (now - (cascade.begun ??= now) < LONGEST) return true;
-  cascade.left = -1;
-  cut('time', report);
+  if (cascade.left >= 0) return true;
+  cut('deliveries', report);
   return false;
+}
+
+/** Whether what is delivered now leads back to a port that it comes from, or has gone on from one promise after the other. */
+const goesRound = (cascade: Cascade): boolean => cascade.rounds > ROUNDS || new Set(path.slice(1, depth + 1)).size < depth;
+
+/** Look at the time; false, and the cascade is over, when it has held the page for too long. The first delivery is not looked at: most messages make no other. */
+function inTime(cascade: Cascade): boolean {
+  const now = performance.now(), {made} = cascade;
+  if (made === 2) cascade.begun = cascade.looked = now;
+  const slow = made < 3 || now - cascade.looked > SLOW;
+  cascade.looked = now;
+  cascade.look = made + (slow ? 1 : LOOK);
+  if (now - cascade.begun < LONGEST) return true;
+  const round = goesRound(cascade);
+  if (!round && made <= FEW) return true;
+  cascade.left = -1;
+  cut('time', undefined, round ? undefined : `${REASONS.time}.`);
+  return false;
+}
+
+/** Count one delivery of the running cascade, for so many; false once it may make no more. */
+function admit(cost: number): boolean {
+  const cascade = running!;
+  return spend(cascade, cost) && (++cascade.made < cascade.look || inTime(cascade));
 }
 
 /** Tell a limit that was passed; what a handler sends in answer is not told in turn. */
@@ -182,18 +218,6 @@ function tell(cascade: Cascade): void {
   if (cascade.limit === undefined || cascade.told) return;
   cascade.told = true;
   say(cascade.report, cascade.limit, cascade.reason);
-}
-
-let refusing = false;
-
-/** Whether a message from outside may begin: not while messages have set each other off for so long that the page waits. */
-function mayBegin(report: Report | undefined): boolean {
-  if ((pageWait() ?? 0) < HELD) { refusing = false; return true; }
-  if (!refusing) {
-    refusing = true;
-    say(report, 'time', 'Messages set each other off without end and left the page no time; the graph is probably feeding back into itself.');
-  }
-  return false;
 }
 
 /** End the branch being delivered: what else the cascade reaches still arrives. */
@@ -224,22 +248,20 @@ export interface Delivery { emit(value: Message, admit: (cost: number) => boolea
  */
 export function deliver(value: Message, weight: number, to: Delivery, report: Report | undefined): void {
   const outermost = !running;
-  if (outermost) {
-    if (!mayBegin(report)) return;
-    running = begin();
-  }
+  if (outermost) running = begin();
   const cascade = running!, level = depth + 1;
   if (cascade.left < 0) return;
   if (level > MAX_MESSAGE_DEPTH) { endBranch(report); return; }
   depth = level;
+  path[level] = to;
   reports[level] = report ?? reports[level - 1];
   try {
-    if (!weight || spend(cascade, weight)) to.emit(value, count, 1 + weight);
+    if (!weight || spend(cascade, weight)) to.emit(value, admit, 1 + weight);
   } catch (error) {
     if (!stackWasFull(error)) throw error;
   } finally {
     depth = level - 1;
-    reports[level] = undefined;
+    path[level] = reports[level] = undefined;
     if (outermost) running = undefined;
   }
   if (outermost) tell(cascade);
@@ -252,21 +274,18 @@ export function weightOf({selector, atoms}: Message): number {
   return (atoms.length >> 2) + Math.floor(characters / LONG);
 }
 
-/** Count so many deliveries; false once the cascade may make no more. */
-const count = (deliveries: number): boolean => spend(running!, deliveries);
-
-/** Count work of the module of `report` that costs as much as so many deliveries, a `FAILURE` or a `COMMAND`; false once the cascade may do no more. */
-export const countWork = (deliveries: number, report: Report): boolean => !running || spend(running, deliveries, report);
+/** Count work that costs as much as so many deliveries, a `FAILURE` or a `COMMAND`; false once the cascade may do no more. That is told to `report`, or else where the message arrived. */
+export const countWork = (deliveries: number, report?: Report): boolean => !running || spend(running, deliveries, report);
 
 /** Whether so many characters may be written into a message: they count before they are, for they may be more than the memory holds. */
 export function mayWrite(characters: number, report: Report): boolean {
   let may = true;
-  if (characters >= LONG) asOne(report, () => { may = spend(running!, Math.floor(characters / LONG), report); });
+  if (characters >= LONG) asOne(() => { may = countWork(Math.floor(characters / LONG), report); });
   return may;
 }
 
 /** Run `work` with `report` as the place to tell a limit it passes outside a port. */
-export function reportingTo<T>(report: Report, work: () => T): T {
+export function reportingTo<T>(report: Report | undefined, work: () => T): T {
   const before = reports[depth];
   reports[depth] = report;
   try { return work(); } finally { reports[depth] = before; }
@@ -322,24 +341,35 @@ export function runEvent(clock: CascadeClock, time: number, origin: CascadeOrigi
   });
 }
 
-/** Run what a module does for something from outside as one cascade, however many messages it sends for it. While none may begin the work is done, and what it sends goes nowhere. */
-export function asOne(report: Report, work: () => void): void {
-  if (running) { work(); return; }
-  const cascade = begin();
-  if (!mayBegin(report)) cascade.left = -1;
-  within(cascade, work);
-}
+/** Run what a module does for something from outside as one cascade, however many messages it sends for it. */
+export function asOne(work: () => void): void { if (running) work(); else within(begin(), work); }
 
-/** Run `work` with all it sends in `cascade`, and end that. */
-function within(cascade: Cascade, work: () => void): void {
+/** Run `work` with all it sends in `cascade`, and end that. It has the page for itself anew, unless it `goesOn` in the same turn. */
+function within(cascade: Cascade, work: () => void, goesOn = false): void {
   const outer = running;
   if (cascade.lineage.over) cascade.left = -1;
-  cascade.begun = undefined;
+  if (goesOn) cascade.rounds++; else { cascade.made = 0; cascade.look = 2; }
   running = cascade;
   try { work(); } finally {
     running = outer;
     tell(cascade);
   }
+}
+
+/**
+ * How what a promise will bring of the running message is run: with the cascade
+ * until the page has had a turn, as what a clock sets off in the same moment,
+ * and later as another of the same descent. What follows from a cascade that
+ * was cut goes nowhere. Undefined outside a cascade.
+ */
+export function following(): ((work: () => void) => void) | undefined {
+  const cascade = running, report = reports[depth];
+  if (!cascade) return undefined;
+  const turn = pageTurn();
+  return work => {
+    const goesOn = !turn.over || cascade.left < 0;
+    within(goesOn ? cascade : begin(cascade.lineage), () => reportingTo(report, work), goesOn);
+  };
 }
 
 /** The descents another thread was told of lately, by number. One that goes on is told again and again; of the others the last few thousand are enough. */
