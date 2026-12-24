@@ -282,7 +282,7 @@ export class SequencePlayer {
   }
 
   /** Where reading begins on a timeline that is new, after a break or a start; `kept` is how the sequence played on where the clock fell behind. */
-  #begin(layout: Layout, now: number, {position: here, pass: first, next: second}: Beginning, moved: boolean, kept?: Course): Mark {
+  #begin(layout: Layout, now: number, {position: here, time, pass: first, next: second}: Beginning, moved: boolean, kept?: Course): Mark {
     // What was handed out last, where playback goes on from it; where it paused, only what was handed out right there.
     const come = this.#out.turn(now, first), given = come?.group;
     const rest = this.#rest, resumed = rest !== undefined && near(rest.position, here);
@@ -295,8 +295,8 @@ export class SequencePlayer {
       if (given && near(layout.at(given), here)) group = given;
     } else {
       this.#rest = undefined;
-      // Put somewhere else, it still plays what started there a moment ago, if that is of this pass and was not handed out.
-      const pass = second && here > second.positionStart - SAME_PLACE ? second.positionStart : Number.NEGATIVE_INFINITY, least = here - this.#catchUp * Math.min(1, first.rate);
+      // Put somewhere else, it still plays what started there a moment ago, if that is of this pass, is not from before its own start, and was not handed out.
+      const pass = second && here > second.positionStart - SAME_PLACE ? second.positionStart : Number.NEGATIVE_INFINITY, least = here - Math.min(this.#catchUp * Math.min(1, first.rate), (time - this.#from) * first.rate);
       if (read === undefined) {
         position = Math.max(least, pass);
         const last = this.#last && now - this.#last.time < this.#catchUp ? this.#last.group : undefined, before = here + (moved ? -SAME_PLACE : SAME_PLACE);
@@ -338,9 +338,9 @@ export class SequencePlayer {
     let mark = held ? out.hold(held) : this.#begin(layout, now, here, moved, kept);
     if (held && (cause === 'edit' || layout.looping !== (mark.turns === Infinity))) {
       // Its loop may have been switched on or off, and its end put somewhere else, ahead of playback. Past a jump that is told already, no turn has begun.
-      const {group} = mark, own = group && near(layout.at(group), mark.position) ? group.own : 0;
-      const turns = turnsFrom(layout, mark, mark.pass.iteration === present.iteration ? here.position : Number.NEGATIVE_INFINITY, own), end = layout.over(turns);
-      out.read(mark = {...mark, turns, over: end, ended: mark.ended && (end < here.position + SAME_PLACE || mark.end === true && near(mark.position, end))}, now);
+      const {group, position, pass} = mark, own = group && near(layout.at(group), position) ? group.own : 0, jumped = pass.iteration !== present.iteration;
+      const turns = turnsFrom(layout, mark, jumped ? Number.NEGATIVE_INFINITY : here.position, own), end = layout.over(turns);
+      out.read(mark = {...mark, turns, over: end, ended: mark.ended && (end < (jumped ? position : here.position) + SAME_PLACE || mark.end === true && near(position, end))}, now);
     }
     const [first = present, second = after] = passesFrom(time, now, mark);
     const {group, turns} = mark, end = layout.over(turns), next = nextPlace(second ? [first, second] : [first],

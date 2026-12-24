@@ -45,11 +45,11 @@ describe.each(['ahead', 'due'] as const)('a Session that loops, on a clock that 
 
   it('starts and stops a sequence at the time of the message that asks for it, which comes a moment ahead', async () => {
     const it = await sessionRig({clock, sequence: {running: false}, tracks: [
-      {id: 'fx', kind: 'message', events: [{time: 1890, value: 'before'}, {time: 1920, value: 'on'}, {time: 2400, value: 'after'}]},
+      {id: 'fx', kind: 'message', events: [{time: 1890, value: 'long before'}, {time: 1911, value: 'just before'}, {time: 1920, value: 'on'}, {time: 2400, value: 'after'}]},
       {id: 'lead', kind: 'note', events: [{time: 2880, duration: 960, value: {pitch: 60, velocity: 0.8}}]},
     ]});
     await it.play();
-    // On from the bar at 2 s, and not from 1.96 s: what comes 31 ms before it is not played.
+    // On from the bar at 2 s, and not from 1.96 s: what comes 31 ms or 9 ms before it is not played.
     await it.run(1.96);
     await it.send('seq', 'start', 2);
     await it.run(3.46);
@@ -349,6 +349,19 @@ describe.each(['ahead', 'due'] as const)('a Session that loops, on a clock that 
     // The second note would sound from 1.5 to 2.5: the jump at 2 releases it.
     expect(it.log('notes')).toEqual(passes([['on 60', 0], ['off 60', 0.25], ['on 67', 1.5], ['off 67', 2]], 0, 2, 0, 2).slice(0, -1));
     expect(it.log('done')).toEqual(bangs(1.75, 3.75, 5.75));
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it('says the end that an edit puts into the next pass, also a moment before the jump into it', async () => {
+    // It ends before the loop begins, and once it is longer, half a second into it.
+    const it = await sessionRig({clock, tracks: [quarters(4)], length: 480});
+    await it.session.setLoop({startSeconds: 1, endSeconds: 2});
+    await it.play();
+    await it.run(2.97);
+    expect(it.log('done')).toEqual(bangs(0.5));
+    await it.send('seq', 'length 1440');
+    await it.run(4.9);
+    expect([it.log('fx'), it.log('done')]).toEqual([['q0@0', 'q2@3', 'q2@4'], bangs(3.5, 4.5)]);
     expect([it.work.spun, it.errors]).toEqual([false, []]);
   });
 
