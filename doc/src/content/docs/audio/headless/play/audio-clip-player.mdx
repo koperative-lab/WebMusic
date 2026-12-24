@@ -136,7 +136,9 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   At the recording's own speed and pitch, and in direct resampling, every pass
   is the recording itself, together with a click that its cut may have.
 - Each separated attack sounds once, at its recorded level, in the channels
-  that have it. Nothing of it is heard early at any speed or pitch. 
+  that have it. Nothing of it is heard early at any speed or pitch. In dense
+  music an attack may be found a few milliseconds after the note begins. What
+  comes before that belongs to the background and can sound early or twice.
 - A sound underneath an attack that has a clear period goes on, and the attack
   is added to it if the sum stays within 1 dB of the louder of the two. Any
   other background fades out over the 5 ms before the attack, pauses until just
