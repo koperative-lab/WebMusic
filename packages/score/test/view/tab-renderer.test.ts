@@ -223,6 +223,35 @@ describe('guitar symbols on the tablature (DEC-130)', () => {
   });
 });
 
+describe('letters over the strings', () => {
+  /** Two strings joined at one moment: a rise or a fall on each, by the frets given. */
+  const joined = (moves: readonly {string: number; from: number; to: number}[]) => {
+    const builder = new ScoreBuilder();
+    const part = PartId('guitar');
+    builder.addPart({id: part, name: 'Guitar'});
+    const open = [64, 59, 55, 50, 45, 40];
+    moves.forEach(({string, from, to}, index) => [from, to].forEach((fret, at) => builder.addNote(part, {id: NoteId(`n${index}${at}`),
+      pitch: Pitch.fromMidi(open[string - 1]! + fret), onsetQuarters: Rational.from(at), duration: new Duration({base: Rational.from(1)}), voice: VoiceId(`v${index}`),
+      guitar: {string, fret, ...(at ? {from: to > from ? 'hammer-on' as const : 'pull-off' as const} : {})}})));
+    const {host} = mount(builder.build());
+    return {arcs: host.querySelectorAll('[data-symbol="legato"]').length,
+      letters: [...host.querySelectorAll<SVGTextElement>('[data-webscore-tab-symbols] text')].map((text) => ({value: text.textContent, x: Number(text.getAttribute('x'))}))};
+  };
+
+  it('stand side by side where two strings are joined at one moment, the higher string first', () => {
+    const {arcs, letters} = joined([{string: 3, from: 4, to: 2}, {string: 1, from: 3, to: 5}]);
+    expect(arcs).toBe(2);
+    expect(letters.map((letter) => letter.value)).toEqual(['H', 'P']);
+    expect(letters[1]!.x - letters[0]!.x).toBeGreaterThanOrEqual(6);
+  });
+
+  it('say the same thing once', () => {
+    const {arcs, letters} = joined([{string: 3, from: 2, to: 4}, {string: 1, from: 3, to: 5}]);
+    expect(arcs).toBe(2);
+    expect(letters.map((letter) => letter.value)).toEqual(['H']);
+  });
+});
+
 describe('<score-view type="tab">', () => {
   it('accepts the type and its options, and draws the tablature with the tuning it is given', async () => {
     expect(() => validateScoreViewConfiguration({type: 'tab', options: {tuning: [38, 45, 50, 55, 59, 64], frets: 15, scrollType: 2}})).not.toThrow();
