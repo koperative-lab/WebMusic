@@ -91,6 +91,8 @@ const KEY_WHITE = 'var(--wui-pitch-key-white, var(--wm-note-key, var(--wm-surfac
 const KEY_BLACK = 'var(--wui-pitch-key-black, var(--wm-note-key-alt, var(--wm-surface-inverse, light-dark(#222, #111))))';
 const KEY_BORDER = `var(--wui-pitch-key-border, var(--wm-note-border, var(--wm-control-border, var(--wm-border, ${neutralColor('border')}))))`;
 const KEY_LABEL = 'var(--wui-pitch-key-label, var(--wm-note-label, var(--wm-foreground-muted, var(--wm-foreground, light-dark(#666, #aaa)))))';
+/** A black key's face is dark where the page is light, and may be light where it is dark: its name has an ink of its own. */
+const KEY_BLACK_LABEL = 'var(--wm-note-label-alt, var(--wui-pitch-key-label, var(--wm-note-label, var(--wm-foreground-on-inverse, light-dark(#fff, #eee)))))';
 /** The outline of a focused key lies on its face: in the ink of its mark, else in the ink of the page, and light on a black key. */
 const KEY_FOCUS = `var(--wui-pitch-key-ink, var(--wm-foreground, ${neutralColor('foreground')}))`;
 const KEY_BLACK_FOCUS = 'var(--wui-pitch-key-ink, light-dark(#fff, #eee))';
@@ -237,6 +239,7 @@ export const pitchParts = {
     color: `var(--wui-pitch-key-ink, ${KEY_LABEL})`,
     'pointer-events': 'none',
   },
+  keyboardBlackName: {color: `var(--wui-pitch-key-ink, ${KEY_BLACK_LABEL})`},
   keyboardRuler: {
     width: '100%', 'min-width': 'var(--wui-pitch-keyboard-width, 0px)',
     position: 'relative',
@@ -366,6 +369,7 @@ export const pitchStyle = /* @__PURE__ */ zeroSpecificity([
   harmonyRule(`${FRAMED} .wui-pitch-keyboard__board:has(+ [hidden]) ${KEY}--white`, {'border-bottom-width': '0'}),
   harmonyRule('.wui-pitch-keyboard__mark', pitchParts.keyboardMark),
   harmonyRule('.wui-pitch-keyboard__label', pitchParts.keyboardLabel),
+  harmonyRule('.wui-pitch-keyboard__key--black > .wui-pitch-keyboard__mark, .wui-pitch-keyboard__key--black > .wui-pitch-keyboard__label', pitchParts.keyboardBlackName),
   harmonyRule('.wui-pitch-keyboard__ruler', pitchParts.keyboardRuler),
   harmonyRule('.wui-pitch-keyboard__ruler[hidden]', {display: 'none'}),
   harmonyRule('.wui-pitch-keyboard__octave', pitchParts.keyboardOctave),

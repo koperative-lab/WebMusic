@@ -668,7 +668,8 @@ Key outlines use `--wm-note-border` → `--wm-control-border` → `--wm-border`,
 `#d8d8d8` in a light scheme (matching other neutral controls and frames) or `#333` in a dark
 scheme. Labels and corners
 use `--wm-note-label` and `--wm-note-radius` through the shared foreground and control-radius
-tokens. Staff paint uses
+tokens. The label of a black key uses `--wm-note-label-alt` → `--wm-note-label` →
+`--wm-foreground-on-inverse`, then `#fff` / `#eee`: set it where you set `--wm-note-key-alt`. Staff paint uses
 `--wm-pitch-staff-line` → `--wm-foreground`. Fretboard paint uses
 `--wm-pitch-fret-neck` → `--wm-surface` and `--wm-pitch-fret-wire`, `-nut`, `-string`, `-inlay`
 → `--wm-foreground`. Unthemed surfaces use neutral light/dark defaults: white keys `#fff` / `#282828`,

@@ -438,7 +438,8 @@ over a pressed fill takes `--wm-accent-foreground`, never a background, so a
 transparent surface erases no label. Musical role palettes retain separate public
 colour tokens. The envelope and the EQ draw `--wm-foreground` ink on
 `--wm-surface`, as every plot does, and `--wm-envelope-*` and `--wm-eq-*` recolor
-one of them; `--wm-surface-inverse` is the black keys of a keyboard alone. Use
+one of them; `--wm-surface-inverse` is the black keys of a keyboard alone, and
+`--wm-foreground-on-inverse` what is written on them. Use
 `--wm-font-family` for UI text and `--wm-font-mono` for fixed-width readouts;
 component-specific overrides and legacy `--wm-font` fallbacks remain
 entry-specific.

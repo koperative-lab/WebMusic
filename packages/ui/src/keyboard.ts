@@ -472,11 +472,11 @@ export function mountKeyboard(
     const mark = document.createElement('span');
     mark.className = 'wui-pitch-keyboard__mark'; mark.setAttribute('part', 'keyboard-mark');
     mark.hidden = true;
-    dress(mark, pitchParts.keyboardMark);
+    dress(mark, pitchParts.keyboardMark, ...(key.black ? [pitchParts.keyboardBlackName] : []));
     const label = document.createElement('span');
     label.className = 'wui-pitch-keyboard__label'; label.setAttribute('part', 'keyboard-label');
     label.hidden = true;
-    dress(label, pitchParts.keyboardLabel);
+    dress(label, pitchParts.keyboardLabel, ...(key.black ? [pitchParts.keyboardBlackName] : []));
     node.append(mark, label);
     return {root: node, mark, label};
   };

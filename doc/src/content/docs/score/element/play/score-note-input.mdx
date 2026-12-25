@@ -170,7 +170,9 @@ Inherited `--wm-note-*` and shared theme tokens remain available; explicit legac
 `--note-input-*` values below take precedence over their UIKit equivalents. For a transparent frame
 with rounded keys, set `--wm-component-background: transparent`, `--wm-component-radius: 12px` and
 `--wm-control-radius: 6px` on the element or its ancestor. Key fills resolve through
-`--wm-note-key` / `--wm-surface` and `--wm-note-key-alt` / `--wm-surface-inverse`; a held key's
+`--wm-note-key` / `--wm-surface` and `--wm-note-key-alt` / `--wm-surface-inverse`, and the letters on
+them through `--wm-note-label` / `--wm-foreground-muted` and `--wm-note-label-alt` /
+`--wm-foreground-on-inverse`; a held key's
 bar and a held pad or chord use `--wm-note-active` / `--wm-accent`, with independent
 `--wm-note-label-active` / `--wm-accent-foreground` for a held pad's or chord's name. Unheld pads
 and chords take `--wm-note-surface`, the piano's height `--wm-note-height` and the pads'
