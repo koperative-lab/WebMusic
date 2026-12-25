@@ -110,9 +110,9 @@ export const noteInputSurfaceStyle = [
     '--wm-keyboard-height:var(--wm-note-height,var(--wm-surface-md,144px));--wm-pitch-key-held:var(--wsni-active)}',
   // Pads and chords sit in a hairline grid: the gap is the line.
   `:where([part~="score-note-input-grid"]){display:grid;grid-template-columns:repeat(${QWERTY_GRID_COLS},minmax(var(--wm-note-cell-min-width,0px),1fr));` +
-    `gap:var(--wm-note-gap,1px);background:${LINE};border:var(--wm-line-width, 1px) solid ${LINE};user-select:none;touch-action:none}`,
+    `gap:var(--wm-note-gap,1px);background:${LINE};border:var(--wm-line-width, 1px) solid ${LINE};-webkit-user-select:none;user-select:none;touch-action:none}`,
   ':where([part~="score-note-input-chords"]){display:flex;flex-wrap:wrap;' +
-    `gap:var(--wm-note-gap,1px);background:${LINE};border:var(--wm-line-width, 1px) solid ${LINE};user-select:none;touch-action:none}`,
+    `gap:var(--wm-note-gap,1px);background:${LINE};border:var(--wm-line-width, 1px) solid ${LINE};-webkit-user-select:none;user-select:none;touch-action:none}`,
   // Unfilled until held; a held pad or chord is the one place colour may appear.
   ':where([part~="score-note-input-pad"],[part~="score-note-input-chord"]){display:flex;min-width:0;height:var(--wm-note-cell-height,42px);' +
     '--wm-control-background:var(--wsni-face);--wm-control-border:transparent;--wm-foreground:var(--wsni-active);--wm-accent-foreground:var(--wsni-on)}',

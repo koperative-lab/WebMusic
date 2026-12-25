@@ -199,6 +199,7 @@ export const pitchParts = {
     width: '100%',
     'min-width': 'var(--wui-pitch-keyboard-width, 0px)',
     height: KEYBOARD_HEIGHT,
+    '-webkit-user-select': 'none',
     'user-select': 'none',
   },
   keyboardKey: {

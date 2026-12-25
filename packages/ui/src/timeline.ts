@@ -182,7 +182,7 @@ ${componentSurfaceCss('timeline', {padding: '0'})}
   border-radius: var(--wm-timeline-radius, var(--wm-control-radius, 0)) var(--wm-timeline-radius, var(--wm-control-radius, 0)) 0 0;
   background: var(--wm-timeline-ruler-background, transparent);
   color: var(--wm-timeline-muted, var(--wm-foreground-muted, var(--wm-foreground, light-dark(#666, #aaa))));
-  user-select: none;
+  -webkit-user-select: none; user-select: none;
 }
 
 /* The ruler alone (DEC-138) has no lane to be divided from. */

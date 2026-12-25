@@ -199,7 +199,7 @@ const STYLE = `
 /* The gain HUD: the place of a dial over the waveform, on the surface. */
 :where([data-audio-clip] [part~="hud"]) {
   position: absolute; top: calc(${RULER}px + 6px); left: 6px; display: flex; padding: .25rem;
-  background: var(--ac-surface); border: var(--wm-line-width, 1px) solid var(--ac-line); user-select: none; touch-action: none;
+  background: var(--ac-surface); border: var(--wm-line-width, 1px) solid var(--ac-line); -webkit-user-select: none; user-select: none; touch-action: none;
 }
 :where([data-audio-clip] [part~="audio-clip-overlay"]) {
   position: absolute; inset: var(--ac-control) 0 0 0; display: flex; justify-content: center; align-items: flex-start; padding: .75rem;

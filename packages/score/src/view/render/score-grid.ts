@@ -245,7 +245,7 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   const svg = owner.createElementNS(SVG, 'svg') as SVGSVGElement;
   svg.setAttribute('part', 'surface score-grid-surface');
   svg.setAttribute('aria-label', 'Piano roll grid, written pitch and quarter notes');
-  svg.style.cssText = 'position:absolute;left:0;top:0;display:block;touch-action:none;outline-offset:-2px;user-select:none';
+  svg.style.cssText = 'position:absolute;left:0;top:0;display:block;touch-action:none;outline-offset:-2px;-webkit-user-select:none;user-select:none';
   const layer = (part: string, css: string): HTMLDivElement => {
     const node = owner.createElement('div');
     node.setAttribute('part', `${part} score-grid-${part}`);
