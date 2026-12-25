@@ -458,6 +458,16 @@ export class TabSVGVisualizer extends BaseVisualizer {
     };
     const amount = (semitones: number) => ({0.5: '¼', 1: '½', 1.5: '¾', 2: 'full', 3: '1½', 4: '2'} as Record<number, string>)[semitones] ?? String(semitones / 2);
     const letters: TabLetter[] = [];
+    // Artificial harmonics too close for their letters, three or more in a row: the letters once and a dashed line to the last.
+    const ruled = new Set<TabColumn>();
+    const stands = (column: TabColumn | undefined): column is TabColumn => !!column && column.positions.some((position) => position.technique?.harmonic === 'artificial') && !column.positions.some((position) => position.from);
+    for (let first = 0, end = 0; first < columns.length; first = Math.max(end, first) + 1) {
+      if (!stands(columns[first])) continue;
+      for (end = first; stands(columns[end + 1]) && columns[end + 1]!.x - columns[end]!.x < LETTER_WIDTH['A.H.']! + LETTER_GAP;) end += 1;
+      if (end - first < 2) continue;
+      for (let index = first + 1; index <= end; index += 1) ruled.add(columns[index]!);
+      path(`M${columns[first]!.x + LETTER_WIDTH['A.H.']! / 2 + 2} ${rows.letters}H${columns[end]!.x + 6}v3`, {'stroke-dasharray': '2.5 2', 'data-symbol': 'artificial-harmonic-line'});
+    }
     const last = new Map<number, {x: number; half: number; fret: number; column: number}>();
     columns.forEach((column, index) => {
       for (const position of column.positions) {
@@ -478,7 +488,7 @@ export class TabSVGVisualizer extends BaseVisualizer {
           letters.push({x: mid, string: position.string, value: position.from === 'hammer-on' ? 'H' : position.from === 'pull-off' ? 'P' : 'sl.', symbol: position.from});
         }
         last.set(position.string, {x: column.x, half, fret: position.fret, column: index});
-        if (technique?.harmonic === 'artificial') letters.push({x: column.x, string: position.string, value: 'A.H.', symbol: 'artificial-harmonic'});
+        if (technique?.harmonic === 'artificial' && !ruled.has(column)) letters.push({x: column.x, string: position.string, value: 'A.H.', symbol: 'artificial-harmonic'});
         if (technique?.bend) {
           const {semitones, preBend, release} = technique.bend;
           const tip = top - 21;

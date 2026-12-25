@@ -977,7 +977,7 @@ returning a projection. The helpers own no subscriptions or disposal work.
 
 `arrangeForGuitar(score, options?)` places every note of a score on a guitar: one string and fret each, chosen across the whole piece as a player would. Notes struck together take one shape — one note to a string, the fretted notes within four frets, open strings where they serve — and the path through the piece keeps the hand's four-fret window still and avoids cutting off a note still ringing on its string. Notes beyond the guitar move by octaves (`foldOctaves`, default `true`); what six strings cannot hold at once is left out, the bass and the top kept first.
 
-A tie is one note held: every part of it has the string and fret it was struck on. Where the hand cannot hold it with what is struck next, or the score puts another note on its string, the tie is let go: the later parts are in `.omitted`.
+A tie is one note held: every part of it has the string and fret it was struck on. Where the hand cannot hold it, or the score puts another note on its string, at a place where the tie is written on, the tie is let go: that part is in `.omitted`. A tie whose string is struck in between is cut off there, and what is written of it after keeps its place.
 
 A note whose [`guitar` technique](/score/api/#notated-rhythm-and-grouping) names a string is played there, at its fret or the one its pitch needs, and is never left out unless another note struck with it holds that string. Written on any part of a tie, the place holds for all of it; parts that name different places keep their own. A note hammered, pulled or slid from the note before it stays on that note's string. A slur joining two single notes of a voice that the arrangement puts on one string, the second starting as the first ends, with no other note on that string between them and within four frets of it, is read as a hammer-on going up or a pull-off coming down; it is the only technique the arrangement adds.
 
@@ -995,10 +995,10 @@ console.log(first?.position, first?.positions.map((place) => `${place.string}:${
 | --- | --- |
 | `tuning`, `frets`, `foldOctaves` | Options: open strings (standard guitar), the highest fret (19) and octave folding. |
 | `.positions` | A `Map` from `partId/noteId` to `{partId, noteId, string, fret, midi, fold, startQuarters, endQuarters, technique?, from?}`; `string` counts from the lowest-tuned string at `0`, `fold` counts octaves moved, `technique` is the note's own and `from` is its hammer-on, pull-off or slide, written or read from a slur. |
-| `.omitted` | `partId/noteId` of notes no string could take, and of tied notes let go. |
+| `.omitted` | `partId/noteId` of notes no string could take, and of the parts of a tie let go. |
 | `.shapes` | Runs the hand plays without moving, within a bar: `{startQuarters, endQuarters, position, positions}`, `position` the first finger's fret. |
 | `.shapeAt(quarters)` | The shape held at a quarter-note position. |
-| `.soundingAt(quarters, notes?)` | The positions that sound then, one to a string: the note struck last on it, a tie counting from its start and given as the part written at that time. `notes` takes the `partId/noteId` of what a player sounds, in place of the written times. The tablature and the fretboard of `<score-pitch>` light these. |
+| `.soundingAt(quarters, notes?)` | The positions that sound then, one to a string: the note struck last on it, a tie counting from its start and given as the part written at that time. What another strike has cut off, and a tie let go, sound no more. `notes` takes the `partId/noteId` of what a player sounds, in place of the written times. The tablature and the fretboard of `<score-pitch>` light these. |
 
 ## Convert to a note sequence
 

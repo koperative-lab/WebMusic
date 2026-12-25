@@ -245,6 +245,18 @@ describe('letters over the strings', () => {
     expect(letters[1]!.x - letters[0]!.x).toBeGreaterThanOrEqual(6);
   });
 
+  it('say a run of artificial harmonics once, with a line to its end, where they stand too close for the letters', () => {
+    const run = (count: number) => {
+      const builder = new ScoreBuilder(), part = PartId('guitar');
+      builder.addPart({id: part, name: 'Guitar'});
+      for (let index = 0; index < count; index += 1) builder.addNote(part, {id: NoteId(`n${index}`), pitch: Pitch.fromMidi(64 + index), onsetQuarters: Rational.from([index, 4]), duration: new Duration({base: Rational.from([1, 4])}), voice: VoiceId('v'),
+        guitar: {string: 1, fret: index, harmonic: 'artificial'}});
+      const {host} = mount(builder.build());
+      return [host.querySelectorAll('[data-symbol="artificial-harmonic"]').length, host.querySelectorAll('[data-symbol="artificial-harmonic-line"]').length];
+    };
+    expect([run(1), run(2), run(8)]).toEqual([[1, 0], [2, 0], [1, 1]]);
+  });
+
   it('say the same thing once', () => {
     const {arcs, letters} = joined([{string: 3, from: 2, to: 4}, {string: 1, from: 3, to: 5}]);
     expect(arcs).toBe(2);

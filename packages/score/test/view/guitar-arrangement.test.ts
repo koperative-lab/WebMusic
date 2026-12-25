@@ -107,12 +107,40 @@ describe('arrangeForGuitar', () => {
     // G4 took the string from E4, and keeps it while E4's second part is written.
     expect(at(1.5)).toEqual(['n1', 'n3']);
     expect(at(2.5)).toEqual(['n1']);
-    expect(at(3.5)).toEqual(['n2']);
-    expect(at(4)).toEqual([]);
-    // A player names a tie by its first note.
+    // Cut off there, E4 does not come back once G4 has ended.
+    expect(at(3.5)).toEqual([]);
     expect(at(2.5, ['guitar/n0', 'guitar/n1'])).toEqual(['n1']);
-    expect(at(2.5, ['guitar/n0'])).toEqual(['n2']);
+    expect(at(2.5, ['guitar/n0'])).toEqual([]);
     expect(at(0.5, ['guitar/none'])).toEqual([]);
+    // A player names a tie by its first note.
+    const held = arrangeForGuitar(score([['E4', 0, 2, on(1, 'start')], ['E4', 2, 2, on(1, 'stop')], ['C4', 1, 1, on(2)]]));
+    expect([1.5, 2.5].map((quarters) => held.soundingAt(quarters, ['guitar/n0']).map((position) => position.noteId))).toEqual([['n0'], ['n1']]);
+  });
+
+  it('no longer sounds a tie it let go', () => {
+    // At quarter 2 the score puts C4 on the string that holds the E4 tied over.
+    const arrangement = arrangeForGuitar(score([['E4', 0, 2, {guitar: {string: 2}, tie: 'start'}], ['E4', 2, 2, {tie: 'stop'}], ['C4', 2, 1, {guitar: {string: 2}}]]));
+    expect(arrangement.omitted).toEqual(['guitar/n1']);
+    expect([1, 2.5, 3.5].map((quarters) => arrangement.soundingAt(quarters, ['guitar/n0']).map((position) => position.noteId))).toEqual([['n0'], [], []]);
+  });
+
+  it('leaves the string a later part of a tie names to the note the score puts there where the tie begins', () => {
+    const arrangement = arrangeForGuitar(score([['C4', 0, 1, {tie: 'start'}], ['C4', 1, 1, {tie: 'stop', guitar: {string: 2}}], ['D4', 0, 1, {guitar: {string: 2}}]]));
+    expect(arrangement.omitted).toEqual([]);
+    expect(arrangement.positions.get('guitar/n2')).toMatchObject({string: 4, fret: 3});
+    expect(arrangement.positions.get('guitar/n0')!.string).not.toBe(4);
+  });
+
+  it('arranges staggered notes tied over at every quarter without weighing every way to hold them', () => {
+    const tied: Parameters<typeof score>[0][number][] = [];
+    for (let quarter = 0; quarter < 480; quarter += 1) for (let voice = 0; voice < 8; voice += 1) {
+      const into = (quarter + voice) % 4;
+      tied.push([`${'CDEFGA'[(quarter - into + voice * 2 + 24) % 6]}${3 + (voice >> 1) % 3}`, quarter, 1, {voice: VoiceId(`v${voice}`), tie: into === 0 ? 'start' : into === 3 ? 'stop' : 'continue'}]);
+    }
+    const begun = performance.now(), arrangement = arrangeForGuitar(score(tied));
+    expect(arrangement.positions.size).toBeGreaterThan(400);
+    // Some tenths of a second, where every way took most of a minute.
+    expect(performance.now() - begun).toBeLessThan(8000);
   });
 
   it('reads a slur joining two notes on one string as a hammer-on going up and a pull-off coming down', () => {

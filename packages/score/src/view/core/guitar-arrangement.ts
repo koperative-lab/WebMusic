@@ -51,7 +51,7 @@ export interface GuitarArrangement {
   readonly tuning: readonly number[];
   /** Each placed note by `partId/noteId`. */
   readonly positions: ReadonlyMap<string, GuitarPosition>;
-  /** Notes the guitar could not take with the others, and tied ones it had to let go, by `partId/noteId`. */
+  /** Notes the guitar could not take with the others, and tied ones it could not hold where they are written on, by `partId/noteId`. */
   readonly omitted: readonly string[];
   /** The hand's shapes in time order, none longer than a bar. */
   readonly shapes: readonly GuitarShape[];
@@ -112,6 +112,8 @@ const COST = {position: 0.1, shift: 2, shiftAny: 4, open: 0.3, cut: 1.5};
 const HAND_SPAN = 4;
 /** Candidate shapes kept for each moment. */
 const KEEP = 8;
+/** Ways here kept for each moment, the cheapest: ties held at several places each have their own. */
+const KEEP_WAYS = 64;
 
 const keyOf = (part: Part, note: Note) => `${part.id}/${note.id}`;
 
@@ -258,7 +260,7 @@ function slurredPairs(score: Score): [string, string][] {
  * is kept on that note's string; and a slur joining two notes the arrangement
  * puts on one string, with none between them there, becomes a hammer-on or
  * pull-off. A tied note is one note held: all its parts have one place, and
- * what the hand cannot hold on to is let go.
+ * a part whose place is not free where it is written is let go.
  */
 export function arrangeForGuitar(score: Score, options: GuitarArrangementOptions = {}): GuitarArrangement {
   const tuning = [...(options.tuning ?? STANDARD_VIEW_TUNING)];
@@ -274,6 +276,15 @@ export function arrangeForGuitar(score: Score, options: GuitarArrangementOptions
   const ringsUntil = new Map<string, number>();
   const givenByTie = new Map<string, Place>();
   const ties = new Map<string, readonly string[]>();
+  const placeOf = (part: Part, note: Note): Place | undefined => authoredPlace(note.guitar, soundingMidi(part, note), tuning, frets);
+  /** The strings the score itself gives to the notes that start at a time, by note. */
+  const writtenAt = new Map<number, Map<string, number>>();
+  for (const part of score.parts) for (const note of part.notes) {
+    const place = isPitchedNote(note) && !note.grace ? placeOf(part, note) : undefined;
+    if (!place) continue;
+    const start = note.onsetQuarters.toFloat();
+    writtenAt.set(start, (writtenAt.get(start) ?? new Map<string, number>()).set(keyOf(part, note), place.string));
+  }
   for (const part of score.parts) {
     for (const chain of tieChains(part)) {
       const [first, ...rest] = chain.filter((note) => !note.grace);
@@ -283,9 +294,9 @@ export function arrangeForGuitar(score: Score, options: GuitarArrangementOptions
       const keys = [first, ...rest].map((note) => keyOf(part, note));
       for (const key of keys) ties.set(key, keys);
       for (const key of keys.slice(1)) heldFrom.set(key, head);
-      // A place the score writes on a later note of the tie is where all of it is held.
-      const written = rest.map((note) => authoredPlace(note.guitar, soundingMidi(part, note), tuning, frets)).find((place) => place);
-      if (written) givenByTie.set(head, written);
+      // A place the score writes on a later note of the tie is where all of it is held, unless it gives that string to another note where the tie begins.
+      const written = rest.map((note) => placeOf(part, note)).find((place) => place);
+      if (written && ![...writtenAt.get(first.onsetQuarters.toFloat()) ?? []].some(([key, string]) => key !== head && string === written.string)) givenByTie.set(head, written);
     }
     for (const note of part.notes) {
       if (!isPitchedNote(note) || note.grace) continue;
@@ -397,7 +408,7 @@ export function arrangeForGuitar(score: Score, options: GuitarArrangementOptions
       }
       row.push({...best, candidate, held: heldAfter(moment, candidate, earlier[best.from]?.held ?? none)});
     }
-    steps.push(row);
+    steps.push(row.length > KEEP_WAYS ? row.sort((a, b) => a.total - b.total).slice(0, KEEP_WAYS) : row);
   });
   const picks: number[] = Array(moments.length).fill(-1);
   if (moments.length) {
@@ -469,6 +480,19 @@ export function arrangeForGuitar(score: Score, options: GuitarArrangementOptions
     const next = shapes[index + 1];
     if (next) (shape as {endQuarters: number}).endQuarters = next.startQuarters;
   });
+  /** When each string is struck, in time order. */
+  const strikes = new Map<number, number[]>();
+  for (const moment of moments) for (const note of moment.notes) {
+    const place = note.struck ? positions.get(note.key) : undefined;
+    if (place) strikes.set(place.string, [...strikes.get(place.string) ?? [], moment.start]);
+  }
+  /** Whether a string is struck after `from` and by `now`. */
+  const struckSince = (string: number, from: number, now: number): boolean => {
+    const times = strikes.get(string) ?? [];
+    let low = 0, high = times.length;
+    while (low < high) { const middle = (low + high) >> 1; if (times[middle]! <= from + 1e-6) low = middle + 1; else high = middle; }
+    return low < times.length && times[low]! <= now;
+  };
   return {
     tuning,
     positions,
@@ -489,12 +513,17 @@ export function arrangeForGuitar(score: Score, options: GuitarArrangementOptions
       const byString = new Map<number, {position: GuitarPosition; struck: number}>();
       for (const key of sounding ?? notes.filter((note) => note.start <= now && now < note.end).map((note) => note.key)) {
         const tie = ties.get(key) ?? [key];
-        const parts = tie.flatMap((part) => positions.get(part) ?? positions.get(standsFor.get(part) ?? '') ?? []);
+        const placed = tie.map((part) => positions.get(part) ?? positions.get(standsFor.get(part) ?? ''));
+        // Let go of, a tie sounds no more, whatever is written of it after.
+        if (tie.some((part, index) => index > 0 && placed[0] && !placed[index] && (startOf.get(part) ?? Infinity) <= now)) continue;
+        const parts = placed.filter((part): part is GuitarPosition => part !== undefined);
         // A tie counts from where it was struck, and stands where its part of this moment is written.
         const struck = startOf.get(tie[0]!) ?? 0;
         const position = parts.filter((part) => part.startQuarters <= Math.max(now, struck + 1e-6)).pop();
-        const other = position && byString.get(position.string);
-        if (position && (!other || struck > other.struck || (struck === other.struck && position.startQuarters > other.position.startQuarters))) byString.set(position.string, {position, struck});
+        // Nor does a note whose string has been struck since.
+        if (!position || struckSince(position.string, struck, now)) continue;
+        const other = byString.get(position.string);
+        if (!other || struck > other.struck || (struck === other.struck && position.startQuarters > other.position.startQuarters)) byString.set(position.string, {position, struck});
       }
       return [...byString.values()].map(({position}) => position);
     },
