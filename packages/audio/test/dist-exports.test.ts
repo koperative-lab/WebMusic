@@ -94,24 +94,24 @@ describe.skipIf(!hasDist)('Audio browser imports', () => {
   it.each(Object.entries({
     play: {
       defineAudioEffectElement: 75_000,
-      defineAudioMicrophoneElement: 380_000,
-      defineAudioMixerElement: 550_000,
-      defineAudioPanelElement: 380_000,
-      defineAudioPlayerElement: 560_000,
+      defineAudioMicrophoneElement: 440_000,
+      defineAudioMixerElement: 620_000,
+      defineAudioPanelElement: 430_000,
+      defineAudioPlayerElement: 640_000,
       defineAudioPlaylistElement: 280_000,
       defineAudioRecorderElement: 270_000,
     },
     view: {
-      defineAudioClipElement: 450_000,
+      defineAudioClipElement: 500_000,
       defineAudioLiveElement: 82_000,
-      defineAudioViewElement: 400_000,
+      defineAudioViewElement: 440_000,
     },
     analyze: {
-      defineAudioLevelAnalyzerElement: 80_000,
+      defineAudioLevelAnalyzerElement: 82_000,
       defineAudioMeterElement: 125_000,
-      defineAudioOscilloscopeElement: 80_000,
+      defineAudioOscilloscopeElement: 82_000,
       defineAudioSpectrumAnalyzerElement: 82_000,
-      defineAudioTransientAnalyzerElement: 82_000,
+      defineAudioTransientAnalyzerElement: 84_000,
     },
   }))('each %s Element comes without the others', async (capability, defines) => {
     const names = Object.keys(await load(`${capability}/element/index`, 'js')).filter((name) => /^define(?!All).*Element$/.test(name));

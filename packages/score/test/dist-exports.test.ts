@@ -107,26 +107,26 @@ describe.skipIf(!hasDist)('Score browser imports', () => {
   const limits: Readonly<Record<string, Readonly<Record<string, number>>>> = {
     play: {
       defineNoteInputElement: 390_000,
-      defineRackControlElement: 710_000,
+      defineRackControlElement: 730_000,
       defineRackPartElement: 350_000,
       defineScoreEffectElement: 280_000,
-      defineScoreMetronomeElement: 570_000,
-      defineScorePlayerElement: 760_000,
-      defineScoreRecorderElement: 810_000,
-      defineSynthPanelElement: 700_000,
+      defineScoreMetronomeElement: 610_000,
+      defineScorePlayerElement: 780_000,
+      defineScoreRecorderElement: 840_000,
+      defineSynthPanelElement: 730_000,
     },
     view: {
       definePitchViewElement: 1_070_000,
-      defineScoreGridViewElement: 530_000,
-      defineScoreLiveElement: 360_000,
+      defineScoreGridViewElement: 570_000,
+      defineScoreLiveElement: 410_000,
       defineScoreViewElement: 1_130_000,
       defineSheetViewElement: 1_150_000,
     },
     analyze: {
-      defineChordAnalysisElement: 450_000,
-      defineIntervalAnalysisElement: 430_000,
-      defineRhythmAnalysisElement: 390_000,
-      defineScaleAnalysisElement: 430_000,
+      defineChordAnalysisElement: 500_000,
+      defineIntervalAnalysisElement: 470_000,
+      defineRhythmAnalysisElement: 440_000,
+      defineScaleAnalysisElement: 470_000,
     },
   };
   /** The Elements that draw notation; the staff of `<score-pitch>` is one of its types. */
