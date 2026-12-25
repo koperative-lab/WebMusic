@@ -121,8 +121,15 @@ is given:
 import * as Tone from 'tone';
 import {Sound} from '@webmusic/score/play/headless/instrument';
 
+// One Tone.Context for each AudioContext: each keeps a worker running.
+const toneContexts = new WeakMap<BaseAudioContext, Tone.Context>();
+function toneContextOf(context: AudioContext): Tone.Context {
+  if (!toneContexts.has(context)) toneContexts.set(context, new Tone.Context(context));
+  return toneContexts.get(context)!;
+}
+
 const lead = Sound.tone(
-  (context) => new Tone.PolySynth({context: new Tone.Context(context), voice: Tone.FMSynth}),
+  (context) => new Tone.PolySynth({context: toneContextOf(context), voice: Tone.FMSynth}),
   {kind: 'polyphonic'},
 );
 ```
@@ -203,7 +210,9 @@ from `region.from` seconds into the region at clock time `region.when` and
 at the Session's `rate` (1). A note under way at the region's end is cut
 there; velocities are scaled by `region.gain`. It returns the function that
 stops it, which cancels what is scheduled; the synth and the score are
-borrowed.
+borrowed. A SoundFont takes back no note it was given for later: such a note is
+let go as it starts, and stopping ends every note of the same pitch on that
+synth.
 
 ## Shared parameter controllers
 

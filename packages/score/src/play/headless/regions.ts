@@ -30,21 +30,38 @@ export function playScoreRegion(synth: HeadlessSynth, score: Score, region: Scor
   if (!timeline) { timeline = new ScoreTimeline(score); timelines.set(score, timeline); }
   const rate = region.rate && region.rate > 0 ? region.rate : 1;
   const from = region.offset + region.from, to = region.offset + region.duration;
-  const handles: unknown[] = [];
+  const given: {readonly midi: number; readonly onset: number; readonly handle: unknown}[] = [];
+  const letGo = (midi: number, handle: unknown, time: number): void => {
+    if (handle != null && synth.noteOffById) synth.noteOffById(handle, time);
+    else synth.noteOff?.(midi, time);
+  };
   for (const note of timeline.prepare()) {
     if (note.end <= from || note.start >= to) continue;
     const start = Math.max(note.start, from);
     const end = Math.min(note.end, to);
     const time = region.when + (start - from) / rate;
-    const velocity = Math.min(1, Math.max(0, (note.velocity > 1 ? note.velocity / 127 : note.velocity) * region.gain));
-    try { handles.push(synth.noteOn(note.midi, velocity, time, (end - start) / rate)); } catch { /* A synth that refuses one note plays the rest. */ }
+    const velocity = Math.min(127, Math.max(0, note.velocity * region.gain));
+    const length = (end - start) / rate;
+    try {
+      const handle = synth.noteOn(note.midi, velocity, time, length);
+      given.push({midi: note.midi, onset: time, handle});
+      // Not every synth ends a note by its length.
+      if (!synth.supportsScheduledDuration) letGo(note.midi, handle, time + length);
+    } catch { /* A synth that refuses one note plays the rest. */ }
   }
   let stopped = false;
   return () => {
     if (stopped) return;
     stopped = true;
-    for (const handle of handles) {
-      try { (synth.cancelScheduledNote ?? synth.noteOffById)?.call(synth, handle, 0); } catch { /* Already ended. */ }
+    for (const {midi, onset, handle} of given) {
+      try {
+        if (handle != null && synth.supportsScheduledCancellation && synth.cancelScheduledNote) synth.cancelScheduledNote(handle, 0);
+        else {
+          letGo(midi, handle, 0);
+          // A synth that knows its notes only by pitch takes none back: one still to come is let go as it starts.
+          if (handle == null) letGo(midi, handle, onset);
+        }
+      } catch { /* Already ended. */ }
     }
   };
 }

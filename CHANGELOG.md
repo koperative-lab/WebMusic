@@ -473,6 +473,8 @@ say what a host upgrading from `0.4.0` has to know.
 - `<score-pitch type="staff">` engraves the notes as the score writes them, and
   `<score-pitch type="fretboard">` shows the hand, one place for each note.
 - `<score-scale>` draws without a `tonic`.
+- `ScorePlayer` gives the notes of one chord the same `time` also on a synth that
+  cannot take back a scheduled note. For the later notes it is up to 50 ms ago.
 - In an editable `<score-sheet>` a finger drags the notehead it lands on, and
   scrolls from anywhere else.
 - An arrow key moves the seek bar of `<score-player>` by a twentieth, with Shift

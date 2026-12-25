@@ -5,6 +5,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ModuleAudioEnvironment, ModuleContext, NoteOutputPort, type NoteEvent} from '@webmusic/kernel/module';
 import {Duration, MeasureId, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '../../src/core';
+import {playScoreRegion} from '../../src/play/headless/regions';
 import {ScorePlayer} from '../../src/play/headless/score-player';
 import {LiveNotes} from '../../src/play/headless/internal/live-notes';
 import {renderScoreToBuffer} from '../../src/play/headless/render';
@@ -192,6 +193,26 @@ describe('a monophonic instrument of Tone.js', () => {
     expect(calls.filter(call => call.startsWith('+') && call !== '+61@0.5')).toEqual(['+60@0.1']);
     expect(level()).toBeLessThan(0.001);
     expect(vi.getTimerCount()).toBeLessThanOrEqual(1); // Tone's own.
+  });
+
+  it('strikes nothing whose whole length passed while the page stood still', () => {
+    const {sound, calls} = mono();
+    for (const index of [0, 1, 2]) sound.noteOn(60 + index, 100, 0.2 + index * 0.1, 0.08);
+    sound.noteOn(72, 100, 0.5, Infinity);
+    audio.currentTime = 1;
+    vi.advanceTimersByTime(1000);
+    expect(calls).toEqual(['+72@1']);
+  });
+
+  it('fades a note out at its own pitch when the next, already given, is withdrawn', () => {
+    const {synth, sound} = mono();
+    sound.noteOn(60, 100, 0.1, 0.35);
+    sound.noteOn(72, 100, 0.5, 0.35);
+    until(0.47);
+    expect(synth.frequency.getValueAtTime(0.51)).toBeCloseTo(523.25, 1);
+    for (const midi of [60, 72]) sound.noteOff(midi, 0.47);
+    until(0.6);
+    expect(synth.frequency.getValueAtTime(0.51)).toBeCloseTo(261.63, 1);
   });
 
   it('sends velocity as 0 to 1, and a time of 0 as 0', () => {
@@ -594,6 +615,50 @@ describe('played by the project', () => {
     expect(calls.map(call => call.replace(/@(.*)/, (_all, time) => `@${Math.round(Number(time) * 10) / 10}`)).sort()).toEqual([...expected].sort());
     expect(failed).not.toHaveBeenCalled();
     player.dispose();
+  });
+
+  it('keeps the first note of a chord while a listener takes its time', async () => {
+    const {sound, calls, disconnect} = mono();
+    disconnect();
+    const player = new ScorePlayer(unison(), {audioContext: audio.native, synth: sound});
+    player.on('noteOn', () => { audio.currentTime += 0.003; });
+    await player.play();
+    for (let step = 0; step < 60; step++) { audio.currentTime += 0.01; await vi.advanceTimersByTimeAsync(10); }
+    expect(calls.filter(call => call.startsWith('+'))).toHaveLength(1);
+    player.dispose();
+  });
+
+  it('ends the notes of a region at their length and at its end, at the velocity of the score', () => {
+    const {synth, sound, voices, calls} = poly(), attack = vi.spyOn(synth, 'triggerAttack');
+    playScoreRegion(sound, unison(), {when: 0.1, from: 0, offset: 0, duration: 0.8, gain: 0.5});
+    until(2);
+    expect(calls).toEqual(['+60@0.1', '+60@0.1', '-60@0.6', '-60@0.9']);
+    expect(attack.mock.calls[0]![2]).toBeCloseTo(80 * 0.5 / 127, 5);
+    expect(voices()).toBe(0);
+  });
+
+  it('stops a region: before its start nothing sounds, and after it all is let go', () => {
+    const {sound, voices, calls} = poly(), region = {from: 0, offset: 0, duration: 2, gain: 1};
+    playScoreRegion(sound, unison(), {when: 0.5, ...region})();
+    until(1);
+    expect(calls).toEqual([]);
+    const stop = playScoreRegion(sound, unison(), {when: 1.1, ...region});
+    until(1.3);
+    stop();
+    until(4);
+    expect(calls).toEqual(['+60@1.1', '+60@1.1', '-60@1.3', '-60@1.3']);
+    expect(voices()).toBe(0);
+  });
+
+  it('ends a region on a synth that knows its notes only by pitch', () => {
+    const calls: string[] = [], synth = {
+      noteOn: (midi: number, _velocity: number, time: number) => { calls.push(`+${midi}@${time}`); },
+      noteOff: (midi: number, time: number) => { calls.push(`-${midi}@${time}`); },
+    };
+    const stop = playScoreRegion(synth, unison(), {when: 1, from: 0, offset: 1, duration: 0.25, gain: 1});
+    expect(calls).toEqual(['+62@1', '-62@1.25']);
+    stop();
+    expect(calls.slice(2)).toEqual(['-62@0', '-62@1']);
   });
 
   it.each([['monophonic', mono], ['polyphonic', poly], ['sampler', sampler]] as const)('is silenced by a disconnected producer with notes ahead: %s', (_, setup) => {

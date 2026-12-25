@@ -19,6 +19,9 @@ type Timer = ReturnType<typeof setTimeout>;
  */
 const SUSPENDED_RECHECK_MS = 25;
 
+/** Notes of one onset that a timer starts within this time of the first are given its time. */
+const CHORD_SPREAD_SECONDS = 0.05;
+
 /** With less than this left, in nominal seconds, a piece is at its end: a place counted at another rate misses it by a rounding. */
 const AT_END = 1e-6;
 
@@ -144,6 +147,8 @@ export class ScorePlayerScheduler {
   private startGeneration = 0;
   /** Invalidates synchronous scheduling work when extension callbacks re-enter. */
   private transportRevision = 0;
+  /** The onset a timer started last: where in the score, in which pass, when on the audio clock, and at which position. */
+  private chord?: {readonly onset: number; readonly revision: number; readonly time: number; readonly position: number};
 
   /** @internal Lets the event owner discard a superseded cursor notification. */
   get revision(): number {
@@ -925,12 +930,19 @@ export class ScorePlayerScheduler {
 
     // A JIT timer can wake after the intended onset. Keep the original logical
     // endpoint by passing only the remaining gate; never invent a 10ms tail.
-    const durationSeconds = (end - actualStart) / this.transport.rate;
-    const audioStart = context.currentTime;
+    const now = context.currentTime;
+    // The notes of a chord start one after another, and a listener of the first
+    // may take a while. All of them are given the time of the first, so that a
+    // synth with one voice can tell a chord from notes that follow each other.
+    let chord = this.chord;
+    if (chord?.onset !== record.start || chord.revision !== this.transportRevision || now - chord.time > CHORD_SPREAD_SECONDS) {
+      chord = this.chord = {onset: record.start, revision: this.transportRevision, time: now, position: actualStart};
+    }
+    const durationSeconds = (end - chord.position) / this.transport.rate;
     let handle: unknown;
     try {
-      handle = synth.noteOn(record.entry.midi, record.entry.velocity, audioStart, durationSeconds);
-      this.announce(record.entry, audioStart, durationSeconds, actualStart);
+      handle = synth.noteOn(record.entry.midi, record.entry.velocity, chord.time, durationSeconds);
+      this.announce(record.entry, chord.time, durationSeconds, chord.position);
     } catch (error) {
       this.reportOperationError('noteOn', error);
       // A third-party synth must not leave the transport permanently playing.
@@ -947,7 +959,7 @@ export class ScorePlayerScheduler {
         synth,
         record.entry.midi,
         handle,
-        audioStart,
+        now,
         false,
       );
       return;
@@ -957,7 +969,7 @@ export class ScorePlayerScheduler {
     record.started = true;
     record.voiceId = voiceId;
     this.activeVoices.set(voiceId, {midi: record.entry.midi, handle, synth});
-    this.scheduleOff(record, audioStart, nominalNow);
+    this.scheduleOff(record, now, nominalNow);
     this.host.onNoteOn(record.entry.note, {id: voiceId, entry: record.entry});
   }
 

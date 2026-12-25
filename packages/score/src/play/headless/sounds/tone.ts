@@ -20,6 +20,8 @@ export interface ToneInstruments {
   monophonic: ToneInstrumentBase & {
     triggerAttack(frequency: number, time?: number, velocity?: number): unknown;
     triggerRelease(time?: number): unknown;
+    readonly frequency?: {cancelScheduledValues?(time: number): unknown};
+    readonly portamento?: unknown;
     readonly releaseAll?: never;
     /** A NoiseSynth plays no pitch: use `Sound.noise()`, or `Sound.custom()` around it. */
     readonly noise?: never;
@@ -145,7 +147,8 @@ export class ToneSoundBackend<K extends ToneInstrumentKind, I extends ToneInstru
       if (raw !== undefined && raw !== context) {
         throw new Error('Sound.tone: this instrument belongs to another AudioContext than its player. ' +
           'Pass a function that makes it in the context it is given: ' +
-          `Sound.tone((context) => new Tone.Synth({context: new Tone.Context(context)}), {kind: '${kind}'}).`);
+          `Sound.tone((context) => new Tone.Synth({context: toneContextOf(context)}), {kind: '${kind}'}), ` +
+          'where toneContextOf keeps one new Tone.Context(context) for each AudioContext.');
       }
       if (instrument.disposed) {
         throw new Error('Sound.tone: this instrument has been disposed. A function given to Sound.tone makes a new one for each connection.');
@@ -272,7 +275,9 @@ export class ToneSoundBackend<K extends ToneInstrumentKind, I extends ToneInstru
     // Later than the last attack Tone.js still has. One that is handed over again only has to be later than its own.
     const before = last?.waiting && strike.at !== undefined ? strike.at : last?.at;
     const at = Math.max(strike.onset, this.context.currentTime, before === undefined ? 0 : before + STEP_SECONDS);
-    if (strike.end <= at) { this.release(strike); return; }
+    // Its end has passed, or its whole length: a page that stood still strikes nothing after the event.
+    const missed = strike.at === undefined && strike.planned > strike.onset && strike.planned <= this.context.currentTime;
+    if (strike.end <= at || missed) { this.release(strike); return; }
     if (kind === 'sampler' && !this.offline) {
       const held = this.sharing(strike);
       if (held.every(other => other.planned <= at + STEP_SECONDS)) {
@@ -296,9 +301,14 @@ export class ToneSoundBackend<K extends ToneInstrumentKind, I extends ToneInstru
     // A key of a Sampler sounds until its last strike is let go.
     if (kind === 'sampler' && others.some(other => other.at! <= at)) return;
     // Tone.js drops what the voice was given for later: it is handed over again.
-    for (const other of others) if (other.at! > at) other.waiting = true;
-    if (kind === 'monophonic') (instrument as ToneInstruments['monophonic']).triggerRelease(at);
-    else (instrument as ToneInstruments['polyphonic']).triggerRelease(strike.frequency, at);
+    const taken = others.filter(other => other.at! > at);
+    for (const other of taken) other.waiting = true;
+    if (kind === 'monophonic') {
+      const voice = instrument as ToneInstruments['monophonic'];
+      voice.triggerRelease(at);
+      // It keeps their pitch, which the note that fades out would take. A glide is left alone: it may have begun before.
+      if (taken.length && !voice.portamento) voice.frequency?.cancelScheduledValues?.(Math.min(...taken.map(other => other.at!)));
+    } else (instrument as ToneInstruments['polyphonic']).triggerRelease(strike.frequency, at);
   }
 
   /** The other strikes given to Tone.js that a release of this one ends too: all of one voice, and those of one key of a Sampler. */
