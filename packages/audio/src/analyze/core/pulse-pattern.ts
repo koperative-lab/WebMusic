@@ -65,18 +65,6 @@ export function crossRhythmPattern(notes: Pulse[]): PulsePattern | undefined {
   }
 }
 
-// Half-beat intervals should account for most of the opening before
-// using them to distinguish paired notes from groups of three. Check
-// individual gaps so a few long gaps cannot move the average.
-export function pairedOpening(notes: Pulse[], period: number) {
-  if (notes.length < 13) return false;
-  let pairs = 0;
-  for (let i = 1; i <= 12; i++) {
-    if (Math.abs(2 * (notes[i].time - notes[i - 1].time) / period - 1) < .16) pairs++;
-  }
-  return pairs >= 8;
-}
-
 // An even run of notes can keep a four-subdivision clock alive after
 // the performer switches to three. Two lower attacks must bracket six
 // subdivisions. Confirm the proposed beat against four earlier intervals

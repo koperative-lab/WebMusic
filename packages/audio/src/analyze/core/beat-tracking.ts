@@ -1,4 +1,4 @@
-import {accentPattern, bassPulsePattern, crossRhythmPattern, denseBassPattern, dividesInThirds, pairedOpening, ternaryPeriod, type PulsePattern} from './pulse-pattern';
+import {accentPattern, bassPulsePattern, crossRhythmPattern, denseBassPattern, dividesInThirds, ternaryPeriod, type PulsePattern} from './pulse-pattern';
 import {accentPeriod, attackProfile, interleavedPeriod, lagSupport, type AttackProfile} from './pulse-lags';
 import {normalizePulseLevels, type Pulse} from './tempo-onsets';
 
@@ -313,35 +313,6 @@ function tripletCorrection(pulses: Pulse[], current: number) {
   if (peak && peak.clarity > .72 && Math.abs(peak.period / triple - 1) < .06) {
     return {...peak, spacing: local.spacing, attack: local.attack, clustered: false, rapid: 0};
   }
-}
-
-// A short run of evenly spaced strong attacks can mark every second
-// or third beat. Before the first lock, ask whether the quieter notes
-// support a more complete path. Compare both on the same unfiltered
-// history, with a full clarity score for the original interpretation.
-export function finerOpening(pulses: Pulse[], period: number) {
-  if (pulses.length < 16 || pulses.length > 64 || pulses.some(p => p.broadband)) return;
-  const line = pulses.map(p => ({...p}));
-  normalizePulseLevels(line);
-  const profile = attackProfile(line, line.map(emphasis));
-  if (profile.upper >= .2 || profile.crowded >= .46) return;
-  const other = dominantPeriod(line, 0, Infinity, {period: 0, opening: true});
-  if (!other || other.anchors || other.clarity < .65) return;
-  // The same beat may span two opening notes and then three shorter
-  // ones. Both groups must support that lag before trying the 3:2 path.
-  const last = line.length - 1;
-  const regroup = Math.abs(1.5 * other.period / period - 1) < .09 && other.clarity >= .82 &&
-    pairedOpening(line, other.period) && Math.abs((line[last].time - line[last - 3].time) / other.period - 1) < .12;
-  if (!regroup && (![2, 3].some(n => Math.abs(n * other.period / period - 1) < .1) ||
-      Math.abs(profile.spacing / other.period - 1) > .16)) return;
-  // There must still be subdivisions on the faster path. A lone
-  // run of even notes does not resolve the ambiguity by itself.
-  const faster = trackSection(line, other, 0, Infinity);
-  if (!faster || 2 * faster.path.length > pulses.length || faster.confidence < .28 ||
-      faster.path.filter(b => b.accent).length < 6 ||
-      pulses[pulses.length - 1].time - faster.path[faster.path.length - 1].time > .75 * other.period) return;
-  const prior = trackSection(line, {period, clarity: 1}, 0, Infinity);
-  if (!prior || faster.confidence > 1.25 * prior.confidence) return {period: other.period, section: faster};
 }
 
 // Read unfiltered onsets independently of the live beat path. Never

@@ -116,9 +116,9 @@ export class StreamingBeats {
   /**
    * Hears an attack. A silent room has attacks too, but few of them are clear, and they do not come back
    * like those of music. Until enough speaks for music, the attacks of the last seconds wait, and are
-   * then heard together.
+   * then heard together. An `awaited` one is known to be the next beat although it comes late.
    */
-  accept(pulse: Pulse) {
+  accept(pulse: Pulse, awaited = false) {
     const {recent} = this, {time, aboveFloor = Infinity} = pulse;
     // The evidence wears off within seconds. One loud noise is no music, and one very faint attack
     // between clear notes is no sign that it is over.
@@ -134,7 +134,7 @@ export class StreamingBeats {
     // Hits that stand out from the ripples of a held chord are heard alone.
     const hits = this.evidence < 1 && standOut(recent);
     const least = hits ? Math.min(...hits.map(p => p.strength)) : .01 * Math.max(...unheard.map(p => p.strength));
-    for (const p of unheard) if (p.strength >= least) this.follow(p);
+    for (const p of unheard) if (p.strength >= least) this.follow(p, awaited && p === pulse);
   }
 
   private isMusic(pulse: Pulse) {
@@ -159,14 +159,14 @@ export class StreamingBeats {
     return !!(evenRun(recent, 20) || standOut(recent)) || comesBack(recent, this.minBpm, this.maxBpm);
   }
 
-  private follow(pulse: Pulse) {
+  private follow(pulse: Pulse, awaited: boolean) {
     // The loudness halves in half a second, so that a passage that turns quiet is followed.
     this.loudness *= this.loudness && 2 ** (2 * (this.heardAt - pulse.time));
     this.heardAt = pulse.time;
     // Between the notes the room goes on. What is far weaker than them and no clearer than noise moves no beat.
     const noise = pulse.strength < .04 * this.loudness && (pulse.aboveFloor ?? Infinity) < CLEAR;
     this.loudness = Math.max(this.loudness, pulse.strength);
-    if (!noise) this.played.accept(pulse);
+    if (!noise) this.played.accept(pulse, awaited);
     const from = this.level.accept(pulse, this.played);
     if (from !== undefined && !(this.played.since >= from && this.played.period)) this.played = this.newFollower();
     this.tracked ||= this.heard.beats.length > 0;

@@ -115,7 +115,9 @@ export class MetricalLevel implements FollowedPulse {
     }
     if (notes.length < 2) return false;
     const pause = pulse.time - notes[notes.length - 1].time;
-    return pause > Math.max(2, 3 * played.period) && Math.abs(pause / this.pause - 1) > .15;
+    // One or two notes that a slow line leaves out are no rest.
+    const step = median(gaps(notes.slice(-6)));
+    return pause > Math.max(2, 3 * (played.period || Math.min(step, 2))) && Math.abs(pause / this.pause - 1) > .15;
   }
 
   private leave() {
@@ -354,9 +356,19 @@ function weigh(notes: Pulse[], minBpm: number, maxBpm: number): Evidence | undef
   const value = (period: number) =>
     support(period) * preference(period) * Math.exp(-.5 * (Math.log2(rate * period / 2) / 3) ** 2);
   let best = 0, most = 0;
-  for (let period = Math.max(.14, 60 / maxBpm); period <= Math.min(2.4, 60 / minBpm); period *= 1.006) {
+  const shortest = Math.max(.14, 60 / maxBpm), longest = Math.min(2.4, 60 / minBpm);
+  for (let period = shortest; period <= longest; period *= 1.006) {
     const x = value(period);
     if (x > most) { most = x; best = period; }
+  }
+  // Even notes over a bass come back after two or three of them as well as after the beat. The low notes
+  // come back with the beat alone.
+  const rivals = [2 / 3, 3 / 4, 4 / 3, 3 / 2].map(q => strongest(value, q * best))
+    .filter(r => r.value > .75 * most && r.period >= shortest && r.period <= longest);
+  const lows = rivals.length && tempogram(line.map(p => ({...p, strength: p.strength * p.bass})));
+  if (lows) {
+    const below = (period: number) => strongest(p => supportOf(lows, p), period).value, own = below(best);
+    for (const r of rivals.sort((a, b) => a.value - b.value)) if (below(r.period) > 1.5 * own + .1) best = r.period;
   }
   if (!best || .75 * span < 5 * best) return;
   return {line, best, layered, drums, needed: layered ? .35 + .8 / span : .4 + 1.6 / span, support, value};
