@@ -102,7 +102,6 @@ MIDI uses chosen/inferred spelling and exposes that limitation.
 `projectBasicInspection()` likewise requires `chordGrouping: 'beat'` to opt in.
 The Element passes its beat default explicitly. Result and span metadata name
 the grouping, and source evidence preserves original note onsets and offsets.
-Grouping is independent of the visible `window` in seconds.
 
 Rhythm uses one denominator unit for simple 2/3/4 meters and groups of three
 for 6/9/12 compound meters. Beat-grouped chords use the same pulse definition.
@@ -225,9 +224,7 @@ parameter catalog and real one-player demo. All four load the existing
 meter; no substitute teaching score or generated notes are used in the demos.
 Scale starts with an explicit E-major reference, not a key estimate. Exact
 synthetic theory cases remain test fixtures rather than replacements for the
-demo piece. All four demos start with a one-second viewport to leave room for
-written notes and full chord labels. These viewport choices
-do not change analysis grouping. Copy includes the actual source and Reset restores initial
+demo piece. Copy includes the actual source and Reset restores initial
 attributes. Optional supporting views belong to the family composition example.
 
 ## Acceptance

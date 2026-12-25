@@ -98,9 +98,10 @@ participant's operation goes to `onOperationError(operation, error)`.
 
 Mappings are affine. Arbitrary rubato or nonlinear score-to-recording
 alignment is not implemented; derive a constant offset and scale from the
-conversions below. Loop wrap is detected on a tick, not at the sample.
-[The shared-clock design](SHARED-CLOCK-INJECTION.md) states the
-loop, lookahead, latency and tail boundaries.
+conversions below. Native participants place each pass of a loop ahead; the wrap
+of one that only follows commands, such as a stream, is approximate.
+[The shared-clock design](SHARED-CLOCK-INJECTION.md#continuous-time-and-loops)
+states the loop, lookahead, latency and tail boundaries.
 
 ## 4. Conversions and their limits
 

@@ -53,12 +53,12 @@ lends to Elements through `.editor` (DEC-057). Kernel's generic
 `observeElementSource` adapts that explicit object in the browser layer. The
 existing React adapters do not yet wrap editing.
 
-Staff input uses a separate View Headless controller over the same Core editor
-port. Its renderer adapts the existing scrolling staff geometry and owns local
-focus. The `enter-notation` command belongs to the editor's operations and completes a chosen
-voice/staff measure with real rests; it does not depend on renderer projections.
-Staff and piano roll share content/history while keeping cursor and input
-settings local. DEC-054 and the editing design own the supported notation subset.
+`<score-grid>` and `<score-sheet>` share an editor's content and history and keep
+cursor and input settings local. The `enter-notation` command belongs to the
+editor's operations and completes a chosen voice/staff measure with real rests; it
+does not depend on renderer projections. DEC-054 and the
+[editing design](../../.agents/design/EDIT-COMPONENTS.md) own the supported
+notation subset.
 
 ---
 
@@ -357,9 +357,10 @@ a separate per-component adapter module is not an architectural layer here.
 
 Composition contracts are explicit in
 [element-composition-policy.mjs](../../scripts/element-composition-policy.mjs).
-Play retains five interactive roles: `<score-player>`, `<score-synth-panel>`,
-`<score-rack-control>`, `<score-note-input>` and `<score-recorder>`.
-`<score-rack-part>` is a nonvisual declaration, not another player. One transport
+Play's interactive tags are `<score-player>`, `<score-synth-panel>`,
+`<score-rack-control>`, `<score-note-input>`, `<score-recorder>` and
+`<score-metronome>`. `<score-rack-part>` and `<score-effect>` are nonvisual
+declarations, not other players. One transport
 supports a native Score, a borrowed Rack or a borrowed Headless
 `PlayerController`; built-in facades share seek/readback without adding a clock.
 Borrowed controllers retain their rate and are not disposed on unmount.
@@ -406,8 +407,10 @@ pins it (`play/headless/playerlike-contract.ts`,
 are imported from a public entry solely so the reachability gate sees them;
 drift fails `typecheck`.
 
-Current kernel surface Score consumes: `/element`, `/worker`, `/tick`,
-`/effect`, `/transport`, `/player`, `/meter`, `/audio-context`, `/events`.
+Score takes most from Kernel's `/module`, which its modules and ports are made of,
+then from `/element`, `/session`, `/audio-context` and `/effect`. The
+[package policy](../../scripts/package-policy.mjs) says which entries each of its
+own may import.
 
 ---
 
@@ -459,7 +462,7 @@ Architecture has several executable authorities, not one policy file:
 |---|---|
 | Public entries, dependencies, capability DAG, required layers, DOM-free/optional-peer reachability and side effects | [package-policy.mjs](../../scripts/package-policy.mjs) |
 | Each Element's presenter composition and behavior-only exceptions | [element-composition-policy.mjs](../../scripts/element-composition-policy.mjs) |
-| AST rules, `EXPECTED_ELEMENTS`, `uiPresenterClassPolicy`, TypeScript references and graph checks | [check-architecture.mjs](../../scripts/check-architecture.mjs) |
+| AST rules, the level of each UI Kit entry (`uiEntryLevelPolicy`), TypeScript references and graph checks | [check-architecture.mjs](../../scripts/check-architecture.mjs) |
 | Installed exports, dependencies and runtime artifacts | [package.json](package.json), [tsup.config.mjs](tsup.config.mjs), package-export checks |
 
 The gate checks type-only and dynamic capability edges, code-only layers, private

@@ -327,7 +327,7 @@ These objects release only their own subscriptions and never own playback.
 (the editable piano-roll grid) and `mountScoreSheet` (engraved pages with
 notation editing).
 
-The Component entry provides three composable tags:
+The Component entry provides five composable tags:
 
 ```ts
 import {defineAllScoreViewElements} from '@webmusic/score/view/element';
@@ -343,9 +343,11 @@ defineAllScoreViewElements();
 - **`<score-view>`** selects `piano-roll` (default), `staff`, `waterfall` or `tab`.
   It resolves explicit `.score`, then `src`, then the selected player's score.
   Type changes reuse that data. Only `staff` draws score annotations
-  (`show-annotations`, default true). For a navigation map or a static
+  (`show-annotations`, default false). For a navigation map or a static
   preview, compose Headless `createScoreMapView` with `@webmusic/ui/timeline`,
   or the `/view/render` thumbnail renderer.
+- **`<score-grid>`** draws the score on a piano-roll grid as a DAW does. With a
+  borrowed `.editor` and `editable` its notes are drawn, moved, resized and deleted.
 - **`<score-pitch>`** selects `keyboard` (default), current-pitch `staff` or
   `fretboard`. It borrows held notes through `player` (or legacy `source`), owns
   no Score, and sends no note or transport commands. Type changes retain activity.
@@ -563,8 +565,8 @@ lfo.dispose();               // final cleanup; the borrowed target is untouched
 ```
 
 `createLfoController()` is the equivalent factory. The controller also exposes
-`snapshot()`, `subscribe()`, `setRunning()`, `setTarget()` and the pure
-`lfoWave()` helper. Defaults are sine, 1 Hz, depth `0.6`, phase `0` and stopped;
+`snapshot()`, `subscribe()`, `setRunning()` and `setTarget()`; the pure
+`lfoWave()` helper is exported by `@webmusic/score/play`. Defaults are sine, 1 Hz, depth `0.6`, phase `0` and stopped;
 rate is normalized to `0.05…12` Hz and depth to `0…1`.
 
 ### Drivers
