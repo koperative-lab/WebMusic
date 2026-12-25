@@ -34,6 +34,8 @@ const STANDING_SECONDS = 0.35;
  */
 const WEBKIT = {LATENCY: 0.25, LEAD: 0.18, SETTLING: 0.65, BEHIND: 0.095, JUMP: 0.05, ASTRAY: 1};
 const CHROMIUM_AHEAD = 0.022;
+/** How long the gate of a paused stream takes to close, in seconds: too short to be heard as a sound, long enough not to click. */
+const CLOSING_SECONDS = 0.01;
 /** How often WebKit is told to play again while its clock stands, and after how many milliseconds each. */
 const INSIST = {TIMES: 20, MS: 50};
 /** Whether this is the browser whose media elements alone have such a member. */
@@ -86,6 +88,17 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
   media.src = sourceUrl;
   // A place that an element was given before it knew its file stays with it, for the next file as well.
   if (spare) media.currentTime = 0;
+  // Faster than 1, WebKit's graph repeats the last quarter of a second for a second
+  // and more after a pause. The gate stays connected, so that this runs out unheard
+  // and is not kept for the next start.
+  let gate: GainNode | undefined;
+  const setGate = (open: boolean) => {
+    if (!gate) return;
+    const {gain} = gate, at = context.currentTime;
+    gain.cancelScheduledValues(at);
+    gain.setValueAtTime(open ? 1 : gain.value, at);
+    if (!open) gain.linearRampToValueAtTime(0, at + CLOSING_SECONDS);
+  };
   let endedListener: (() => void) | null = null;
   let errorListener: ((error: unknown) => void) | null = null;
   let disposed = false;
@@ -205,6 +218,7 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
     if (webkit && heard !== undefined && heard !== media.currentTime) media.currentTime = heard;
     begin(heard ?? media.currentTime);
     heard = undefined;
+    setGate(true);
     const started = media.play() as Promise<void> | undefined;
     void started?.then(() => {
       stage.granted = true;
@@ -354,6 +368,8 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
       clearTimeout(draining);
       held = false;
       stand();
+      // What has played out is only told to pause once more, and its last sound may still be on its way.
+      if (!media.ended) setGate(false);
     },
     connect(destination: AudioNode) {
       const online = context as BaseAudioContext & {
@@ -365,10 +381,15 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
         throw new Error("Streaming playback requires an online AudioContext");
       }
       stage.node ??= online.createMediaElementSource(media);
-      stage.node.connect(destination);
+      if (webkit) {
+        gate ??= context.createGain();
+        stage.node.connect(gate);
+        gate.connect(destination);
+      } else stage.node.connect(destination);
     },
     disconnect() {
       stage.node?.disconnect();
+      gate?.disconnect();
     },
     dispose() {
       if (disposed) return;

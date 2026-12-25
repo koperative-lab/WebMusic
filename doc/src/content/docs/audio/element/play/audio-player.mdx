@@ -131,8 +131,8 @@ document or a borrowed queue. It starts at zero, whatever the last one was doing
 
 A borrowed player or queue that has been played before brings its own place along.
 Commands that follow in the same turn are meant for the next source, in any order,
-so a chain of songs needs no waiting (only a document takes `play()` after its
-[first applied revision](#document-composition)):
+so a chain of songs needs no waiting. Only a document takes `play()`
+[once its revision is applied](#document-composition), and rejects it before:
 
 ```ts
 import type { AudioPlayerElement } from '@webmusic/audio/play/element';
@@ -280,6 +280,22 @@ attachment are errors: `.documentBinding.status` is `error` and
 status, and is removed when `.editor` is undefined. The host emits
 `webaudio:documentstatechange` for every binding change.
 
+A document is prepared when it is assigned, and again when the player is put back
+into the page or moved to another parent. `play()` rejects until that is done, also
+for a document that has played before, and nothing starts by itself afterwards.
+Wait for the revision first:
+
+```ts
+import type { AudioClipEditor } from '@webmusic/audio/view/headless';
+import type { AudioPlayerElement } from '@webmusic/audio/play/element';
+
+async function moveAndPlay(player: AudioPlayerElement, editor: AudioClipEditor, parent: HTMLElement) {
+  parent.append(player);
+  const { status } = await player.waitForDocumentRevision(editor.getSnapshot());
+  if (status === 'applied') await player.play();
+}
+```
+
 Each edit pauses the Session the document plays in, also one it shares, and
 applies a new revision without creating an AudioContext. The playhead stays
 where that Session stands, also when the edit has moved what was heard there.
@@ -380,8 +396,9 @@ do everything a decoded clip does.
   first is one. Use `buffer` for a loop without a gap. The server must answer requests
   for a part of the file (HTTP ranges): from one that does not, Chrome starts any
   `<audio>` over at a seek.
-- **Rate.** Safari plays a stream unevenly at any `rate` but 1. Use `buffer` or
-  `stretch` there.
+- **Rate.** Safari plays a stream unevenly at any `rate` but 1: the sound skips or
+  has gaps, and what is heard can be half a second or more from `.seconds`. A play
+  soon after a pause can repeat up to 0.3 s. Use `buffer` or `stretch` there.
 - **End.** `webaudio:end` comes when the stream itself has ended, not when the length
   it told is reached, so its last sound is never cut off. In a loop that takes it
   back it does not come, as with a decoded clip.

@@ -176,7 +176,8 @@ dry (`waiting`), be heard later than it was asked (`latency`, `position`), need 
 user's press (`unlock`) and fail in the middle (`onerror`). `<audio-player>` brings
 an adapter over an `<audio>` element that has them all, corrects the media clock by
 what each browser is known to be away from its sound, and stops the element with its
-context, where most browsers would let it play on unheard.
+context, where most browsers would let it play on unheard. In Safari it also closes a
+gain behind a paused element: at a rate above 1 its sound would go on for a second or two.
 
 A media element's own clock stands or jumps for up to half a second after a start, in
 Safari for a second and more after a move to a place that has not loaded, and every

@@ -136,6 +136,7 @@ fields into public API.
 | --- | --- | --- |
 | `isRecording` | boolean | Whether recording is active; there is no recording getter. |
 | `level` | number | Latest linear RMS across retained channels, initially zero. |
+| `outputPort` | AudioOutputPort or undefined | The microphone as a source for an effect, mixer or analyser, from `start()` until `stop()` or disposal; it has no default route. The same port as `output` of `.module`. |
 | `inputAnalyser` | AnalyserNode or undefined | Borrowed read access to the live tap during capture; unavailable before start/after cleanup. |
 
 **Events**

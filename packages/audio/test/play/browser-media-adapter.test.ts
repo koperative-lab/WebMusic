@@ -41,8 +41,11 @@ class Media extends EventTarget {
 
 const context = () => {
   const node = {connect: vi.fn(), disconnect: vi.fn()};
-  return Object.assign(new EventTarget(), {currentTime: 5, state: 'running', node, createMediaElementSource: vi.fn(() => node)}) as unknown as BaseAudioContext & {
-    currentTime: number; state: string; node: typeof node; createMediaElementSource: ReturnType<typeof vi.fn>};
+  /** A gain that is at once where its last command leads. */
+  const lead = (value: number) => { gate.gain.value = value; };
+  const gate = {connect: vi.fn(), disconnect: vi.fn(), gain: {value: 1, cancelScheduledValues: vi.fn(), setValueAtTime: vi.fn(lead), linearRampToValueAtTime: vi.fn(lead)}};
+  return Object.assign(new EventTarget(), {currentTime: 5, state: 'running', node, gate, createMediaElementSource: vi.fn(() => node), createGain: vi.fn(() => gate)}) as unknown as BaseAudioContext & {
+    currentTime: number; state: string; node: typeof node; gate: typeof gate; createMediaElementSource: ReturnType<typeof vi.fn>};
 };
 const settle = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
 
@@ -414,6 +417,54 @@ describe('the browser adapter of a streamed clip', () => {
     expect(adapter.position).toBe(3);
     media.run(12.1);
     expect([adapter.position, media.moves]).toEqual([expect.closeTo(12.195, 5), [20, 20, 3, 3]]);
+    adapter.dispose!();
+  });
+
+  it('is silent in WebKit once it is paused, whose graph sounds on, and heard again with the next start', async () => {
+    pressed = true;
+    browser('webkitShowPlaybackTargetPicker');
+    const ctx = context(), out = {} as AudioNode, adapter = browserMediaAdapterFactory(ctx, '/a.mp3'), media = elements[0]!;
+    adapter.connect(out);
+    expect(ctx.node.connect.mock.calls).toEqual([[ctx.gate]]);
+    expect(ctx.gate.connect.mock.calls).toEqual([[out]]);
+    media.say('canplay', {readyState: 3, duration: 40});
+    // Neither the grant nor a wait closes it.
+    adapter.unlock!();
+    await adapter.play();
+    expect(ctx.gate.gain.value).toBe(1);
+    adapter.pause();
+    expect(ctx.gate.gain.value).toBe(0);
+    // Without a click, and at once.
+    expect(ctx.gate.gain.linearRampToValueAtTime.mock.calls).toEqual([[0, 5.01]]);
+    adapter.currentTime = 3;
+    expect(ctx.gate.gain.value).toBe(0);
+    await adapter.play();
+    expect(ctx.gate.gain.value).toBe(1);
+    // Its context stops and goes on: that is no pause of its own.
+    ctx.state = 'suspended';
+    ctx.dispatchEvent(new Event('statechange'));
+    adapter.pause();
+    await adapter.play();
+    expect(ctx.gate.gain.value).toBe(0);
+    ctx.state = 'running';
+    ctx.dispatchEvent(new Event('statechange'));
+    expect([media.paused, ctx.gate.gain.value]).toEqual([false, 1]);
+    adapter.disconnect!();
+    expect(ctx.gate.disconnect).toHaveBeenCalledOnce();
+    adapter.dispose!();
+  });
+
+  it('keeps the last sound in WebKit where it is paused at its end', async () => {
+    pressed = true;
+    browser('webkitShowPlaybackTargetPicker');
+    const ctx = context(), adapter = browserMediaAdapterFactory(ctx, '/a.mp3'), media = elements[0]!;
+    adapter.connect({} as AudioNode);
+    media.say('canplay', {readyState: 3, duration: 4});
+    await adapter.play();
+    media.run(4);
+    Object.assign(media, {ended: true, paused: true});
+    adapter.pause();
+    expect(ctx.gate.gain.value).toBe(1);
     adapter.dispose!();
   });
 

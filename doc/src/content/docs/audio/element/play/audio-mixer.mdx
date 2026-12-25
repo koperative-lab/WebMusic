@@ -141,8 +141,8 @@ document.querySelector<AudioMixerElement>('audio-mixer')!.members = [
 | `.masterVolume` | property | Reads the attached mixer snapshot and writes its master level. Without a mixer, retains the next owned mixer's construction input. |
 | `.seek(seconds)` | method | Seek members to the same requested position. During a running group, eligible naturally ended stems rejoin with the running members; independently paused members stay paused. |
 | `.add(spec)` / `.remove(id)` | method | Add or remove a member live. One added while the mix plays is heard from the next start. `remove()` with no argument is still the DOM's own detach. |
-| `webaudio:end` | event | The whole ensemble finished (every member ended). |
-| `webaudio:memberend` | event | `detail = { id }` when one member's clip finishes. |
+| `webaudio:end` | event | Every member of `.members` or of the assigned `.mixer` has ended. A desk of nested players tells no end of its own: each `<audio-player>` tells its own `webaudio:end`, which bubbles through the desk, so a listener on the desk hears one for each player. Compare `event.target` with the desk to tell them apart. |
+| `webaudio:memberend` | event | `detail = { id }` when one member of `.members` or `.mixer` finishes. Not told for nested players; their `webaudio:end` says it, with the player as `event.target`. |
 | `webaudio:error` | event | An engine failure — a failed start or seek-restart, or a member spec carrying neither `clip` nor `player`. One failure is one event; one that a nested member has told is not told again. |
 
 The Headless mixer owns the mix state. The desk reads its frozen `snapshot()` and subscribes to `change`, so initial borrowed settings, direct mixer commands, membership edits and multiple desks sharing one mixer stay consistent. Assigning `.mixer` preserves that mix unless explicit `master-volume` or `solo` attributes override it. Removing the solo member through either API clears solo and restores other members' requested gains and mute flags.

@@ -245,6 +245,7 @@ fields into public API.
 | `loading` | boolean | Selected entry fetch/decode is pending; excludes background prefetch. |
 | `loadError` | Error or undefined | Why the selected entry could not be loaded or played, cleared on retry, source replacement or disposal. |
 | `activePlayer` | AudioClipPlayer or undefined | Current player; caller may inspect but must not dispose it. |
+| `analyser` | AnalyserNode or undefined | Tap of the current player, before the queue's own output: another one after each change of entry, none while no player exists. A tap on `outputPort` stays through the changes. |
 | `playing` | boolean | The selected entry plays. True too while its stream waits for data, and at its end until the queue goes on; false while the entry still loads. |
 | `waiting` | boolean | Asked to play and silent: an entry is still loaded, prepared or started, or its stream has run out of data. False again once the queue has given up. |
 | `empty` | boolean | Whether the queue has no entry. `play()` does nothing then. |

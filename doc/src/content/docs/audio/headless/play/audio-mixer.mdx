@@ -181,8 +181,10 @@ See [the mixed module example](/bridge/modular-composition/).
 | Member | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `audioContext` | option | lazy creation | Borrowed when supplied; used by players constructed from clips. |
+| `moduleContext` | option | none | Kernel `ModuleContext` of a scope: lends its AudioContext, unless `audioContext` is given, and its transport as the `transport` port. The master then has no default route, and `destination` is not used for it. |
 | `masterVolume` | option | `1` | Multiplies channel gains through the master bus. A structural transport without a controlled audio output receives the combined gain through its optional `setVolume`. |
 | `destination` | option | context destination | Destination for players created by the mixer. |
+| `effect` | option | none | Master effect from the start; `setEffect(recipe)` changes it later. |
 | `mediaAdapterFactory` | option | none | Host streaming adapter for created players. |
 
 **MixerMemberInit**
