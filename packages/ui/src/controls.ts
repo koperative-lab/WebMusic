@@ -339,12 +339,20 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 }
 :where(.wui-control--mapping) { position: absolute; inset: 0; z-index: 15; display: block; pointer-events: none; }
 :where(.wui-control__target) {
-  position: absolute; display: flex; align-items: flex-start; justify-content: flex-end; margin: 0; padding: .25rem .375rem;
-  border: ${HAIR} dashed ${INK}; border-radius: var(--wm-control-radius, 0); background: transparent; color: ${INK};
+  position: absolute; display: flex; align-items: flex-start; justify-content: flex-end; margin: 0; padding: .25rem;
+  border: ${HAIR} dashed ${INK}; border-radius: var(--wm-control-radius, 0); color: ${INK};
+  /* The surface shows between the dashes: the frame lies on the edge of what it covers, whose own line would close them. */
+  background: linear-gradient(90deg, ${SURFACE} ${HAIR}, transparent ${HAIR} calc(100% - ${HAIR}), ${SURFACE} calc(100% - ${HAIR})) border-box,
+    linear-gradient(${SURFACE} ${HAIR}, transparent ${HAIR} calc(100% - ${HAIR}), ${SURFACE} calc(100% - ${HAIR})) border-box;
   font: inherit; font-size: .625rem; line-height: 1; cursor: pointer; pointer-events: auto;
 }
 :where(.wui-control__target[data-mapped="true"]) { border-style: solid; }
 :where(.wui-control__target[aria-pressed="true"]) { background: ${INK}; color: ${ON_INK}; }
+/* The source's name lies over whatever the target covers: a small ink tag, as a value's is, with a hair of the surface
+   round it where that is ink too. A target that learns is ink already. */
+:where(.wui-control__source) { padding: 2px 4px; outline: ${HAIR} solid ${SURFACE}; background: ${INK}; color: ${ON_INK}; white-space: nowrap; }
+:where(.wui-control__source:empty) { display: none; }
+:where(.wui-control__target[aria-pressed="true"] > .wui-control__source) { outline: 0; background: none; color: inherit; }
 /* A target is framed in ink: the outline of the focus lies between the frame and the name, or it would only look like a thicker frame. */
 :where(.wui-control__target:focus-visible) { outline-offset: -4px; }
 /* Fill: the control takes its host's whole size; the host decides what that is. */
@@ -408,6 +416,7 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
   :where(.wui-control__cell[aria-pressed="true"], .wui-control__cell[aria-checked="true"], .wui-control__cell[aria-selected="true"], .wui-control__cell[data-flash="true"], .wui-control__target[aria-pressed="true"]) {
     forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight;
   }
+  :where(.wui-control__target:not([aria-pressed="true"])) { background: none; }
   :where(.wui-control--matrix .wui-control__cell[aria-pressed="true"]) { background: Canvas; color: CanvasText; border-color: CanvasText; }
   :where(.wui-control--matrix .wui-control__cell[aria-pressed="true"])::after { background: Highlight; }
   :where(.wui-control--preset .wui-control__cell[data-stored="true"]:not([aria-pressed="true"]))::after { background: CanvasText; }
@@ -3310,7 +3319,11 @@ export function mountMappingOverlay(host: HTMLElement, binding: MappingOverlayBi
         outline.style.top = `${rect.top - origin.top + host.scrollTop}px`;
         outline.style.width = `${Math.max(16, rect.width)}px`;
         outline.style.height = `${Math.max(16, rect.height)}px`;
-        outline.textContent = state.learning === target.id ? '…' : target.mapped ?? '';
+        const source = root.ownerDocument.createElement('span');
+        source.className = 'wui-control__source';
+        setParts(source, 'source mapping-source');
+        source.textContent = state.learning === target.id ? '…' : target.mapped ?? '';
+        outline.append(source);
         outline.addEventListener('click', () => command(report, () => binding.learn(target.id)));
         outline.addEventListener('keydown', event => {
           if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); command(report, () => binding.unmap(target.id)); }

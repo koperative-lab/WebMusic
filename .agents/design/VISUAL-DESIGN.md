@@ -121,6 +121,11 @@ is ink, not colour.
   and of what is written in it. So has a plot without a frame, which a page may
   invert, in the colour of its curve. An editor whose fields are hidden is
   outlined whole; its filled handle says which field has the focus.
+- A mapping target's frame lies over a control that may have a border of its
+  own in the same place: its dashes are drawn on a hairline of the surface, so
+  the gaps between them stay open. The name of what is mapped lies over
+  whatever the control draws, so it is written as on-ink text in an ink box
+  with a hairline of the surface around it.
 - Native select arrows, rounded native controls and platform popups are
   replaced by square equivalents.
 - A pressed state never relies on colour alone: it inverts fill and content.

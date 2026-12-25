@@ -865,13 +865,19 @@ describe('single-value controls', () => {
     state.set({...state.get(), active: true});
     const outline = handle.element.querySelector<HTMLButtonElement>('[data-target="f"]')!;
     expect(outline.getAttribute('aria-label')).toBe('Cutoff, mapped to CC 74');
-    expect(authored(outline, 'background')).toBe('transparent');
+    // Clear but for its edge, where the surface shows between the dashes; the source's name has a ground of its own.
+    expect(authored(outline, 'background')).toMatch(/transparent .* border-box/);
+    const source = outline.querySelector<HTMLElement>('[part~="mapping-source"]')!;
+    expect(source.textContent).toBe('CC 74');
+    expect(authored(source, 'background')).toMatch(/^var\(--wm-foreground,/);
+    expect(authored(source, 'color')).toMatch(/^var\(--wm-accent-foreground,/);
     outline.click();
     const learning = handle.element.querySelector<HTMLButtonElement>('[data-target="f"]')!;
     expect(learning.getAttribute('aria-pressed')).toBe('true');
     // The one that is learning is inverted: its face in ink, its text in the colour written on ink.
     expect(authored(learning, 'background')).toMatch(/^var\(--wm-foreground,/);
     expect(authored(learning, 'color')).toMatch(/^var\(--wm-accent-foreground,/);
+    expect(authored(learning.querySelector<HTMLElement>('[part~="mapping-source"]')!, 'background')).toBe('none');
     key(learning, 'Delete');
     expect(calls).toEqual(['learn f', 'unmap f']);
   });

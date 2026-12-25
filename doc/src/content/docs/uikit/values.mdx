@@ -259,7 +259,10 @@ showing a value of their own.
 `mountMappingOverlay(host, binding)` takes an `HTMLElement` host that is
 positioned; it outlines each target's element relative to the host while
 `active`, dashed when unmapped, solid with its source text when mapped,
-inverted while learning. It draws nothing while inactive. Click a target, or
+inverted while learning. The dashes lie on a line of the surface, so they
+show over a box that has a border of its own, and the source's name stands in
+a small ink box (part `mapping-source`), readable over whatever the element
+draws. It draws nothing while inactive. Click a target, or
 press Enter on it, to learn its control; Delete removes the mapping.
 
 | Binding | Contract |
