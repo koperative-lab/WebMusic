@@ -458,7 +458,7 @@ export const SCORE_PLAY_PARAMS: ElementParamCatalog = {
       {name: 'running', note: 'Read-only: true while it clicks, or clicks whenever the Session it follows plays.'},
       {name: 'followsSession', note: 'Read-only: true inside a module scope that lends the Session\'s musical time.'},
       {name: 'start() / stop()', note: 'Start or stop the clicks. Stopping silences a click already scheduled ahead. Neither starts nor stops a Session.'},
-      {name: 'tap(atSeconds?)', note: 'One tap: two or more within two seconds of each other set the tempo to their average.'},
+      {name: 'tap(atSeconds?)', note: 'One tap: two or more within two seconds of each other set the tempo from the median of the times between them.'},
     ],
     events: [
       {name: 'webscore:beat', note: '{beat, bar, time} when a click has sounded; beat and bar count from 1.'},
