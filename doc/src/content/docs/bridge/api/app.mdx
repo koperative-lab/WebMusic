@@ -174,6 +174,39 @@ declare const project: {layout: object};
 mountApp(document.querySelector<HTMLElement>('#app')!, {...project, layout: {...project.layout, page}});
 ```
 
+### Let a press act
+
+A page says in `interactions` what happens when something is pressed. Each has an
+`id` of its own, `on` with what starts it, and `do` with its actions in order.
+Here the title plays and pauses the Session, as does the space bar, and a text
+beside it shows the time:
+
+```ts
+import {parseAppPage} from '@webmusic/bridge/app';
+
+const page = parseAppPage({
+  id: 'page', type: 'box', version: 2, layout: 'row',
+  children: [
+    {id: 'title', type: 'text', as: 'h1', text: 'Arabesque No. 1', label: 'Play or pause'},
+    {id: 'clock', type: 'text', as: 'p', text: '{time}',
+      fields: [{key: 'time', from: {session: 'position'}, format: {as: 'time'}}]},
+  ],
+  interactions: [
+    {id: 'play-title', on: {press: 'title'}, do: [{session: 'toggle'}]},
+    {id: 'play-key', on: {key: 'Space'}, do: [{session: 'toggle'}]},
+  ],
+});
+```
+
+| Part | What it takes |
+| --- | --- |
+| `on` | One of `{press: 'node'}`, `{release: 'node'}`, `{key: 'KeyR'}` and `{event: {module, port}}` |
+| `when` | Which events count, if not all: `{word: 'bang'}` or `{compare: {op: '>', value: 0.5}}` |
+| `do` | Up to 16 of `{session: 'play'}`, `{set: {module, param}, to: 1}`, `{step: {module, param}, by: 1}`, `{toggle: {module, param}}`, `{send: {module, port, text: '1'}}`, `{scene: 'name'}` and `{document: 'save'}` |
+
+A `session` or `send` action may wait for the music: `{session: 'pause', at: 'bar'}`.
+The types [`AppInteraction` and `AppGrid`](#exports-at-a-glance) say the rest.
+
 ### Press a component
 
 A page interaction can target a component node by ID just as it can target

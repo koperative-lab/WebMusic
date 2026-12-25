@@ -1198,6 +1198,14 @@ describe('an analysis becomes a tempo and a chart (DEC-144)', () => {
 });
 
 describe('the page as data (DEC-142, APPS-A5)', () => {
+  it('says by its name what an interaction lacks', () => {
+    const read = (interaction: object) => () => parseAppPage({id: 'page', type: 'box', version: 2, children: [], interactions: [interaction]});
+    expect(read({id: 'go', trigger: 'press', node: 'page', action: 'play'})).toThrow(/go needs an "on".*"press"/);
+    expect(read({id: 'go', on: {click: 'page'}, do: []})).toThrow(/"on" of interaction go has a press/);
+    expect(read({id: 'go', on: {press: 'page'}, action: 'play'})).toThrow(/go needs a "do"/);
+    expect(read({id: 'go', on: {press: 'page'}, do: Array(17).fill({session: 'play'})})).toThrow(RangeError);
+  });
+
   it('reads a version-1 page unchanged and refuses or cleans what a page may not hold', () => {
     const old = parseAppPage({id: 'page', type: 'box', style: {'flex-direction': 'row'}, children: [{id: 'c1', type: 'component', module: 'obj1'}]});
     expect(old).toEqual({id: 'page', type: 'box', style: {'flex-direction': 'row'}, children: [{id: 'c1', type: 'component', module: 'obj1'}]});
