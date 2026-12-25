@@ -84,9 +84,6 @@ const STYLE = `
 :where(.tempo .lane) { --wm-timeline-lane-height: calc(1.5 * var(--wm-control-size, 2rem)); }
 :where(.automation) { display: flex; flex-direction: column; border-top: var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333)); }
 :where(.automation:empty) { display: none; }
-/* A curve is as wide as the regions over it, so a point under a bar line is at that bar: the handle at either end is cut in half. */
-:where(.automation) [part~="curve-plot"] { overflow-x: clip; border-inline: 0; }
-:where(.automation) [part~="curve-area"] { inset-inline: 0; }
 :where(.tracks > .track:not(:first-child) [part~="timeline-ruler"], .tempo:not([hidden]) ~ .tracks [part~="timeline-ruler"]) { display: none; }
 :where(.tracks > .track:not(:first-child) .lane, .tempo:not([hidden]) ~ .tracks .lane) { --wm-timeline-ruler-height: 0px; }
 :where(.tracks [part~="timeline-lane"]) { grid-row: 2; }
@@ -644,7 +641,8 @@ export class ArrangementViewElement extends WebMusicElement {
         return Math.min(1, arrangement.musicalTime.position() / this.#length(arrangement, this.#map(arrangement)));
       },
       subscribe: notify => { this.#notifies.add(notify); return () => { this.#notifies.delete(notify); }; },
-    }, {label: 'Automation', onError: error => this.#fail(error)});
+      // As wide as the regions over it, so a point under a bar line is at that bar.
+    }, {label: 'Automation', flush: true, onError: error => this.#fail(error)});
     const lane = {row, curve, remove};
     this.#curves.set(id, lane);
     return lane;

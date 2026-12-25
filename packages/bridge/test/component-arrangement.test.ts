@@ -113,6 +113,8 @@ describe('the arrange component (DEC-145, APPS-A12)', () => {
     expect(handle.runtime.snapshot().unresolved.filter(item => item.kind === 'automation')).toEqual([]);
     expect(failures).toEqual([]);
     expect(root.querySelectorAll('[part~="arrangement-automation"] [part~="curve-plot"]')).toHaveLength(1);
+    // In line with the tracks over it.
+    expect(root.querySelector<HTMLElement>('[part~="arrangement-automation"] [part~="curve-plot"]')!.dataset.flush).toBe('true');
     (root.querySelector('[aria-label^="Remove the automation of"]') as HTMLButtonElement).click();
     expect(handle.runtime.exportProject().automation).toEqual([]);
     expect(root.querySelectorAll('[part~="arrangement-automation"] [part~="curve-plot"]')).toHaveLength(0);

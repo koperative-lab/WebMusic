@@ -251,6 +251,8 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__plot:focus-visible, .wui-control__pad:focus-visible) { outline: ${FOCUS}; outline-offset: -2px; }
 /* What is drawn keeps clear of the frame, so a handle at an edge is whole. */
 :where(.wui-control__plot-area) { position: absolute; inset: 7px; }
+:where(.wui-control__plot[data-flush="true"]) { overflow-x: clip; border-inline: 0; }
+:where(.wui-control__plot[data-flush="true"] > .wui-control__plot-area) { inset-inline: 0; }
 :where(.wui-control__plot-area > svg) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 /* The grid is dotted and recedes; the data is the one solid line. */
 /* The grid stays behind what it holds (DEC-177): sparse dots, lighter than the frame. */
@@ -2442,11 +2444,13 @@ export interface CurveBinding extends Subscribable {
   /** Optional: where something that plays the curve as a cycle is now, 0 to 1; read once a frame while it answers. */
   phase?(): number | undefined;
 }
-/** Options of `mountCurve`: those of `ControlOptions`, and `columns` and `rows`. */
+/** Options of `mountCurve`: those of `ControlOptions`, and `columns`, `rows` and `flush`. */
 export interface CurveOptions extends ControlOptions {
   /** How many divisions the grid has along and up; a point dragged with Shift held lands on a line. Defaults to 4 and 2. */
   columns?: number;
   rows?: number;
+  /** Run the curve to both sides of its box, in line with a timeline over it. The handle at either end is cut in half. Defaults to false. */
+  flush?: boolean;
 }
 
 /** How far along a bent segment the level has come at `part` of its length: the curve a bend of −1 to 1 gives. */
@@ -2465,6 +2469,7 @@ export function mountCurve(host: HTMLElement | ShadowRoot, binding: CurveBinding
     const document = root.ownerDocument;
     const {frame, area, svg} = plot(root, 'curve', options.label ?? 'Curve');
     frame.setAttribute('role', 'group');
+    if (options.flush) frame.dataset.flush = 'true';
     const columns = Math.max(1, Math.round(options.columns ?? 4)), rows = Math.max(1, Math.round(options.rows ?? 2));
     const grid = shape(svg, 'g', 'wui-control__plot-grid', 'grid curve-grid');
     for (let index = 1; index < columns; index++) { const line = document.createElementNS(SVG_NS, 'line'); line.setAttribute('x1', at(index / columns)); line.setAttribute('x2', at(index / columns)); line.setAttribute('y1', '0'); line.setAttribute('y2', '100'); grid.append(line); }
