@@ -232,6 +232,17 @@ describe('the arrange component (DEC-145, APPS-A12)', () => {
     // It is shown empty: it neither plays nor takes edits in a Session of its own, which nothing would save.
     expect([view.arrangement, view.shadowRoot!.querySelector<HTMLButtonElement>('[aria-label="Add a track"]')!.disabled, made.mock.calls.length]).toEqual([undefined, true, 0]);
     vi.unstubAllGlobals();
+    // A sequence that can be read, given to the running component, is what the box starts from; from there on its edits are its own.
+    const {runtime} = handle, project = runtime.exportProject();
+    const given = (value: unknown) => runtime.restore({...project, modules: project.modules.map(module => module.id === 'arrange' ? {...module, config: {sequence: value}} : module)} as never);
+    const kept = async () => (await handle.save()).modules.find(module => module.id === 'arrange')!.config;
+    await given(saved());
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect([runtime.snapshot().unresolved, await kept(), view.arrangement?.sequence]).toEqual([[], {sequence: saved()}, saved()]);
+    view.arrangement!.place('track1', {source: {buffer: 'take'}, start: 4});
+    const edited = view.arrangement!.sequence;
+    await given(saved());
+    expect(await kept()).toEqual({sequence: edited});
   });
 
   it('waits for the Session of its graph and makes no audio context of its own', async () => {

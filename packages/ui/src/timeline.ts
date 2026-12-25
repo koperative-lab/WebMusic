@@ -718,6 +718,8 @@ export function mountTimeline(
     button.addEventListener('click', event => {
       event.stopPropagation();
       if (!binding.selectRegion || button.disabled) return;
+      // Safari does not focus a button that is clicked: the keys that act on what is selected would go past it.
+      button.focus({preventScroll: true});
       runCommand(() => binding.selectRegion!(id, {additive: event.metaKey || event.ctrlKey}));
     });
     button.addEventListener('dblclick', event => {

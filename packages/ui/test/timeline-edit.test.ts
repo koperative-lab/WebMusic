@@ -38,6 +38,12 @@ describe('editing regions on the timeline (DEC-145)', () => {
     expect(calls).toEqual(['add 8', 'add 8.75', 'split a 4']);
   });
 
+  it('gives a region that is pressed the focus, which Safari leaves a clicked button without: a key pressed next is the region\'s', () => {
+    const {calls, region} = setup();
+    region.dispatchEvent(new MouseEvent('click', {clientX: 412, bubbles: true}));
+    expect([calls, document.activeElement]).toEqual([['select a'], region]);
+  });
+
   it('moves a region by its body, snapped to the ticks, and tells the binding once', () => {
     const {calls, pointer, region} = setup();
     expect(region.disabled).toBe(false);

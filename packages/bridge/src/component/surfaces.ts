@@ -243,6 +243,8 @@ export class SurfaceSlot {
   readonly lender = new Provided<() => ScoreEditor | undefined>();
 }
 
+/** The boxes whose saved sequence could not be read so far. */
+const unread = new WeakSet<SurfaceSlot>();
 /** A box whose saved sequence cannot be read or played stays unresolved with its config, so nothing is lost, as one with such a score does. */
 function assertSequence(id: string, saved: unknown): void {
   if (saved === undefined || saved === null) return;
@@ -610,8 +612,13 @@ export class ComponentSurfaces {
     }
   }
   #assemble(manifest: ComponentManifest, {record, context}: ProjectFactoryRequest, fail: SurfaceFailure, asset: BoxAsset | undefined, {member, leave}: {readonly member: Member; readonly leave: () => void}, releases: (() => void)[]): ProjectModuleInstance {
-    if (manifest.keeps === 'sequence') assertSequence(record.id, record.config.sequence);
     const slot = this.slot(record.id), behind = this.#before(record.id, member);
+    if (manifest.keeps === 'sequence') {
+      try { assertSequence(record.id, record.config.sequence); } catch (error) { unread.add(slot); throw error; }
+      // An Element made for a sequence that could not be read is empty and holds no edits: it starts from the one that can.
+      const element = slot.elementOwner.current as {sequence?: unknown} | undefined;
+      if (unread.delete(slot) && element) element.sequence = record.config.sequence;
+    }
     member.asset = asset;
     /** One of the box's ends: the one the module before this has under `key`, unless the box moved to another context, or a new one. */
     const end = <T>(key: string, make: () => readonly [value: T, release: () => void]): T => {
