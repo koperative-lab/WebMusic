@@ -177,10 +177,10 @@ code (DEC-097).
    is not project data. Kernel's Headless `LatencyCheck` measures it: clicks on
    the audio clock, taps from the user, the offset as a result. **Target:** an
    official component that does.
-2. **Commands on the grid.** `pause` takes `when`, a moment ahead or ago, and
-   stands at the place playback has then; `seek` takes one a moment ahead, and
-   playback goes on from the new place then; `play` arms a start for any time
-   ahead. **Target:** `setLoop` and `setRate` with a `when`, and another command
+2. **Commands on the grid.** `pause` takes `when`, a time that has passed or
+   comes within a tenth of a second, and stands at the place playback has then;
+   `seek` takes one that comes within a tenth of a second, and playback goes on
+   from the new place then; `play` arms a start for any time ahead. **Target:** `setLoop` and `setRate` with a `when`, and another command
    armed further ahead: recordings and scores are scheduled ahead by
    themselves, and would have to play by the old anchor up to that time and by
    the new one from there on. A `Quantizer` module passes a message on at the
@@ -372,7 +372,7 @@ Object words are Studio's. The Phase column is the dated plan's.
 | Kernel `/module` | Names, descriptions and words on boundary channels | Options of `NestedComponent` | `inlet name`, `outlet name` | 1 |
 | Kernel `/message` | `SessionControl` | Headless class | `session` | 1 |
 | Kernel `/transport` | `InputClock`, `inputClockFor`; gesture times on messages | Headless class, API | — | 4 |
-| Kernel `/message`, `/session` | `Quantizer`; `GridWait` and `TimedCommands`, which the app's actions use; `when` on `pause`, a moment ahead or ago, and on `seek`, a moment ahead. **Target:** `when` on `setLoop` and `setRate` | Headless classes; Session API | `quantize` | 4 |
+| Kernel `/message`, `/session` | `Quantizer`; `GridWait` and `TimedCommands`, which the app's actions use; `when` on `pause`, passed or a moment ahead, and on `seek`, a moment ahead. **Target:** `when` on `setLoop` and `setRate` | Headless classes; Session API | `quantize` | 4 |
 | Kernel `/message` | `judgeTiming`, `TimingJudge` | API; Headless class | `judge` | 4 |
 | Kernel `/message` | `KeySource`: the keys of the computer keyboard pressed on a target, the page's document by default, as timed messages and notes | Headless class | `key` | 4 |
 | Kernel `/message` | `LatencyCheck`: clicks, taps, an offset. **Target:** a Component for it | Headless class | `latency` | 4 |

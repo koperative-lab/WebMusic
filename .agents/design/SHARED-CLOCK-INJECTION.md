@@ -57,8 +57,9 @@ performances or implement nonlinear rubato warping.
 
 Callers send play, pause, stop, seek, rate and loop commands to the Session. Three
 of them take a time of their own, `when`, on the reference clock: a play any time
-ahead, a pause a moment ahead or ago, and a seek a moment ahead, where a moment is a
-tenth of a second. A stop, a rate and a loop act at once.
+ahead, a pause a time that has passed or comes within a tenth of a second, and a
+seek one that comes within a tenth of a second. None acts for an earlier time than
+the command before it. A stop, a rate and a loop act at once.
 `dispatch()` retains committed/superseded outcomes and failures. Participant
 commands must not compete with the authority while attached. A scheduling
 attachment lends a mapped read-only binding after preparation and returns a lease
@@ -76,8 +77,8 @@ synchronous and ordered:
    environments retain their original resource owners.
 
 An event names its `cause`: the command, `end`, or `waiting`, and an anchor the time
-`at` which that acted, as a pause may be for a moment ahead or ago. An engine that takes
-its sources back also takes back the browser's word that they ended, so it reads
+`at` which that acted, as a pause may be for a time that has passed or is a moment
+ahead. An engine that takes its sources back also takes back the browser's word that they ended, so it reads
 the position instead. When it had played to its own end before the invalidation, or
 the new anchor puts it behind that end while the Session plays, it reports the end
 itself, behind that anchor and once for each start. `end` says that the Session
