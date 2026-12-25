@@ -21,6 +21,28 @@ export type PlaybackSchedulingMode = 'independent' | 'session-native' | 'session
 const LOOKAHEAD_SECONDS = 0.2;
 /** Passes that wait in an offline render: a browser looks at each of them in every block, so thousands make a long one slow. */
 const WAITING_PASSES = 64;
+/** A source on the Session's schedule is where the Session is as long as they are no further apart, in seconds. */
+const ON_COURSE_SECONDS = 1e-4;
+/** So many seconds before it turns by a loop, a source may have turned by the time it learns of another. */
+const TURN_SECONDS = 0.05;
+
+/** What the one source of a clip plays on a Session's schedule: from `time` on, at `position`. */
+interface Course {
+  readonly epoch: number;
+  readonly time: number;
+  readonly position: number;
+  readonly rate: number;
+  readonly loop: SessionSchedulingSnapshot['loop'];
+}
+
+/** The place of a course at a time that it has reached. */
+const placeOn = ({time, position, rate, loop}: Course, at: number): number => {
+  const place = position + (at - time) * rate;
+  return loop && place >= loop.endSeconds ? loop.startSeconds + (place - loop.startSeconds) % (loop.endSeconds - loop.startSeconds) : place;
+};
+/** Whether it turns by its loop in a moment. */
+const turnsSoon = (course: Course, at: number): boolean =>
+  course.loop !== null && placeOn(course, at) >= course.loop.endSeconds - TURN_SECONDS * course.rate;
 
 /** Declared engine guarantees, independent of UI or device output latency. */
 export interface PlaybackTimingCapabilities {
@@ -130,6 +152,7 @@ export class BufferEngine implements PlaybackEngine {
   private disposed = false;
   private scheduling?: {binding: SessionSchedulingBinding; lease: ConnectionLease; pass: SessionPass; unsubscribe?: () => void};
   private schedulingRevision = 0;
+  private course?: Course;
   private segmentTicker?: TickSource;
   private segmented = false;
   private readonly segmentSources = new Set<AudioBufferSourceNode>();
@@ -341,13 +364,19 @@ export class BufferEngine implements PlaybackEngine {
       const unsubscribe = binding.subscribe(event => {
         if (this.scheduling !== attachment || !attachment.lease.active) return;
         ++this.schedulingRevision;
-        this.teardownSource();
+        // Another speed or loop leaves the playhead where it is: what sounds goes on, and takes it over once the Session has it.
+        const goesOn = this.source !== null && (event.cause === 'rate' || event.cause === 'loop');
+        if (!goesOn || event.type === 'dispose') this.teardownSource();
         if (event.type === 'dispose' || event.snapshot.phase === 'disposed') {
           attachment.lease.release();
           return;
         }
         const part = attachment.pass.follow(binding, event);
-        if (part !== 'none') this.startSessionSource(attachment, part === 'loop' ? event.snapshot.loop : null);
+        if (event.type === 'invalidate') return;
+        const loop = part === 'loop' ? event.snapshot.loop : null;
+        if (goesOn && part !== 'none' && this.takeOver(binding, loop)) return;
+        this.teardownSource();
+        if (part !== 'none') this.startSessionSource(attachment, loop);
       });
       if (attachment.lease.active) attachment.unsubscribe = unsubscribe;
       else unsubscribe();
@@ -386,6 +415,38 @@ export class BufferEngine implements PlaybackEngine {
     if (this.scheduling?.lease.active) throw new Error('The Session owns this transport; send commands to the Session.');
   }
 
+  /** A loop that a source can play by itself: one that the clip fills. */
+  private fills(loop: SessionSchedulingSnapshot['loop']): boolean {
+    return loop === null || loop.startSeconds >= 0 && loop.endSeconds <= this.duration;
+  }
+
+  /**
+   * The source that sounds takes over another speed or loop. It began on the Session's time and stays on it, and its
+   * sound does not break; started anew it would be late by as much as the browser's clock is behind what it renders,
+   * which in Firefox is up to a sixtieth of a second. False where it cannot: it is to sound elsewhere, has not begun,
+   * or may have turned by its loop before it hears of the other one.
+   */
+  private takeOver(binding: SessionSchedulingBinding, loop: SessionSchedulingSnapshot['loop']): boolean {
+    const {source, course} = this, {rate, epoch} = binding.snapshot, now = this.context.currentTime;
+    if (!source || !course || now < course.time || !this.fills(loop)) return false;
+    const next: Course = {epoch, time: now, position: binding.positionAt(now), rate, loop};
+    if (Math.abs(placeOn(course, now) - next.position) > ON_COURSE_SECONDS) return false;
+    const sameLoop = loop === null ? course.loop === null
+      : course.loop !== null && loop.startSeconds === course.loop.startSeconds && loop.endSeconds === course.loop.endSeconds;
+    if (!sameLoop && (turnsSoon(course, now) || turnsSoon(next, now))) return false;
+    source.playbackRate.value = rate;
+    this.follow(source, loop);
+    this.course = next;
+    return true;
+  }
+
+  private follow(source: AudioBufferSourceNode, loop: SessionSchedulingSnapshot['loop']): void {
+    source.loop = loop !== null;
+    if (!loop) return;
+    source.loopStart = loop.startSeconds;
+    source.loopEnd = loop.endSeconds;
+  }
+
   /** Start what is left of the clip; `loop` is the Session's when the clip has a part in it. */
   private startSessionSource({binding, lease, pass}: NonNullable<BufferEngine['scheduling']>, loop: SessionSchedulingSnapshot['loop']): void {
     const revision = this.schedulingRevision;
@@ -395,7 +456,7 @@ export class BufferEngine implements PlaybackEngine {
     const now = this.context.currentTime;
     const at = snapshot.holding ? Math.max(now, snapshot.originTime) : now;
     const position = binding.positionAt(at);
-    if (position < 0 || loop && (loop.startSeconds < 0 || loop.endSeconds > this.duration)) {
+    if (position < 0 || !this.fills(loop)) {
       this.segmented = true;
       try {
         this.scheduleSegments(binding, epoch, revision, loop, pass);
@@ -420,18 +481,15 @@ export class BufferEngine implements PlaybackEngine {
     try {
       source.buffer = this.buffer;
       source.playbackRate.value = snapshot.rate;
-      source.loop = loop !== null;
-      if (loop) {
-        source.loopStart = loop.startSeconds;
-        source.loopEnd = loop.endSeconds;
-      }
+      this.follow(source, loop);
       source.connect(this.output);
       source.onended = () => {
-        if (this.source !== source || this.scheduling?.binding !== binding || binding.epoch !== epoch || source.loop) return;
+        if (this.source !== source || this.scheduling?.binding !== binding || source.loop) return;
         this.source = null;
         source.onended = null;
         source.disconnect();
-        if (pass.finish()) this.endedCb?.();
+        // While a command is on its way, the Session's next word finds the end.
+        if (this.course?.epoch === binding.epoch && pass.finish()) this.endedCb?.();
       };
       if (this.disposed || this.scheduling?.binding !== binding || revision !== this.schedulingRevision || epoch !== binding.epoch || snapshot.phase !== 'ready') {
         source.onended = null;
@@ -446,6 +504,7 @@ export class BufferEngine implements PlaybackEngine {
         return;
       }
       this.source = source;
+      this.course = {epoch, time: at, position, rate: snapshot.rate, loop};
     } catch (error) {
       source.onended = null;
       try { source.stop(); } catch { /* Candidate may not have started. */ }
@@ -588,6 +647,7 @@ export class BufferEngine implements PlaybackEngine {
       try { source.disconnect(); } catch { /* Release remaining sources. */ }
     }
     this.segmentSources.clear();
+    this.course = undefined;
     if (!this.source) return;
     const s = this.source;
     this.source = null;

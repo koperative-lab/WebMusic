@@ -125,6 +125,50 @@ describe('Audio shared Session scheduling', () => {
     expect(f.player.seconds).toBeCloseTo(2, 8);
   });
 
+  it('lets the clip that sounds go on through a new speed and a new loop', async () => {
+    const f = fixture();
+    f.attach({offsetSeconds: 1, positionScale: 2});
+    await f.session.play();
+    const [source] = f.sources;
+    f.time(1.1);
+    const speed = f.session.setRate(1.5);
+    expect(source!.stop).not.toHaveBeenCalled();
+    await speed;
+    expect(source).toMatchObject({playbackRate: {value: 3}, loop: false});
+    f.time(1.6);
+    await f.session.setLoop({startSeconds: 0.5, endSeconds: 2.5});
+    expect(source).toMatchObject({playbackRate: {value: 3}, loop: true, loopStart: 2, loopEnd: 6});
+    f.time(2.1);
+    expect(f.player.seconds).toBeCloseTo(2, 8);
+    f.time(2.5);
+    await f.session.setLoop({startSeconds: 0.5, endSeconds: 3});
+    expect(source).toMatchObject({loop: true, loopStart: 2, loopEnd: 7});
+    await f.session.setLoop(null);
+    expect(source).toMatchObject({loop: false});
+    expect(f.player.seconds).toBeCloseTo(3.2, 8);
+    expect([f.sources.length, source!.stop.mock.calls.length, f.player.playing]).toEqual([1, 0, true]);
+    // It is still the one that a pause silences.
+    await f.session.pause();
+    expect(source!.stop).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['is about to turn by the loop it gets', null, {startSeconds: 0.5, endSeconds: 1.02}, 1],
+    ['is behind the loop it gets', null, {startSeconds: 0.25, endSeconds: 0.75}, 0.5],
+    ['is about to turn by the loop it had', {startSeconds: 0.5, endSeconds: 1.02}, null, 1],
+    ['sounds in its part of a wider loop', null, {startSeconds: 0, endSeconds: 9}, 1],
+  ])('begins it anew where it %s', async (_, had, gets, position) => {
+    const f = fixture();
+    f.attach();
+    if (had) await f.session.setLoop(had);
+    await f.session.play();
+    f.time(1.1);
+    await f.session.setLoop(gets);
+    expect(f.sources).toHaveLength(2);
+    expect(f.sources[0]!.stop).toHaveBeenCalledOnce();
+    expect(f.sources[1]!.start.mock.calls[0]!.slice(0, 2)).toEqual([1.1, expect.closeTo(position, 8)]);
+  });
+
   it('uses one continuous native source for a mapped loop at non-unit rate', async () => {
     vi.useFakeTimers();
     const f = fixture();
@@ -233,18 +277,21 @@ describe('Audio shared Session scheduling', () => {
     await f.session.setLoop(loop);
     await f.session.play();
     // The bar is a second after the start, and its message comes as far ahead as the clock tells it; no poll falls on it.
-    let told = false;
+    let told = false, when = Infinity;
     for (let step = 0; step * 0.007 < 1.3; step++) {
       f.time(step * 0.007);
       if (!told && step * 0.007 >= 1.05) { told = true; control.inputs.command.receive({...parseMessage(text), time: 1.1}); }
       clock.tick();
       for (let turn = 0; turn < 24; turn++) await Promise.resolve();
+      const {playbackRate, loop: loops} = f.sources.at(-1)!;
+      if (told && playbackRate.value === then.rate && loops === then.loop) when = Math.min(when, step * 0.007);
     }
-    expect(f.sources).toHaveLength(2);
-    const [before, after] = f.sources, [when, offset] = after!.start.mock.calls[0]!;
-    expect(when).toBe(before!.stoppedAt);
-    expect(offset).toBeCloseTo(loop ? (when - 0.1) % 1 : when - 0.1, 9);
-    expect({rate: after!.playbackRate.value, loop: after!.loop}).toEqual(then);
+    // The recording that sounds goes on; only where its new loop turns in a moment is it started again, at that place.
+    const [first, again] = f.sources;
+    expect(f.sources).toHaveLength(text === 'loop 0 1' ? 2 : 1);
+    expect(first!.stoppedAt).toBe(again ? when : Infinity);
+    expect(again?.start.mock.calls[0]).toEqual(again && [when, expect.closeTo(when - 0.1, 9)]);
+    expect(f.player.seconds).toBeCloseTo((1.295 - when) * then.rate + (loop ? (when - 0.1) % 1 : when - 0.1) - (again ? 1 : 0), 6);
     // A loop up to the bar is there before it, so that the first jump is the recording's own; the others wait for the bar.
     expect(when < 1.1).toBe(text === 'loop 0 1');
     expect(Math.abs(when - 1.1)).toBeLessThan(0.04);
@@ -458,7 +505,7 @@ describe('Audio shared Session scheduling', () => {
 describe('the end of a clip in a Session', () => {
   /** Something longer sounds as well, so that the Session outlives the clip. */
   const beside = (f: ReturnType<typeof fixture>, duration = 60) => {
-    const other = {running: false, position: 0, play() { this.running = true; }, pause() { this.running = false; }, stop() { this.running = false; }, seek(position: number) { this.position = position; }};
+    const other = {running: false, position: 0, play() { this.running = true; }, pause() { this.running = false; }, stop() { this.running = false; }, seek(position: number) { this.position = position; }, setRate() {}};
     Object.defineProperty(other, 'clock', {get: () => f.session.clock});
     f.session.register(other, {axis: 'other-seconds', durationSeconds: duration, endPolicy: 'position'});
   };
@@ -485,6 +532,25 @@ describe('the end of a clip in a Session', () => {
     expect(f.session.snapshot.ended).toBe(true);
     await f.session.pause();
     expect(end).toHaveBeenCalledTimes(2);
+  });
+
+  it('is told once where the browser says it while a new speed or loop is on its way', async () => {
+    for (const command of ['rate', 'loop'] as const) {
+      const f = fixture(), end = listen(f);
+      f.attach();
+      beside(f);
+      await f.session.play();
+      f.time(8.09);
+      // Behind another command it has to wait its turn.
+      void f.session.setRate(1);
+      const done = command === 'rate' ? f.session.setRate(1.5) : f.session.setLoop({startSeconds: 20, endSeconds: 30});
+      f.sources[0]!.onended!();
+      expect(end).not.toHaveBeenCalled();
+      f.time(8.1);
+      await done;
+      await Promise.resolve();
+      expect([command, end.mock.calls.length, f.player.playing, f.sources.length]).toEqual([command, 1, false, 1]);
+    }
   });
 
   it('is told by a command that comes before the browser, on a Session and without one', async () => {
