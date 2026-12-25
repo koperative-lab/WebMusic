@@ -15,7 +15,8 @@ the list displays entries and their loading/current state. The queue keeps one
 context across entries and reuses its tested auto-advance/prefetch behavior.
 
 An empty queue or missing requested owner shows the shared outlined-square waiting
-animation. Fetching/decoding an entry replaces its duration with the four-square
+animation. A streamed entry shows its duration once it has been the current one and
+the browser has told its length. Fetching/decoding an entry replaces its duration with the four-square
 loading animation; loaded rows and keyboard focus remain intact. Failed entries
 keep visible failure feedback, and background prefetch marks only its own row.
 

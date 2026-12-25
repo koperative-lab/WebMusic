@@ -116,6 +116,8 @@ export class AudioPlaylistElement extends WebMusicElement {
   private explicitEntries?: readonly AudioPlaylistEntry[];
   private compatibilityStyle?: HTMLStyleElement;
   private readonly subscribers = new Set<() => void>();
+  /** What a streamed clip was found to last while it was the current one. */
+  private readonly lengths = new WeakMap<AudioClip, number>();
   private readonly failures = new FailureLog();
   private autoplayed = false;
   private readonly startWatch = new StartWatch(this,
@@ -413,12 +415,14 @@ export class AudioPlaylistElement extends WebMusicElement {
       const status = queue?.statusOf(entry.id);
       const clip = entry.clip ?? queue?.clipOf(entry.id);
       const current = entry.id === currentId;
-      const length = clip && clip.duration > 0 ? clip.duration : current ? queue?.duration ?? 0 : 0;
+      const told = clip && clip.duration > 0 ? clip.duration : current ? queue?.duration ?? 0 : 0;
+      if (told > 0 && clip && queue?.activePlayer?.clip === clip) this.lengths.set(clip, told);
+      const length = told || (clip && this.lengths.get(clip)) || 0;
       return {
         id: entry.id,
         label: labelFor(entry),
         // A streamed entry's clip may not know its length; the current one's player does once its
-        // metadata arrives. Until one of them knows, the row shows no duration rather than 0:00.
+        // metadata arrives, and the row keeps it. Until then it shows no duration rather than 0:00.
         ...(length > 0 ? {duration: formatTime(length)} : {}),
         active: current,
         ...(status === 'loading' || (current && this.startWatch.busy) ? {status: 'loading' as const} : status === 'error' ? {status} : {}),

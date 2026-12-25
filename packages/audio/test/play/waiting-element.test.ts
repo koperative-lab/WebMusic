@@ -885,6 +885,20 @@ describe('<audio-playlist> by itself', () => {
     expect(w.element.seconds).toBeCloseTo(w.streams[0]!.currentTime, 1);
   });
 
+  it('keeps the duration a stream has told once another entry is current', async () => {
+    const w = list([{id: 'a', clip: streamedClip('/a.mp3')}, {id: 'b', clip: streamedClip('/b.mp3')}], {}, (one) => { one.duration = 217; });
+    const durations = () => [...w.element.shadowRoot!.querySelectorAll('[role="option"]')].map((row) => row.querySelector('[part~="list-detail"]:not([hidden])')?.textContent);
+    await w.mount();
+    expect(durations()).toEqual([undefined, undefined]);
+    await w.press();
+    await w.advance(1);
+    expect(durations()).toEqual(['3:37', undefined]);
+    w.streams[0]!.pause();
+    await w.element.next();
+    await w.advance(1);
+    expect([w.element.index, w.streams.length, durations()]).toEqual([1, 2, ['3:37', '3:37']]);
+  });
+
   it('offers Play when it was to start by itself and the browser allows no sound', async () => {
     const w = list([{id: 'a', clip: decoded()}], {autoplay: ''});
     Object.assign(w.context, {allowed: false});
