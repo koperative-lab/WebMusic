@@ -3,6 +3,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {renderWaveformVisualizer} from '../../src/view/render/waveform';
 import {createRegion, type AudioPeaks} from '../../src/core';
+import {stubPixelRatio} from '../../../../test/pixel-ratio';
 
 interface RecordedFill {
   x: number; y: number; width: number; height: number; color: string; alpha: number;
@@ -385,6 +386,23 @@ describe('renderWaveformVisualizer colors', () => {
   });
 });
 
+
+describe('renderWaveformVisualizer on another screen', () => {
+  it('draws an idle waveform again at the new pixel ratio where it stands, until it goes', () => {
+    const screen = stubPixelRatio(1);
+    vi.stubGlobal('requestAnimationFrame', undefined);
+    const {composites} = stubCanvas();
+    const viz = renderWaveformVisualizer(mountHost(), peaks(4096), {height: 100});
+    viz.setOffset(4);
+    const canvas = composites.at(-1)!.target, viewport = viz.viewport();
+    expect([canvas.width, canvas.height]).toEqual([400, 100]);
+    screen.change(2);
+    expect([canvas.width, canvas.height]).toEqual([800, 200]);
+    expect(viz.viewport()).toEqual(viewport);
+    viz.dispose();
+    expect(screen.listeners).toBe(0);
+  });
+});
 
 describe('renderWaveformVisualizer split channel hit testing', () => {
   it('reports only the first two displayed channels for multichannel peaks', () => {

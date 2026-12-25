@@ -4,6 +4,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {renderSpectrogramVisualizer} from '../../src/view/render/spectrogram-view';
 import {createRegion} from '../../src/core';
 import type {SpectrogramData} from '../../src/view/core/types';
+import {stubPixelRatio} from '../../../../test/pixel-ratio';
 
 /**
  * Canvas 2D is not implemented in jsdom, so we install a recording stub. It
@@ -286,6 +287,20 @@ describe('renderSpectrogramVisualizer', () => {
     viz.setRegions([createRegion({label: 'visible', startSeconds: 6, endSeconds: 7})]);
     expect(blits).toHaveLength(2);
     viz.dispose();
+  });
+
+  it('draws an idle image again at the pixel ratio of another screen, until it goes', () => {
+    const screen = stubPixelRatio(1);
+    stubCanvas();
+    const host = mountHost(100);
+    const viz = renderSpectrogramVisualizer(host, twoFrameSpectrogram(), {durationSeconds: 2, pixelsPerSecond: 100, height: 8});
+    const canvases = [...host.querySelectorAll('canvas')];
+    expect(canvases.map((canvas) => canvas.height)).toEqual([8, 8]);
+    screen.change(2);
+    // The image, and the regions over it.
+    expect(canvases.map((canvas) => canvas.height)).toEqual([16, 16]);
+    viz.dispose();
+    expect(screen.listeners).toBe(0);
   });
 
   it('does no raster work before layout', () => {

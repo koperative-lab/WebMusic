@@ -12,6 +12,7 @@ import {
   type SurfaceSliderPoint,
 } from '../src';
 import {declaredStyle} from '../../../test/declared-style';
+import {stubPixelRatio} from '../../../test/pixel-ratio';
 
 const context = {
   setTransform: vi.fn(),
@@ -177,6 +178,19 @@ describe('mountCanvasStage', () => {
 
     handle.destroy();
     expect(disconnect).toHaveBeenCalledOnce();
+  });
+
+  it('draws a canvas that stands still again at the ratio of the screen it is taken to, until it goes', () => {
+    const screen = stubPixelRatio(1), draw = vi.fn();
+    const handle = mountCanvasStage(document.createElement('div'), {draw}, {fallbackWidth: 200, fallbackHeight: 40});
+    expect([handle.canvas.width, handle.canvas.height, draw.mock.calls.length]).toEqual([200, 40, 1]);
+    screen.change(2);
+    expect([handle.canvas.width, handle.canvas.height, draw.mock.calls.length]).toEqual([400, 80, 2]);
+    // And back: the page is asked about the ratio it has now, not the first one.
+    screen.change(1);
+    expect([handle.canvas.width, handle.canvas.height, draw.mock.calls.length]).toEqual([200, 40, 3]);
+    handle.destroy();
+    expect(screen.listeners).toBe(0);
   });
 
   it('is mutually exclusive with a generic stage and cleans render resources', () => {

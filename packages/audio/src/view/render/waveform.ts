@@ -29,7 +29,7 @@
 // at both ends), the way a DAW transport reads.
 // ============================================================================
 
-import {stylePlayhead} from '@webmusic/ui/stage';
+import {onPixelRatioChange, stylePlayhead} from '@webmusic/ui/stage';
 import {peakCount, peaksLevelForResolution, type AudioPeaks, type Region} from '../../core';
 import {peaksDuration} from '../core/peaks';
 import {secondsToPixel, pixelToSeconds, clampCanvasBackingSize, MAX_CANVAS_DIMENSION} from '../core/windowing';
@@ -617,6 +617,7 @@ export function renderWaveformVisualizer(
   }
   const colorScheme = container.ownerDocument.defaultView?.matchMedia?.('(prefers-color-scheme: dark)');
   colorScheme?.addEventListener('change', schedulePaint);
+  const releaseRatio = onPixelRatioChange(container, schedulePaint);
 
   measure();
   sizeContent();
@@ -760,6 +761,7 @@ export function renderWaveformVisualizer(
       resizeObserver?.disconnect();
       colorObserver?.disconnect();
       colorScheme?.removeEventListener('change', schedulePaint);
+      releaseRatio();
       raster.width = raster.height = 1;
       outer.remove();
     },

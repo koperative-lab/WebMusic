@@ -331,9 +331,12 @@ strip; a family of read-outs follows Arabesque No. 1 on a visual clock.
   is drawn again when a colour or a font changes under it — a theme, the
   system's light and dark, a font that has loaded: a display frame says so
   to whoever watches it (`watch`), and any other canvas hears of its colours
-  through the stage's `colorWatch` and `onColorChange`. An Element listens
-  while it is connected and lets go when it leaves: the page keeps what
-  listens to the system's scheme, with the player and the audio behind it.
+  through the stage's `colorWatch` and `onColorChange`. It is drawn again too
+  when its window is taken to a screen of another density, which changes no
+  size: the canvas stage does so, and a canvas of its own hears of it through
+  `onPixelRatioChange`. An Element listens while it is connected and lets go
+  when it leaves: the page keeps what listens to the system's scheme or its
+  pixel ratio, with the player and the audio behind it.
 - A presenter's own stylesheet, or a scoped one injected by a renderer, keeps
   rules at zero specificity with `:where()` so application CSS wins. In the
   UI Kit a stylesheet is written with ordinary selectors and passed through

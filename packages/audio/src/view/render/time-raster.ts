@@ -7,7 +7,7 @@
 // cells and the pitch view's contour both draw into it.
 // ============================================================================
 
-import {stylePlayhead} from '@webmusic/ui/stage';
+import {onPixelRatioChange, stylePlayhead} from '@webmusic/ui/stage';
 import type {Region} from '../../core';
 import {
   clampCanvasBackingSize,
@@ -429,6 +429,10 @@ export function mountTimeRaster(
     });
     resizeObserver.observe(wrapper);
   }
+  const releaseRatio = onPixelRatioChange(container, () => {
+    measure();
+    ensurePaintedViewport();
+  });
 
   measure();
   alignOffset();
@@ -546,6 +550,7 @@ export function mountTimeRaster(
       viewportListeners.clear();
       scroller.removeEventListener('scroll', onScroll);
       resizeObserver?.disconnect();
+      releaseRatio();
       wrapper.remove();
     },
   };

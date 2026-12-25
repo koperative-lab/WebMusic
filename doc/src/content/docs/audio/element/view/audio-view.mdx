@@ -97,7 +97,7 @@ The view never starts a separate scratch on the underlying engine.
 **Waveform** — the default. Give it a multi-resolution `AudioPeaks` pyramid and it draws a min/max waveform; with a bound player (`input` or containment) and `interactive`, it follows the playhead and turns clicks into `webaudio:seek`. Build the peaks once from the decoded channels with [`computePeaks`](/audio/api/analyze/):
 
 ```ts
-const clip = await loadClipFromUrl('/wav/Arabesque%20No.1.wav'); // @webmusic/audio/play
+const clip = await loadClipFromUrl('/wav/Arabesque%20No.1.wav'); // @webmusic/audio/io
 view.peaks = computePeaks(clip.channels()!, clip.sampleRate); // @webmusic/audio/analyze
 ```
 
@@ -497,7 +497,7 @@ view.type = 'spectrogram';                                   // switch the drawi
 | `.spectrogram` | property | — | **Spectrogram only, and required there.** Column-major `SpectrogramData` from [`computeSpectrogram`](/audio/api/analyze/) — `{ times, frequencies, magnitudes, binsPerFrame }`. Any source matching that shape works; view never imports analyze. |
 | `.pitch` | property | tracked from the clip | **Pitch only.** A contour `{ times, frequencies, confidences? }` — Hz per frame, `0` where nothing is pitched; [`trackPitch`](/audio/api/analyze/)'s result fits as it is. Without it, the view tracks the clip it draws. Assigning it redraws only a pitch view. |
 | `.frequencyData` | property | — | **Waveform only.** `SpectrogramData` (or one per channel, for `split`) driving the `multiband` / `colormap` colour modes. Falls back to `.spectrogram`, the same payload seen from the other drawing's point of view. |
-| `.regions` | property | `clip.regions` | `readonly Region[]` overlaid on the surface; defaults to the clip's own. Assigning updates the surface without a full rebuild. On a waveform, regions with no `color` are tinted `rgba(0, 0, 0, 0.12)`; on a spectrogram they are outlined `rgba(255,255,255,0.7)` on their own canvas, so editing one never re-rasterizes the image. |
+| `.regions` | property | `clip.regions` | `readonly Region[]` overlaid on the surface; defaults to the clip's own. Assigning updates the surface without a full rebuild. On a waveform, regions with no `color` are tinted with `--wm-audio-view-region`, by default `light-dark(rgb(0 0 0 / 12%), rgb(255 255 255 / 16%))`; on a spectrogram they are outlined `rgba(255,255,255,0.7)` on their own canvas, so editing one never re-rasterizes the image. |
 | `.options` | property | — | The render-options bag for the current `type` (`WaveformRenderOptions` / `SpectrogramRenderOptions` / `PitchRenderOptions`) — wins over the attributes, and the only way to reach options with no attribute (a custom `colorMap` function, `frequencyData`, `guideColor`). |
 
 **Binding and interaction**
@@ -617,11 +617,12 @@ view.options = {
 | `wave-color` (`waveColor`) | `--wm-waveform` → `--wm-foreground-muted` → `#999` | **Waveform.** Min/max column colour (`static` mode) |
 | `progress-color` (`progressColor`) | `--wm-waveform-progress` → `--wm-foreground` → `#444` | **Waveform.** Played portion, left of the playhead |
 | `playhead-color` (`playheadColor`) | `--wm-playhead` → `#c0392b` | Playhead line of every drawing |
+| `Region.color` (no attribute) | `--wm-audio-view-region` → `light-dark(rgb(0 0 0 / 12%), rgb(255 255 255 / 16%))` | **Waveform.** The tint of a region that names no colour |
 | `background-color` (`backgroundColor`) | transparent | Internal canvas background fill; it does not change the shared component surface |
 | `height` | `128` waveform · `256` spectrogram · `160` pitch | Surface height (px) |
 | `width` | fills container | Element width (px / CSS length) |
 | `amplitude` | `1` | **Waveform.** Vertical gain on the peaks |
-| `device-pixel-ratio` (`devicePixelRatio`) | display dpr | Backing render resolution |
+| `device-pixel-ratio` (`devicePixelRatio`) | display dpr, followed when it changes | Backing render resolution |
 | `color-mode` (`colorMode`) | `static` | **Waveform.** `static` / `multiband` / `colormap` |
 | `bands` | `3` | **Waveform.** Multi-band band count (1–12) |
 | `color-map` (`colorMap`) | `viridis` | **Waveform (`colormap` mode) · spectrogram.** Palette / heatmap palette |

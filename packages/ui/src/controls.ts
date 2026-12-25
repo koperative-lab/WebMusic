@@ -6,6 +6,7 @@ import {endsEarlier, followDrag, followLift, type Following, selectNothing} from
 import {controlHeight, focusRing} from './internal/control';
 import {followPresses, holdTogether, type Gesture} from './internal/press';
 import {neutralColor} from './internal/palette';
+import {onPixelRatioChange} from './internal/canvas-ink';
 import {ICON_PATHS, iconMarkup, strokeIcon, visuallyHiddenDeclarations} from './internal/icons';
 import {createFader, faderStyle} from './fader';
 import {attachSkin} from './internal/skin';
@@ -1817,7 +1818,7 @@ export interface CanvasSurface {
   attach(canvas: HTMLCanvasElement, size: {readonly width: number; readonly height: number; readonly ratio: number}): () => void;
   /** Called once each time the page draws a frame. */
   frame(): void;
-  /** The canvas was resized. */
+  /** The canvas was resized, or is on a screen of another pixel ratio now. */
   resize(size: {readonly width: number; readonly height: number; readonly ratio: number}): void;
   /** Optional: what a pointer or the keyboard did on the canvas, while the state says it takes one. */
   pointer?(event: CanvasPointer, gesture: {readonly timeStamp: number}): void;
@@ -1887,8 +1888,10 @@ export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBindi
     };
     frame = view?.requestAnimationFrame?.(tick) ?? 0;
     const Observer = view?.ResizeObserver;
-    const observer = Observer ? new Observer(() => { try { lent?.surface.resize(measure()); } catch (error) { report(error); } }) : undefined;
+    const resize = () => { try { lent?.surface.resize(measure()); } catch (error) { report(error); } };
+    const observer = Observer ? new Observer(resize) : undefined;
     observer?.observe(root);
+    const releaseRatio = onPixelRatioChange(root, resize);
     const pressed = new Map<number, CanvasPointer>();
     const takes = (): boolean => { const state = binding.snapshot(); return state.pointer === true && state.disabled !== true && typeof lent?.surface.pointer === 'function'; };
     const say = (what: Omit<CanvasPointer, 'pressed'>, gesture: {readonly timeStamp: number}): void => {
@@ -1981,6 +1984,7 @@ export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBindi
     return {paint, destroy: () => {
       if (frame) view?.cancelAnimationFrame?.(frame);
       observer?.disconnect();
+      releaseRatio();
       letGo();
       presses.stop();
       lent?.release();

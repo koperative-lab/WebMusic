@@ -418,7 +418,7 @@ class InProcessClient implements AnalysisWorkerClient {
  * Create a main-thread client for worker-offloaded analysis.
  *
  * - `createAnalysisWorker()` spawns the bundled module worker
- *   (`new Worker(new URL('./worker.js', import.meta.url), {type: 'module'})`).
+ *   (`new Worker(new URL('./analysis-worker.js', import.meta.url), {type: 'module'})`).
  * - `createAnalysisWorker(worker)` / `createAnalysisWorker(() => worker)` uses a
  *   caller-supplied Worker (custom bundlers, tests).
  * - When no Worker can be made — there is none (Node, SSR), or the page's

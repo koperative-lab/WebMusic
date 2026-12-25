@@ -1,4 +1,5 @@
 // SVG/canvas implementation for the explicit /render surface.
+import {onPixelRatioChange} from '@webmusic/ui/stage';
 import type {ScoreNoteSequence, ScoreSequenceNote} from '../../core/types';
 import {horizontalDirection, viewDirection} from './direction';
 import {clampCanvasBackingSize, bufferedScrollRange, visibleNoteRange, type IndexRange} from '../../core/windowing';
@@ -56,6 +57,7 @@ export class PianoRollCanvasVisualizer extends BaseVisualizer {
   /** Records attribute writes on the canvas and its ancestors; read synchronously at paint time. */
   private themeObserver?: MutationObserver;
   private releaseScheme?: () => void;
+  private releaseRatio?: () => void;
   private readonly onViewportScroll = (): void => {
     if (this.viewRedrawScheduled) return;
     this.viewRedrawScheduled = true;
@@ -101,6 +103,7 @@ export class PianoRollCanvasVisualizer extends BaseVisualizer {
     }
     this.watchColorScheme();
     this.watchTheme();
+    if (canvas.ownerDocument) this.releaseRatio = onPixelRatioChange(canvas, () => this.handleViewportResize());
     this.redraw();
   }
 
@@ -390,6 +393,8 @@ export class PianoRollCanvasVisualizer extends BaseVisualizer {
     if (this.disposed) return;
     this.releaseScheme?.();
     this.releaseScheme = undefined;
+    this.releaseRatio?.();
+    this.releaseRatio = undefined;
     this.themeObserver?.disconnect();
     this.themeObserver = undefined;
     this.resolvedColors.clear();

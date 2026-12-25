@@ -3,6 +3,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import type {ScoreNoteSequence, ScoreViewDirection} from '../../src/view/core/types';
 import {PianoRollCanvasVisualizer, PianoRollSVGVisualizer} from '../../src/view/render/renderers/piano-roll';
 import {WaterfallSVGVisualizer} from '../../src/view/render/renderers/waterfall';
+import {stubPixelRatio} from '../../../../test/pixel-ratio';
 
 const directions = ['up', 'down', 'left', 'right'] as const;
 const sequence: ScoreNoteSequence = {
@@ -120,5 +121,20 @@ describe('physical note directions', () => {
       ? x === (direction === 'left' ? 540 : 0) && y === 48 && w === 60 && h === 12
       : x === 0 && y === (direction === 'up' ? 540 : 0) && w === 12 && h === 60)).toBe(true);
     view.dispose();
+  });
+
+  it('draws a canvas piano roll again at the pixel ratio of another screen, until it goes', () => {
+    const screen = stubPixelRatio(1);
+    const context = {setTransform: vi.fn(), clearRect: vi.fn(), fillRect: vi.fn(), fillStyle: '', globalAlpha: 1};
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D);
+    const {host} = container(); const canvas = document.createElement('canvas'); host.append(canvas);
+    const view = new PianoRollCanvasVisualizer(sequence, canvas, {minPitch: 60, maxPitch: 64, noteHeight: 12, noteSpacing: 0, pixelsPerSecond: 60});
+    const layers = [...host.querySelectorAll('canvas')], sizes = layers.map((layer) => layer.width);
+    context.fillRect.mockClear();
+    screen.change(2);
+    expect(layers.map((layer) => layer.width)).toEqual(sizes.map((width) => width * 2));
+    expect(context.fillRect).toHaveBeenCalled();
+    view.dispose();
+    expect(screen.listeners).toBe(0);
   });
 });

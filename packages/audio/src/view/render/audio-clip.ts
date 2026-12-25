@@ -10,7 +10,7 @@ import {
 } from '../core/clip-edits';
 import {TAP_RESET_GAP, appendTap, formatTime, snapToTempoGrid, tapTempo, tempoGridLines, type TempoGrid} from '@webmusic/kernel/transport';
 import {mountButton, mountDial, mountMenu, mountNumber, mountToggle, type ControlGlyph, type ControlHandle} from '@webmusic/ui/controls';
-import {colorWatch, onColorChange} from '@webmusic/ui/stage';
+import {colorWatch, onColorChange, onPixelRatioChange} from '@webmusic/ui/stage';
 import type {AudioViewEditing} from '../headless/audio-editing';
 import {createAudioSequenceWaveform, type AudioSequenceWaveform} from '../headless/sequence-waveform';
 
@@ -1661,6 +1661,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   const observer = view?.ResizeObserver ? new view.ResizeObserver(() => scheduleDraw()) : undefined;
   observer?.observe(viewport);
   const releaseColors = onColorChange(canvas, draw);
+  const releaseRatio = onPixelRatioChange(canvas, scheduleDraw);
   syncChrome();
   draw();
 
@@ -1710,6 +1711,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
       listeners.clear();
       observer?.disconnect();
       releaseColors();
+      releaseRatio();
       view?.cancelAnimationFrame(frame);
       unsubscribe?.();
       waveform.dispose();

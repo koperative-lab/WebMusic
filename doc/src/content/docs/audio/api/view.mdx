@@ -103,7 +103,7 @@ rendered.setZoom(200);           // zoom in
 | `regions` | — | `Region`s/markers to tint behind the wave. |
 | `scrollable` | `true` | Allow native horizontal panning in position mode. Center mode disables native panning. Honoured by waveform and spectrogram. |
 | `playheadMode` | `position` | Shared `TimelineRenderOptions` setting: `position` moves the line over a scrollable timeline; `center` holds it at the viewport center and moves content underneath, including blank clip-edge padding. |
-| `devicePixelRatio` | `window.devicePixelRatio` | DPR override. |
+| `devicePixelRatio` | `window.devicePixelRatio` | DPR override. Without one the drawing follows the window: it is painted again when the ratio changes, as on another screen. |
 
 The colour defaults are deliberately **neutral**. A direct caller can supply a palette through these options. [`<audio-view>`](/audio/element/view/audio-view/) supplies shared semantic CSS tokens, with neutral gray waveform/progress fallbacks and a red playhead, so its default drawing follows the surrounding theme. Explicit color options remain authoritative. The waveform always paints only the columns in view, so it takes no `virtualization` switch — that option is the spectrogram's.
 
@@ -116,7 +116,7 @@ Document editing is part of View. An editable document is a **sequence of asset 
 | `@webmusic/audio` | Sequence, assets, document snapshots, commands, position maps and playback-source contracts. Core remains DOM-free. |
 | `@webmusic/audio/view` | Re-exports those Core editing, sequence and position-map contracts, plus `applyAudioOperations` and `createAudioRangeProcessor`. |
 | `@webmusic/audio/view/headless` | [`AudioClipEditor`](/audio/headless/view/audio-clip-editor/), `createAudioClipEditor`, `AudioClipEditorOptions`, and [`loadAudioClipEditor`](/audio/headless/view/audio-clip-editor/#load-from-a-url) with `LoadAudioClipEditorOptions`, `AudioClipEditorLoadLimits` and `AudioClipEditorLoader`; no renderer or browser registration. |
-| `@webmusic/audio/view/element` | No editing element. `<audio-player>` and `<audio-view>` borrow a caller-owned editor through their `.editor` property. |
+| `@webmusic/audio/view/element` | The editing element is [`<audio-clip>`](/audio/element/view/audio-clip/): `AudioClipElement` and `defineAudioClipElement`. It borrows a caller-owned editor through `.editor`, as `<audio-view>` and Play's `<audio-player>` do, which only follow the document. |
 
 The editing contracts and the editor do not require the UI peer.
 
@@ -645,8 +645,6 @@ values of [`/view/headless`](/audio/headless/#view).
 | `ViewPlayerBinding`, `PlayerLike` | Types | Structural player input; `PlayerLike` is the deprecated alias. |
 | `AudioTimelineOptions`, `AudioTimelineSnapshot`, `AudioTimelineHit`, `AudioTimelineGeometryUpdate`, `AudioTimelineSubscriber` | Types | Headless timeline contracts. |
 | `WaveformViewModelOptions`, `WaveformColumn`, `WaveformChannelPeak`, `SpectrogramViewModelOptions`, `SpectrogramFrameView` | Types | Headless waveform and spectrogram model contracts. |
-| `LevelMeterFrame`, `LevelMeterOptions`, `SpectrumBarsOptions` | Types | Metering data and options. |
-| `AudioMeterDisplayType`, `AudioMeterFrequencyScale`, `AudioMeterLoudnessMode`, `AudioMeterTrigger`, `AudioMeterDisplayOptions`, `AudioMeterDisplaySnapshot` | Types | Meter display selection, options and the typed snapshot union. |
 | `AudioTimelineBinding`, `BindAudioTimelineOptions`, `PlayheadTarget` | Types | Headless timeline binding contracts. |
 
 ### `@webmusic/audio/view/render`

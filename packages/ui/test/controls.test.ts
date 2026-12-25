@@ -2,6 +2,7 @@
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createControlGlyph, controlsStyle, formatControlNumber, mountButton, mountCanvas, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountDocumentField, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber, mountCurve, mountList, mountModulationMatrix, mountPad, mountPlot, mountRangeSlider, mountSlider, mountTabs, mountText, mountToggle, mountWavetable, type CanvasPointer, type RangeState} from '../src/controls';
+import {stubPixelRatio} from '../../../test/pixel-ratio';
 import {authored} from '../../../test/style-contract';
 
 afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); });
@@ -1076,6 +1077,16 @@ describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
     state.set({});
     expect(said.at(-1)).toEqual({type: 'cancel', x: 50, y: 25, pressed: false});
     handle.destroy();
+  });
+
+  it('canvas tells its surface the ratio of the screen it is taken to, until it goes', () => {
+    const screen = stubPixelRatio(1), resize = vi.fn();
+    const surface = {attach: () => () => {}, frame: () => {}, resize};
+    const handle = mountCanvas(host(), {snapshot: () => ({}), surface: () => surface});
+    screen.change(2);
+    expect(resize).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ratio: 2}));
+    handle.destroy();
+    expect(screen.listeners).toBe(0);
   });
 
   it('plot says that it is disabled, as its style contract declares', () => {

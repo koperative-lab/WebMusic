@@ -7,6 +7,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createAudioClip} from '../../src/core';
 import {mountAudioClip} from '../../src/view/render/audio-clip';
 import {colorSchemeListeners} from '../../../../test/color-scheme';
+import {stubPixelRatio} from '../../../../test/pixel-ratio';
 
 const clip = () => createAudioClip({sampleRate: 1000, channelData: [Float32Array.from({length: 2000}, (_, index) => Math.sin(index / 7) * .5)]});
 
@@ -61,6 +62,20 @@ describe('the clip view\'s canvas colours', () => {
     canvas.dispatchEvent(new Event('transitionrun'));
     vi.advanceTimersToNextFrame();
     expect([clear.mock.calls.length, schemes.size]).toEqual([1, 0]);
+  });
+
+  it('draws an idle waveform again at the pixel ratio of another screen, until the view goes', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(new Proxy({}, {get: () => () => undefined}) as never);
+    vi.useFakeTimers({toFake: ['requestAnimationFrame', 'cancelAnimationFrame']});
+    const host = document.createElement('div'), screen = stubPixelRatio(1);
+    document.body.append(host);
+    const handle = mountAudioClip(host, {clip: clip()}, {pixelsPerSecond: 1000}), canvas = host.querySelector('canvas')!;
+    const {width, height} = canvas;
+    screen.change(2);
+    vi.advanceTimersToNextFrame();
+    expect([canvas.width, canvas.height]).toEqual([width * 2, height * 2]);
+    handle.dispose();
+    expect(screen.listeners).toBe(0);
   });
 
   it('gives the canvas both tokens as standard properties', () => {

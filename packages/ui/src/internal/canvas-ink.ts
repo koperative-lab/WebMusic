@@ -55,3 +55,25 @@ export function onColorChange(element: Element, changed: () => void): () => void
     asked = false;
   };
 }
+
+/**
+ * Run `changed` whenever the pixel ratio of the window `element` is in does:
+ * it is taken to a screen of another density, or its page is zoomed. A canvas
+ * keeps the pixels it was drawn with, and its box, which a `ResizeObserver`
+ * watches, keeps its size. Returns the release. Call it when the element
+ * leaves the page, which keeps whatever listens to it.
+ */
+export function onPixelRatioChange(element: Element, changed: () => void): () => void {
+  const view = element.ownerDocument.defaultView;
+  let query: MediaQueryList | undefined;
+  const release = () => { query?.removeEventListener?.('change', heard); query = undefined; };
+  // A query is about one ratio, so each change asks about the next.
+  const ask = () => {
+    release();
+    query = view?.matchMedia?.(`(resolution: ${view.devicePixelRatio || 1}dppx)`);
+    query?.addEventListener?.('change', heard);
+  };
+  const heard = () => { ask(); changed(); };
+  ask();
+  return release;
+}

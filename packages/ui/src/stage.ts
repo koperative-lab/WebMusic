@@ -6,7 +6,8 @@ import {mountStatus, type StatusHandle, type StatusState} from './status';
 import {componentSurfaceCss} from './internal/surface';
 import {focusRing} from './internal/control';
 import {hiddenScrollbarCss} from './internal/icons';
-export {colorWatch, onColorChange} from './internal/canvas-ink';
+import {onPixelRatioChange} from './internal/canvas-ink';
+export {colorWatch, onColorChange, onPixelRatioChange} from './internal/canvas-ink';
 export {
   DISPLAY_FRAME_LEAST,
   DISPLAY_ROLES,
@@ -939,6 +940,7 @@ export function mountCanvasStage(
   let unsubscribe: (() => void) | undefined;
   let frameId: number | undefined;
   let resizeObserver: ResizeObserver | undefined;
+  let releaseRatio = (): void => {};
 
   const report = createErrorSink(options.onError);
 
@@ -1027,6 +1029,7 @@ export function mountCanvasStage(
         report(error);
       }
       resizeObserver = undefined;
+      releaseRatio();
       statusHandle?.destroy();
       statusHandle = undefined;
       claim.release();
@@ -1057,6 +1060,7 @@ export function mountCanvasStage(
       report(error);
     }
   }
+  releaseRatio = onPixelRatioChange(root, update);
   update();
   if (binding.subscribe) {
     try {
