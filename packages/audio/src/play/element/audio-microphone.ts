@@ -155,7 +155,7 @@ export class AudioMicrophoneElement extends WebMusicElement {
     this.#meter = mountLevel(levelHost, {read: () => ({channels: [{level: Math.min(1, this.#level * 4)}]})},
       {orientation: 'horizontal', animate: false, surface: 'none', label: 'Microphone level', onError: report});
     levelHost.setAttribute('aria-hidden', 'true');
-    this.#status = mountStatus(statusHost, {snapshot: () => this.#statusState()});
+    this.#status = mountStatus(statusHost, {snapshot: () => this.#statusState()}, {classNames: {root: 'wui-status--embedded'}});
     // The strip's own rules come after the objects' sheets, so they win where they set an object's token.
     const style = document.createElement('style');
     style.textContent = MICROPHONE_STYLE;

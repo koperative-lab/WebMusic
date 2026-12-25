@@ -250,6 +250,9 @@ say what a host upgrading from `0.4.0` has to know.
 - A note of a sequence or of `NoteMaker` is heard once and whole when the tempo,
   the rate or the loop changes. It was cut or lost, and an event near the change
   could come twice.
+- A pause just before a beat no longer sends the tick of a `Metro` on a note value,
+  or a message of a sequence, twice, and a `NoteMaker` plays the note that was
+  asked for just before it when playback goes on.
 - `start`, `stop` and `loop` sent to a sequence act at their own time, not up to
   50 ms before it.
 - A Session finds its end within 25 ms, where it took up to 250.
@@ -528,6 +531,15 @@ say what a host upgrading from `0.4.0` has to know.
   Song Position and Continue.
 - `recordNoteOutput` and `<score-recorder>` keep a held note when another one is
   taken back.
+- `<score-recorder>` records every note, also the first one in Safari and Firefox
+  and the first after a take was played. A note that it cannot sound is recorded
+  and told as `webscore:error`; `.input()` no longer throws for it.
+- The buttons of `<score-recorder>` and `<audio-recorder>` keep the focus of the
+  keyboard while a take or the microphone is prepared.
+- A `<score-player>` whose Session tells no length shows `/ —` and a seek slider
+  that is disabled, not `/ 0:00`.
+- The cursor of the LFO in `<score-synth-panel>` moves while the LFO runs on a
+  parameter of a module.
 - A drag in `<score-sheet>` that ends outside it is kept, where it stayed a draft.
   Escape, a change of the score and removing the sheet give it up.
 - `<score-sheet>`, `<score-grid>` and `<score-view>` show the page's outline while
@@ -734,8 +746,8 @@ say what a host upgrading from `0.4.0` has to know.
   longer for a beat before the loop.
 - `tempoGrid` of a player takes the length of a bar from the downbeats of its
   clip.
-- `<audio-playlist>` shows the length of a streamed entry once it is known, and
-  none until then.
+- `<audio-playlist>` shows the length of a streamed entry once it is known, also
+  after another entry became the current one, and none until then.
 - A live waveform is drawn in its colour, where Chromium and WebKit drew it
   black.
 - `<audio-meter>` lays out each display for the frame it has, where a small VU

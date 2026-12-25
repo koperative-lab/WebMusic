@@ -252,6 +252,9 @@ Building one, or giving it up, is the owner's choice.
 
 [App layer](design/APP-LAYER.md):
 
+- An arrangement tells its Session no length, so a transport over it shows
+  `/ —` and cannot seek. As a participant it would also decide when the Session
+  ends, a take recorded past the last region included.
 - P2: of the official components' own events only the measurements of
   Analyze are messages. A player's `ended`, a recorder's `take` and the
   notes a note input holds have no message port; its `notes` port sends each
