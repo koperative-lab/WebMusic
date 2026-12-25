@@ -6,6 +6,7 @@
 // Ownership: the returned stop function owns the source and gain it made;
 // the context, the buffer and the destination are borrowed.
 
+/** One sounding of a part of a recording: when it starts, how far in, how long, how loud, its fades and its rate. `playBufferRegion` plays it. */
 export interface BufferRegionPlay {
   /** Clock time it starts sounding. */
   readonly when: number;

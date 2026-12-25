@@ -102,7 +102,7 @@ export const audioPlayerStripStyle = [
     'height:var(--wm-transport-height,var(--wm-control-size,2rem));' +
     'padding:0 var(--wm-transport-seek-padding,.75rem);' +
     '--wm-fader-handle:var(--wm-transport-handle-size,12px)}',
-  ':where(.wap-strip__time){flex:0 1 auto;display:flex;flex-wrap:wrap;justify-content:flex-end;column-gap:.3em;min-width:0;max-width:100%;' +
+  ':where(.wap-strip__time){flex:0 1 auto;display:flex;flex-wrap:wrap;justify-content:flex-end;column-gap:.3em;min-width:0;max-width:100%;direction:ltr;' +
     'padding:0 var(--wm-transport-time-padding,.6rem);white-space:nowrap;' +
     'font:0.72rem/1.2 var(--wm-font-mono,ui-monospace,monospace);font-variant-numeric:tabular-nums}',
   ':where(.wap-strip__volume){flex:none;display:flex;width:var(--wm-transport-volume-width,4.5rem);' +

@@ -59,6 +59,7 @@ const DEFAULT_QUALITIES: readonly ChordQuality[] = ['major', 'minor'];
 /** A window quieter than this share of the loudest carries no chord. */
 const SILENCE_SHARE = 1e-3;
 
+/** The qualities a chord is chosen among. */
 export interface ChordOptions {
   /** Qualities to choose among. Default `['major', 'minor']`. */
   qualities?: readonly ChordQuality[];
@@ -97,6 +98,7 @@ export interface AudioChordSegment {
   confidence: number;
 }
 
+/** How `detectAudioChords` cuts a recording into chords and how readily it changes them. */
 export interface AudioChordOptions extends ChromaOptions, ChordOptions {
   /** Read one chord per beat of this grid instead of per fixed window. */
   grid?: BeatGrid;

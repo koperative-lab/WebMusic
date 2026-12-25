@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import type {Score} from '../core';
 import {loadScoreFromUrl, type LoadScoreOptions} from '../io';
 
+/** What `useScoreFromUrl` returns: the score once it has loaded, or the error. */
 export interface UseScoreFromUrlResult {
   score: Score | null;
   loading: boolean;

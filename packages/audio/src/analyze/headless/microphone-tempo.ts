@@ -15,8 +15,10 @@ export interface MicrophoneTempoTrackerSnapshot extends TempoTrackerSnapshot {
   readonly timing?: TempoTiming;
 }
 
+/** Where the latency in use comes from: asked for, measured after a change of device, or read back from storage. */
 export type CalibrationSource = 'manual' | 'automatic' | 'restored';
 
+/** The input, latency and tempo bounds of `createMicrophoneTempoTracker`. */
 export interface MicrophoneTempoTrackerOptions extends Omit<TempoTrackerOptions, 'sampleRate'>, TempoTimingOptions {
   /** Borrow a context. Otherwise start() opens one and stop() closes it. */
   context?: AudioContext;
@@ -40,6 +42,7 @@ export interface MicrophoneTempoTrackerOptions extends Omit<TempoTrackerOptions,
   onError?: (error: Error) => void;
 }
 
+/** A live tempo reading of a microphone, with the latency it has measured. `createMicrophoneTempoTracker` returns it. */
 export interface MicrophoneTempoTracker {
   readonly state: 'idle' | 'starting' | 'running';
   readonly snapshot: MicrophoneTempoTrackerSnapshot | undefined;

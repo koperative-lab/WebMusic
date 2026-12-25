@@ -25,6 +25,7 @@ export type {LiveColumn, LiveScrollOptions} from '../../core/live-scroll';
  */
 export type LiveProjectionType = 'waveform' | 'spectrogram' | 'pitch';
 
+/** The analyser `createLiveAudioView` reads, and what it keeps of the signal. */
 export interface LiveAudioViewOptions {
   /** Borrowed analyser. The live view never mutates or disconnects it. */
   analyser?: AnalyserNode;
@@ -145,6 +146,7 @@ export class LiveAudioView {
   }
 }
 
+/** A view of a signal as it arrives: a scrolling waveform, spectrogram or pitch without any drawing of its own. */
 export function createLiveAudioView(
   options?: LiveAudioViewOptions,
 ): LiveAudioView {

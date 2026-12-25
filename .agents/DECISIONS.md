@@ -7500,8 +7500,7 @@ beside the objects' own. A held piano key shows a bar along its front edge,
 as on every played keyboard, rather than a filled key. Pads are no longer
 played by sliding a pointer across them. The piano no longer scrolls inside a
 viewport: `--wm-note-key-min-width`, `--wm-note-key-alt-border`,
-`--wm-note-label-alt`, `--wm-note-focus` and `::part(viewport)` are no longer
-read, and Left and Right no longer scroll it but move the marked key once it
+`--wm-note-focus` and `::part(viewport)` are no longer read, and Left and Right no longer scroll it but move the marked key once it
 has focus.
 
 **Refinement (2026-12-24):** under

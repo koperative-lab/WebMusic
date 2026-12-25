@@ -10,7 +10,9 @@ import {caption, drawReading, figureAndReading, grid, label, line, playhead, pol
 import {mix, pitchClassColor, rgba, toneColor, type AnalysisPalette, type RGB} from './palette';
 import type {AnalysisDisplay, DisplayState} from './types';
 
+/** The ways a scale can be drawn: pitch-class bars, a necklace and a keyscape. */
 export const SCALE_DISPLAY_TYPES = ['chroma', 'necklace', 'keyscape'] as const;
+/** One of `SCALE_DISPLAY_TYPES`. */
 export type ScaleDisplayType = typeof SCALE_DISPLAY_TYPES[number];
 
 /** The reference a scale display measures against. */
@@ -51,6 +53,7 @@ function nameOf(pc: number, reference: ScaleReference | undefined): string {
   return reference?.members.find((member) => member.pc === pc)?.name ?? NOTE_NAMES[pc]!;
 }
 
+/** The display that draws the scale of `source` as `type`. */
 export function createScaleDisplay(type: ScaleDisplayType, source: ScaleSource): AnalysisDisplay {
   switch (type) {
     case 'necklace':

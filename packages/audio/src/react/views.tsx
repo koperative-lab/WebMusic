@@ -33,6 +33,7 @@ export interface WaveformViewProps extends AudioViewProps {
   options?: WaveformRenderOptions;
 }
 
+/** The props of `SpectrogramView`. */
 export interface SpectrogramViewProps extends AudioViewProps {
   options?: SpectrogramRenderOptions;
   /** A spectrogram already computed; otherwise the clip's first channel is analysed with `analysis`. */
@@ -41,6 +42,7 @@ export interface SpectrogramViewProps extends AudioViewProps {
   analysis?: SpectrogramOptions;
 }
 
+/** The props of `PitchView`. */
 export interface PitchViewProps extends AudioViewProps {
   options?: PitchRenderOptions;
 }

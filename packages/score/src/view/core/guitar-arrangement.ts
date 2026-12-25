@@ -5,6 +5,7 @@
 import {isPitchedNote, type GuitarTechnique, type Note, type Part, type Score, type SlurMark} from '../../core';
 import {STANDARD_VIEW_TUNING} from './pitch-readout';
 
+/** The instrument `arrangeForGuitar` arranges for. */
 export interface GuitarArrangementOptions {
   /** Open strings, lowest-sounding first by convention; standard guitar by default. */
   readonly tuning?: readonly number[];
@@ -45,6 +46,7 @@ export interface GuitarShape {
   readonly positions: readonly GuitarPosition[];
 }
 
+/** A score laid out for the left hand: where each note is stopped, and the shape held at a position. `arrangeForGuitar` returns it. */
 export interface GuitarArrangement {
   readonly tuning: readonly number[];
   /** Each placed note by `partId/noteId`. */

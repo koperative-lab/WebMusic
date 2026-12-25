@@ -2,6 +2,7 @@
 // clock of its own, so the same state can run in a worklet or an offline loop.
 const TAU = 2 * Math.PI;
 
+/** The rate, partials and phase of an `AdditiveVoice`. */
 export interface AdditiveVoiceOptions {
   /** Frames per second. */
   readonly sampleRate: number;
@@ -11,6 +12,7 @@ export interface AdditiveVoiceOptions {
   readonly phase?: number;
 }
 
+/** The modes, decay and stiffness of a `StringVoice`. */
 export interface StringVoiceOptions {
   /** Frames per second. */
   readonly sampleRate: number;

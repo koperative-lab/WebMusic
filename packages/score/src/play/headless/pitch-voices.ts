@@ -25,6 +25,7 @@ function target(r: Ramp, seconds: number, value: number, duration: number, curve
   r.curve = curve;
 }
 
+/** How many voices a `PitchVoices` holds at once. */
 export interface PitchVoicesOptions {
   readonly voices: number;
 }

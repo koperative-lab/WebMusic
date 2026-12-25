@@ -62,7 +62,7 @@ const table = ({duration, fps, frames, columns}) => {
   return Object.freeze({duration, fps, frames, keys: Object.freeze(keys),
     at: t => row(Math.min(frames - 1, Math.floor(pos(t) + 1e-9))),
     get: (name, t) => {
-      if (!Object.hasOwn(columns, name)) return undefined;
+      if (!Object.prototype.hasOwnProperty.call(columns, name)) return undefined;
       const data = columns[name], p = Math.min(frames - 1, pos(t)), i = Math.floor(p);
       return data[i] + (data[Math.min(frames - 1, i + 1)] - data[i]) * (p - i);
     },

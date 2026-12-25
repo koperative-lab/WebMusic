@@ -16,6 +16,7 @@ import {
 
 type ProvidedViewProps<T> = Omit<T, 'clip' | 'player'>;
 
+/** The props of `SimpleAudioPlayer`. */
 export interface SimpleAudioPlayerProps {
   clip: AudioClip;
   playerOptions?: AudioPlayerOptions;
@@ -34,11 +35,13 @@ export function SimpleAudioPlayer({clip, playerOptions, className, controlsClass
   );
 }
 
+/** The props of `SimpleWaveform`. */
 export interface SimpleWaveformProps extends ProvidedViewProps<WaveformViewProps> {
   clip: AudioClip;
   playerOptions?: AudioPlayerOptions;
 }
 
+/** A clip’s waveform with a player of its own. */
 export function SimpleWaveform({clip, playerOptions, ...viewProps}: SimpleWaveformProps): ReactElement {
   return (
     <AudioProvider clip={clip} playerOptions={playerOptions}>
@@ -47,11 +50,13 @@ export function SimpleWaveform({clip, playerOptions, ...viewProps}: SimpleWavefo
   );
 }
 
+/** The props of `SimpleSpectrogram`. */
 export interface SimpleSpectrogramProps extends ProvidedViewProps<SpectrogramViewProps> {
   clip: AudioClip;
   playerOptions?: AudioPlayerOptions;
 }
 
+/** A clip’s spectrogram with a player of its own. */
 export function SimpleSpectrogram({clip, playerOptions, ...viewProps}: SimpleSpectrogramProps): ReactElement {
   return (
     <AudioProvider clip={clip} playerOptions={playerOptions}>
@@ -60,11 +65,13 @@ export function SimpleSpectrogram({clip, playerOptions, ...viewProps}: SimpleSpe
   );
 }
 
+/** The props of `SimplePitch`. */
 export interface SimplePitchProps extends ProvidedViewProps<PitchViewProps> {
   clip: AudioClip;
   playerOptions?: AudioPlayerOptions;
 }
 
+/** A clip’s pitch contour with a player of its own. */
 export function SimplePitch({clip, playerOptions, ...viewProps}: SimplePitchProps): ReactElement {
   return (
     <AudioProvider clip={clip} playerOptions={playerOptions}>
@@ -73,6 +80,7 @@ export function SimplePitch({clip, playerOptions, ...viewProps}: SimplePitchProp
   );
 }
 
+/** The props of `SimpleAudioWorkspace`; `false` leaves a view out. */
 export interface SimpleAudioWorkspaceProps {
   clip: AudioClip;
   playerOptions?: AudioPlayerOptions;

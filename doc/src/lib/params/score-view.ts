@@ -207,10 +207,10 @@ export const SCORE_VIEW_PARAMS: ElementParamCatalog = {
       {name: 'interactionSession', note: 'Borrow a same-document session to draw another surface’s draft; otherwise the View creates and disposes its own.'},
       {name: 'currentTime', note: 'Read-only nominal score position in seconds.'},
       {name: 'active', note: 'Read-only MIDI pitches at the current score position.'},
-      {name: 'configure(configuration)', note: 'Atomically select piano-roll, staff or waterfall with compatible options; showAnnotations is staff-only and direction is piano-roll/waterfall-only.'},
+      {name: 'configure(configuration)', note: 'Atomically select piano-roll, staff, waterfall or tab with compatible options; showAnnotations is staff-only and direction is piano-roll/waterfall-only.'},
       {name: 'options', note: 'ScoreViewRenderOptions merged over attributes; the property wins.'},
-      {name: 'type', note: 'Reflects the three-value type; the setter writes the attribute.'},
-      {name: 'direction', note: 'Writable reflected four-way direction; piano-roll defaults right and waterfall defaults down. Ignored by the staff.'},
+      {name: 'type', note: 'Reflects the type; the setter writes the attribute.'},
+      {name: 'direction', note: 'Writable reflected four-way direction; piano-roll defaults right and waterfall defaults down. Ignored by the staff and the tab.'},
     ],
   },
 

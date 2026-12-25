@@ -17,6 +17,7 @@ function gatedMean(powers: Float64Array, threshold: number) {
   return count ? sum / count : 0;
 }
 
+/** How channels are weighted in a loudness measurement. */
 export interface LoudnessOptions {
   /** Power multipliers in PCM order. Zero excludes a channel from LUFS only. */
   channelWeights?: readonly number[];

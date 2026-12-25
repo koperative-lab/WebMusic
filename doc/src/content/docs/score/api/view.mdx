@@ -1067,17 +1067,18 @@ Output:
 
 | API | Kind | Use it for |
 | --- | --- | --- |
-| `defineScoreViewElement(tag?)` | Component | Register `<score-view>` with piano-roll, staff and waterfall types. |
+| `defineScoreViewElement(tag?)` | Component | Register `<score-view>` with piano-roll, staff, waterfall and tab types. |
 | `definePitchViewElement(tag?)` | Component | Register `<score-pitch>` with keyboard, current staff and fretboard types. |
 | `defineSheetViewElement(tag?)` | Component | Register `<score-sheet>`, engraved pages with notation editing. |
 | `defineScoreGridViewElement(tag?)` | Component | Register `<score-grid>`, the piano-roll grid with an editing toolbar. |
-| `defineAllScoreViewElements()` | Component | Register the four default View tags. |
-| `ScoreViewElement`, `ScoreGridViewElement`, `PitchViewElement`, `SheetViewElement` | Component | Classes from `@webmusic/score/view/element`; owning [Element references](/score/element/#view) describe properties, attributes and lifecycle. |
+| `defineScoreLiveElement(tag?)` | Component | Register `<score-live>`, the notes of the last seconds as a piano roll or a waterfall. |
+| `defineAllScoreViewElements()` | Component | Register the five default View tags. |
+| `ScoreViewElement`, `ScoreGridViewElement`, `PitchViewElement`, `SheetViewElement`, `ScoreLiveElement` | Component | Classes from `@webmusic/score/view/element`; owning [Element references](/score/element/#view) describe properties, attributes and lifecycle. |
 | `ScoreGridFeature`, `ScoreGridTool`, `ScoreGridSnap`, `ScoreGridSettings`, `ScoreGridSettingsChangeDetail` | Element types | [Grid features, settings and the `webscore:gridsettingschange` detail](/score/element/view/score-grid/). |
 | `SHEET_VIEW_FEATURES`, `ScoreSheetFeature`, `ScoreSheetLayout`, `ScoreSheetDuration`, `ScoreSheetSettings`, `ScoreSheetSettingsChangeDetail` | Element exports | [Sheet features, settings and the `webscore:sheetsettingschange` detail](/score/element/view/score-sheet/). |
 | `ScoreViewDirection` | Type | `up`, `down`, `left` or `right`; exported by the View API and Element entries. Piano-roll uses increasing-time direction; waterfall uses note-travel direction. |
 | `PitchViewDirection` | Type | Keyboard key-front direction, exported by the Element entry; the same four string values. |
-| `ScoreViewElementType` | Type | Alias of `ScoreViewType`: `piano-roll`, `staff` or `waterfall`. |
+| `ScoreViewElementType` | Type | Alias of `ScoreViewType`: `piano-roll`, `staff`, `waterfall` or `tab`. |
 | `PitchViewType` | Type | `keyboard`, `staff` or `fretboard`. |
 | `ScoreViewType`, `ScoreViewRenderOptions`, `parseColorAttr` | Element exports | The three note-renderer types, their option union and attribute-color parser. |
 | `createScoreView(scoreOrEditor, options?)` | Headless model | [Score window and document state](/score/headless/view/score-view/), from `@webmusic/score/view/headless`. |
@@ -1137,11 +1138,11 @@ Output:
 ## Mode-specific configuration
 
 `ScoreViewConfiguration` is a discriminated union of `{type, options?}` for
-`piano-roll`, `staff` and `waterfall`. `ScoreViewOptionsByType` maps each mode to
+`piano-roll`, `staff`, `waterfall` and `tab`. `ScoreViewOptionsByType` maps each mode to
 its renderer options. These types prevent options for one mode from silently
 configuring another. `direction` is supported by piano-roll and waterfall;
 strict staff configuration rejects it. A retained Element direction attribute
-is instead ignored while displaying staff.
+is instead ignored while displaying a staff or a tab.
 
 `validateScoreViewConfiguration(configuration): void` validates the mode and
 option keys without creating UI. It throws `TypeError` for an unknown mode,

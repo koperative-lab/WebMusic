@@ -33,6 +33,7 @@ export interface LiveNoteSnapshot {
   readonly highest?: number;
 }
 
+/** How much of what has been played `createLiveNoteView` keeps. */
 export interface LiveNoteViewOptions {
   /** Seconds of history kept. Defaults to 5; at least 0.5. */
   windowSeconds?: number;

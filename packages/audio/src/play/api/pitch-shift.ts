@@ -5,6 +5,7 @@ import {stretchAttacks} from '../core/stretch-attacks';
 import {renderStretch} from '../core/time-stretch';
 import {planTimeStretch, type TimeStretchOptions} from './time-stretch';
 
+/** How far `pitchShift` moves a clip’s pitch, and whether its formants stay. */
 export interface PitchShiftOptions extends Omit<TimeStretchOptions, 'rate' | 'algorithm'> {
   /** Equal-tempered semitones, including fractional values from -24 to 24. */
   readonly semitones: number;

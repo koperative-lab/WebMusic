@@ -3,6 +3,7 @@ export interface Key {
   readonly mode: 'major' | 'minor';
 }
 
+/** The most likely key of a passage, how clearly it leads, and the score of every key it was compared with. */
 export interface ScoreKeyResult extends Key {
   readonly confidence: number;
   readonly scores: ReadonlyArray<Readonly<Key & {score: number}>>;

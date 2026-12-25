@@ -15,6 +15,7 @@ function fraction(num: number, den: number): number {
   return num / den;
 }
 
+/** The frequency multiplier of a ratio written as a number, a fraction such as `"3/2"`, a pair or `{num, den}`. Throws unless it is positive. */
 export function pitchRatio(value: PitchRatio): number {
   if (typeof value === 'number') return positive(value);
   if (typeof value === 'string') {
@@ -38,6 +39,7 @@ export function centsToHz(cents: number, baseHz = 440): number {
   return positive(positive(baseHz) * 2 ** (cents / 1200));
 }
 
+/** The scale `createTuning` builds: a base frequency, its steps and its period. */
 export interface TuningOptions {
   /** Frequency of degree zero. */
   readonly baseHz: number;
@@ -47,6 +49,7 @@ export interface TuningOptions {
   readonly period?: PitchRatio;
 }
 
+/** A scale that turns whole degrees into frequencies. `createTuning` returns it. */
 export interface PitchTuning {
   readonly baseHz: number;
   readonly period: number;
@@ -77,6 +80,7 @@ export function createTuning({baseHz, steps, period = 2}: TuningOptions): PitchT
   });
 }
 
+/** How a glide moves between two pitches, in cents: `linear` at one speed, `smooth` easing in and out. */
 export type GlideCurve = 'linear' | 'smooth';
 
 export function checkGlide(seconds: number, duration: number, curve: GlideCurve): void {
@@ -94,6 +98,7 @@ export function glideFraction(elapsed: number, duration: number, curve: GlideCur
   return curve === 'smooth' ? u * u * (3 - 2 * u) : u;
 }
 
+/** The chords, times and glides `compileRatioSequence` compiles. */
 export interface RatioSequenceOptions {
   readonly baseHz: number;
   /** Rows in time order, each holding the same voices in the same order. */
@@ -106,6 +111,7 @@ export interface RatioSequenceOptions {
   readonly curve?: GlideCurve;
 }
 
+/** Chords of frequency ratios over one base frequency, with the glides between them. `compileRatioSequence` returns it. */
 export interface RatioSequence {
   readonly baseHz: number;
   readonly voices: number;

@@ -9,6 +9,7 @@ import {hasBeat, isFound} from './found';
 
 /** What a job analyzes. */
 export type AnalysisKind = AudioAnalysisTask;
+/** Every analysis a clip can be given, by the name a session’s tasks and `AnalysisJob` know it under. */
 export const ANALYSIS_KINDS: readonly AnalysisKind[] = Object.freeze(['tempo', 'onsets', 'notes', 'key', 'loudness', 'peaks', 'pitch', 'spectrogram', 'features', 'drums', 'downbeats', 'chords', 'sections', 'stereo', 'bands', 'parts']);
 
 /** A job's whole result, by kind. */

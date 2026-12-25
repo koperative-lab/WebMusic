@@ -45,7 +45,9 @@ export interface ScoreFromTranscriptionOptions {
 }
 
 const TICKS_PER_QUARTER = 480;
+/** The most notes `scoreFromTranscription` accepts unless `maxNotes` says otherwise. */
 export const DEFAULT_MAX_TRANSCRIPTION_NOTES = 100_000;
+/** The most measures `scoreFromTranscription` writes unless `maxMeasures` says otherwise. */
 export const DEFAULT_MAX_TRANSCRIPTION_MEASURES = 4_096;
 
 /**

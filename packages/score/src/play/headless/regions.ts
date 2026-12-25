@@ -11,6 +11,7 @@ import type {Score} from '../../core';
 import type {HeadlessSynth} from './audio-contracts';
 import {ScoreTimeline} from './score-timeline';
 
+/** One sounding of a part of a score, in clock seconds: when it starts, how far in, how long, how loud and how fast. `playScoreRegion` plays it. */
 export interface ScoreRegionPlay {
   readonly when: number;
   readonly from: number;

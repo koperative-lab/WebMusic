@@ -109,6 +109,7 @@ export function useScore(): Score {
   return score;
 }
 
+/** The player of the nearest `ScoreProvider`. Throws outside one. */
 export function useScorePlayer(): ScorePlayer {
   const player = useContext(PlayerContext);
   if (!player) {
@@ -117,6 +118,7 @@ export function useScorePlayer(): ScorePlayer {
   return player;
 }
 
+/** The position of the nearest `ScoreProvider`’s player, rendered again as it moves. Throws outside one. */
 export function useScoreCursor(): TimePosition {
   const cursor = useContext(CursorContext);
   if (!cursor) {

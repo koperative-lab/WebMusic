@@ -352,7 +352,7 @@ defineAllScoreViewElements();
 <score-pitch type="keyboard" input="#p" low="48" high="84"></score-pitch>
 ```
 
-- **`<score-view>`** selects `piano-roll` (default), `staff` or `waterfall`.
+- **`<score-view>`** selects `piano-roll` (default), `staff`, `waterfall` or `tab`.
   It resolves explicit `.score`, then `src`, then the selected player's score.
   Type changes reuse that data. Only `staff` draws score annotations
   (`show-annotations`, default true). For a navigation map or a static

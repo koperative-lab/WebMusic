@@ -49,6 +49,7 @@ export interface AudioViewState {
   };
 }
 
+/** Called with the new state after an audio view changes. */
 export type AudioViewListener = (state: AudioViewState) => void;
 
 /** A code-only view of one recording along time. */

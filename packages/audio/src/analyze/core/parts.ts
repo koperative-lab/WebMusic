@@ -30,8 +30,10 @@ import type {PitchTrackResult} from './types';
 
 /** The parts read, in the order their activities are stored. */
 export const PART_NAMES = /* @__PURE__ */ Object.freeze(['kick', 'snare', 'hat', 'bass', 'sustained', 'melodic'] as const);
+/** One of `PART_NAMES`: what `trackParts` can hear sounding. */
 export type PartName = (typeof PART_NAMES)[number];
 
+/** How often `trackParts` listens, and where it takes the bass and the melody to lie. */
 export interface PartOptions {
   /** Seconds between frames. Default 0.1. */
   hopSeconds?: number;

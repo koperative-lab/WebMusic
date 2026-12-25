@@ -17,6 +17,7 @@ export const AUDIO_FEATURE_NAMES = /* @__PURE__ */ (() => Object.freeze([
   'rms', 'energy', 'zcr', ...spectralShape, 'spectralFlux',
   'loudness', 'perceptualSpread', 'perceptualSharpness', ...vectors,
 ] as const))();
+/** One of `AUDIO_FEATURE_NAMES`. */
 export type AudioFeatureName = typeof AUDIO_FEATURE_NAMES[number];
 
 /** Default feature set: a compact timbral fingerprint. */
