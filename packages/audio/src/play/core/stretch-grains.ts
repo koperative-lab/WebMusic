@@ -32,10 +32,10 @@ export function fold({low, high, loop}: Grain, at: number): number {
  * Whether a loop goes on from its last frame to its first as smoothly as the
  * sound around them. Compare the bend at the seam with those nearby.
  */
-export function joins(channels: readonly Float32Array[], start: number, end: number): boolean {
+export function joins(channels: number, sound: (channel: number, frame: number) => number, start: number, end: number): boolean {
   const near = Math.min(64, end - start - 2);
-  for (const data of channels) {
-    const bend = (a: number, b: number, c: number) => Math.abs(data[a] - 2 * data[b] + data[c]);
+  for (let channel = 0; channel < channels; channel++) {
+    const bend = (a: number, b: number, c: number) => Math.abs(sound(channel, a) - 2 * sound(channel, b) + sound(channel, c));
     let own = 0;
     for (let i = 1; i <= near; i++) {
       own = Math.max(own, bend(start + i - 1, start + i, start + i + 1), bend(end - i, end - i - 1, end - i - 2));

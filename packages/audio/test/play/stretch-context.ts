@@ -89,3 +89,12 @@ export function largestStep(samples: Float32Array, from = 0, to = samples.length
   for (let i = from + 1; i < to; i++) most = Math.max(most, Math.abs(samples[i] - samples[i - 1]));
   return most;
 }
+
+/** The sharpest bend between three neighbours. A click bends far more than the music around it. */
+export function sharpestBend(samples: Float32Array, from = 0, to = samples.length) {
+  let most = 0;
+  for (let i = Math.max(1, Math.round(from)); i < Math.min(to, samples.length - 1); i++) {
+    most = Math.max(most, Math.abs(samples[i - 1] - 2 * samples[i] + samples[i + 1]));
+  }
+  return most;
+}

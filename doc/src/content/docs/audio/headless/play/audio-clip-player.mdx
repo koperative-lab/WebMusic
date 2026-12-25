@@ -132,7 +132,10 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
 - A stretched loop keeps its scheduled length and carries the sound across
   its end. Where the last frame of the loop runs smoothly into its first one,
   grains play on across the cut, and a held note repeats without a step or a
-  dip. Any other cut disappears in the overlap of two matched grains.
+  dip. Any other cut disappears in the overlap of two matched grains. An attack
+  that the loop starts on, or up to a millisecond behind, opens every pass. Of
+  one that began earlier, the passes after the first leave out the rest of its
+  first 10 to 20 ms.
   At the recording's own speed and pitch, and in direct resampling, every pass
   is the recording itself, together with a click that its cut may have.
 - Each separated attack sounds once, at its recorded level, in the channels

@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {createAudioClip} from '../../src/core';
 import {stretchSource} from '../../src/play/core/stretch-source';
 import {StretchRenderer, type StretchControl, type StretchSource} from '../../src/play/core/stretch-worklet';
-import {largestStep} from './stretch-context';
+import {largestStep, sharpestBend} from './stretch-context';
 import {chord, groove, level, stretched} from './stretch-music';
 
 const sr = 24000;
@@ -83,6 +83,36 @@ describe('stretched loops', () => {
           expect(Math.abs(change), `${rate}× and ${pitchSemitones} semitones, ${early} frames early`).toBeLessThan(1);
         }
       }
+    }
+  });
+
+  // Low strokes over a held sound, half a second apart. Neither end of a loop fits to the other.
+  const struck = chord(sr, 2, .05).map((x, i) => {
+    const time = i / sr % .5 - .1;
+    return x + (time < 0 ? 0 : .5 * Math.sin(2 * Math.PI * (55 * time + 2.2 * (1 - Math.exp(-time / .02)))) * Math.exp(-time / .1) * Math.min(1, time / .0005));
+  });
+  const beats = [...stretchSource(createAudioClip({sampleRate: sr, channelData: [struck]})).hits];
+  // How much sharper three wraps of a loop bend than the recording does near its ends.
+  const wraps = (first: number, last: number, near: number, {rate = 1, pitchSemitones = 0}) => {
+    const loop = {start: first / sr, end: last / sr}, pass = (last - first) / rate, pitch = 2 ** (pitchSemitones / 12);
+    const {output: [data]} = stretched([struck], sr, 3.4 * pass / sr, {rate, pitchSemitones, position: loop.start, loop});
+    const own = Math.max(sharpestBend(struck, first + 2, first + near), sharpestBend(struck, last - near, last - 2));
+    const heard = [1, 2, 3].map(k => sharpestBend(data, k * pass - .003 * sr, k * pass + Math.min(near, .4 * pass)));
+    return Math.max(...heard) / own / Math.max(1, pitch * pitch);
+  };
+  const paces = [{rate: .5}, {rate: .8}, {rate: 1.25}, {pitchSemitones: 4}];
+
+  it('do not click when they start a little behind an attack', () => {
+    for (const late of [.0011, .002, .0045, .008, .0095, .011, .018]) for (const length of [.0523, .2113, .6137]) for (const pace of paces) {
+      const first = beats[1] + Math.round(late * sr), change = wraps(first, first + Math.round(length * sr), .025 * sr, pace);
+      expect(change, `${late * 1000} ms behind it, ${length * 1000} ms long, ${JSON.stringify(pace)}`).toBeLessThan(3);
+    }
+  });
+
+  it('do not click when they end a little behind an attack', () => {
+    for (const late of [.0005, .001, .0015, .0019, .0025]) for (const length of [.0817, .4137]) for (const pace of paces) {
+      const last = beats[2] + Math.round(late * sr), change = wraps(last - Math.round(length * sr), last, .003 * sr, pace);
+      expect(change, `${late * 1000} ms behind it, ${length * 1000} ms long, ${JSON.stringify(pace)}`).toBeLessThan(8);
     }
   });
 

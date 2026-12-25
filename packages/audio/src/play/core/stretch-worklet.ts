@@ -110,6 +110,8 @@ export class StretchRenderer {
   private lower = 0;
   private end: number;
   private loopStart = -1;
+  /** The first frame of the loop on which the background has all of the recorded sound. */
+  private whole = -1;
   /** Whether grains may read across the end of the loop into its start. */
   private seamless = false;
   /** Whether the output is the recording at the transport's own position. */
@@ -237,7 +239,7 @@ export class StretchRenderer {
     this.targetStep = target;
     this.control = control;
 
-    const {source: {sampleRate, hits, samples}, end, loopStart} = this;
+    const {source: {sampleRate, hits, width}, end, loopStart} = this;
     this.end = loop ? Math.max(1, Math.min(this.length, Math.round(loop.end * sampleRate))) : this.length;
     // Fold on the complete mapped interval. Only a loop entirely inside
     // the clip may read across its seam. Other passes have silent margins.
@@ -246,12 +248,23 @@ export class StretchRenderer {
     this.relooped ||= end !== this.end || loopStart !== this.loopStart;
     // A loop too short for grains of its own repeats as it does at native speed.
     this.seamless = this.loopStart >= 0
-      && (this.end - this.loopStart < 3 * this.shortest * target || joins(samples, this.loopStart, this.end));
+      && (this.end - this.loopStart < 3 * this.shortest * target || this.fits(this.loopStart, this.end));
     this.opening = -1;
+    this.whole = this.loopStart;
     if (this.loopStart < 0) return;
-    const next = this.after(this.loopStart);
-    if (next && this.loopStart < hits[next - 1] + this.gap(next - 1)) this.opening = next - 1;
-    else if (next < hits.length && hits[next] < this.end) this.opening = next;
+    // A loop that starts within an attack opens with the rest of it. That would
+    // click in every pass where its ends do not fit together. Then the grains
+    // go round to where the background is whole again, if the loop goes on for
+    // long enough there. Only an attack that it starts on comes all the same.
+    const next = this.after(this.loopStart), first = next ? hits[next - 1] : 0, clear = next ? first + this.gap(next - 1) : 0;
+    if (this.loopStart < clear) {
+      if (this.seamless || this.loopStart < first + width / 20 || this.end - clear < 3 * this.shortest * target) {
+        this.opening = next - 1;
+        return;
+      }
+      this.whole = clear;
+    }
+    if (next < hits.length && hits[next] < this.end) this.opening = next;
   }
 
   // Change between the grains and a direct read. The grains go on for a moment
@@ -277,9 +290,19 @@ export class StretchRenderer {
   // loop that is too short for grains goes on as it is.
   private part(read: Grain, advance = 0) {
     const {low, high, loop} = read;
-    if (loop < 0 || this.seamless && loop === this.loopStart && high === this.end || joins(this.source.samples, loop, high)) return;
+    if (loop < 0 || this.seamless && loop === this.loopStart && high === this.end || this.fits(loop, high)) return;
     const at = fold(read, read.at + advance);
     this.range(read, at - advance, at < low ? loop : low, high, -1);
+  }
+
+  // Whether the ends of a loop fit together, both in the recording and in the
+  // background, which goes on differently under an attack.
+  private fits(start: number, end: number) {
+    const {source: {samples, attacks, hits, width}, margin} = this;
+    return joins(samples.length, (c, at) => samples[c][at], start, end) && joins(samples.length, (c, at) => {
+      const next = this.after(at), hit = next < hits.length && at >= hits[next] - margin && this.mask(next) >>> c & 1 ? next : next - 1;
+      return hit >= 0 && at < hits[hit] + width && this.mask(hit) >>> c & 1 ? attacks[c][this.base(hit) + at - hits[hit]] : samples[c][at];
+    }, start, end);
   }
 
   // Session positions already map to source seconds.
@@ -353,7 +376,7 @@ export class StretchRenderer {
   // Whether a loop or a seek leaves too little of an attack for a fade.
   private brief({hit, low, high}: Voice) {
     const {hits, width} = this.source;
-    return high - Math.max(low, hits[hit]) < width / 10;
+    return high - Math.max(low, hits[hit]) < width / 40;
   }
 
   // How long an attack stays alone. When a loop ends sooner, half of the rest
@@ -615,8 +638,8 @@ export class StretchRenderer {
   // grains cross the seam where they fit together.
   private wrap() {
     const {source: {hits}, loopStart, end, seamless, opening} = this, span = end - loopStart;
-    this.clear = seamless ? this.clear - span : loopStart;
-    this.floor = seamless ? this.floor - span : loopStart;
+    this.clear = seamless ? this.clear - span : this.whole;
+    this.floor = seamless ? this.floor - span : this.whole;
     this.nextHit = opening < 0 ? hits.length : opening;
     // One that the sound leads into still comes.
     this.bygone ||= !this.ahead && this.leads();
@@ -727,7 +750,7 @@ export class StretchRenderer {
     else if (this.position + this.travel(length) > end || end - low < 5 * shortest * step) {
       // Past the seam the grain belongs to the start of the loop.
       shift = span;
-      low = loopStart;
+      low = this.whole;
       high = Math.min(end, wall);
       if (wall < end) time = held;
     }
