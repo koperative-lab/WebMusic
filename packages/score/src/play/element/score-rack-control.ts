@@ -224,10 +224,11 @@ export class RackControlElement extends WebMusicElement {
     const labels = new Map([...this.moduleParts.values()].map(({declaration, module}) => [module.id, declaration.id]));
     const target = rack.list().find((member) => member.id === channel || labels.get(member.id) === channel);
     if (!target) { this.soloApplied = undefined; return; }
+    // Told before the Rack is: each change of its mix comes back here at once.
+    this.soloApplied = channel;
     try {
       for (const member of rack.list()) rack.solo(member.id, member.id === target.id);
     } catch (error) { this.reportError(error); }
-    this.soloApplied = channel;
   }
 
   /**
