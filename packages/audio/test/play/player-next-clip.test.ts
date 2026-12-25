@@ -857,6 +857,24 @@ describe('a command given in the turn that sets the next clip', () => {
       expect(page.heard().at(-1)).toMatchObject({clip: 3, from: 0});
     });
 
+    it.each<[string, string]>([['engine', 'buffer'], ['format', 'wav']])('moves what sounds in the turn that changes the %s, too', async (name, value) => {
+      for (const seekFirst of [false, true]) {
+        const element = await mountWithHistory('plays');
+        element.setAttribute('src', 'next.wav');
+        await page.pass(.1);
+        page.heard();
+        if (seekFirst) element.seek(1.5);
+        element.setAttribute(name, value);
+        if (!seekFirst) element.seek(1.5);
+        await page.pass(.3);
+        expect(page.heard().at(-1), `the seek ${seekFirst ? 'before' : 'after'} it`).toMatchObject({clip: 2, from: 1.5});
+        loads.at(-1)!.resolve(clipOf(3));
+        await page.pass(.5);
+        expect(page.heard().at(-1)).toMatchObject({clip: 3, from: 0});
+        element.remove();
+      }
+    });
+
     it.each<[string, (element: AudioPlayerElement) => void]>([
       ['is withdrawn', (element) => { element.removeAttribute('src'); }],
       ['fails', () => { loads.at(-1)!.reject(new Error('404')); }],
@@ -910,6 +928,45 @@ describe('a command given in the turn that sets the next clip', () => {
     expect(page.heard()).toEqual([expect.objectContaining({clip: 3, from: 0})]);
     element.remove();
     borrowed.dispose();
+  });
+
+  it('begins a player anew that has played to its end before', async () => {
+    const ended = async () => {
+      const player = new AudioPlayer(clipOf(1), {audioContext: page.audio});
+      await player.play();
+      await page.pass(1.3);
+      expect(player.seconds).toBe(1);
+      page.heard();
+      return player;
+    };
+    const first = mount(), given = await ended();
+    first.player = given;
+    expect(first.seconds).toBe(0);
+    for (let press = 0; press < 2; press += 1) {
+      await first.play();
+      await page.pass(1.5);
+      expect(page.heard()).toEqual([expect.objectContaining({clip: 1, from: 0})]);
+    }
+    // Another element for the same player, as with a page that comes back.
+    first.remove();
+    const second = mount();
+    second.player = given;
+    await second.play();
+    await page.pass(.5);
+    expect(page.heard()).toEqual([expect.objectContaining({clip: 1, from: 0})]);
+    second.remove();
+    // It takes the place of a clip that sounds, and plays on from its own start.
+    const third = mount(), next = await ended();
+    third.clip = clipOf(4);
+    await third.play();
+    await page.pass(.56);
+    page.heard();
+    third.player = next;
+    await page.pass(.5);
+    expect(page.heard().at(-1)).toMatchObject({clip: 1, from: 0});
+    third.remove();
+    given.dispose();
+    next.dispose();
   });
 
   it('plays a player that comes from another element, even while that one was starting it', async () => {

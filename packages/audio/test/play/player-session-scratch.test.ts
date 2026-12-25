@@ -384,6 +384,23 @@ describe('a command from elsewhere', () => {
     }
   });
 
+  it.each(phases)('ends it there too when the Session is given two in one turn, $phase', async ({until}) => {
+    for (const [first, second] of [['pause', 'play'], ['play', 'pause']] as const) {
+      const {element, scratch, session} = await held(7);
+      await until(scratch);
+      const place = element.seconds;
+      page.heard();
+      void session[first]();
+      void session[second]();
+      await page.pass(.6);
+      expect(page.heard(), `${first} and ${second}`)
+        .toEqual(second === 'play' ? [expect.objectContaining({clip: 20, from: expect.closeTo(place, 1)})] : []);
+      expect(element.playing).toBe(second === 'play');
+      if (second === 'pause') expect(session.position).toBeCloseTo(place, 5);
+      element.remove();
+    }
+  });
+
   it('leaves the Session where that is told to go, though it was let go a moment ago', async () => {
     for (const [what, command, expected] of [
       ['a seek', (session: ModuleSession) => { void session.seek(12); }, 12],

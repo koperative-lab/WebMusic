@@ -495,6 +495,30 @@ describe('<audio-player>', () => {
     expect(element.currentTime).toBeCloseTo(before, 6);
   });
 
+  it('ends a loop that its Session was given when it is told that it has none', async () => {
+    const element = mount(), region = {startSeconds: 2, endSeconds: 6};
+    element.clip = clip(8);
+    const session = element.sessionTransport!;
+    const ways: Array<() => void> = [
+      () => { element.setAttribute('loop', 'false'); },
+      () => { element.removeAttribute('loop'); element.setAttribute('loop', 'false'); },
+      () => { element.loop = false; },
+      () => { element.loop = false; },
+    ];
+    for (const end of ways) {
+      await session.setLoop(region);
+      expect(session.snapshot.loop).toEqual(region);
+      end();
+      await flush();
+      expect(session.snapshot.loop).toBeNull();
+    }
+    // Another clip is told nothing of it.
+    await session.setLoop(region);
+    element.clip = clip(9);
+    await flush();
+    expect(session.snapshot.loop).toEqual(region);
+  });
+
   it.each(['before', 'after'])('uses a stretch engine selected %s assigning a decoded clip on a mounted player', order => {
     const element = mount({preload: 'none'});
     const source = clip(2);

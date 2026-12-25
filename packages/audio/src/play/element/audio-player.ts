@@ -1297,7 +1297,8 @@ export class AudioPlayerElement extends WebMusicElement {
     }
     this.timelineSource = source;
     this.lent = undefined;
-    const start = kept?.seconds ?? player?.seconds ?? 0;
+    // A player that has played to its end begins again.
+    const own = player?.seconds ?? 0, start = kept?.seconds ?? (player && player.duration > 0 && own >= player.duration ? 0 : own);
     if (last === undefined) {
       // A first source joins the timeline as it is, or brings its place.
       if (start > 0 && watch.restsAt(0)) this.putSession(session, start);
@@ -1640,7 +1641,9 @@ export class AudioPlayerElement extends WebMusicElement {
       // What the own Session is told while it has no source is meant for the one to come.
       if (this.ownedSession && (again ? this.timelineSource === this.requestedLoad : !this.timelineSource && !this.aggregate)) this.timelineSource = controller;
       this.givenPlace = again && this.givenPlace ? {...this.givenPlace, load: controller} : undefined;
-      this.loadController = this.requestedLoad = this.givenLoad = controller;
+      this.loadController = this.requestedLoad = controller;
+      // Only a source that is new takes the commands of this turn.
+      if (!again || this.givenLoad) this.givenLoad = controller;
       const session = this.moduleContext?.session, last = this.pendingLoad;
       this.pendingLoad = session && this.holdPendingLoad(session);
       last?.release();
@@ -2069,7 +2072,7 @@ export class AudioPlayerElement extends WebMusicElement {
   /** One live knob, applied to whatever player is current — owned or borrowed. */
   private applyPlayerAttribute(name: string): void {
     if (this.setsSession(name)) {
-      if (name === 'rate') this.applyModuleRate(); else this.applyModuleLoop();
+      if (name === 'rate') this.applyModuleRate(); else this.applyModuleLoop(true);
       return;
     }
     // The player with the next engine is told as well while it is prepared.
@@ -2109,7 +2112,8 @@ export class AudioPlayerElement extends WebMusicElement {
     this.sessionCommand(this.ownedSession, (session) => session.setRate(this.rate));
   }
 
-  private applyModuleLoop(): void {
+  /** Give the own Session the loop as set. One that is just now `given` as none ends also what the page set on the Session itself. */
+  private applyModuleLoop(given = false): void {
     const session = this.ownedSession;
     if (!session) return;
     const loop = this.setsSession('loop') && this.loopSetting();
@@ -2134,7 +2138,7 @@ export class AudioPlayerElement extends WebMusicElement {
       return;
     }
     this.loopRejection = undefined;
-    if (this.moduleLoopKey === key) return;
+    if (this.moduleLoopKey === key && (region || !given || !session.snapshot.loop)) return;
     this.moduleLoopKey = key;
     this.sessionCommand(session, (owned) => owned.setLoop(region));
   }

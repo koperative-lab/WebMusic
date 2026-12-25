@@ -56,7 +56,8 @@ export class SessionScratch implements ScratchHost {
   /** The Session was told to play, pause, stop or seek. Returns whether by this gesture; if not, that is its end. */
   commanded({command: {type}, revision}: Extract<SessionTransportEvent, {type: 'invalidate'}>): boolean {
     if (this.commanding) return true;
-    const seconds = this.end();
+    // A second command in the same turn finds the gesture over, and the place not yet returned to.
+    const seconds = this.end() ?? this.left?.seconds;
     this.left = seconds !== undefined && (type === 'play' || type === 'pause') ? {revision, seconds} : undefined;
     return false;
   }
