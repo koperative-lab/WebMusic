@@ -43,15 +43,29 @@ const TOKEN_NAME = /^--wm-[a-z0-9-]+$/;
 const LOADS = /(?:url|src|image-set|image|cross-fade|element|paint)\s*\(/i;
 export const MAX_VALUE = 256;
 
+const CLOSED = /\/\*[^]*?\*\/|"[^"\n\r\f]*"|'[^'\n\r\f]*'/g;
+
+/** Whether text closes each string, comment and bracket it opens, and none it did not open. */
+function closes(value: string): boolean {
+  const open: string[] = [], bare = value.replace(CLOSED, ' ');
+  for (const character of bare) {
+    if (character === '(') open.push(')');
+    else if (character === '[') open.push(']');
+    else if ((character === ')' || character === ']') && open.pop() !== character) return false;
+  }
+  return !open.length && !/["']|\/\*/.test(bare);
+}
 
 /**
  * True for a value a setting or a rule may write: text that ends no
- * declaration, opens no block and loads nothing. A backslash is refused with
- * the rest, since an escape spells a function's name without writing it
- * (`u\72l(`), which the check for one that loads would not see.
+ * declaration, opens no block and loads nothing. A string, a comment or a
+ * bracket it opens it also closes: what a value leaves open runs on into the
+ * rules written after it. A backslash is refused with the rest, since an
+ * escape spells a function's name without writing it (`u\72l(`), which the
+ * check for one that loads would not see.
  */
 export function isStyleValue(value: unknown): value is string {
-  return typeof value === 'string' && value.trim() !== '' && value.length <= MAX_VALUE && !/[;{}<>\\]/.test(value) && !LOADS.test(value);
+  return typeof value === 'string' && value.trim() !== '' && value.length <= MAX_VALUE && !/[;{}<>\\]/.test(value) && !LOADS.test(value) && closes(value);
 }
 
 /** True for a custom property and value a setting may write. */

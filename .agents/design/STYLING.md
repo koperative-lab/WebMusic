@@ -259,7 +259,9 @@ as for a setting (DEC-085):
 - **A value loads nothing and outranks nothing.** `url()`, `image()` and
   their kind are refused as before, and so are a backslash, which spells a
   function's name without writing it, and `!important`, which would win over
-  a page. `asset(<id>)` names an asset of the project ([Assets](#assets))
+  a page. A value also closes each string, comment and bracket it opens: one
+  left open would take in the rules written after it, so it is refused with
+  the rest, in a token, a rule and a skin's paint alike. `asset(<id>)` names an asset of the project ([Assets](#assets))
   in a `background` or `background-image`, or in a token such a property
   reads; it is written as that asset's address when the rules are compiled,
   and the declaration is left out while the asset has none.
@@ -660,7 +662,8 @@ and their files have to be told from those of `0.4.0` by what they hold.
   presenter that holds another appends its `<style>` after its root, where
   it used to come first.
 - A setting's value that holds a backslash is not written (`isStyleValue`):
-  an escape spells the name of a function that loads without writing it.
+  an escape spells the name of a function that loads without writing it. Nor
+  is one that leaves a string, a comment or a bracket open.
 - A `part` attribute carries `<presenter>-<role>` beside the short token.
   `::part(label)` and `[part~="label"]` select as before; a selector for
   the whole attribute (`[part="label"]`) does not.

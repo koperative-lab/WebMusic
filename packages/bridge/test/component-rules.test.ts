@@ -2,16 +2,16 @@
 // Style rules of a component (DEC-101): what a project may ask for, what is
 // written, where, and in which order. Acceptance STYLE-A3, A4, A5, A9 and A10
 // of .agents/design/STYLING.md.
-import {afterEach, describe, expect, it} from 'vitest';
-import {ModuleAudioEnvironment, parseModuleProject, serializeModuleProject, type ModuleProject, type ProjectStyleRule} from '@webmusic/kernel/module';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {ModuleAudioEnvironment, ProjectPluginRegistry, parseModuleProject, serializeModuleProject, type ModuleProject, type ProjectStyleRule} from '@webmusic/kernel/module';
 import {STYLE_CONTRACTS as KIT_CONTRACTS, styleContractsOf as kitContractsOf} from '@webmusic/ui';
 import {
-  COMPONENT_PLUGIN_VERSION, componentModuleSource, findComponentManifest, isStyleSetting, isStyleValue, CONTROL_KINDS, componentRules, ownRules,
+  COMPONENT_PLUGIN_VERSION, componentModuleSource, findComponentManifest, isStyleSetting, isStyleValue, CONTROL_KINDS, componentRules, createComponentPlugins, ownRules, styleDeclarations,
   withComponentRules, withOwnRules, withStyleRule,
 } from '../src/component';
 import {
   COMPONENT_FRAME_CONTRACT, STYLE_CONTRACTS, adoptStyleRules, boxStyleContracts, compileStyleRules, componentStyleContract, componentStyleContracts,
-  controlStyleContract, defineComponentElement, defineComponentElements, isRuleDeclaration, mountComponent, styleContract, styleContractsOf, styleRules,
+  controlStyleContract, defineComponentElement, defineComponentElements, isRuleDeclaration, mountComponent, styleContract, styleContractsOf, styleRules, styleSkin,
   type ComponentHandle,
 } from '../src/component/element';
 import {declaredStyle} from '../../../test/declared-style';
@@ -148,6 +148,16 @@ describe('what a rule may set (DEC-101, STYLE-A3)', () => {
     expect(isStyleSetting('--wm-fader-fill', 'u\\72l(x.png)')).toBe(false);
     expect(isStyleSetting('--wm-fader-fill', 'url(x.png)')).toBe(false);
     expect(isStyleSetting('--wm-fader-fill', 'linear-gradient(#333, #111)')).toBe(true);
+  });
+
+  it('refuses a value that leaves a string, a comment or a bracket open, which would take in the rules after it', () => {
+    for (const value of ['rgb(1, 2, 3', 'red /* and', '"red', 'red)', 'var(--wm-accent', '[full-start', '(red]', "'red\n'"]) {
+      expect([isStyleValue(value), isStyleSetting('--wm-fader-fill', value), isRuleDeclaration(part('timeline-region'), 'background', value)], value).toEqual([false, false, false]);
+    }
+    expect(['"Plate (Bold", serif', 'red /* ( */', "'a \"b'"].map(isStyleValue)).toEqual([true, true, true]);
+    // A theme is written as text, and a skin's paint is checked as a rule's value is.
+    expect(styleDeclarations({'--wm-surface': 'rgb(1, 2, 3', '--wm-foreground': 'blue'})).toBe('--wm-foreground: blue;');
+    expect(styleSkin({width: 32, height: 32, layers: [{kind: 'fill', color: 'rgb(1, 2, 3'}, {kind: 'fill', color: 'red'}]})!.layers.map(layer => (layer as {color?: string}).color)).toEqual(['red']);
   });
 
   it('keeps the rules whose part and state are declared, with the declarations that may be written', () => {

@@ -45,7 +45,7 @@ export function componentTheme(project: Pick<ModuleProject, 'layout'>): Readonly
 
 /** `project` with one theme token written, or removed when `value` is undefined; an empty theme is dropped. */
 export function withComponentTheme(project: ModuleProject, name: string, value: string | undefined): ModuleProject {
-  if (value !== undefined && !isStyleSetting(name, value)) throw new TypeError(`${name} cannot be themed with that value: a theme sets --wm- tokens to values that load nothing.`);
+  if (value !== undefined && !isStyleSetting(name, value)) throw new TypeError(`${name} cannot be themed with that value: a theme sets --wm- tokens to whole values that load nothing.`);
   const style = Object.fromEntries(Object.entries(project.layout.style ?? {}).filter(([key]) => key !== name));
   if (value !== undefined) style[name] = value.trim();
   const {style: _previous, ...layout} = project.layout;
