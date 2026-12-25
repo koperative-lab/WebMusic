@@ -64,7 +64,10 @@ An outermost desk owns the Session its children join; a desk inside a player or
 another provider borrows that Session. Members declared through `.members` play
 as one `media-follower` participant on a `mix-seconds` axis. When one of them
 streams and runs out of data, the whole mix waits with it, and so does the
-[Session](/kernel/api/session/#streams). The first
+[Session](/kernel/api/session/#streams). Such a mix takes no speed: a Session
+that is given a rate other than 1 reports an error and stops, and plays again once
+the rate is 1. It follows the Session's loop by going back, up to 0.3 s after its
+end. For either, nest the players in the desk. The first
 `.add()` on an empty owned desk joins the Session too. Starting the mix
 prepares the master route even without a nested player or analyser. A provider's new
 default destination moves only the master route, keeping channel levels, mutes

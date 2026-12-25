@@ -832,12 +832,13 @@ function mountPage(host: HTMLElement, input: unknown, options: PageOptions, oute
     const pointers = new Set<number>();
     let keyHeld = false;
     /** What an event passed inside the node, the node last. */
-    const within = (event: Event) => { const path = event.composedPath(); return path.slice(0, path.indexOf(element) + 1).filter(target => target instanceof Element); };
+    const within = (event: Event) => { const path = event.composedPath(); return path.slice(0, path.indexOf(element) + 1).filter((target): target is Element => target instanceof Element); };
     // Leave a component's own controls (including ones in a shadow tree) in charge.
+    const ofControl = (inside: readonly Element[]) => inside.some(target => target !== element && (isEditable(target) || target.matches(CONTROLS)));
     const down = (event: PointerEvent) => {
       if (event.button !== 0 || event.defaultPrevented) return;
       const inside = within(event);
-      if (inside.some(target => target !== element && (isEditable(target) || target.matches(CONTROLS)))) return;
+      if (ofControl(inside)) return;
       pointers.add(event.pointerId);
       // The pointer is the node's until it comes up, over a frame of the page too, whose own page would hear that in its
       // place. A component follows the pointers on its face itself.
@@ -863,16 +864,22 @@ function mountPage(host: HTMLElement, input: unknown, options: PageOptions, oute
       press(id, audioTimeOfGesture(event));
     };
     const keyUp = (event: KeyboardEvent) => { if (keyHeld && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); keyHeld = false; release(id, audioTimeOfGesture(event)); } };
+    // A click no pointer made, as a screen reader and voice control make one, is a whole press.
+    const click = (event: MouseEvent) => {
+      if (event.detail !== 0 || event.defaultPrevented || pointers.size || keyHeld || ofControl(within(event))) return;
+      const time = audioTimeOfGesture(event);
+      press(id, time); release(id, time);
+    };
     // A node that loses the focus with its key down hears no key come up.
     const blur = (event: FocusEvent) => { if (keyHeld) { keyHeld = false; release(id, audioTimeOfGesture(event)); } };
     element.addEventListener('pointerdown', down); element.addEventListener('pointerup', up);
     document.addEventListener('pointerup', away); document.addEventListener('pointercancel', away);
-    element.addEventListener('dragstart', dragged);
+    element.addEventListener('dragstart', dragged); element.addEventListener('click', click);
     element.addEventListener('keydown', keyDown); element.addEventListener('keyup', keyUp); element.addEventListener('blur', blur);
     releases.push(() => {
       element.removeEventListener('pointerdown', down); element.removeEventListener('pointerup', up);
       document.removeEventListener('pointerup', away); document.removeEventListener('pointercancel', away);
-      element.removeEventListener('dragstart', dragged);
+      element.removeEventListener('dragstart', dragged); element.removeEventListener('click', click);
       element.removeEventListener('keydown', keyDown); element.removeEventListener('keyup', keyUp); element.removeEventListener('blur', blur);
       for (const name of ['role', 'tabindex', 'aria-label']) element.removeAttribute(name);
     });

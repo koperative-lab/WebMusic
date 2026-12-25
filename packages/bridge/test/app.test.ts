@@ -549,6 +549,27 @@ describe('an app page, live (DEC-142, APPS-A4)', () => {
     expect(key(document.body, {key: 'PageDown', code: 'PageDown', repeat: true})).toBe(false);
   });
 
+  it('takes a click no pointer made, as a screen reader makes one, for a press and its release', async () => {
+    const {host, handle} = await mount(app(pads));
+    const pad = host.querySelector<HTMLElement>('[data-node="pad"]')!;
+    pad.click();
+    expect(value(handle)).toBe(5);
+    // On the text in it, where a reader that explores by touch lands.
+    host.querySelector<HTMLElement>('[data-node="pad-text"]')!.click();
+    expect(value(handle)).toBe(10);
+    // The click a pointer leaves behind was heard as that pointer's press.
+    handle.act({set: {module: 'score', param: 'score'}, to: 0});
+    pad.dispatchEvent(new PointerEvent('pointerdown', {button: 0, pointerId: 1, bubbles: true}));
+    pad.dispatchEvent(new PointerEvent('pointerup', {button: 0, pointerId: 1, bubbles: true}));
+    pad.dispatchEvent(new MouseEvent('click', {detail: 1, bubbles: true}));
+    expect(value(handle)).toBe(5);
+    // A component's own button is the component's.
+    const button = document.createElement('button');
+    host.querySelector('[data-node="face"]')!.append(button);
+    button.click();
+    expect(value(handle)).toBe(5);
+  });
+
   it('does not let a press on a picture become a drag, and ends the press for a drag a component offers', async () => {
     const {host, handle} = await mount(app(pads));
     const pointer = (target: EventTarget, type: string) => target.dispatchEvent(new PointerEvent(type, {button: 0, pointerId: 2, bubbles: true}));
