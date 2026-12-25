@@ -50,7 +50,7 @@ export class MidiClockSource implements ModuleHandle {
     this.clock = new MessageOutputPort({id: 'clock'});
     this.#ports = Object.freeze([this.clock]);
     this.#previous = input.onmidimessage;
-    this.#handler = event => this.#receive(event.data, (event as {timeStamp?: number}).timeStamp);
+    this.#handler = event => this.#receive(event.data ?? [], (event as {timeStamp?: number}).timeStamp);
     input.onmidimessage = this.#handler;
   }
 

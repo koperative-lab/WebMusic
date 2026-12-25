@@ -41,7 +41,7 @@ export class MidiControlSource implements ModuleHandle {
     this.controls = new MessageOutputPort({id: 'controls'});
     this.#ports = Object.freeze([this.controls]);
     this.#previous = input.onmidimessage;
-    this.#handler = event => this.#receive(event.data);
+    this.#handler = event => this.#receive(event.data ?? []);
     input.onmidimessage = this.#handler;
   }
 

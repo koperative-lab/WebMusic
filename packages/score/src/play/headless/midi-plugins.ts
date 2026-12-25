@@ -100,7 +100,7 @@ export class MidiAccessSource {
       const users = new Set<MidiInputLike>();
       const created = {
         users, previous: device.onmidimessage,
-        handler: (event: {data: Uint8Array | number[]}) => { for (const user of [...users]) user.onmidimessage?.(event); },
+        handler: (event: {data: Uint8Array | number[] | null}) => { for (const user of [...users]) user.onmidimessage?.(event); },
       };
       device.onmidimessage = created.handler;
       this.#hubs.set(device, created);

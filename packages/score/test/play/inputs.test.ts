@@ -86,6 +86,21 @@ describe('Metronome', () => {
 });
 
 describe('bindMidiInput', () => {
+  it("takes a browser's MIDIInput as it is, and passes over an event without data", () => {
+    const player = new InteractivePlayer();
+    const advance = vi.spyOn(player, 'advance');
+    // Typed as `requestMIDIAccess()` gives it.
+    const device = {onmidimessage: null} as unknown as MIDIInput;
+    const receive = (data: Uint8Array<ArrayBuffer> | null) => device.onmidimessage!({data} as MIDIMessageEvent);
+    const unbind = bindMidiInput(player, {input: device});
+    receive(null);
+    expect(advance).not.toHaveBeenCalled();
+    receive(new Uint8Array([0x90, 60, 90]));
+    expect(advance).toHaveBeenCalledTimes(1);
+    unbind();
+    player.dispose();
+  });
+
   it('does not clear a successor input handler and ignores callbacks retained after unbind', () => {
     const player = new InteractivePlayer();
     const notes = vi.fn();

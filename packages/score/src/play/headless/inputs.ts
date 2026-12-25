@@ -78,9 +78,13 @@ export class Metronome {
   }
 }
 
+/** What a handler of MIDI messages is given: the bytes of one message, or `null` for an event without any. */
+interface MidiMessageHandler { handle(event: {data: Uint8Array | number[] | null}): void }
+
 /** Structural shape of a Web MIDI input (avoids depending on lib.dom WebMIDI types). */
 export interface MidiInputLike {
-  onmidimessage: ((event: {data: Uint8Array | number[]}) => void) | null;
+  // Written as a method, whose parameter is compared both ways: a browser's `MIDIInput` hands over more than `data`.
+  onmidimessage: MidiMessageHandler['handle'] | null;
 }
 
 export interface MidiInputOptions {
@@ -107,9 +111,8 @@ export function bindMidiInput(player: InteractivePlayer, options: MidiInputOptio
   let attached: MidiInputLike | undefined;
   let previousHandler: MidiInputLike['onmidimessage'] = null;
 
-  const handle = (event: {data: Uint8Array | number[]}) => {
-    if (cancelled || attached?.onmidimessage !== handle) return;
-    const data = event.data;
+  const handle: MidiMessageHandler['handle'] = ({data}) => {
+    if (cancelled || attached?.onmidimessage !== handle || !data?.length) return;
     const status = data[0];
     if (mode === 'clock') {
       if (status === 0xf8) {
