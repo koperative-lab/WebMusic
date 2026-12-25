@@ -197,6 +197,12 @@ class once;
 `dedicatedWorkerScope()` returns `undefined` outside a real dedicated worker,
 so a worker runtime's registration is inert when the same module is imported
 from Node, SSR or the main thread. Importing any entry has no side effects.
+The built files keep ES2022 class syntax: a static field or a private member
+stays inside its class, so a bundler leaves out every class a page does not use,
+and one small name does not bring the module system with it. *Enforced:* a test
+bundles one name from the built module entry and measures it. The APIs the code
+calls stay within ES2020; an application for a browser older than the syntax
+lowers it with its own bundler.
 
 **Degrade transparently, never silently.** The tick source falls back from a
 worker to a main-thread interval when `Worker`/`Blob`/`URL` are missing, when
