@@ -708,6 +708,8 @@ export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBindi
     // Text in place of a glyph, unless a glyph is asked for as well.
     const crossed = !readout || options.glyph === 'cross';
     button.addEventListener('click', () => command(report, () => binding.setOn(!binding.snapshot().on)));
+    // Enter that is held presses a button again and again: a switch goes over once.
+    button.addEventListener('keydown', event => { if (event.repeat && event.key === 'Enter') event.preventDefault(); });
     root.append(button);
     let shown: boolean | undefined;
     return {

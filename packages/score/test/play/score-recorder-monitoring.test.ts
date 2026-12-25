@@ -121,6 +121,13 @@ describe('<score-recorder> while its AudioContext is starting', () => {
     expect(contexts).toEqual([]);
   });
 
+  it('makes no AudioContext for a take outside the page, where nothing would close it', () => {
+    const {recorder} = setup();
+    recorder.remove();
+    recorder.record();
+    expect(contexts).toEqual([]);
+  });
+
   it('lets go of a waiting note with the element', async () => {
     const {recorder, heard, errors, press} = setup();
     press(60);

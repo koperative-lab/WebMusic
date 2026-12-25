@@ -408,7 +408,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
    */
   private prepareMonitor(): void {
     const fedOtherwise = this.scope || this.sourceRef || this.assignedInput || this.hasAttribute('input') || this.hasAttribute('port');
-    if (fedOtherwise && !this.monitored) return;
+    if (!this.isConnected || fedOtherwise && !this.monitored) return;
     // What fails here fails again for the note, and is reported then.
     try { void this.ensureLive().preload().catch(() => {}); } catch { /* As above. */ }
   }

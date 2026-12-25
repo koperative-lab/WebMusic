@@ -425,6 +425,9 @@ describe('single-value controls', () => {
     expect(button.querySelector('path')!.getAttribute('d')).toBe('M8 5v14M16 5v14');
     // Without labels it says whether it is on, as before.
     const plain = mountToggle(host(), {snapshot: () => state.get(), setOn: on => state.set({on}), subscribe: state.subscribe});
+    // Enter held presses it once; the key's repeats are taken before the browser makes clicks of them.
+    const enter = (repeat: boolean) => { const event = new KeyboardEvent('keydown', {key: 'Enter', repeat, cancelable: true, bubbles: true}); plain.element.querySelector('button')!.dispatchEvent(event); return event.defaultPrevented; };
+    expect([enter(false), enter(true)]).toEqual([false, true]);
     expect(plain.element.querySelector('button')!.getAttribute('aria-pressed')).toBe('true');
     handle.destroy(); plain.destroy();
   });

@@ -103,7 +103,8 @@ Choose one feed path for each input:
   held meanwhile sounds once the context runs; one let go before that stays
   silent. Record starts the context ahead of the first note. A recorder with a
   `.source` or an `input`, or inside a provider, does so only once `.input()`
-  has been used.
+  has been used. One that only a nested source or events feed starts it too:
+  nothing tells it apart before its first note.
 - `.source = eventTarget` subscribes to `webscore:noteon` / `webscore:noteoff`
   events while connected. This path only records; it leaves an input's existing
   `.onNote` sound callback intact. Use it when the input already has monitoring.
