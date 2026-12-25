@@ -112,6 +112,7 @@ say what a host upgrading from `0.4.0` has to know.
   `session.tempo`: a downbeat and tempo changes, which every beat, bar and note
   value follows. `MusicalTimeSource` has `map()` and `setTempo`, and `tempo()`
   and `barsBeatsTicks()` answer for the place where the Session is.
+  `nextTempoPlace` says where playback next comes to another tempo or meter.
 - `SessionControl`: the Session's commands, bars, beats and loops as messages,
   with `tempo`, `playing` and `rate` as parameters. `rate` is 0.25 to 4 times
   the written speed.
@@ -259,6 +260,8 @@ say what a host upgrading from `0.4.0` has to know.
 - A long message, list or text is read in a time that grows with its length. A
   message of 65,000 digits and a letter held the page for seconds.
 - `createFFT` runs more than ten times faster in Safari, with the same results.
+- `insertEvents` gives new events IDs of their own also where a sequence holds an
+  ID with a number too high to count from. It never returned.
 
 ### UI Kit
 
@@ -408,6 +411,9 @@ say what a host upgrading from `0.4.0` has to know.
 - Notes ahead of their sound: the player's `scored` output,
   `ScorePlayer.onScheduledNote` and `playScoreRegion`. A waterfall has `lanes`
   and `markPlayed()`.
+- `MidiNoteSink` takes a `context`. With it, as in a project, a scheduled note is
+  sent at its own time, not up to 50 ms before it, and what the Session takes back
+  is not sent.
 - `<score-recorder>` has `toggle()`, `playTake()`, `togglePlayback()`,
   `stopPlayback()`, `downloadTake()`, `.recording`, `.playing` and
   `webscore:recordingstart`.
@@ -513,6 +519,12 @@ say what a host upgrading from `0.4.0` has to know.
 - `<score-sheet>`, `<score-grid>` and `<score-view>` show the page's outline while
   the keyboard is in them.
 - `bindPointer` follows the finger that pressed first.
+- A pause, a seek and a disconnection silence a note whose end was given ahead, in
+  the oscillator, FM, noise, sample and SoundFont sounds and in `Sound.midiOut`.
+- A `SoundModule` lets go of the notes of a `Sound` that releases by pitch, such as
+  `Sound.soundfont2`, a Tone.js instrument and a backend without `noteOffById`.
+  They sounded on.
+- `MidiClockSource` tells no tempo for the pause between two runs of pulses.
 - An SFZ file and an ABC score are read in a time that grows with their length.
 
 ### Audio
