@@ -1318,6 +1318,8 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   /** A drag is the finger's that began it: another that lands meanwhile changes nothing. */
   const another = (event: PointerEvent): boolean => drag !== undefined && event.isPrimary === false;
 
+  // A drag that begins on the drawing marks no text, wherever it goes: WebKit begins one on what takes no selection.
+  stage.addEventListener('selectstart', (event) => { if (!(event.target instanceof Element && event.target.closest('input'))) event.preventDefault(); });
   stage.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || disposed || another(event)) return;
     const point = localPoint(event);

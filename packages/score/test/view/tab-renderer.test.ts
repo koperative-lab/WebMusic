@@ -255,6 +255,14 @@ describe('letters over the strings', () => {
       return [host.querySelectorAll('[data-symbol="artificial-harmonic"]').length, host.querySelectorAll('[data-symbol="artificial-harmonic-line"]').length];
     };
     expect([run(1), run(2), run(8)]).toEqual([[1, 0], [2, 0], [1, 1]]);
+    // The line ends short of the letter of a pull-off that follows.
+    const builder = new ScoreBuilder(), part = PartId('guitar');
+    builder.addPart({id: part, name: 'Guitar'});
+    [5, 7, 8, 7].forEach((fret, index) => builder.addNote(part, {id: NoteId(`n${index}`), pitch: Pitch.fromMidi(64 + fret), onsetQuarters: Rational.from([index, 4]), duration: new Duration({base: Rational.from([1, 4])}), voice: VoiceId('v'),
+      guitar: {string: 1, fret, ...(index < 3 ? {harmonic: 'artificial' as const} : {from: 'pull-off' as const})}}));
+    const {host} = mount(builder.build());
+    const end = Number(/H([\d.]+)/.exec(host.querySelector('[data-symbol="artificial-harmonic-line"]')!.getAttribute('d')!)![1]);
+    expect(end).toBeLessThan(Number(host.querySelector('[data-symbol="pull-off"]')!.getAttribute('x')) - 3);
   });
 
   it('say the same thing once', () => {

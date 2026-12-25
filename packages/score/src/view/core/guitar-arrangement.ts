@@ -517,11 +517,19 @@ export function arrangeForGuitar(score: Score, options: GuitarArrangementOptions
         // Let go of, a tie sounds no more, whatever is written of it after.
         if (tie.some((part, index) => index > 0 && placed[0] && !placed[index] && (startOf.get(part) ?? Infinity) <= now)) continue;
         const parts = placed.filter((part): part is GuitarPosition => part !== undefined);
-        // A tie counts from where it was struck, and stands where its part of this moment is written.
-        const struck = startOf.get(tie[0]!) ?? 0;
-        const position = parts.filter((part) => part.startQuarters <= Math.max(now, struck + 1e-6)).pop();
-        // Nor does a note whose string has been struck since.
-        if (!position || struckSince(position.string, struck, now)) continue;
+        // A tie counts from where it was struck, and stands where its part of this moment is written: on another string, from there.
+        const reached = Math.max(now, (startOf.get(tie[0]!) ?? 0) + 1e-6);
+        let position: GuitarPosition | undefined, struck = 0, cut = false;
+        for (const part of parts) {
+          if (part.startQuarters > reached) break;
+          if (part.string !== position?.string) {
+            cut ||= !!position && struckSince(position.string, struck, part.startQuarters - 2e-6);
+            struck = part.startQuarters;
+          }
+          position = part;
+        }
+        // Nor does a note whose string has been struck while it was on it.
+        if (!position || cut || struckSince(position.string, struck, now)) continue;
         const other = byString.get(position.string);
         if (!other || struck > other.struck || (struck === other.struck && position.startQuarters > other.position.startQuarters)) byString.set(position.string, {position, struck});
       }

@@ -74,7 +74,8 @@ function isControl(element: HTMLElement): boolean {
 
 /** The text an element shows, without the parts it hides from everyone. */
 function shownText(element: HTMLElement): string {
-  // A field shows its value.
+  // A field shows its value; a box to tick, a slider, a colour and a password show none in words.
+  if (element.tagName === 'INPUT' && /^(?:checkbox|radio|range|color|password|image|file)$/.test((element as HTMLInputElement).type)) return '';
   if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA') return squash((element as HTMLInputElement).value);
   const text = (element as {innerText?: string}).innerText;
   return squash(typeof text === 'string' ? text : element.textContent);
@@ -96,8 +97,9 @@ const WORDS = /[\p{L}\p{N}]/u;
  * shows text (a card, a tab, a chip, a field with its value, a component)
  * already says what it is, and so does a dial with its name printed under it,
  * and an element marked `data-value-tag`, whose presenter shows its value
- * beside it while it is pointed at. In help mode an element with an `aria-description` is described, with its
- * name above, whether or not it shows text.
+ * beside it while it is pointed at. In help mode an element with an
+ * `aria-description` is described, with its name above, whether or not it shows
+ * text.
  */
 export function tooltipContent(element: HTMLElement, help = false, title = element.getAttribute('title')): TooltipContent | undefined {
   // A handle that shows its own value beside it while it is pointed at (a drawn control's, DEC-177) needs no box.
@@ -133,8 +135,12 @@ class Tooltips {
   private readonly trees = new Map<ShadowRoot, AbortController>();
   private readonly told = new WeakSet<Event>();
   private shown?: Shown;
-  /** Pressed: no box for it until the pointer leaves it, nor for the focus the press gives it. */
+  /** Pressed: no box for it until the pointer leaves it. */
   private quiet?: HTMLElement;
+  /** A button of the pointer is down: what it drags has the page's attention, and no box shows. */
+  private held = false;
+  /** The last thing done was a press, which gives the focus to something: that shows no box. */
+  private pressed = false;
   private pointer = {x: 0, y: 0};
   /** What the pointer was over last: a move inside a shadow tree is told by nothing else. */
   private under?: EventTarget;
@@ -164,12 +170,13 @@ class Tooltips {
       target.addEventListener(type, listener, {capture: true, passive, signal});
     listen(document, 'pointerover', (event) => this.over(event as PointerEvent));
     listen(document, 'pointermove', (event) => this.move(event as PointerEvent));
-    listen(document, 'pointerout', (event) => { if (!(event as PointerEvent).relatedTarget) this.leave(); });
-    listen(document, 'pointerdown', (event) => { this.quiet = this.resolve(event.composedPath())?.element; this.hide(); });
+    listen(document, 'pointerout', (event) => { if (!(event as PointerEvent).relatedTarget) this.leave(event as PointerEvent); });
+    listen(document, 'pointerdown', (event) => { this.quiet = this.resolve(event.composedPath())?.element; this.held = this.pressed = true; this.hide(); });
+    for (const type of ['pointerup', 'pointercancel']) listen(document, type, () => { this.held = false; });
     listen(document, 'focusin', (event) => this.focus(event));
     // The document hears that the focus leaves the outermost tree, and with it all those inside.
     listen(document, 'focusout', () => { this.blur(); this.leaveTrees(); });
-    listen(document, 'keydown', (event) => { this.quiet = undefined; if ((event as KeyboardEvent).key === 'Escape') this.hide(); });
+    listen(document, 'keydown', (event) => { this.pressed = false; if (!this.held) this.quiet = undefined; if ((event as KeyboardEvent).key === 'Escape') this.hide(); });
     listen(document, 'scroll', () => { if (this.shown?.byPointer) this.hide(); });
     const view = document.defaultView;
     if (view) listen(view, 'blur', () => this.hide());
@@ -191,6 +198,9 @@ class Tooltips {
   }
 
   private over(event: PointerEvent): void {
+    // A release under a dialog of the browser is never told.
+    if (event.type === 'pointermove' && !event.buttons) this.held = false;
+    if (this.held) return;
     this.under = event.composedPath()[0];
     if (event.pointerType === 'touch') { this.hide(); return; }
     this.pointer = {x: event.clientX, y: event.clientY};
@@ -210,8 +220,11 @@ class Tooltips {
     this.place();
   }
 
-  private leave(): void {
-    this.quiet = this.under = undefined;
+  private leave(event: PointerEvent): void {
+    this.under = undefined;
+    // WebKit says so too when a drag ends over what it began on.
+    const {left, right, top, bottom} = this.quiet?.getBoundingClientRect() ?? {left: 0, right: 0, top: 0, bottom: 0};
+    if (!(event.clientX > left && event.clientX < right && event.clientY > top && event.clientY < bottom)) this.quiet = undefined;
     if (this.shown?.byPointer) this.hide();
   }
 
@@ -245,7 +258,7 @@ class Tooltips {
     try { visible = !!target?.matches(':focus-visible'); } catch { visible = false; }
     if (!visible) return;
     const found = this.resolve(path);
-    if (found && found.element === target && target !== this.quiet) this.show(found.element, found.content, false);
+    if (found && found.element === target && !this.pressed) this.show(found.element, found.content, false);
     else this.blur();
   };
 

@@ -117,6 +117,16 @@ describe('arrangeForGuitar', () => {
     expect([1.5, 2.5].map((quarters) => held.soundingAt(quarters, ['guitar/n0']).map((position) => position.noteId))).toEqual([['n0'], ['n1']]);
   });
 
+  it('sounds a tie on from the string its next part is written on, whatever that string played before', () => {
+    const on = (string: number, tie?: NoteData['tie']): Partial<NoteData> => ({guitar: {string}, ...(tie ? {tie} : {})});
+    const sounds = (moved: ReturnType<typeof arrangeForGuitar>, at: number) => moved.soundingAt(at, ['guitar/n0']).map((position) => `${position.string} ${position.noteId}`);
+    const moved = arrangeForGuitar(score([['E4', 0, 2, on(1, 'start')], ['E4', 2, 2, on(2, 'stop')], ['C4', 1, 0.5, on(2)], ['D4', 3, 1, on(2)]]));
+    expect([1.2, 2.5, 3.5].map((at) => sounds(moved, at))).toEqual([['5 n0'], ['4 n1'], []]);
+    // Cut off before it moves, it does not come back there.
+    const cut = arrangeForGuitar(score([['E4', 0, 2, on(1, 'start')], ['E4', 2, 2, on(2, 'stop')], ['F4', 1, 0.5, on(1)]]));
+    expect([0.5, 1.2, 2.5].map((at) => sounds(cut, at))).toEqual([['5 n0'], [], []]);
+  });
+
   it('no longer sounds a tie it let go', () => {
     // At quarter 2 the score puts C4 on the string that holds the E4 tied over.
     const arrangement = arrangeForGuitar(score([['E4', 0, 2, {guitar: {string: 2}, tie: 'start'}], ['E4', 2, 2, {tie: 'stop'}], ['C4', 2, 1, {guitar: {string: 2}}]]));

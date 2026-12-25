@@ -89,6 +89,8 @@ describe('tooltipContent', () => {
     const caption = printed.element.querySelector('.wui-control__caption')!;
     Object.defineProperties(caption, {scrollWidth: {value: 90}, clientWidth: {value: 40}});
     expect(tooltipContent(knob(printed))?.name).toBe('Cutoff');
+    // What shows no words has its name.
+    expect(['checkbox', 'range', 'password', 'text'].map((type) => tooltipContent(Object.assign(document.createElement('input'), {type, title: 'Loop', value: 'on'}))?.name)).toEqual(['Loop', 'Loop', 'Loop', undefined]);
     for (const each of [number, plain, printed]) each.destroy();
   });
 
@@ -208,6 +210,17 @@ describe('mountTooltips', () => {
     spy.mockRestore();
   });
 
+  it('stays away while a button of the pointer is down, whatever key is pressed, and after a release on the same control', () => {
+    mount();
+    const button = iconButton('Level'), inside = button.appendChild(document.createElement('i'));
+    button.getBoundingClientRect = () => ({left: 0, right: 100, top: 0, bottom: 100, width: 100, height: 100, x: 0, y: 0, toJSON: () => ({})});
+    const send = (target: Element, type: string, buttons = 0) => { target.dispatchEvent(new PointerEvent(type, {bubbles: true, composed: true, clientX: 20, clientY: 30, pointerType: 'mouse', buttons})); return shownName(); };
+    expect(send(inside, 'pointerover')).toBe('Level');
+    expect(send(inside, 'pointerdown', 1)).toBeUndefined();
+    button.dispatchEvent(new KeyboardEvent('keydown', {key: 'Shift', bubbles: true}));
+    expect([send(button, 'pointermove', 1), send(button, 'pointermove', 1), send(button, 'pointerup'), send(button, 'pointerout'), send(inside, 'pointerover'), send(inside, 'pointermove')]).toEqual(Array(6).fill(undefined));
+  });
+
   it('hears of a focus that stood in a shadow tree before it was mounted', () => {
     const matches = Element.prototype.matches;
     const spy = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) { return selector === ':focus-visible' || matches.call(this, selector); });
@@ -226,6 +239,7 @@ describe('mountTooltips', () => {
     hover(button);
     button.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, composed: true}));
     expect(box()!.hidden).toBe(true);
+    button.dispatchEvent(new PointerEvent('pointerup', {bubbles: true, composed: true}));
     hover(button);
     expect(box()!.hidden).toBe(true);
     hover(document.body);

@@ -168,6 +168,7 @@ ${componentSurfaceCss('timeline', {padding: '0'})}
   min-width: 0;
   color: var(--wm-timeline-foreground, var(--wm-foreground, light-dark(#222, #ddd)));
   font: .75rem/1.2 var(--wm-font-family, var(--wm-font, system-ui, sans-serif));
+  -webkit-user-select: none; user-select: none;
 }
 
 .wui-timeline[data-lane="false"] {
@@ -182,7 +183,6 @@ ${componentSurfaceCss('timeline', {padding: '0'})}
   border-radius: var(--wm-timeline-radius, var(--wm-control-radius, 0)) var(--wm-timeline-radius, var(--wm-control-radius, 0)) 0 0;
   background: var(--wm-timeline-ruler-background, transparent);
   color: var(--wm-timeline-muted, var(--wm-foreground-muted, var(--wm-foreground, light-dark(#666, #aaa))));
-  -webkit-user-select: none; user-select: none;
 }
 
 /* The ruler alone (DEC-138) has no lane to be divided from. */

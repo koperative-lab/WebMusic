@@ -144,6 +144,8 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control--dial) { flex-direction: column; align-items: center; gap: .25rem; }
 :where(.wui-control__readout) { color: ${MUTED}; font-size: ${CAPTION_SIZE}; font-variant-numeric: tabular-nums; white-space: nowrap; }
 :where(.wui-control__caption) { flex: none; max-width: 100%; overflow: hidden; color: ${MUTED}; font-size: ${CAPTION_SIZE}; line-height: 1.25; letter-spacing: var(--wm-caption-spacing, .08em); text-transform: var(--wm-caption-transform, uppercase); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+/* A press is on the button, whose picture is drawn anew by it: Safari looks for the next stop of Tab from what was pressed. */
+:where(.wui-control--button .wui-control__cell > *, .wui-control--toggle .wui-control__cell > *) { pointer-events: none; }
 :where(.wui-control--message .wui-control__cell) { justify-content: flex-start; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 :where(.wui-control--menu) { width: 100%; }
 :where(.wui-control--menu .wui-control__cell) { flex: 1 1 auto; justify-content: space-between; gap: .5rem; min-width: 0; }
@@ -291,6 +293,11 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__tag[data-align="start"][data-place="below"]) { transform: translate(-9px, 9px); }
 :where(.wui-control__tag[data-align="end"]) { transform: translate(calc(-100% + 9px), calc(-100% - 9px)); }
 :where(.wui-control__tag[data-align="end"][data-place="below"]) { transform: translate(calc(-100% + 9px), 9px); }
+/* At the sides of a flush plot, which are cut, a value stays inside. */
+:where(.wui-control__plot[data-flush="true"] .wui-control__tag[data-align="start"]) { transform: translate(0, calc(-100% - 9px)); }
+:where(.wui-control__plot[data-flush="true"] .wui-control__tag[data-align="start"][data-place="below"]) { transform: translate(0, 9px); }
+:where(.wui-control__plot[data-flush="true"] .wui-control__tag[data-align="end"]) { transform: translate(-100%, calc(-100% - 9px)); }
+:where(.wui-control__plot[data-flush="true"] .wui-control__tag[data-align="end"][data-place="below"]) { transform: translate(-100%, 9px); }
 :where(.wui-control--curve[data-fill="true"] .wui-control__plot, .wui-control--pad[data-fill="true"] .wui-control__plot, .wui-control--wavetable[data-fill="true"] .wui-control__plot) { min-width: 0; height: 100%; }
 :where(.wui-control--range) { width: 100%; min-width: 6rem; }
 :where(.wui-control__span) {
