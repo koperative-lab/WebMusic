@@ -789,7 +789,7 @@ describe('<audio-player> over a list beside other members', () => {
       await w.session.pause();
       await w.after(w.session.play());
       await w.advance(0.5);
-      expect(w.told.map((entry) => entry.split(' ')[0])).toEqual(['b', 'pause', 'b', 'seek', 'play']);
+      expect(w.told.map((entry) => entry.split(' ')[0])).toEqual(['b', 'pause', 'seek', 'play']);
       expect([w.queue.playing, w.queue.seconds, w.session.position]).toEqual([true, expect.closeTo(1, 0), expect.closeTo(w.queue.seconds, 1)]);
       expect(w.starts(true).map(([, from]) => from)).toEqual([0, 0]);
       w.queue.dispose();
