@@ -72,6 +72,8 @@ const STANDING_SECONDS = 0.5;
 const SHORT_OF_END_SECONDS = 5e-4;
 /** With less than this left, a stream that stands is at its end: an element counts its time in steps. */
 const AT_END_SECONDS = 1e-3;
+/** A clock that gets this much further, in seconds, than the time between two readings allows has not played there. */
+const LEAP_SECONDS = 0.25;
 
 export class MediaEngine implements PlaybackEngine {
   readonly output: GainNode;
@@ -109,6 +111,8 @@ export class MediaEngine implements PlaybackEngine {
   private failStart?: (error: unknown) => void;
   /** The last new reading of an adapter that cannot say that it waits, and its time. */
   private reading = {position: NaN, at: 0};
+  /** The length that counts, the one that the adapter told last, and where its clock was then, and when. */
+  private length = {counts: NaN, told: NaN, place: 0, at: 0};
   private disposed = false;
   private giveUp!: () => void;
   /** A stream that is given up keeps nobody waiting, whatever its adapter does. */
@@ -129,10 +133,22 @@ export class MediaEngine implements PlaybackEngine {
   }
 
   get duration(): number {
-    const real = this.adapter?.duration;
+    const real = this.adapter && this.lengthOf(this.adapter);
     if (!real || !Number.isFinite(real)) return this.declaredDuration || (this.playedOutAt ?? 0);
     const available = Math.max(0, real - this.sourceOffset);
     return this.boundedSource ? Math.min(this.declaredDuration, available) : available;
+  }
+
+  /**
+   * The length that an adapter tells. For every pause Firefox adds about a second
+   * to the clock and to the length of an element in a graph, when that comes to
+   * its end, and leaves its length so: there what it told before counts.
+   */
+  private lengthOf(adapter: MediaPlaybackAdapter): number {
+    const {counts, told, place: from, at} = this.length, length = adapter.duration, place = adapter.currentTime, now = this.context.currentTime;
+    const leapt = length > counts && place >= length && place - from > (now - at) * this.rate + LEAP_SECONDS;
+    this.length = {counts: length === told || leapt ? counts : length, told: length, place, at: now};
+    return this.length.counts;
   }
 
   /** The length as a Session reads it: `null` while it is unknown, `Infinity` for a live stream. */
@@ -204,6 +220,8 @@ export class MediaEngine implements PlaybackEngine {
       this.arming = false;
     }
     this.reading = {position: NaN, at: this.context.currentTime};
+    // Nobody else may look at it before its end.
+    this.lengthOf(adapter);
     let failStart: ((error: unknown) => void) | undefined;
     try {
       await new Promise<void>((resolve, reject) => {
@@ -286,6 +304,7 @@ export class MediaEngine implements PlaybackEngine {
   /** A move costs a stream its data and a moment of sound: none is made to where it is. */
   private move(adapter: MediaPlaybackAdapter, target: number): void {
     if (adapter.currentTime !== target || adapter.ended) adapter.currentTime = target;
+    this.lengthOf(adapter);
   }
 
   /** Give up playing; what ran on a timer or was asked before no longer counts. */
@@ -346,6 +365,7 @@ export class MediaEngine implements PlaybackEngine {
 
   setRate(rate: number): void {
     if (this.disposed) return;
+    if (this.adapter) this.lengthOf(this.adapter);
     this.rate = Math.max(0.25, Math.min(4, rate));
     if (this.adapter) {
       this.adapter.playbackRate = this.rate;
@@ -537,7 +557,7 @@ export class MediaEngine implements PlaybackEngine {
   private sourceTime(clipSeconds: number): number {
     const position = Math.max(0, clipSeconds);
     const time = this.sourceOffset + (this.boundedSource ? Math.min(position, this.duration) : position);
-    const end = this.adapter?.duration ?? NaN;
+    const end = this.adapter ? this.lengthOf(this.adapter) : NaN;
     return time >= end ? Math.max(0, end - SHORT_OF_END_SECONDS) : time;
   }
 }

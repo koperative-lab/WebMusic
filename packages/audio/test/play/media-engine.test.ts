@@ -580,6 +580,59 @@ describe('MediaEngine with a stream that takes its time', () => {
     engine.dispose();
   });
 
+  it('keeps the length it was told where Firefox adds to it at the end of a stream that was paused', async () => {
+    const ctx = context(), adapter = loopAdapter(8), engine = new MediaEngine(ctx, streamingClip(), {rate: 2, adapterFactory: () => adapter});
+    const read = () => [engine.duration, engine.durationSeconds, engine.currentTime, engine.ended];
+    await engine.play();
+    ctx.currentTime += 1;
+    adapter.currentTime = 2;
+    engine.pause();
+    ctx.currentTime += 60;
+    await engine.play();
+    ctx.currentTime += 3;
+    // The element is at its end, and says so a moment later.
+    Object.assign(adapter, {duration: 8.99, currentTime: 8.99, ended: true, paused: true});
+    expect(read()).toEqual([8, 8, 8, true]);
+    adapter.onended!();
+    expect(read()).toEqual([8, 8, 8, true]);
+    // It says the same from then on, also while it plays again.
+    adapter.ended = false;
+    await engine.play(1);
+    ctx.currentTime += 1;
+    adapter.currentTime = 3;
+    expect(read()).toEqual([8, 8, 3, false]);
+    engine.pause();
+    engine.seek(8);
+    expect(adapter.currentTime).toBeCloseTo(7.9995, 4);
+    engine.dispose();
+  });
+
+  it.each([
+    ['at another speed', 4, () => {}, 0, 4],
+    ['after a change of the speed', 4, (engine: MediaEngine) => { engine.setRate(.5); }, 4, .5],
+    ['after a seek', 1, (engine: MediaEngine) => { engine.seek(12); }, 12, 1],
+  ] as const)('takes a longer length for what it is where it has played to there, though nobody looked, %s', async (_, rate, act, from, speed) => {
+    const ctx = context(), end = from + 2 * speed, adapter = loopAdapter(end - .1), engine = new MediaEngine(ctx, streamingClip(), {rate, adapterFactory: () => adapter});
+    await engine.play();
+    ctx.currentTime += 1;
+    adapter.currentTime = rate;
+    act(engine);
+    ctx.currentTime += 2 - (from ? 0 : 1);
+    Object.assign(adapter, {duration: end, currentTime: end, ended: true, paused: true});
+    adapter.onended!();
+    expect([engine.duration, engine.durationSeconds, engine.currentTime]).toEqual([end, end, end]);
+    engine.dispose();
+  });
+
+  it('takes a longer length on its way also where the clock stood and goes on with a jump', async () => {
+    const ctx = context(), adapter = loopAdapter(20), engine = new MediaEngine(ctx, streamingClip(), {adapterFactory: () => adapter});
+    await engine.play();
+    expect(engine.duration).toBe(20);
+    Object.assign(adapter, {duration: 21, currentTime: 1.5});
+    expect([engine.duration, engine.currentTime]).toEqual([21, 1.5]);
+    engine.dispose();
+  });
+
   it('says that it waits, by its adapter or by a clock that stands', async () => {
     const at = context(), adapter = loopAdapter(10), engine = new MediaEngine(at, streamingClip(), {adapterFactory: () => adapter});
     expect(engine.waiting).toBe(false);
