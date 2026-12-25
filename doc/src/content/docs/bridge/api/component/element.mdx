@@ -17,7 +17,9 @@ installed; the same component as data is
 One of the Bridge's five entries; the [package map](/bridge/api/#entry-map)
 lists them all. `defineManifestElement(manifest)` registers the Element a
 manifest names by its tag, and `defineComponentElements()` every official
-component's; `OFFICIAL_ELEMENT_TAGS` lists the tags it can register. A page may
+component's; `OFFICIAL_ELEMENT_TAGS` lists the tags it can register. The first
+component mounted on a page, by any function of this entry or by `mountApp`,
+registers all of them, whatever its project holds; importing registers none. A page may
 hold the same Elements at [tags of its own](/score/#custom-registration) too,
 registered before or after.
 
@@ -60,6 +62,15 @@ environment), `editableBuffers` (let a `clip` edit its buffer), `label`,
 `microphone` (what opens it, below) and `onError`. A press in the component
 resumes its AudioContext; so does a plain key anywhere on the page, typed into no
 field, where the project holds the computer keyboard as lanes (`webmusic.key`).
+
+A project that cannot be read or placed makes `mountComponent` throw, and
+leaves nothing in the host. What fails once the boxes are placed rejects
+`ready`, and a module that is only unavailable is listed in
+`runtime.snapshot().unresolved` while the rest runs. The host may be put on the
+page later, in a shadow root as well. Once it is mounted there, do not move it
+between the page and a shadow root or from one shadow root to another: the
+stylesheets of the component and of its Elements stay in the root they were
+mounted in. Destroy the component, move the host and mount it again.
 
 ### The microphone of a project
 
@@ -127,14 +138,17 @@ const project = {
     {id: 'piano', contextId: 'root', plugin: {id: 'webmusic.score-player', version: '1.0.0'}, config: {waveform: 'sawtooth'}, assets: {source: 'midi'}},
     {id: 'filter', contextId: 'root', plugin: {id: 'webmusic.effect', version: '1.0.0'}, config: {type: 'filter', options: {type: 'lowpass', frequency: 900}}},
     {id: 'cutoff', contextId: 'root', label: 'cutoff', plugin: {id: 'webmusic.number', version: '1.0.0'}, config: {control: 'dial', min: 200, max: 4000, float: true}},
+    {id: 'transport', contextId: 'root', label: 'transport', plugin: {id: 'webmusic.component.score-player-conduct', version: '2.0.0'}, config: {}},
   ],
   connections: [
     {id: 'a', kind: 'audio', from: {moduleId: 'piano', port: 'output'}, to: {moduleId: 'filter', port: 'input'}, mode: 'replace'},
     {id: 'b', kind: 'message', from: {moduleId: 'cutoff', port: 'value'}, to: {moduleId: 'filter', port: 'param:frequency'}},
   ],
+  layout: {modules: [], presentation: [{moduleId: 'transport', x: 0, y: 0}, {moduleId: 'cutoff', x: 0, y: 48}]},
 };
 defineComponentElement('arabesque-filter', project);
-// <arabesque-filter></arabesque-filter> now plays Arabesque No. 1 through a filter its dial controls.
+// <arabesque-filter></arabesque-filter> now shows a transport, a `playbar`, and a dial: Play starts Arabesque No. 1,
+// and the dial turns the filter it plays through.
 ```
 
 ## A component as a Web Audio Module
@@ -232,7 +246,7 @@ Every value `@webmusic/bridge/component/element` exports, grouped by what it is 
 | `padResponseTrace` | function | The line a `pad` control draws for a filter response (DEC-105): `padResponseTrace(response, x, y)` is the gain of a second-order `lowpass`, `bandpass`, `highpass` or `notch` over the pad's first direction, its corner where `x` stands and its quality from where `y` stands — 0.5 at the bottom of `y`'s range, 12.5 at the top — as 65 places on the unit square, +24 dB at the top and −36 dB at the bottom. A picture for the eye, not a measurement of the module behind the pad. The control kinds `curve`, `pad` and `wavetable` show Kernel's `Curve`, `ParameterPad` and `ParameterWavetable` with the UI Kit's `mountCurve`, `mountPad` and `mountWavetable`, 192 by 96, 160 by 96 and 128 by 64 unless their box is sized. |
 | `styleRules` · `compileStyleRules` · `isRuleDeclaration` · `adoptStyleRules` | function | Style rules (DEC-101): declarations for one named part, in one state or in all. A theme keeps its rules in the project's `layout.rules` and a box its own in its config under `rules`; reading and writing them is [`/component`'s](/bridge/api/component/#api-reference) (DEC-175). `styleRules(rules, contracts)` is what may be applied: a part and a state the contracts declare, and for each declaration `isRuleDeclaration(part, property, value)` — a property of the style vocabulary that applies to the part's kind and that the presenter does not write from its data, or a `--wm-` token, with a value that loads nothing, ends no declaration, holds no backslash and no `!important`. Anything else is left out without an error. A background's value, or a token's, may show a picture of the project with `asset(<id>)`, which is written as that asset's address when the rules are compiled. `compileStyleRules(rules, contracts, scope?, image?)` is the stylesheet, where `image(id)` gives the address of a declared image and a declaration that names an asset without one is left out: one `:where([part~="…"])` selector for each rule, with its state where the presenter sets it, the rules without a state first; `scope` is a selector for what the rules belong to. `adoptStyleRules(root, fallback, css?)` adopts a stylesheet after every other in a document or shadow root that takes constructed stylesheets, and otherwise appends a `<style data-webmusic-rules>` to `fallback`; it returns `{update(css), remove()}`. |
 | `styleSkin` · `componentSkins` · `withComponentSkin` · `ownSkin` · `withOwnSkin` · `controlSkin` · `skinAssetIds` · `skinStyleContract` · `SKINNED_CONTROL_KINDS` · `SKIN_LAYER_KINDS` | function · constant | Skins (DEC-101): for a control, the data its drawing is made of, a [layered skin](/uikit/styling/#skins) of the UI Kit. A theme keeps one for a control kind in the project's `layout.skins` (`componentSkins`, `withComponentSkin`) and a box its own in its config under `skin` (`ownSkin`, `withOwnSkin`, none while the box inherits its style). `SKINNED_CONTROL_KINDS` lists the kinds a skin draws: `button`, `toggle`, `slider`, `dial` and `message`; `withComponentSkin` throws for another. `styleSkin(value)` is a skin that may be drawn: the kit's `normalizeLayeredSkin`, with every `fill`, `stroke`, `color` and `font` that would load something, end a declaration or carry `!important` taken off its layer. `controlSkin(kind, config, theme?)` is the one a control is drawn with: its box's own, else the theme's for its kind. `skinAssetIds(skin)` lists the assets its layers name. `skinStyleContract(skins?)` is the kit's `skin` contract with a part for every named layer, `skin-layer-<name>`, in the states `on` and `disabled`, and with `transform` driven where the value turns or moves the layer: what a rule may name in a component drawn with those skins. |
-| `THEME_TOKENS` · `themeToken` · `applyComponentStyle` | constant · function | A component's theme and an control's own style (DEC-088). `THEME_TOKENS` lists the shared roles every display part falls back to, each with its `kind` (`color`, `length`, `border` or `font`), `role` and `fallback`; it is the [UI Kit's own list](/uikit/api/#object-entries), passed on with `themeToken(name)` (DEC-094). `componentTheme(project)` is the project's `layout.style` as it may be applied: `--wm-` names with values that load nothing. `withComponentTheme(project, name, value)` returns the project with one token written, or removed for `undefined`, and throws for a value a setting would refuse. `styleSettings(style)` filters any such record, `styleDeclarations(style)` writes it as CSS declarations, and `applyComponentStyle(element, style)` writes it on an element and takes back what an earlier call wrote. `mountComponent` writes the theme on the root it makes, or at `:host` inside a shadow root, and each control's `style` on its box. |
+| `THEME_TOKENS` · `themeToken` · `applyComponentStyle` | constant · function | A component's theme and a control's own style (DEC-088). `THEME_TOKENS` lists the shared roles every display part falls back to, each with its `kind` (`color`, `length`, `border` or `font`), `role` and `fallback`; it is the [UI Kit's own list](/uikit/api/#object-entries), passed on with `themeToken(name)` (DEC-094). `componentTheme(project)` is the project's `layout.style` as it may be applied: `--wm-` names with values that load nothing. `withComponentTheme(project, name, value)` returns the project with one token written, or removed for `undefined`, and throws for a value a setting would refuse. `styleSettings(style)` filters any such record, `styleDeclarations(style)` writes it as CSS declarations, and `applyComponentStyle(element, style)` writes it on an element and takes back what an earlier call wrote. `mountComponent` writes the theme on the root it makes, or at `:host` inside a shadow root, and each control's `style` on its box. |
 
 ### Types
 

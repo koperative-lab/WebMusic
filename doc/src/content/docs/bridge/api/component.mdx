@@ -120,25 +120,25 @@ and out of its `output`, in the graph's AudioContext.
 | `roll` | `<score-grid>` | `source` source in | — |
 | `lanes` | `<score-view type="waterfall">` in lanes (DEC-143) | `source` source in | lanes (4) |
 | `scope` | `<audio-oscilloscope>` | `input` audio in | milliseconds (10) |
-| `meter` | `<audio-meter>` | `input` audio in | — |
-| `spectrum` | `<audio-spectrum>` | `input` audio in | — |
-| `level` | `<audio-level>` | `input` audio in | threshold dBFS (-12) |
+| `meter` | `<audio-meter>` | `input` audio in; `level` message out | — |
+| `spectrum` | `<audio-spectrum>` | `input` audio in; `pitch` and `bands` message out | — |
+| `level` | `<audio-level>` | `input` audio in; `level` message out | threshold dBFS (-12) |
 | `clip` | `<audio-clip>` | — | the name of a shared buffer; without one it shows nothing until named |
 | `sheet` | `<score-sheet>` in flow layout | `source` source in | — |
-| `view` | `<score-view>` | `source` source in | type: `staff`, `piano-roll` or `waterfall` (staff) |
+| `view` | `<score-view>` | `source` source in | type: `staff`, `piano-roll`, `waterfall` or `tab` (staff) |
 | `pitch` | `<score-pitch>` | `source` source in; `notes` note in | type: `keyboard`, `staff` or `fretboard` (keyboard) |
 | `played` | `<score-live>` | `source` source in; `notes` note in | type: `piano-roll` or `waterfall` (piano-roll) |
-| `chords` | `<score-chord>`; `mode="live"` while it follows notes | `source` source in; `notes` note in | — |
-| `intervals` | `<score-interval>` | `source` source in | — |
-| `rhythm` | `<score-rhythm>` | `source` source in | — |
-| `degrees` | `<score-scale>` | `source` source in | scale (major), tonic |
-| `transients` | `<audio-transient>` | `input` audio in | — |
+| `chords` | `<score-chord>`; `mode="live"` while it follows notes | `source` source in; `notes` note in; `chord` message out | type: `name`, `track`, `wheel` or `tonnetz` (name) |
+| `intervals` | `<score-interval>` | `source` source in | type: `clock`, `ladder` or `contour` (clock) |
+| `rhythm` | `<score-rhythm>` | `source` source in | type: `necklace`, `grid` or `radar` (necklace) |
+| `degrees` | `<score-scale>` | `source` source in | type: `chroma`, `necklace` or `keyscape` (chroma); scale: `major`, `natural-minor`, `harmonic-minor`, `melodic-minor-ascending` or `melodic-minor-descending` (major); tonic, found in the music without one |
+| `transients` | `<audio-transient>` | `input` audio in; `onset` message out | — |
 | `live` | `<audio-live>` | `input` audio in | type: `waveform`, `spectrogram` or `pitch` (waveform) |
 | `player` | `<score-player>` with its transport | `output` audio out, `source` source out, `scored` note out (its notes as they are committed to sound, ahead of their time, DEC-143) | — (asset `source`: a Score) |
-| `track` | `<audio-player>` with its transport | `output` audio out | — (asset `source`: an AudioClip) |
+| `track` | `<audio-player>` with its transport | `output` audio out, `source` source out | — (asset `source`: an AudioClip) |
 | `playbar` | `<score-player session="conduct" time-control="full">`: play, pause and seek the graph's Session, with its clock | — | — |
-| `rack` | `<score-rack-control>` | `in1`–`in4` audio in, one channel each; `output` audio out | — |
-| `mixer` | `<audio-mixer>` | `in1`–`in4` audio in, one channel each; `output` audio out | — |
+| `rack` | `<score-rack-control>` | `in1`, `in2`, … audio in, one channel each; `output` audio out | inputs: how many channels, 1–16 (4) |
+| `mixer` | `<audio-mixer>` | `in1`, `in2`, … audio in, one channel each; `output` audio out | inputs: how many channels, 1–16 (4) |
 | `recorder` | `<score-recorder>` | `notes` note in; `output` audio out | — |
 | `panel` | `<score-synth-panel>` with sound, envelope and effects | `target` source in, from a `player` | — |
 | `wave` | `<audio-view>`, read-only | `source` source in, from a `track` | the name of a shared buffer; type: `waveform`, `spectrogram` or `pitch` (waveform) |
@@ -151,12 +151,21 @@ and out of its `output`, in the graph's AudioContext.
 | `mic` | `<audio-microphone>`: the microphone, opened by its button | `output` audio out, reaching only its cords | — |
 | `metronome` | `<score-metronome>` following the graph's Session | `output` audio out | — |
 | `part` | `<score-rack-part>` in a desk of its own | `output` audio out, `source` source out | sound: `sine`, `square`, `sawtooth` or `triangle` (triangle); asset `source`, a Score |
+| `arrange` | `<arrangement-view>`: clip tracks along the graph's Session (DEC-145) | `output` audio out; with outputs, `track1`, `track2`, … audio out in its place, each reaching only its cords | outputs: how many tracks have an output of their own, 0–16 (0, one mix) (asset roles `media1`, `media2`, …: AudioClips and Scores) |
 
-A word argument with listed choices rejects any other word and keeps its
-default. Each component draws its own surface before a cord brings its data.
+`componentUsage(manifest)` gives a box's arguments in their order, as a line
+such as `degrees [type=chroma] [scale=major] [tonic]`, and
+`componentPorts(record)` the ports a box of a project has. A word argument with
+listed choices rejects any other word and keeps its default. Each component draws its own surface before a cord brings its data.
 
 A buffer module holds named samples and shows nothing; a `clip` component
 bound to its name shows and edits them.
+
+An `arrange` box saves its clip tracks in its config, under `sequence`, and
+starts from them. A sequence it cannot read — damaged, of a later form, or in
+ticks where an arrangement is in seconds — leaves the box empty and its module
+unresolved, with the reason in `runtime.snapshot().unresolved`; the rest of the
+project runs, and saving keeps what the box held.
 
 `projectManifest(project, contextId?)` derives
 a graph-authored component's ports from its inlet and outlet modules —
@@ -229,7 +238,10 @@ has saved some ever since. In a file without any of these, it is something
 decorations, an app's page of `version: 2`, a downbeat or a change of tempo, or
 a component or module type that came later. So before you add one of those by
 hand to a file of `0.4.0`, save it in today's form: `readComponentProject(file)`
-gives it.
+gives it. Do the same before you place the modules of such a file in another
+component. Beside boxes of today's version they are read as `0.4.0`'s all the
+same, whatever the project holds; in a project without any, one of those things
+would have them read as today's, without the colours whose names changed.
 
 ## Measurements leave their analyzers
 
@@ -388,7 +400,7 @@ resolver returns a `Blob` for image and font files, JSON and binary data
 the bytes for these roles, even if a style also uses the same picture or
 font. A drawing's `timeline` role uses the usual decoded `AudioClip`.
 
-The bundle is about 2.7 MB before compression. Optional engines stay outside
+The bundle is about 3.6 MB before compression. Optional engines stay outside
 it and are imported by name only when their feature is used: the decoders
 (`mpg123-decoder`, `@wasm-audio-decoders/flac`, `@wasm-audio-decoders/ogg-vorbis`,
 `ogg-opus-decoder`), `music-metadata` and `spessasynth_lib`. A page that
@@ -409,7 +421,7 @@ Every value `@webmusic/bridge/component` exports, grouped by what it is for, the
 | --- | --- | --- |
 | `COMPONENT_FRAME` · `componentFrame` · `componentStage` · `withComponentStage` | constant · function | The frame `mountComponent` draws and the stage inside it (DEC-094, DEC-098, DEC-103): its measures in CSS pixels, the frame and stage round boxes at given rectangles, and the stage a presentation's author sized, read from the project and written into it. |
 | `componentAssetDataUri` · `componentAssetMediaType` | function | An asset's bytes as a `data:` URI to embed, typed by its file name (`.mid`, `.mxl`, `.musicxml`, `.wav`, `.mp3`, `.ogg`, `.flac`, `.m4a`, `.aac`, `.webm`, and the pictures and fonts of `STYLE_ASSET_MEDIA_TYPES`) unless a type is given. |
-| `componentAssetRoles` | function | The asset roles of a new box (DEC-094). `componentAssetRoles(manifest, {score?, clip?, entries?})` returns the `assets` of its module record, naming the host's project asset under the role the manifest's `asset` plays: a Score for `kind: 'score'`, an AudioClip for `'clip'`, and `entry1`, `entry2`, … for `'entries'` (the `clip` once, unless `entries` lists them). It returns `undefined` for a component that plays no asset or whose kind the host gave none for, and the box then waits. |
+| `componentAssetRoles` | function | The asset roles of a new box (DEC-094). `componentAssetRoles(manifest, {score?, clip?, entries?, media?})` returns the `assets` of its module record, naming the host's project asset under the role the manifest's `asset` plays: a Score for `kind: 'score'`, an AudioClip for `'clip'`, and `entry1`, `entry2`, … for `'entries'` (the `clip` once, unless `entries` lists them), and `media1`, `media2`, … for `'media'`, an arrangement's recordings and scores (those `media` lists in order, else the `clip` and then the `score`). It returns `undefined` for a component that plays no asset or whose kind the host gave none for, and the box then waits. |
 | `componentContents` | function | What one level of a component shows (DEC-089): its controls, its official components and the nested components set to show what they hold, each where the presentation puts it — or, when nothing of that level is placed, where it sits on the canvas. |
 | `componentModuleSource` · `componentPageSource` · `componentResources` · `standardPluginIds` | function | Exported code: a module that defines the element, a standalone page, and the assets and plugins either needs beyond the packages. |
 | `componentPorts` | function | The ports of a placed component, official (from its manifest, through `manifestFor`) or a nested graph-authored one (from the channels its options list, as `in<n>` and `out<n>` with the `name`, `description` and `words` each is published as, DEC-147); undefined for a module that is not a component (DEC-093). Ports are listed in their channels' `order`, else by number; a moved channel keeps its port. |
@@ -419,7 +431,7 @@ Every value `@webmusic/bridge/component` exports, grouped by what it is for, the
 | `ComponentSurfaces` · `SurfaceSlot` | class | One project plugin per manifest, and the slot of each box: the analyser, upstream module, note sink, note source, lent module context, desk channels or loaded asset its Element borrows, and the Element's own module a source cord carries. While an edit of a running project makes a box again, the slot keeps what the running box lends until the edit is there. The context, nodes and channels its Element plays into or listens to pass to the new box and are not cabled again; a recording or a score the edit leaves alone stays in the Element, and one it brings or takes away comes or goes in that step. Pass `connect` to the runtime for source cords. `plugins({onError?})` gives the plugins; `onError(error, moduleId)` hears of what fails inside a box that stays, such as a setting it cannot measure with, and `createComponentPlugins` passes on `modules.onError`. |
 | `ComponentSurfaces.document` · `SurfaceSlot.score` · `SurfaceSlot.document` · `SurfaceSlot.lender` | class | Editing a score from a view (DEC-086). `document(id)` is the `ScoreEditor` that owns the score box `id` plays, made the first time it is asked for and kept; `document(id, true)` only looks. A box that plays a score provides `score` and plays `document` once there is one; a `source` cord offers the reached box a `lender`, which a component whose manifest says `edits: 'score'` calls while its `editable` attribute is on. Edits are not written to the project's asset. |
 | `ComponentSurfaces.withDocument` · `revive` · `revert` · `forget` · `enter` · `documentState` · `subscribe` · `settled` | class | Saving an edited score (DEC-087). `withDocument(id, config)` is the config a box exports: its edited score under `document`, or none while the document is still the asset. `revive(id, config, signal?)` starts a box from the score its config holds; a document already edited stays, and an unreadable score rejects with `ProjectModuleUnavailableError`. `revert(id)` replaces the document with a new one made from the box's asset. `enter(id, request?)` counts a module of a box in, with what it is made of, and returns the function that counts it out; the document goes with the last one. A module that enters beside another of the same Session is one an edit made: what it brings, a saved score too, waits until that one has left. A box that is given another asset plays that one, unless its score was edited. `forget(id?)` lets go of one document or of all, for a host about to show another project. `documentState(id)` is `'original'`, `'edited'`, `'unsaved'` (edited, but too large to save or without compression streams), or undefined for a box that plays no score. `subscribe(listener)` reports a change in what a box saves; `settled()` resolves when every edit so far is encoded. |
-| `componentTheme` · `withComponentTheme` · `styleSettings` · `styleDeclarations` | function | A component's theme and an control's own style (DEC-088). `THEME_TOKENS` lists the shared roles every display part falls back to, each with its `kind` (`color`, `length`, `border` or `font`), `role` and `fallback`; it is the [UI Kit's own list](/uikit/api/#object-entries), passed on with `themeToken(name)` (DEC-094). `componentTheme(project)` is the project's `layout.style` as it may be applied: `--wm-` names with values that load nothing. `withComponentTheme(project, name, value)` returns the project with one token written, or removed for `undefined`, and throws for a value a setting would refuse. `styleSettings(style)` filters any such record, `styleDeclarations(style)` writes it as CSS declarations, and `applyComponentStyle(element, style)` writes it on an element and takes back what an earlier call wrote. `mountComponent` writes the theme on the root it makes, or at `:host` inside a shadow root, and each control's `style` on its box. |
+| `componentTheme` · `withComponentTheme` · `styleSettings` · `styleDeclarations` | function | A component's theme and a control's own style (DEC-088). `THEME_TOKENS` lists the shared roles every display part falls back to, each with its `kind` (`color`, `length`, `border` or `font`), `role` and `fallback`; it is the [UI Kit's own list](/uikit/api/#object-entries), passed on with `themeToken(name)` (DEC-094). `componentTheme(project)` is the project's `layout.style` as it may be applied: `--wm-` names with values that load nothing. `withComponentTheme(project, name, value)` returns the project with one token written, or removed for `undefined`, and throws for a value a setting would refuse. `styleSettings(style)` filters any such record, `styleDeclarations(style)` writes it as CSS declarations, and `applyComponentStyle(element, style)` writes it on an element and takes back what an earlier call wrote. `mountComponent` writes the theme on the root it makes, or at `:host` inside a shadow root, and each control's `style` on its box. |
 | `componentWamSource` | function | [A component as a Web Audio Module](/bridge/api/component/element/#a-component-as-a-web-audio-module) (DEC-100): the plugin a WAM host imports, and a module that exports it. |
 | `configOfArguments` · `componentUsage` · `parameterValue` | function | A module config from a box's argument words, with the first problem; a box's usage line; one parameter's value or fallback. |
 | `CONTROL_KINDS` · `controlKindOf` · `controlSize` · `controlCaption` | constant · function | Which control a module shows, and how large (DEC-078, DEC-175). `controlKindOf(record)` reads it from the module's type and options, one of `CONTROL_KINDS` or undefined: `slider` for a `webmusic.number` whose `control` is `slider`; a `webmusic.parameter-control` is a `dial` unless its `control` says `slider`, `number`, `toggle`, `menu`, `tab`, `list` or `button` — a switch for a boolean parameter, a menu, tabs or a list for an enum, a button for a trigger — drawn over its parameter's own range, step and scale and disabled while its target is not there; a `webmusic.modulation-edit` is a `toggle`; a `webmusic.modulation-depth` is a `dial` unless its `control` says `slider` or `number`; a `webmusic.parameter-envelope` is an `envelope`, a `webmusic.modulation-matrix` a `modmatrix` (DEC-106), a `webmusic.span` a `range` (DEC-109) and a `webmusic.choice` whose `control` is `list` a `list` (DEC-114). `controlSize(kind, config?, skin?)` is that control's natural size in CSS pixels, its skin's design size when it is drawn with one: an envelope is 192 by 128; a modulation matrix 56 pixels of row names and 48 for each target wide, and 16 of column names and 32 for each source high; a range 128 by 32; a list as wide as its longest item, between 96 and 320 pixels, and one row of 32 for each item up to eight. A dial whose box names a `caption` — `controlCaption(config)` reads it: trimmed text of at most 64 characters under `config.caption` — is taller by its line, 14 pixels, with a skin or without (DEC-103). |

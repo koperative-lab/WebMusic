@@ -56,7 +56,7 @@ DOM is separate from the one that does not.
 | `@webmusic/bridge/component` | Components as data: manifests of the official components, box settings, themes and the rules a project keeps, decorations, style assets, what each level shows and the frame and stage round it, saved scores, devices, the plugins a component runs on, and the code an exporter writes | Free; reaches no Element and no UI Kit module |
 | `@webmusic/bridge/component/element` | A component on a page: mounted in a host or defined as a custom element, the Elements its manifests name, controls drawn by the UI Kit, settings applied to Elements, compiled rules and skins, a theme's fonts, and a component as a Web Audio Module | Uses the DOM, the UI Kit and the families' Elements |
 | `@webmusic/bridge/app` | An app as a page (DEC-142): its page read from data, drawn and run over its project by `mountApp`, the app's document, and the one HTML page it is exported as | Uses the DOM, the UI Kit and, through `/component/element`, the families' Elements |
-| `@webmusic/bridge/component/global` | Both component entries and `/app` as one classic browser bundle, the `WebMusicComponent` global, with the five packages inside (DEC-095) | Browser only; registers no element until `defineComponentElement` is called |
+| `@webmusic/bridge/component/global` | Both component entries and `/app` as one classic browser bundle, the `WebMusicComponent` global, with the five packages inside (DEC-095) | Browser only; registers no element by being loaded: the first component mounted, or a `define…` function, does |
 
 The architecture checker holds the first two entries DOM-free and keeps
 `/component` from reaching `/component/element`'s modules

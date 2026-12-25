@@ -10,8 +10,10 @@ value of [`/component`](/bridge/api/component/),
 [`/app`](/bridge/api/app/) together (DEC-095, DEC-174, DEC-142), with Kernel,
 the UI Kit, Score and Audio bundled inside, so a component or an app exported
 from an editor runs with nothing installed. It
-registers no element until a page calls `defineComponentElement`, so a page
-that carries it installs nothing and loads nothing it does not hold.
+registers no element by being loaded: the first `mountComponent`, `mountApp` or
+element of `defineComponentElement` put on the page registers
+[the packages' own](/bridge/api/component/element/#entry-map).
+A page that carries it installs nothing and loads nothing it does not hold.
 
 ## Entry map
 
@@ -37,7 +39,7 @@ a component leaves an editor complete in one file.
 
 ## What it carries
 
-The bundle is about 2.7 MB before compression. Optional engines stay outside
+The bundle is about 3.6 MB before compression. Optional engines stay outside
 it and are imported by name only when their feature is used — the MP3, FLAC,
 Ogg and Opus decoders, `music-metadata` and `spessasynth_lib` — so a page
 that needs one supplies it through an import map. Score and analysis workers
