@@ -318,8 +318,8 @@ say what a host upgrading from `0.4.0` has to know.
 - The flow lane, the nameplate, the chip strip and the wheel take a page's
   `--wm-harmony-size-*`, `--wm-harmony-space-*` and `--wm-harmony-motion-*`.
 - The staff is engraved by VexFlow 4.2.5, a new dependency, with the Bravura
-  font. Only a page that mounts a staff has them in its bundle. Each staff shows its clef unless `clefs` says otherwise, and heads
-  without a `role` are ink.
+  font. Only a page that mounts a staff has them in its bundle. Each staff shows
+  its clef unless `clefs` says otherwise, and heads without a `role` are ink.
 - The flow lane, the nameplate, the chip strip and the wheel have a hairline
   frame, unless `surface: 'none'`. The wheel prints no words.
 - The envelope and the EQ show no figures; `aria-valuetext` says them. A handle
@@ -468,8 +468,9 @@ say what a host upgrading from `0.4.0` has to know.
   `useScorePlayer`, `useScoreCursor`, `ScorePlayerControls` and
   `ScoreAnalysisSummary`.
 - `--wm-note-key-min-width`, `--wm-note-key-alt-border`, `--wm-note-label-alt`,
-  `--wm-note-overlay`, `--wm-note-accent` and `--wm-note-accent-foreground`, and the tokens of the box, the chips, the track, the
-  thumb and the buttons of an LFO.
+  `--wm-note-overlay`, `--wm-note-accent` and `--wm-note-accent-foreground`, and
+  the tokens of the box, the chips, the track, the thumb and the buttons of an
+  LFO.
 
 **Fixed:**
 
@@ -589,8 +590,9 @@ say what a host upgrading from `0.4.0` has to know.
   `channelMode: 'mix'` averages them. The onsets of a session are read the same
   way. Silence and noise have a key of confidence 0.
 - `detectTempo` follows every tempo from 18 to 420 BPM and prefers the level
-  nearest to about 115. `grid.downbeats` can be present. The [notes](.agents/release/0.5.0.md#tempo)
-  say what it reads well and when to give limits.
+  nearest to about 115. `grid.downbeats` can be present. The
+  [notes](.agents/release/0.5.0.md#tempo) say what it reads well and when to give
+  limits.
 - `detectOnsets` finds an onset on the first sample; `fromSilence: false` does
   not.
 - `trackPitch` gives `0` for noise, finds a tone from 27.5 Hz up, and reads a
