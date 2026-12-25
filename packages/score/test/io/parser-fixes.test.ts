@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Midi } from '@tonejs/midi';
 import { Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId, scoreNotes, scoreTitle } from '../../src/core';
-import { parseMIDI } from '../../src/io/formats/midi';
+import { parseMIDI, serializeMIDI } from '../../src/io/formats/midi';
+import { loadScore } from '../../src/io/load';
 import { parseMusicXML, parseMusicXMLDetailed, serializeMusicXML } from '../../src/io/formats/musicxml';
 
 const HEADER = `<?xml version="1.0" encoding="UTF-8"?>
@@ -326,6 +327,23 @@ describe('parseMIDI duplicate track names', () => {
   });
 });
 
+describe('bytes that are no MIDI file', () => {
+  const header = (tracks: number) => [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, tracks, 1, 0xe0];
+  const text = (value: string) => [...new TextEncoder().encode(value)];
+  it.each([
+    {name: 'a page of HTML', bytes: text('<html>not found</html>'), message: /not a valid MIDI file/},
+    {name: 'nothing at all', bytes: [], message: /not a valid MIDI file/},
+    {name: 'a header that announces no tracks', bytes: header(0), message: /no tracks/},
+    {name: 'a header with nothing after it', bytes: header(1), message: /no tracks/},
+    {name: 'another chunk for a track', bytes: [...header(1), ...text('RIFF'), 0, 0, 0, 0], message: /not a valid MIDI file/},
+  ])('are refused with an Error: $name', async ({bytes, message}) => {
+    const buffer = Uint8Array.from(bytes).buffer;
+    expect(() => parseMIDI(buffer)).toThrow(Error);
+    expect(() => parseMIDI(buffer)).toThrow(message);
+    await expect(loadScore(buffer, {format: 'midi'})).rejects.toThrow(message);
+  });
+});
+
 describe('parseMIDI late first tempo/meter', () => {
   it('uses SMF defaults before late q1/q4 events and keeps performed timing congruent', () => {
     const midi = new Midi();
@@ -490,6 +508,17 @@ describe('control characters in names', () => {
   it('keeps non-ASCII track names intact', () => {
     expect(parseMIDI(midiNamed(`Flute \u00a9${NUL}`)).parts[0].name)
       .toBe('Flute \u00a9');
+  });
+
+  it('reads and writes track names in UTF-8, and still reads Latin-1', () => {
+    const bytes = (text: string) => Array.from(new TextEncoder().encode(text), (byte) => String.fromCharCode(byte)).join('');
+    expect(parseMIDI(midiNamed(`${bytes('ピアノ')}${NUL}`)).parts[0].name).toBe('ピアノ');
+    expect(parseMIDI(midiNamed('Fl\u00f6te')).parts[0].name).toBe('Fl\u00f6te');
+    for (const name of ['ピアノ', 'Fl\u00f6te', 'Piano']) {
+      const file = serializeMIDI(singleNotePart(name));
+      expect(new TextDecoder().decode(file)).toContain(name);
+      expect(parseMIDI(file.buffer as ArrayBuffer).parts[0].name).toBe(name);
+    }
   });
 
   it('falls back to the positional name when a track name is only control bytes', () => {

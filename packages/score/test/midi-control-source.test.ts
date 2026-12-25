@@ -108,6 +108,27 @@ describe('MIDI completion', () => {
     expect(clock.bpm).toBeCloseTo(40, 3);
   });
 
+  it.each([
+    {name: 'over Stop and Continue', before: [0xfc], after: [0xfb]}, {name: 'over Stop and Start', before: [0xfc], after: [0xfa]},
+    {name: 'without a word', before: undefined, after: undefined},
+  ])('forgets the pulses before a clock stood still, $name', ({before, after}) => {
+    const port = input();
+    const clock = new MidiClockSource(port);
+    const tempos: string[] = [];
+    new MessageInputPort(value => { if (value.selector === 'tempo') tempos.push(formatMessage(value)); }).connect(clock.clock);
+    let time = 0;
+    const beat = () => { for (let pulse = 0; pulse < 24; pulse++) port.onmidimessage!({data: [0xf8], timeStamp: time += 500 / 24}); };
+    port.onmidimessage!({data: [0xfa]});
+    beat();
+    if (before) port.onmidimessage!({data: before});
+    time += 10_000;
+    if (after) port.onmidimessage!({data: after});
+    beat();
+    // 120 bpm all along, and never the ten seconds taken for a beat.
+    expect(clock.bpm).toBeCloseTo(120, 3);
+    expect(tempos).toEqual(['tempo 120.']);
+  });
+
   it('drives a clock output from a transport', () => {
     vi.useFakeTimers();
     try {

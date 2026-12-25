@@ -26,7 +26,7 @@ export interface MidiClockSourceOptions {
 /**
  * A Web MIDI input's clock as messages on its `clock` port: `start`, `stop`,
  * `continue`, `position sixteenths`, `beat n` on every quarter note and
- * `tempo bpm` as the pulses settle.
+ * `tempo bpm` as the pulses settle: anew after a start, a continue or a pause.
  */
 export class MidiClockSource implements ModuleHandle {
   readonly id: string;
@@ -86,6 +86,7 @@ export class MidiClockSource implements ModuleHandle {
         if (this.#running && this.#count++ % MIDI_CLOCK_PPQ === 0) this.clock.send(message('beat', [intAtom(Math.floor((this.#count - 1) / MIDI_CLOCK_PPQ) + 1)]));
         return;
       }
+      // A device may send no clock while it stands still: what came before a start says nothing of the tempo now.
       case 0xfa: this.#running = true; this.#count = 0; this.#pulses.length = 0; this.clock.send(message('start', [])); return;
       case 0xfb: this.#running = true; this.#pulses.length = 0; this.clock.send(message('continue', [])); return;
       case 0xfc: this.#running = false; this.clock.send(message('stop', [])); return;
