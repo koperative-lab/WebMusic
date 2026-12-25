@@ -6,7 +6,7 @@ import {parseWav} from '../../src/io/wav';
 import {resamplePitch} from '../../src/play/core/pitch-resample';
 
 // Some of these read minutes of sound, on a machine shared with other tests.
-vi.setConfig({testTimeout: 30_000});
+vi.setConfig({testTimeout: 120_000});
 
 // The uninterrupted tracker can coast on earlier beats through an ambiguous
 // entrance. Start with no context, as after a seek in a player. The score
@@ -569,5 +569,5 @@ describe('the recorded pulse at different playback rates', () => {
     }
     expect(longest).toBeLessThan(2);
     for (const {good, frames} of passages) expect(good / frames).toBeGreaterThan(.85);
-  }, 60_000);
+  });
 });

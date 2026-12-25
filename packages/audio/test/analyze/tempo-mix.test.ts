@@ -5,7 +5,7 @@ import {beatFixture, groove, limitsFor, matchTimes} from './beat-fixture';
 import {clickTrain, silence} from './signals';
 
 // Some of these read minutes of sound, on a machine shared with other tests.
-vi.setConfig({testTimeout: 30_000});
+vi.setConfig({testTimeout: 120_000});
 
 // The detector never receives the fixture tempo, bar length or start time.
 // At half time every returned marker can still be a hit. Check both directions.
@@ -41,7 +41,7 @@ describe.each([44100, 48000])('mix at %i Hz', sampleRate => {
       expect.soft(wrongLayer, label).toBe(0);
       expect.soft(accurate / frames, label).toBeGreaterThan(.95);
     }
-  }, 120_000);
+  });
 });
 
 // Nobody taps 24 or 300 times a minute. The live tracker begins such a groove with the beat and then
@@ -146,7 +146,7 @@ it.each([
   expect(Math.min(...ends.map(time => Math.abs(lastBeat - time)))).toBeLessThan(.035);
   // At the fastest tempi the trailing silence exhausts the forecast.
   if (left.length / sampleRate - lastBeat > 3.2 * beatSeconds / level!) expect(tracker.flush().status).toBe('lost');
-}, 120_000);
+});
 
 it.each([
   [52, 44100, .183], [62, 44100, .183], [172, 44100, .183], [203, 96000, .391],

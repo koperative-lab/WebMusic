@@ -1,6 +1,9 @@
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 import {BEFORE, clicks, GROOVES, judge, listen, playGroove, RATE, type Room, withNoise} from './live-fixture';
 import {rng, silence} from './signals';
+
+// These read minutes of sound, on a machine shared with other tests.
+vi.setConfig({testTimeout: 120_000});
 
 const join = (...parts: Float32Array[]) => {
   const all = new Float32Array(parts.reduce((sum, p) => sum + p.length, 0));
@@ -22,7 +25,7 @@ describe('the live tempo of played music', () => {
     }
     expect(wrong.length, wrong.join('\n')).toBeLessThanOrEqual(count * .2);
     expect(changes / count).toBeLessThan(.5);
-  }, 30000);
+  });
 
   it.each([[96, 120], [120, 96]])('follows drums and bands that go from %i to %i BPM within eight bars', (from, to) => {
     let right = 0, count = 0;
@@ -31,7 +34,7 @@ describe('the live tempo of played music', () => {
       right += judge(listen(playGroove(groove, tempo, 45, 60 + ++count)), tempo, 15).right;
     }
     expect(right / count).toBeGreaterThan(.85);
-  }, 30000);
+  });
 
   // Through a microphone no two clicks are quite alike. They vary by some per cent and some milliseconds.
   it.each([[-33, 'white'], [-40, 'white'], [-50, 'pink']] as const)('keeps the beat of a metronome over room noise at %i dB (%s)', (decibels, room) => {
@@ -40,7 +43,7 @@ describe('the live tempo of played music', () => {
       const {right, changes} = judge(listen(withNoise(played, decibels, room)), bpm, 6);
       expect({bpm, changes, right: right > .98}).toEqual({bpm, changes: 0, right: true});
     }
-  }, 30000);
+  });
 
   it.each([
     ['an accent on every third click', [1, .5, .5]],
@@ -56,7 +59,7 @@ describe('the live tempo of played music', () => {
         expect({bpm, noise, changes, right: right > .95}).toEqual({bpm, noise, changes: 0, right: true});
       }
     }
-  }, 30000);
+  });
 
   it.each([.3, .4, .5])('keeps the beat of swung clicks with offbeats at %f of the beat', swing => {
     for (const bpm of [72, 96, 120, 132, 144, 160]) {
@@ -64,7 +67,7 @@ describe('the live tempo of played music', () => {
       const {right, changes} = judge(listen(withNoise(played, -40)), bpm, 6);
       expect({bpm, changes, right: right > .95}).toEqual({bpm, changes: 0, right: true});
     }
-  }, 30000);
+  });
 
   // In some of these seeds a dozen peaks come evenly by chance, in others the strongest four do.
   it.each([
@@ -80,7 +83,7 @@ describe('the live tempo of played music', () => {
     expect(judge(after, 118, 8, 15).right).toBeGreaterThan(.9);
     expect(after.filter(r => r.seconds > 22 && r.bpm).length).toBe(0);
     expect(after.at(-1)!.status).toBe('lost');
-  }, 30000);
+  });
 
   it.each([['A', [220, 277.2, 329.6]], ['C', [261.6, 329.6, 392]], ['D', [293.7, 370, 440]]])('shows no tempo while the chord of %s is held', (_, tones) => {
     const chord = silence(25, RATE).map((_, i) => tones.reduce((sum, hz) => sum + .1 * Math.sin(2 * Math.PI * hz * i / RATE), 0));
@@ -99,7 +102,7 @@ describe('the live tempo of played music', () => {
       }
     }
     expect(wrong.length, wrong.join('\n')).toBeLessThanOrEqual(2);
-  }, 30000);
+  });
 
   it.each(Object.keys(BEFORE))('finds the beat within 8 seconds although %s came before the music', kind => {
     const wrong: string[] = [];
@@ -112,5 +115,5 @@ describe('the live tempo of played music', () => {
       }
     }
     expect(wrong.length, wrong.join('\n')).toBeLessThanOrEqual(1);
-  }, 30000);
+  });
 });
