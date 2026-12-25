@@ -1,7 +1,7 @@
 import type {SessionSchedulingBinding, SessionSchedulingEvent} from '@webmusic/kernel/session';
 
-/** Positions closer than this, in seconds, are the same place: they are read back from a clock. */
-const SAME_PLACE = 1e-6;
+/** Positions closer than this, in seconds, are the same place: they are read back from a clock. A Session finds its end that much before it. */
+export const SAME_PLACE = 1e-6;
 
 /** What a clip gives from an anchor on: nothing, the rest of it once, or its part of every pass of a loop. */
 export type SessionPart = 'none' | 'once' | 'loop';

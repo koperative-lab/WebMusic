@@ -11,6 +11,7 @@ import {insertEffect} from '../core/effect';
 import type {AudioClipPlayerOptions} from './player';
 import {atClipEnd, normalizeLoopOption, type PlaybackSchedulingMode, type PlaybackTimingCapabilities} from './engines/buffer-engine';
 import {unstoppableRenderEnd} from './engines/offline';
+import {SAME_PLACE} from './engines/session-pass';
 
 /** A document is laid out ahead on the audio clock, by itself and on the schedule of a Session. */
 const SEQUENCE_TIMING_CAPABILITIES: PlaybackTimingCapabilities = Object.freeze({
@@ -186,8 +187,8 @@ export class AudioSequenceEngine {
     this.halt();
     if (over) this.reportEnd();
   }
-  /** It has played out since the last tick, which would have found it. */
-  private get playedOut(): boolean { return this.now() >= this.endsAt; }
+  /** It has played out, which the next tick would find, or whoever ends it before that. */
+  private get playedOut(): boolean { return this.course !== undefined && this.now() >= this.endsAt - SAME_PLACE / this.course.rate; }
   /** Nothing sounds or is laid out any more. The document stands where it is, unless a Session counts on. */
   private halt(): void {
     this.generation++;
@@ -433,7 +434,7 @@ export class AudioSequenceEngine {
     if (this.disposed || !course || !content || !context) return;
     const generation = this.generation, now = this.now(), {rate} = course, sr = content.sampleRate;
     for (const voice of [...this.voices]) if (voice.end <= now) this.releaseVoice(voice, false);
-    if (now >= this.endsAt) {
+    if (this.playedOut) {
       this.halt(); this.sounding = false;
       if (!this.session) this.transport.seekTo(this.duration, now);
       this.notify();
