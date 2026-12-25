@@ -11713,8 +11713,8 @@ individual readings and replay controls in D1 and D2.
    had. A `Quantizer` and an action with `at` come with the next line of the
    grid, wherever a seek, a tempo, a rate or a loop puts it. A pause holds
    them, and a stop or the Session's end drops them. The line at a loop's end
-   is the one the next pass begins on. Where no line will come they act at
-   once.
+   is the one the next pass begins on. Given while the Session does not play,
+   or in a loop that has no such line, they act at once.
 8. A note's source is in charge of it. A sequence and `makenote` follow the
    Session themselves, and their notes say `follows`. Where playback goes on,
    at another rate or in another loop, an instrument keeps such a note, begun
@@ -11723,7 +11723,9 @@ individual readings and replay controls in D1 and D2.
    everything scheduled is withdrawn, as the notes of any other source are at
    every command. What is to begin within 20 ms of a change, or is moved by no
    more than that, begins as it was to. A key is let go before it is struck
-   again, and a `cancel` is for its note alone.
+   again, and a `cancel` is for its note alone. The source of a decoded clip
+   takes a new rate or loop over while it sounds; it begins anew only where
+   the loop puts it elsewhere, or would turn within 50 ms.
 9. A sequence ends in each pass that reaches its end. Its own loop, switched
    off, ends with the repetition that plays.
 10. A drawing is given the place that is heard. At a loop's jump it stays in
@@ -11779,16 +11781,18 @@ on a bar sounds belongs to the manual acceptance.
    again whenever a member that must be heard has run out of data.
 2. A player shows a Session that waits as playing, so that one press starts
    and the next one gives the start up. After a quarter of a second it shows
-   its busy state.
+   its busy state. Where only the browser withholds the sound, the button of
+   an audio player offers Play again after two seconds, since only a press can
+   get it.
 3. No command queues behind a start that waits. A pause, a stop and a newer
    play end it. A seek, a rate or a loop is carried out at once, and the start
    begins anew with it (DEC-199).
 4. `play()` asks every participant and every pending source for sound
    (`unlock`) inside the call, before anything is awaited.
 5. A media element is followed and not scheduled. Alone it leads the Session,
-   which goes by its position. Beside others it is moved once after a start, a
-   move or a new rate, and once for each time it falls 0.1 s or more behind at
-   once. While it has no data everybody stands.
+   which goes by its position. Beside others it is moved at most once after a
+   start, a move or a new rate, and once for each time it falls 0.1 s or more
+   behind at once. While it has no data everybody stands.
 6. A queue in the Session of an `<audio-player>` goes on to its next entry in
    the same way. The Session goes to where the entry begins in one seek, as
    soon as it can be heard, and all begin there from one origin.
@@ -11847,7 +11851,9 @@ acceptance.
    of an `<audio-player>` with its last entry. A queue that has played out
    opens nothing again until it is asked for something. One that a host
    registers through Bridge's `registerAudioParticipant` takes part as its
-   selected entry alone, and a Session that plays nothing else ends with that.
+   selected entry alone. A Session that plays nothing else ends with that
+   entry, wherever the queue has gone on to by itself, and the next start
+   plays the entry the queue is at then.
 6. A member whose engine leaves the schedule by itself is silent and makes no
    command fail. When nothing else sounds the Session pauses, and the next
    play prepares the member again.
@@ -12211,6 +12217,16 @@ of a tone at another rate is measured in Chromium, Firefox and WebKit.
    fades before the document's own end or before silence.
 5. Without a Session a document begins 30 ms after `play()`, so that its first
    pieces join.
+6. A change of place, rate or loop while a document plays goes over in the
+   same way. What sounds goes on until the new pieces are laid out, 30 ms
+   ahead or where the Session starts again after a seek, and fades out over
+   the 64 frames on which they fade in. The change comes sooner where the
+   document ends within that time, or a loop returns that is set or taken
+   away. A start that still waits keeps its moment, and an offline render
+   needs no time ahead.
+7. A document that comes into a playing Session begins at once and goes over
+   to itself 30 ms later, where it is in time. A pause, a stop and an edit
+   silence it at once.
 
 **Reason.** The samples of a document are in memory, so it can be scheduled
 like a clip. Followed as a stream is, it begins every pass of a loop late. A
@@ -12218,6 +12234,9 @@ browser that resamples does so for each source alone, and each one treats the
 edges in its own way: Firefox cuts off what its filter still has to give where
 a source is stopped, while Chromium and WebKit begin a source on the next
 whole frame and can play the last sample of one that ends by itself twice.
+Firefox also begins a source that is given for this very moment some 10 ms
+late, so a change that cuts off what sounds would be heard twice: at once, and
+at the next joint.
 
 **Alternatives considered.** Correcting a follower more often makes more
 holes. Ignoring the options, and saying so in a getter, leaves a host with a
@@ -12230,17 +12249,20 @@ seeking and rendering.
 **Consequences.** DEC-053 and DEC-086 still say what an edit does. A document
 renders offline whole in every browser (DEC-207). A prepared piece holds 72
 frames more than `chunkFrames`, which count against `preparedBytesLimit`, and
-two sources sound during a joint.
+two sources sound during a joint. One joint is still heard: Chromium ends a
+source early whose sample rate is above the context's and that plays below
+rate 1. That leaves a hole of 45 ms at 48 kHz in a context of 44.1 kHz at rate
+0.5, and a context at the document's rate avoids it.
 
 **Owners.**
 [AudioPlayer](../doc/src/content/docs/audio/headless/play/audio-player.mdx#shared-session-scheduling)
 and [Audio Play](design/AUDIO-PLAY-COMPONENTS.md).
 
 **Verification.** Audio's `document-session` suite checks that no piece begins
-or ends on a level of its own and that the sum is level at every moment;
-`document-binding` covers options, edits and commands. In Chromium, Firefox
-and WebKit the player is compared with one single source, by itself, in loops
-and in a Session.
+or ends on a level of its own and that the sum is level at every moment, also
+through a change of place, rate or loop; `document-binding` covers options,
+edits and commands. In Chromium, Firefox and WebKit the player is compared
+with one single source, by itself, in loops and in a Session.
 
 ## DEC-206 — Live stretching plays attacks from the recording and never restarts a running sound
 
@@ -13275,16 +13297,23 @@ acceptance.
    over the last 24 seconds of attacks. They change to another level only when
    it has been clearly better for at least three beats. Tempos near 115 BPM
    are preferred a little, and no tempo between `minBpm` and `maxBpm` is ruled
-   out.
-2. A lone even line keeps its own pulse at any tempo, and a pitched solo is
+   out. While a band speeds up or slows down, the earlier attacks are compared
+   as if they had been played at the present tempo, so the level stays.
+2. Every note of a lone even line is a beat, at any tempo. Regular accents can
+   group notes that come faster than about 200 a minute, and where every
+   second note is much softer only the strong ones count. A pitched solo is
    followed by its articulation.
 3. An attack counts when it stands above the quiet moments of the last six
    seconds. Until enough speaks for music, no tempo is shown.
 4. When the last eight seconds twice in a row repeat at a distance that does
    not fit the remembered beat, the earlier evidence is dropped.
 5. A clip that follows the input relates it to a third, a half, one, two or
-   three of its own beats, keeps that relation and limits each change of
-   speed.
+   three of its own beats and keeps that relation. The first deadline after a
+   start, a seek or a long gap sets its speed at once. From then on, within 5%
+   of the input's tempo, the speed changes by at most 2% for each beat, and
+   further away by at most 8% for each beat and 24% at once. A jump of more
+   than 10% that no relation explains waits until the next deadline confirms
+   it.
 
 **Reason.** A follower that judges each attack anew moves between the beat and
 a third of it on quiet noise or small differences in level. Speech or another
@@ -13299,7 +13328,9 @@ the reported tempo delays real changes and keeps a wrong level.
 reported at a neighbouring level. A page that knows the range of its music
 says it with `minBpm` and `maxBpm`. Very dense music needs about four seconds
 before its first tempo. After a real change of tempo a clip reaches the new
-speed over several beats. The offline detector chooses its level by DEC-194.
+speed over several beats. Some sounds without a beat, such as speech, a
+tremolo or heavy rain, can still show a tempo. The offline detector chooses
+its level by DEC-194.
 
 **Owners.** [Streaming
 tempo](../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#streaming-tempo)
@@ -13347,12 +13378,12 @@ speeds. Listening with real microphones belongs to the manual acceptance.
    without a sound and is marked `approximate`, because every start connects
    the input anew (DEC-230). `clearCalibration()` forgets it.
 7. `syncToBeat(target)` of `AudioClipPlayer` and `AudioPlayer` changes the
-   playback rate and nothing else. It follows the nearest beat, spreads an
-   error of phase over four beats and, while it is locked, limits the change
-   of the rate for each beat. It returns whether the rate changed. It does
-   nothing below a confidence of 0.2, for a prediction that is over, without a
-   stretch engine and a grid, and for a player that is borrowed or follows a
-   Session, whose rate is not its own.
+   playback rate and nothing else. It follows the input through the relation
+   and within the limits of DEC-228, and spreads an error of phase over four
+   beats. It returns whether the rate changed. It does nothing below a
+   confidence of 0.2, for a prediction that is over, without a stretch engine
+   and a grid, and for a player that is borrowed or follows a Session, whose
+   rate is not its own.
 
 **Reason.** A beat heard through a microphone arrives late by the delay of the
 input, and a click that should meet it leaves late by the delay of the output.
