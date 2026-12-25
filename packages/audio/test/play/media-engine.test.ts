@@ -596,7 +596,7 @@ describe('MediaEngine with a stream that takes its time', () => {
     adapter.onended!();
     expect(read()).toEqual([8, 8, 8, true]);
     // It says the same from then on, also while it plays again.
-    adapter.ended = false;
+    Object.assign(adapter, {ended: false});
     await engine.play(1);
     ctx.currentTime += 1;
     adapter.currentTime = 3;
@@ -762,7 +762,7 @@ describe('MediaEngine with a stream that takes its time', () => {
     const adapter = loopAdapter(kind === 'of no known length' ? NaN : 10), engine = new MediaEngine(context(), streamingClip(), {adapterFactory: () => adapter}), onEnded = vi.fn();
     engine.onEnded(onEnded);
     if (kind === 'in a loop') engine.setLoop(true);
-    if (kind === 'that still waits for its time') { adapter.duration = 0.0005; void engine.play(undefined, 11); } else await engine.play();
+    if (kind === 'that still waits for its time') { Object.assign(adapter, {duration: 0.0005}); void engine.play(undefined, 11); } else await engine.play();
     adapter.currentTime = kind === 'on its way' ? 9.99 : kind === 'that still waits for its time' ? 0 : 10;
     engine.pause();
     await settle();

@@ -103,7 +103,7 @@ describe('a player that the Session commands, where the browser refuses sound', 
       play: vi.fn(async () => { stream.paused = false; context.currentTime += .1; stream.currentTime = .1; }), pause: () => { stream.paused = true; }, connect: () => {},
     };
     const mixer = new AudioMixer({audioContext: context.native, mediaAdapterFactory: () => stream});
-    mixer.add({id: 'a', clip: createAudioClip({sampleRate: 48_000, length: 0, numberOfChannels: 1, sourceUrl: '/a.mp3'}), engine: 'media'});
+    mixer.add({id: 'a', clip: createAudioClip({sampleRate: 48_000, length: 0, numberOfChannels: 1, sourceUrl: '/a.mp3'})});
     const player = new AudioPlayer(undefined, {audioContext: context.native});
     player.setTransport(mixer.transport);
     const session = new SessionTransport(() => context.currentTime);
