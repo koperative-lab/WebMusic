@@ -48,7 +48,7 @@ describe.each([44100, 48000])('mix at %i Hz', sampleRate => {
 // settles on a level nearer to the usual tempos. The last column gives it as a multiple of the beat.
 // From about 290 BPM the beats are too much alike to tell groups of three from groups of two.
 it.each([
-  [24, 4, false, 4], [320, 3, false, 1 / 2], [360, 2, true, 1 / 4], [420, 2, true, 1 / 4],
+  [24, 4, false, 4], [320, 3, false, 1 / 2], [360, 2, true, 1 / 3], [420, 2, true, 1 / 4],
   [62, 4, false, 1], [83, 2, true, 1], [107, 3, false, 1], [141, 4, false, 1], [179, 2, true, 1], [223, 2, false, 1 / 2],
   [30, 2, true, 1], [33, 3, false, 1], [43, 4, false, 1], [234, 2, false, 1 / 2], [250, 2, false, 1 / 2],
   [260, 3, false, 1 / 2], [275, 4, false, 1 / 2], [290, 4, false, 1 / 2], [292, 4, false, 1 / 3], [300, 2, true, 1 / 2],

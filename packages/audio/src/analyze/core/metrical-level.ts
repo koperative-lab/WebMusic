@@ -362,10 +362,10 @@ function weigh(notes: Pulse[], minBpm: number, maxBpm: number): Evidence | undef
     if (x > most) { most = x; best = period; }
   }
   // Even notes over a bass come back after two or three of them as well as after the beat. The low notes
-  // come back with the beat alone.
+  // come back with the beat alone. Those of a drum often come once in a bar: with drums they do not decide.
   const rivals = [2 / 3, 3 / 4, 4 / 3, 3 / 2].map(q => strongest(value, q * best))
     .filter(r => r.value > .75 * most && r.period >= shortest && r.period <= longest);
-  const lows = rivals.length && tempogram(line.map(p => ({...p, strength: p.strength * p.bass})));
+  const lows = rivals.length && !drums && tempogram(line.map(p => ({...p, strength: p.strength * p.bass})));
   if (lows) {
     const below = (period: number) => strongest(p => supportOf(lows, p), period).value, own = below(best);
     for (const r of rivals.sort((a, b) => a.value - b.value)) if (below(r.period) > 1.5 * own + .1) best = r.period;
@@ -379,8 +379,10 @@ function preference(period: number) {
   return Math.exp(-.5 * (Math.log2(60 / period / 115) / 1.4) ** 2);
 }
 
-// How well a distance fits the beat and the bars above it, in groups of two up to four bars or in groups
-// of three. A third of a bar of four also comes back after every bar, so three also need the beat itself.
+// How well a distance fits the beat and the bars above it. A beat of real music rarely has an attack on
+// each of its places, but the pattern of a bar returns, and a chance spacing comes back at one distance at
+// most. Bars are counted in groups of two up to four bars or in groups of three. A third of a bar of four
+// also comes back after every bar, so three also need the beat itself.
 function supportOf(gram: Tempogram, period: number) {
   const mean = (multiples: readonly number[]) => {
     let sum = 0, count = 0;

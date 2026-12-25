@@ -11,16 +11,11 @@ const AREA = WINDOW.reduce((sum, x) => sum + x, 0);
 export interface Tempogram {
   /** Recurrence at one lag in seconds: 1 for an exact repeat, 0 for chance. Undefined where the passage is too short to tell. */
   at(seconds: number): number | undefined;
-  /** Mean recurrence of a beat period at the beat and over whole bars, in groups of two and four or of three. */
-  support(period: number): number;
 }
 
 /**
- * Compare every pair of attacks up to `longest` seconds apart. A beat of real
- * music rarely has an attack on each of its places, but the pattern of a bar
- * returns: a period that fits both the beat and one, two and more bars is
- * supported by all of them, and a chance spacing by one lag at most. The cost
- * grows with the attacks and their neighbours, not with the samples.
+ * Compare every pair of attacks up to `longest` seconds apart. The cost grows
+ * with the attacks and their neighbours, not with the samples.
  */
 export function tempogram(pulses: readonly Pulse[], longest = 32): Tempogram | undefined {
   if (pulses.length < 4) return;
@@ -54,14 +49,5 @@ export function tempogram(pulses: readonly Pulse[], longest = 32): Tempogram | u
     const x = seconds / BIN, i = Math.floor(x);
     return i + 1 < size ? curve[i] + (x - i) * (curve[i + 1] - curve[i]) : undefined;
   };
-  const mean = (period: number, multiples: readonly number[]) => {
-    let total = 0, count = 0;
-    for (const n of multiples) {
-      const value = at(n * period);
-      if (value !== undefined) { total += value; count++; }
-    }
-    return count ? total / count : 0;
-  };
-  // Bars of three need a little more evidence: a third of a four-beat bar also returns every bar.
-  return {at, support: period => Math.max(mean(period, [1, 2, 4, 8]), .9 * mean(period, [1, 3, 6, 12]))};
+  return {at};
 }

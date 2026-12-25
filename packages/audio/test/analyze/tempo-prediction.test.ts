@@ -678,3 +678,32 @@ describe('causal pulse prediction', () => {
     expect(lost.phase).toBeUndefined();
   });
 });
+
+describe('the beat of clear attacks', () => {
+  type Hit = {strength?: number; bass?: number; broadband?: boolean};
+  function read(times: number[], hit: (i: number) => Hit, minBpm = 0, maxBpm = Infinity) {
+    const tracker = new StreamingBeats(minBpm, maxBpm, 128);
+    times.forEach((time, i) => tracker.accept({time, strength: 1, bass: .1, broadband: false, aboveFloor: 20, ...hit(i)}));
+    return tracker.read(times.at(-1)! + .1);
+  }
+  const every = (step: number, count: number) => Array.from({length: count}, (_, i) => .5 + i * step);
+
+  // Notes 2.5 s apart. A narrow search needs as much patience as an open one.
+  it.each([[[0, 1, 3, 4], 0, Infinity], [[0, 1, 2, 4], 19.2, 31.2], [[0, 2, 3, 4], 19.2, 31.2]])(
+    'takes a note that a slow line leaves out for no rest (notes %j, from %d to %d BPM)', (played, minBpm, maxBpm) => {
+      const {status, bpm} = read(played.map(i => .5 + 2.5 * i), () => ({}), minBpm, maxBpm);
+      expect(status).toBe('tracking');
+      expect(bpm).toBeCloseTo(24);
+    });
+
+  it('counts even notes in the groups of their low notes', () => {
+    // As strong on two and on three of them as on the four between one bass note and the next.
+    const {bpm} = read(every(60 / 440, 176), i => i % 4 ? {strength: .6, bass: .02} : {strength: .7, bass: .5});
+    expect(bpm).toBeCloseTo(110, 0);
+  });
+
+  it('keeps the beat of a fast waltz on drums, whose kick comes once in a bar', () => {
+    const {bpm} = read(every(1 / 6, 150), i => i % 6 ? {strength: i % 2 ? .1 : .5, bass: .05, broadband: true} : {bass: .9});
+    expect(bpm).toBeCloseTo(180, 0);
+  });
+});

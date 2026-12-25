@@ -19,4 +19,20 @@ describe('the beats of an input whose clock has stood still', () => {
     expect(Math.abs(bpm - 120)).toBeLessThan(1);
     expect(Math.abs(nextBeat! + pause - 10.5)).toBeLessThan(.02);
   });
+
+  it('waits for the third beat after the last one heard although it comes a little late', () => {
+    const beats = new InputBeats(new StreamingBeats(0, Infinity, 128)), from = 6.25, pause = 1.6;
+    const hear = (time: number) => { beats.accept({time, strength: 1, bass: .3, broadband: false, aboveFloor: 20}); };
+    beats.sync(0);
+    for (let i = 0; i < 8; i++) hear(.5 + .8 * i);
+    beats.suspend(from);
+    beats.resume(true, pause, 6, from);
+    beats.sync(pause);
+    // Due at 8.5. The follower alone gives a pulse up after three periods.
+    hear(8.52 - pause);
+    const {status, bpm, nextBeat} = beats.read(7.04);
+    expect(status).toBe('tracking');
+    expect(Math.abs(bpm - 75)).toBeLessThan(1);
+    expect(Math.abs(nextBeat! + pause - 9.3)).toBeLessThan(.03);
+  });
 });
