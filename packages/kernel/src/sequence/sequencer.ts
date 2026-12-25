@@ -22,7 +22,7 @@ import {SequenceDocument} from './document';
 import {SequencePlayer, createMessageSink, createNoteSink} from './player';
 
 /** The capability under which a sequencer lends the document it plays. */
-export const SEQUENCE_DOCUMENT: CapabilityKey<SequenceDocument> = createCapabilityKey<SequenceDocument>('webmusic.sequence-document');
+export const SEQUENCE_DOCUMENT: CapabilityKey<SequenceDocument> = /* @__PURE__ */ createCapabilityKey<SequenceDocument>('webmusic.sequence-document', {shared: true});
 
 /** The sequence document of a sequencer module, to read, edit and subscribe to. */
 export function sequenceDocumentOf(module: ModuleHandle | undefined): SequenceDocument | undefined {

@@ -444,7 +444,9 @@ builds use code splitting, so an object returned by the I/O entry uses the same
 Score model constructors as the package root in that format. CJS worker clients
 retain their in-process fallback without `import.meta.url`. Mixing ESM and CJS
 still creates distinct module graphs; cross-format constructor identity is not
-promised. The external tarball consumer checks I/O-to-root composition and
+promised. The three script-tag bundles are such graphs too, and work together:
+a provider lends its source under a capability key that is `shared`, and what
+follows a Score reads its values, never `instanceof`. The external tarball consumer checks I/O-to-root composition and
 declarations without skipping dependency type checks.
 
 ---

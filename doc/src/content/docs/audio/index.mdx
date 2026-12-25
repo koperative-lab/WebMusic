@@ -92,6 +92,8 @@ global carrying its exports plus its capability's register-all function (`define
 **`WebMusicAudioPlay`** (`dist/play/auto.global.js`),
 **`WebMusicAudioView`** (`dist/view/auto.global.js`), and
 **`WebMusicAudioAnalyze`** (`dist/analyze/auto.global.js`).
+The three work together on one page: a view or an analysis of one bundle follows
+an `<audio-player>` of another, inside it or by `input`.
 
 `<audio-view>` is deliberately bring-your-own-data: registering it does not decode
 the player's `src` or compute a waveform. Assign its `.peaks` property as shown in

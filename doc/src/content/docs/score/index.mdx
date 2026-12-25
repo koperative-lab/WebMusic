@@ -147,9 +147,10 @@ capabilities do: `@webmusic/score/play/global` (`dist/play/auto.global.js`,
 `WebMusicScorePlay`), `@webmusic/score/view/global` (`dist/view/auto.global.js`,
 `WebMusicScoreView`) and `@webmusic/score/analyze/global`
 (`dist/analyze/auto.global.js`, `WebMusicScoreAnalyze`). Loading one registers
-its capability's elements and exposes its global on `window`; the three load
-together on one page, each registering its own tags once. This path needs no
-bundler, but the requested package version and its assets must be available
+its capability's elements and exposes its global on `window`; the three work
+together on one page, each registering its own tags once: a view or an analysis
+of one bundle follows a `<score-player>` of another, inside it or by `input`.
+This path needs no bundler, but the requested package version and its assets must be available
 from the CDN.
 
 The ESM entries retain package imports; a plain browser module URL needs an

@@ -81,7 +81,7 @@ export interface WamModule {
 }
 
 /** The capability a Web Audio Module's module lends: the plugin instance with its own GUI. */
-export const WAM_MODULE: CapabilityKey<WamModule> = createCapabilityKey<WamModule>('webmusic.wam-module');
+export const WAM_MODULE: CapabilityKey<WamModule> = /* @__PURE__ */ createCapabilityKey<WamModule>('webmusic.wam-module', {shared: true});
 
 async function defaultLoad(url: string): Promise<WamConstructorLike> {
   const module = await import(/* @vite-ignore */ url) as {default?: WamConstructorLike};

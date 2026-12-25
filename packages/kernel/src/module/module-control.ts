@@ -117,7 +117,7 @@ export interface DrawingReading {
 }
 
 /** The capability key under which a module offers its control. */
-export const MODULE_CONTROL: CapabilityKey<ModuleControl> = createCapabilityKey<ModuleControl>('webmusic.module-control');
+export const MODULE_CONTROL: CapabilityKey<ModuleControl> = /* @__PURE__ */ createCapabilityKey<ModuleControl>('webmusic.module-control', {shared: true});
 
 /** Read a module's control from any module handle that offers one. */
 export function moduleControlOf(module: ModuleHandle | undefined): ModuleControl | undefined {

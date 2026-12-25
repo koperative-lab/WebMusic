@@ -38,6 +38,21 @@ describe('module context discovery', () => {
     expect(rootContext.audio.peek()).toBeUndefined();
   });
 
+  it('finds the nearest provider among those that two copies of the package set up', async () => {
+    vi.resetModules();
+    const other = await import('../src/elements');
+    expect(other.provideModuleContext).not.toBe(provideModuleContext);
+    const outer = document.createElement('div'), inner = document.createElement('div'), child = document.createElement('span');
+    outer.append(inner); inner.append(child); document.body.append(outer);
+    const far = context('far'), near = context('near');
+    cleanups.push(provideModuleContext(outer, () => far));
+    const release = other.provideModuleContext(inner, () => near);
+    for (const copy of [requestModuleContext, other.requestModuleContext]) expect(copy(child)).toBe(near);
+    expect(() => provideModuleContext(inner, () => far)).toThrow('already provides');
+    release();
+    for (const copy of [requestModuleContext, other.requestModuleContext]) expect(copy(child)).toBe(far);
+  });
+
   it('keeps pending boundaries distinct from a genuine root and does not fall through', () => {
     const root = document.createElement('div');
     const inner = document.createElement('div');

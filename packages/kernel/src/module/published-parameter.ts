@@ -199,7 +199,7 @@ function targetsOf(value: unknown): PublishedParameterTarget[] {
 /** What a component lends its child context: the handle of each parameter it declares, by name. */
 export type PublishedParameterLender = (name: string) => ParamHandle | undefined;
 /** The capability a component lends its child context: the handle of each parameter it publishes, by name (DEC-100). */
-export const PUBLISHED_PARAMETERS: CapabilityKey<PublishedParameterLender> = createCapabilityKey<PublishedParameterLender>('webmusic.published-parameters');
+export const PUBLISHED_PARAMETERS: CapabilityKey<PublishedParameterLender> = /* @__PURE__ */ createCapabilityKey<PublishedParameterLender>('webmusic.published-parameters', {shared: true});
 
 /**
  * Inside a component: one parameter the component publishes. It sends the

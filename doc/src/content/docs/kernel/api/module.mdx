@@ -14,7 +14,7 @@ One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lis
 
 | Export | Public surface and lifetime |
 | --- | --- |
-| `createCapabilityKey<T>(name)` | Create a typed identity token; equal diagnostic names do not alias. |
+| `createCapabilityKey<T>(name, options?)` | Create a typed identity token; equal diagnostic names do not alias. With `{shared: true}` the name is the identity, in every copy of the package on the page, so prefix it with its owner; every key the packages lend is shared. |
 | `ModuleCapabilities` | Immutable `with(key, value)` directory with `get`/`has`; values are borrowed. |
 | `ModuleHandle`, `createModuleHandle()` | Borrow `id`, optional `params`, `inserts`, capabilities, the audio-output shortcut `getPort`, `ports()` enumeration of every family, explicit `prepare` and `subscribe`; no disposal authority. |
 | `getModulePort(module, name, family, direction?)` | Resolve a port by name and family from `ports()`, falling back to `getPort` for audio outputs. |
@@ -1269,7 +1269,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `controlSource` | function | The mapping source an event comes from. |
 | `controlValueParameter` | function | The value a control module holds, as something a mapping writes: its range from the control's own state and a write as an untimed message into the module, which then sends the value on as it does for a user. |
 | `copyProjectJson` | function | Copy only bounded plain JSON data. |
-| `createCapabilityKey` | function | A new key a context lends a capability under; two keys with the same name are still distinct. |
+| `createCapabilityKey` | function | A new key a context lends a capability under; two keys with the same name are still distinct, unless both are `shared`. |
 | `createConnectionLease` | function | Mark inactive before cleanup, including when cleanup re-enters or throws. |
 | `createControlPort` | function | Expose a module's parameters as its control port. |
 | `createModuleHandle` | function | A frozen handle that delegates to `module`, after checking its ID: what a registry stores, so a caller cannot replace a member of the module it registered. |

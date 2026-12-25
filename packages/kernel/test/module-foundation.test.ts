@@ -2,6 +2,7 @@ import {describe, expect, it, vi} from 'vitest';
 import {createCapabilityKey, ModuleCapabilities} from '../src/module/capability';
 import {ModuleAudioEnvironment, ModuleContext} from '../src/module/context';
 import {createConnectionLease} from '../src/module/lease';
+import {MUSICAL_TIME} from '../src/module/musical-time';
 import {createModuleHandle, ModuleRegistry, type ModuleHandle} from '../src/module/registry';
 import type {SessionTransport} from '../src/session';
 
@@ -63,6 +64,17 @@ describe('modular resource foundations', () => {
     expect(populated.get(first)).toBe(0);
     expect(populated.has(second)).toBe(false);
     expect(populated.get(second)).toBeUndefined();
+  });
+
+  it('finds a shared capability by its name, whichever copy of the package made the key', async () => {
+    const lent = createCapabilityKey<number>('test.shared', {shared: true});
+    vi.resetModules();
+    const other = await import('../src/module');
+    expect(other.createCapabilityKey).not.toBe(createCapabilityKey);
+    const capabilities = new ModuleCapabilities().with(lent, 1);
+    expect(capabilities.get(other.createCapabilityKey<number>('test.shared', {shared: true}))).toBe(1);
+    expect(capabilities.has(other.createCapabilityKey<number>('test.shared'))).toBe(false);
+    expect(new ModuleCapabilities().with(MUSICAL_TIME, {} as never).has(other.MUSICAL_TIME)).toBe(true);
   });
 
   it('borrows capability resources without freezing or disposing them', () => {

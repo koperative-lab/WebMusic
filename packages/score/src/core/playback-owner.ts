@@ -11,4 +11,4 @@ export interface ScorePlaybackOwner {
  * nested inside it borrow its playback source by containment instead of a
  * `player=` selector. In a browser the value is the owning element.
  */
-export const SCORE_PLAYBACK_OWNER = createCapabilityKey<ScorePlaybackOwner>('score.playback-owner');
+export const SCORE_PLAYBACK_OWNER = /* @__PURE__ */ createCapabilityKey<ScorePlaybackOwner>('score.playback-owner', {shared: true});

@@ -34,4 +34,4 @@ export interface ProjectAutomationAccess {
 }
 
 /** The capability a project runtime lends its automation under. */
-export const PROJECT_AUTOMATION: CapabilityKey<ProjectAutomationAccess> = createCapabilityKey<ProjectAutomationAccess>('webmusic.project-automation');
+export const PROJECT_AUTOMATION: CapabilityKey<ProjectAutomationAccess> = /* @__PURE__ */ createCapabilityKey<ProjectAutomationAccess>('webmusic.project-automation', {shared: true});
