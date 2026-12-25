@@ -27,6 +27,7 @@ import {hiddenScrollbarCss, visuallyHiddenDeclarations} from './icons';
 import {neutralColor} from './palette';
 import {paint, zeroSpecificity} from './style';
 import {componentSurfaceDeclarations} from './surface';
+import {letTabLeave} from './tab';
 
 /**
  * One mark any pitch surface can draw. Spelling and role are the caller's
@@ -645,6 +646,7 @@ export function pitchScroll(root: HTMLElement, content: Element, onResize?: () =
   let observer: ResizeObserver | undefined;
   let destroyed = false;
   let frame: number | undefined;
+  let stopTab: (() => void) | undefined;
   const refresh = (): void => {
     if (destroyed) return;
     const size = vertical ? root.clientHeight : root.clientWidth;
@@ -667,6 +669,7 @@ export function pitchScroll(root: HTMLElement, content: Element, onResize?: () =
     },
     start(): void {
       if (destroyed) return;
+      stopTab = letTabLeave(root);
       const Observer = view?.ResizeObserver;
       if (Observer) {
         observer = new Observer(resized);
@@ -680,6 +683,7 @@ export function pitchScroll(root: HTMLElement, content: Element, onResize?: () =
       if (frame !== undefined) view?.cancelAnimationFrame?.(frame);
       frame = undefined;
       observer?.disconnect();
+      stopTab?.();
       view?.removeEventListener('resize', resized);
     },
   };

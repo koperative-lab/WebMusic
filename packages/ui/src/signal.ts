@@ -19,6 +19,7 @@ import {claimHost, createErrorSink} from './internal/lifecycle';
 import {neutralColor} from './internal/palette';
 import {PLOT_CAP, PLOT_HEAD, drawPlotColumn, drawPlotGrid, drawPlotHead, monotoneBetween, type PlotLine} from './internal/plot-marks';
 import {installStyle, zeroSpecificity} from './internal/style';
+import {letTabLeave} from './internal/tab';
 
 /** The options every signal object takes. */
 export interface SignalOptions {
@@ -431,6 +432,7 @@ function cursorSlider(root: HTMLElement, label: string, set: (fraction: number) 
     return {move: follow};
   });
   root.addEventListener('keydown', key);
+  const stopTab = letTabLeave(root);
   let shown = '';
   return {
     paint(next: number | undefined, text: string | undefined): void {
@@ -444,6 +446,7 @@ function cursorSlider(root: HTMLElement, label: string, set: (fraction: number) 
     },
     destroy(): void {
       drag.stop();
+      stopTab();
       root.removeEventListener('keydown', key);
     },
   };

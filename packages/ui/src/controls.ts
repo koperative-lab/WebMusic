@@ -7,6 +7,7 @@ import {controlHeight, focusRing} from './internal/control';
 import {followPresses, holdTogether, type Gesture} from './internal/press';
 import {neutralColor} from './internal/palette';
 import {onPixelRatioChange} from './internal/canvas-ink';
+import {letTabLeave} from './internal/tab';
 import {ICON_PATHS, iconMarkup, strokeIcon, visuallyHiddenDeclarations} from './internal/icons';
 import {createFader, faderStyle} from './fader';
 import {attachSkin} from './internal/skin';
@@ -515,6 +516,7 @@ function mountControl<B extends Subscribable>(
     : installStyle(document, 'controls', controlsStyle, options.stylesheet !== false);
   if (!claim.isCurrent()) return handle;
   mounted.built = build(root, report);
+  letTabLeave(root);
   if (style) host.append(style);
   host.append(root);
   update();

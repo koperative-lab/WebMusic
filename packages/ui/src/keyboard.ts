@@ -46,6 +46,7 @@ import {
 import {PointerSurface} from './internal/pointer-surface';
 import {followPresses} from './internal/press';
 import {installStyle, paint} from './internal/style';
+import {letTabLeave} from './internal/tab';
 import {embeddedSurfaceDeclarations} from './internal/surface';
 
 const keyboardPart = partTokens('keyboard');
@@ -315,6 +316,8 @@ function keyboardPlay(
   };
   root.addEventListener('keydown', onKeyDown);
   root.addEventListener('focus', onFocus);
+  // A keyboard that scrolls has this from its scroll; one that is fitted to its width does not scroll.
+  const stopTab = letTabLeave(root);
   return {
     holds: (midi) => pointerHeld.has(midi),
     release(): void {
@@ -329,6 +332,7 @@ function keyboardPlay(
       pointer.releaseAll();
       pointer.detach();
       root.removeEventListener('keydown', onKeyDown);
+      stopTab();
       root.removeEventListener('focus', onFocus);
     },
   };

@@ -6,6 +6,7 @@ import {mountStatus, type StatusHandle, type StatusState} from './status';
 import {componentSurfaceCss} from './internal/surface';
 import {focusRing} from './internal/control';
 import {hiddenScrollbarCss} from './internal/icons';
+import {letTabLeave} from './internal/tab';
 import {onPixelRatioChange} from './internal/canvas-ink';
 export {colorWatch, onColorChange, onPixelRatioChange} from './internal/canvas-ink';
 export {
@@ -308,6 +309,7 @@ export function mountScrollRegion(element: HTMLElement, options: ScrollRegionOpt
   const style = installStyle(element.ownerDocument, 'scroll-region', scrollRegionStyle, options.stylesheet);
   element.classList.add(...classes);
   if (style) element.append(style);
+  const stopTab = letTabLeave(element, true);
   let destroyed = false;
   const handle: ScrollRegionHandle = {
     element,
@@ -317,6 +319,7 @@ export function mountScrollRegion(element: HTMLElement, options: ScrollRegionOpt
       for (const [name, value] of attributes) if (element.getAttribute(name) === value) element.removeAttribute(name);
       element.classList.remove(...classes);
       style?.remove();
+      stopTab();
       if (mountedScrollRegions.get(element) === handle) mountedScrollRegions.delete(element);
     },
   };
@@ -821,6 +824,7 @@ export function mountSurfaceSlider(
 
   let originalTouchAction = '';
   let ownsTabIndex = false;
+  const stopTab = letTabLeave(element);
   const handle: SurfaceSliderHandle = {
     element, surface, update, cancelGesture,
     destroy(): void {
@@ -831,6 +835,7 @@ export function mountSurfaceSlider(
       surface.removeEventListener('pointerdown', onPointerDown);
       surface.removeEventListener('pointermove', onPointerMove);
       element.removeEventListener('keydown', onKeyDown);
+      stopTab();
       element.removeEventListener('blur', onBlur);
       view?.removeEventListener('blur', onBlur);
       if (pointerEnabled && surface.style.touchAction === 'none') surface.style.touchAction = originalTouchAction;
