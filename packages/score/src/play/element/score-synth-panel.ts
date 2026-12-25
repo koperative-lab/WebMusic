@@ -275,6 +275,18 @@ export interface SynthPanelChainDetail {
   readonly output?: AudioNode;
 }
 
+/** Tells `notify` of each change of an attached LFO and, while it runs, once a frame: its phase moves on between its changes. */
+function followRunningLfo(controller: ParamLfoController, notify: () => void): () => void {
+  let frame: number | undefined;
+  const arm = (): void => {
+    if (frame !== undefined || typeof requestAnimationFrame !== 'function' || !controller.snapshot().running) return;
+    frame = requestAnimationFrame(() => { frame = undefined; notify(); arm(); });
+  };
+  const release = controller.subscribe(() => { notify(); arm(); });
+  arm();
+  return () => { release(); if (frame !== undefined) cancelAnimationFrame(frame); frame = undefined; };
+}
+
 export class SynthPanelElement extends WebMusicElement {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
   static readonly styleContract = SCORE_PLAY_STYLE_CONTRACTS['score-synth-panel'];
@@ -1426,7 +1438,7 @@ export class SynthPanelElement extends WebMusicElement {
       setShape: (shape) => this.configureAttachedLfo({shape}),
       setRate: (rate) => this.configureAttachedLfo({rate}),
       setDepth: (depth) => this.configureAttachedLfo({depth}),
-      subscribe: (notify) => controller?.subscribe(notify) ?? (() => {}),
+      subscribe: (notify) => controller ? followRunningLfo(controller, notify) : () => {},
     });
   }
 
