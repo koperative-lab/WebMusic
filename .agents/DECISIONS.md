@@ -8532,6 +8532,13 @@ action are done, and
 [DEC-210](#dec-210--a-key-for-what-has-the-focus-is-its-own-wherever-the-focus-is)
 which keys the page leaves to what has the focus.
 
+**Additions (2026-12-25):** a key the page names is a press in the app
+wherever the focus is, so it starts the audio and opens the project's
+microphone. The app and its address follow each other. One address names one
+scene, so a second app on a page is mounted with `address: false`. A scene
+with a condition is shown while it is the current scene and the condition
+holds. A pressable node without a label is called by what it shows.
+
 **Owner:** [App layer](design/APP-LAYER.md); delivery in STATUS APPS-01.
 
 **Verification:** none yet; scenarios APPS-A4 to APPS-A6.
@@ -13314,7 +13321,10 @@ acceptance.
 2. Every note of a lone even line is a beat, at any tempo. Regular accents can
    group notes that come faster than about 200 a minute, and where every
    second note is much softer only the strong ones count. A pitched solo is
-   followed by its articulation.
+   followed by its articulation. Where even notes come back equally well after
+   two and after three of them, the low notes decide; with drums, whose kick
+   often comes only once in a bar, they do so only for a beat shorter than about
+   a second.
 3. An attack counts when it stands above the quiet moments of the last six
    seconds. Until enough speaks for music, no tempo is shown.
 4. When the last eight seconds twice in a row repeat at a distance that does

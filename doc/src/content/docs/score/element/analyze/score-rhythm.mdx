@@ -87,7 +87,7 @@ The component owns its URL request, the analysis it memoises, its target observe
 | `port` | name, absent | Follow this named `webmusic.score` source port on the input (or enclosing) module instead of the owner element; also names the port of `.inputModule` (default `source`). |
 | `type` | `necklace` / `grid` / `radar`, `necklace` | The drawing; an unknown value draws the default and warns once. |
 | `theme` | `mono` / `color`, `mono` | `mono` draws with the page's greys; `color` adds a hue per pitch class, neighbours on the circle of fifths sharing a family of hues. |
-| `size` | `sm` / `md` / `lg`, `md` | Caps the adaptive height at a surface tier of the UI Kit: 72, 144 or 216px. |
+| `size` | `sm` / `md` / `lg`, `md` | Caps the adaptive height at a surface tier of the UI Kit: 72, 144 or 216px. A display that needs more to be read keeps its own least height. |
 | `width` | CSS length or bare pixels, fluid | Fixes the host's width; absent, the component fills its container. |
 | `height` | CSS length or bare pixels, adaptive | Fixes the frame's height, however small; a host fitting the component to a box writes it. |
 | `aria-label` | text, the type's name | Accessible name of the display; its current reading follows it. |

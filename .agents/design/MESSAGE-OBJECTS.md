@@ -123,7 +123,8 @@ messages the module it reaches sends for it
   no error and goes on.
 - A message clock that has fallen behind works for 100 ms at a time and leaves
   the page 25 ms, and so does the page's end of a script.
-- `Metro` and `Line` keep an interval of at least 1 ms. Messages are no audio
+- `Metro` keeps an interval and `Line` a grain of at least 1 ms; the values of a
+  ramp can be a little closer. Messages are no audio
   signal: a shorter one is not heard as another, and one near zero left the page
   no time.
 - What takes memory by its length has a maximum that every browser holds: 179 s

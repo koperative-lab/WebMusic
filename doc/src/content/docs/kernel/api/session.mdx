@@ -63,7 +63,9 @@ await session.pause(barThree);
 
 `when` may have passed, or come within a tenth of a second; further ahead, it is
 now. The place is never before the one playback last started from or was moved
-to, and no command acts for an earlier time than the one before it.
+to. After a pause that was set a little ahead, another pause, a rate, a loop or a
+tempo acts at the time of that pause at the earliest; a stop, a seek and a play
+count from now.
 
 `play(when)` arms a start for any time ahead, and playback begins at that time. A
 start takes the lead-in, which leaves time to call a participant that does not

@@ -74,6 +74,8 @@ say what a host upgrading from `0.4.0` has to know.
   `updateBindings`, `bindingStates` and `control`.
 - `CONTROL_VALUE` with `controlValueParameter`: a mapping may move the value a
   control module holds itself.
+- `Matrix` takes `cells` with a value for each cell by row, and has
+  `setCells(cells, {silent, time})`.
 - `ModuleProjectRuntime.update(project, {from})`, which takes an edited project
   over while it plays, whole or not at all. Only what the edit changed is made
   again, and the rest keeps its state, its voices and the Session.
@@ -187,6 +189,7 @@ say what a host upgrading from `0.4.0` has to know.
   own error is its `cause`.
 - Listeners of a `ModuleProjectRuntime` are told of an opened project before its
   modules act and again after.
+- `PresetModule` stores and recalls a matrix as well, and the new ranges and curves.
 - An option that a module leaves out of `exportOptions()` is gone from the saved
   project.
 - `readLevel()` of an `AnalyserMeter` reads float samples: a quiet signal has its
@@ -211,6 +214,10 @@ say what a host upgrading from `0.4.0` has to know.
   `renderModuleGraph` ticked once.
 - `createSpectralFrame` with a `hop` of half its size gives the sound back at
   its level.
+- A modulation and an automation of a multichannel module (`mc.*`) reach every
+  channel. They moved the first alone.
+- An audio context that a `ModuleAudioEnvironment` made is closed again when Safari
+  starts it after it was closed.
 - `wamPlugin` read an `exponent` of 1 as logarithmic and refused a plugin with a
   range that starts at 0.
 - A project opens with an automation record that cannot follow its parameter,
@@ -345,6 +352,11 @@ say what a host upgrading from `0.4.0` has to know.
 **Fixed:**
 
 - The grid of a timeline stands at the ticks of its ruler.
+- A canvas that stands still is drawn again when its window comes to a screen of
+  another pixel density, in every view and display of the packages.
+  `onPixelRatioChange` in `/stage` tells a canvas of your own.
+- A region of a timeline has the focus after a click in Safari too, so the keys that
+  act on it reach it.
 - The chips of a chip strip are of one size.
 - A raised key that fades no longer shows the keys under it.
 - A number box opened for typing and left as it was no longer rounds its value.
@@ -701,6 +713,9 @@ say what a host upgrading from `0.4.0` has to know.
   than about five seconds, that press and every later one stayed silent.
 - A streamed file plays in a Session as it plays alone. The Session moved it again
   and again, most of all in Firefox and Safari, and skipped what had not arrived.
+- In Safari a streamed `<audio-player>` is silent as soon as it is paused or stopped.
+  At a rate above 1 it repeated its last quarter of a second for one to two and a
+  half seconds.
 - A stream of unknown length plays, and its length is shown as `—`.
 - A clip that plays in a Session sounds on when the speed or the loop changes. It
   paused for up to 5 ms, and in Firefox it went on up to 16 ms late.
@@ -743,7 +758,9 @@ say what a host upgrading from `0.4.0` has to know.
 
 - The entry `/app`: `mountApp` runs a page of boxes, text, images and components
   over one project, with interactions, conditions, scenes, motion, a layout for
-  narrow pages and a style sheet of its own. `parseAppPage` reads one from
+  narrow pages and a style sheet of its own. A key the page names is a press in the
+  app wherever the focus is, and the app goes to the scene that its address names.
+  `parseAppPage` reads one from
   untrusted data, `appPageMarkup` and `appPageSource` write one, and `AppHandle`
   acts, reads (`read`), saves, loads and exports (`exportAudio()`) it.
 - Documents of an app: `AppDocument`, `parseAppDocument`,
@@ -809,7 +826,8 @@ say what a host upgrading from `0.4.0` has to know.
 - `webmusic.effect` has six more types, `panner`, `limiter`, `tremolo`,
   `chorus`, `distortion` and `bitcrusher`. `webmusic.lfo` has an input `shape`,
   and with `run: 'note'` an input `notes`.
-- A saved style value with a backslash in it is not written.
+- A saved style value with a backslash in it, or one that leaves a string, a comment
+  or a bracket open, is not written.
 
 **Removed:**
 
@@ -828,6 +846,8 @@ say what a host upgrading from `0.4.0` has to know.
   and the rest of the project opens.
 - `mountComponent` works in a page that registered an Element under a tag of its
   own.
+- `mountComponent` leaves nothing in its host, and releases what it held, when a
+  component cannot be placed.
 - An address given to `componentPageSource` cannot end its script.
 
 ## 0.4.0 (2026-12-01)

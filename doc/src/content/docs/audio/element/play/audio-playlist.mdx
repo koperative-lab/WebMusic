@@ -139,7 +139,7 @@ start: `play()` starts only the other members, if there are any.
 | `.seek(seconds)` | method | Seek within the current entry; linked, as the player does. |
 | `.clip` / `.seconds` / `.currentTime` / `.duration` / `.analyser` | property | The `PlayerLike` facade, so [`<audio-view input="#id">`](/audio/element/view/audio-view/) can visualize the queue itself rather than one entry. |
 | `.loading` / `.loadError` | property (get) | Selected entry fetch/decode state, and why it could not be loaded or played; background prefetch does not make the selected entry busy or failed. Retry and source replacement clear its error. |
-| `webaudio:trackchange` | event | `detail = { id, index }` — a different entry became current, including the first: by playback, once it is ready to start, by a command, or because new `.entries` no longer hold the last one. Playing an entry that was selected at rest does not tell it again. |
+| `webaudio:trackchange` | event | `detail = { id, index }` — a different entry became current, including the first: by playback, once it is ready to start (a stream as soon as it is being prepared), by a command, or because new `.entries` no longer hold the last one. Playing an entry that was selected at rest does not tell it again. |
 | `webaudio:trackend` | event | `detail = { id, index }` — one entry played to its natural end. The queue advances next. |
 | `webaudio:playlistend` | event | The last entry ended, or failed and was skipped, and the list is not looping. |
 | `webaudio:timeupdate` | event | `detail = { seconds, duration, progress }` for the current entry. |
