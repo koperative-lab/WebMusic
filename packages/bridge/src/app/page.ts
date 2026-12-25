@@ -134,7 +134,7 @@ interface NodeBase {
   /** Shown only while this holds; a hidden node's components keep running. */
   readonly shownWhile?: AppCondition;
   readonly motion?: readonly AppMotion[];
-  /** What a pressable node is called to assistive technology; its text by default. */
+  /** What a pressable node is called to assistive technology; by default the text it shows, as it is just now. */
   readonly label?: string;
 }
 /** A box of the page: its layout and its children, and, at the first level, a scene. */

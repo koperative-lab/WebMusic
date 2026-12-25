@@ -26,9 +26,10 @@ import {isTyping} from '@webmusic/kernel/element';
 import {ModuleAudioEnvironment, ModuleProjectRuntime, ParamSurface, ProjectModuleUnavailableError, PublishedParameter, ProjectPluginRegistry, moduleControlOf, parseModuleProject,
   type ComponentBoundary, type ModuleProject, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord, type ProjectPluginFactory} from '@webmusic/kernel/module';
 import {resumeAudioContext} from '@webmusic/kernel/audio-context';
+import {KeySource} from '@webmusic/kernel/message';
 import {mountModuleControl, type ModuleControlView} from './controls';
 import {COMPONENT_FRAME, componentContents, componentFrame, componentStage, controlCaption, controlKindOf, controlSize, type ComponentContent} from './layout';
-import {PRESS_EVENTS, isPress, listenToMidiControls, projectFollowsMidi} from './devices';
+import {PRESS_EVENTS, isActing, isPress, listenToMidiControls, projectFollowsMidi} from './devices';
 import {createComponentPlugins, notYetApplied, resolveComponentAsset, type ComponentPluginOptions} from './plugins';
 import {componentManifestOf, manifestFor, ownLevelContexts} from './manifest';
 import {ComponentSurfaces} from './surfaces';
@@ -178,6 +179,15 @@ const {rule: RULE, maxStageHeight: MAX_STAGE, controlSize: CONTROL_SIZE} = COMPO
 /** Each mounted component's scope: its root and its boxes carry it, and its rules select by it. */
 let componentCount = 0;
 let boxCount = 0;
+
+/** What each mounted component does for a key pressed outside it that is its own all the same. */
+const keyPresses = new WeakMap<ComponentHandle, () => void>();
+/**
+ * Take a key an app's page answers for a press in its component: the audio
+ * resumes and the microphone of the project opens. The page hears its keys
+ * wherever the focus is, and with none a key never passes the component.
+ */
+export const pressComponent = (component: ComponentHandle): void => keyPresses.get(component)?.();
 
 const STYLE = `
 :host { display: block; max-width: 100%; }
@@ -379,12 +389,14 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     if (context) void resumeAudioContext(context).catch(() => {});
   };
   const releases: (() => void)[] = [];
-  const press = (event: Event) => {
-    resume();
-    if (pressed || !isPress(event)) return;
+  const openMicrophone = () => {
     pressed = true;
     for (const input of closed) listen(input);
     closed.clear();
+  };
+  const press = (event: Event) => {
+    resume();
+    if (!pressed && isPress(event)) openMicrophone();
   };
   /** Hear a press in `target` on its way down, whatever a box makes of it. */
   const hearPresses = (target: EventTarget) => {
@@ -393,6 +405,13 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   };
   const gestures: EventTarget = placing ? host : root;
   hearPresses(gestures);
+  // A project with the computer keyboard as lanes (DEC-143) hears it on the whole page, so a key pressed anywhere on it
+  // starts the audio too. It opens no microphone: only the module knows which keys are its own.
+  if (project.modules.some(record => record.plugin.id === KeySource.type)) {
+    const played = (event: KeyboardEvent) => { if (!event.metaKey && !event.ctrlKey && !event.altKey && !isTyping(event)) resume(); };
+    document.addEventListener('keydown', played, true);
+    releases.push(() => document.removeEventListener('keydown', played, true));
+  }
   // A key pressed inside the component goes to the project's key bindings and mappings (DEC-100): one plain
   // character, as an editor learns it, and never one typed into a field of the component.
   const keyed = (event: Event) => {
@@ -768,6 +787,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       stopMidi?.();
     },
   };
+  keyPresses.set(handle, () => { resume(); if (!pressed && isActing()) openMicrophone(); });
   return handle;
 }
 

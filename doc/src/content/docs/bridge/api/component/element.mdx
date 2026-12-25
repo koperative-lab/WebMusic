@@ -58,7 +58,8 @@ as a prepared `processorPlugin`), `midi`, `wam`, `modules` (Kernel's
 by default `resolveComponentAsset` relative to the page), `audio` (lend an
 environment), `editableBuffers` (let a `clip` edit its buffer), `label`,
 `microphone` (what opens it, below) and `onError`. A press in the component
-resumes its AudioContext.
+resumes its AudioContext; so does a plain key anywhere on the page, typed into no
+field, where the project holds the computer keyboard as lanes (`webmusic.key`).
 
 ### The microphone of a project
 
@@ -67,7 +68,7 @@ use it: what a page shows may be somebody else's project. A project that holds t
 microphone — the module `webmusic.microphone` — runs with it closed, and the first
 press in the component opens it: a mouse button going down, a tap, or a key other
 than one that only moves through the page. In an app that is a press anywhere on its
-page. The browser then asks the user, once for the component. A refusal goes to
+page, or a key the page names, wherever the focus is. The browser then asks the user, once for the component. A refusal goes to
 `modules.onError` with the module's ID, or to `onError`, and is not asked about
 again; everything else plays on. The [`mic` component](/bridge/api/component/#components-in-a-graph)
 is not part of this: its own button opens it.

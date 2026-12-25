@@ -245,6 +245,43 @@ describe('the microphone module of a project', () => {
     app.destroy();
   });
 
+  it('opens with a key the page of an app answers, pressed with no focus in the app, and with no other', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const project = listening({page: {id: 'page', type: 'box', version: 2, children: [], interactions: [{id: 'rec', on: {key: 'Shift'}, do: [{session: 'pause'}]}]}});
+    const app = mountApp(host, project, {component: {audio: new ModuleAudioEnvironment({context: new MicrophoneContext() as unknown as BaseAudioContext})}});
+    await app.ready;
+    press(document.body, 'keydown', {key: 'a'});
+    await settled();
+    expect(getUserMedia).not.toHaveBeenCalled();
+    vi.stubGlobal('navigator', {mediaDevices: {getUserMedia}, userActivation: {isActive: false, hasBeenActive: false}});
+    press(document.body, 'keydown', {key: 'Shift'});
+    await settled();
+    expect(getUserMedia).not.toHaveBeenCalled();
+    vi.stubGlobal('navigator', {mediaDevices: {getUserMedia}});
+    press(document.body, 'keydown', {key: 'Shift'});
+    press(document.body, 'keydown', {key: 'Shift'});
+    await settled();
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    app.destroy();
+  });
+
+  it('stays closed for a key of the page that plays a lane, which starts the audio', async () => {
+    const project = listening();
+    const {handle, audio} = show({}, parseModuleProject({...project, modules: [...project.modules, module('keys', 'webmusic.key')]}));
+    await handle.ready;
+    Object.assign(audio, {state: 'suspended'});
+    const resume = vi.spyOn(audio, 'resume');
+    press(document.body, 'keydown', {key: 'd', code: 'KeyD', metaKey: true});
+    expect(resume).not.toHaveBeenCalled();
+    press(document.body, 'keydown', {key: 'd', code: 'KeyD'});
+    await settled();
+    expect([resume.mock.calls.length, getUserMedia.mock.calls.length]).toEqual([1, 0]);
+    handle.destroy();
+    press(document.body, 'keydown', {key: 'd', code: 'KeyD'});
+    expect(resume).toHaveBeenCalledTimes(1);
+  });
+
   it('tells the host of a refusal and for which module, asks no more, and leaves the rest running', async () => {
     getUserMedia.mockImplementation(async () => { throw new Error('Permission denied'); });
     const told: [string, string][] = [];

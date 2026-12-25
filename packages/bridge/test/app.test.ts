@@ -522,6 +522,93 @@ describe('an app page, live (DEC-142, APPS-A4)', () => {
     document.dispatchEvent(plain);
     expect([held(), plain.defaultPrevented]).toEqual([9, true]);
   });
+
+  /** A box to hold, whose press counts up and whose release counts up by ten, and a picture beside it. */
+  const pads = {id: 'page', type: 'box', version: 2, children: [
+    {id: 'pad', type: 'box', children: [{id: 'pad-text', type: 'text', as: 'p', text: 'Hold {n}', fields: [{key: 'n', from: {value: {module: 'score', param: 'score'}}}]}]},
+    {id: 'picture', type: 'image', src: 'pad.png', alt: 'Drum'}, {id: 'face', type: 'component', module: 'score', label: 'Face'},
+  ], interactions: ['pad', 'picture', 'face'].flatMap(id => [
+    {id: `${id}-down`, on: {press: id}, do: [{step: {module: 'score', param: 'score'}, by: 1}]},
+    {id: `${id}-up`, on: {release: id}, do: [{step: {module: 'score', param: 'score'}, by: 4}]},
+  ])};
+  const value = (handle: AppHandle) => handle.read({value: {module: 'score', param: 'score'}});
+
+  it('keeps every repeat of a held key it answers from scrolling the page, and does its action once', async () => {
+    const {host, handle} = await mount(app({...pads, interactions: [...pads.interactions, {id: 'space', on: {key: 'Space'}, do: [{set: {module: 'score', param: 'score'}, to: 7}]}]}));
+    const key = (target: EventTarget, init: KeyboardEventInit) => {
+      const event = new KeyboardEvent('keydown', {key: ' ', code: 'Space', bubbles: true, cancelable: true, ...init});
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const pad = host.querySelector('[data-node="pad"]')!;
+    expect([key(pad, {}), key(pad, {repeat: true}), key(pad, {repeat: true}), value(handle)]).toEqual([true, true, true, 1]);
+    expect([key(document.body, {}), value(handle)]).toEqual([true, 7]);
+    handle.act({set: {module: 'score', param: 'score'}, to: 2});
+    expect([key(document.body, {repeat: true}), value(handle)]).toEqual([true, 2]);
+    // A key the page does not name scrolls as ever.
+    expect(key(document.body, {key: 'PageDown', code: 'PageDown', repeat: true})).toBe(false);
+  });
+
+  it('does not let a press on a picture become a drag, and ends the press for a drag a component offers', async () => {
+    const {host, handle} = await mount(app(pads));
+    const pointer = (target: EventTarget, type: string) => target.dispatchEvent(new PointerEvent(type, {button: 0, pointerId: 2, bubbles: true}));
+    const drag = (target: EventTarget) => { const event = new Event('dragstart', {bubbles: true, cancelable: true, composed: true}); target.dispatchEvent(event); return event.defaultPrevented; };
+    const picture = host.querySelector('[data-node="picture"]')!, face = host.querySelector('[data-node="face"]')!;
+    // Nobody holds it: a picture may be dragged out of a page.
+    expect(drag(picture)).toBe(false);
+    pointer(picture, 'pointerdown');
+    expect([drag(picture), value(handle)]).toEqual([true, 1]);
+    pointer(document.body, 'pointerup');
+    expect(value(handle)).toBe(5);
+    handle.act({set: {module: 'score', param: 'score'}, to: 0});
+    const clip = document.createElement('div');
+    clip.setAttribute('draggable', 'true');
+    face.append(clip);
+    pointer(clip, 'pointerdown');
+    expect([drag(clip), value(handle)]).toEqual([false, 5]);
+    pointer(clip, 'pointercancel');
+    expect(value(handle)).toBe(5);
+  });
+
+  it('keeps a pointer that pressed a node of the page until it comes up, and leaves those on a component\'s face to it', async () => {
+    const {host} = await mount(app(pads));
+    const captured: string[] = [];
+    for (const element of host.querySelectorAll<HTMLElement>('[data-node], [data-node] *')) element.setPointerCapture = id => { captured.push(`${element.dataset.node ?? element.localName} ${id}`); };
+    const down = (selector: string, pointerId: number) => host.querySelector(selector)!.dispatchEvent(new PointerEvent('pointerdown', {button: 0, pointerId, bubbles: true}));
+    down('[data-node="pad-text"]', 4); down('[data-node="picture"]', 5); down('[data-node="face"]', 6);
+    expect(captured).toEqual(['pad-text 4', 'picture 5']);
+  });
+
+  it('is called by what it shows, its values included, and by a written name only where there is one or nothing to read', async () => {
+    const {host} = await mount(app({...pads, children: [...pads.children, {id: 'dot', type: 'box', name: 'dot', children: []}],
+      interactions: ['pad', 'picture', 'face', 'dot'].map(id => ({id, on: {press: id}, do: [{session: 'play'}]}))}));
+    const named = (id: string) => host.querySelector(`[data-node="${id}"]`)!.getAttribute('aria-label');
+    expect(['pad', 'picture', 'face', 'dot'].map(named)).toEqual([null, null, 'Face', 'dot']);
+    expect(host.querySelector('[data-node="pad"]')!.textContent).toBe('Hold 0');
+  });
+
+  it('leaves a press on a choice, a tab or a link of a component to the component', async () => {
+    const {host, handle} = await mount(app(pads));
+    const face = host.querySelector('[data-node="face"]')!;
+    for (const role of ['option', 'tab', 'radio', 'menuitem', 'link']) {
+      const control = document.createElement('div');
+      control.setAttribute('role', role);
+      face.append(control);
+      control.dispatchEvent(new PointerEvent('pointerdown', {button: 0, pointerId: 1, bubbles: true}));
+    }
+    expect(value(handle)).toBe(0);
+  });
+
+  it('starts the audio with a page key as the first press, wherever the focus is', async () => {
+    const context = Object.assign(new FakeAudioContext(), {state: 'suspended'});
+    const resume = vi.spyOn(context, 'resume');
+    const {handle} = await mount(app({...pads, interactions: [{id: 'hit', on: {key: 'KeyR'}, do: [{step: {module: 'score', param: 'score'}, by: 1}]}]}),
+      {component: {audio: new ModuleAudioEnvironment({context: context as unknown as BaseAudioContext})}});
+    document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'x', code: 'KeyX', bubbles: true}));
+    expect(resume).not.toHaveBeenCalled();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'r', code: 'KeyR', bubbles: true}));
+    expect([resume.mock.calls.length > 0, value(handle)]).toEqual([true, 1]);
+  });
 });
 
 describe('scenes, layout and motion (DEC-142, APPS-A6)', () => {

@@ -32,7 +32,7 @@ import {componentPorts} from '../component/manifest';
 import {readComponentProject} from '../component/saved-form';
 import {adoptStyleRules} from '../component/rules';
 import {createStyleAssets} from '../component/style-assets';
-import {mountComponent, type ComponentHandle, type MountComponentOptions} from '../component/mount';
+import {mountComponent, pressComponent, type ComponentHandle, type MountComponentOptions} from '../component/mount';
 import {
   isImageSource, isNodeStyle, nodeLabel, pageCssProblem, pageNodes, pageScenes, pageStyleSheet, parseAppPage, readSource,
   type AppAction, type AppCondition, type AppFormat, type AppGrid, type AppInteraction, type AppMotion, type AppPage, type AppSessionCommand, type AppSource, type BoxNode, type ImageNode, type PageNode,
@@ -72,6 +72,8 @@ export const APP_PAGE_CSS = `[data-wm-app] { container-type: inline-size; width:
 [data-wm-component] { box-sizing: border-box; min-width: 0; }
 [data-wm-component][data-fit="fill"] { position: relative; }
 [data-node][role="button"] { cursor: pointer; }
+[data-node][role="button"]:not([data-wm-component]) { -webkit-user-select: none; user-select: none; }
+[data-node][role="button"] [data-wm-component] { -webkit-user-select: text; user-select: text; }
 [data-node][role="button"]:focus-visible { outline: var(--wm-focus-ring, 2px solid var(--wm-focus, var(--wm-foreground, currentColor))); outline-offset: -2px; }
 [data-wm-app] [hidden]:not(#wm-shown) { display: none !important; }`;
 
@@ -369,6 +371,9 @@ const eventText = (message: Message | undefined): string => {
   const atoms = message.atoms.map(atom => String(atom.value));
   return (['int', 'float', 'list', 'symbol'].includes(message.selector) ? atoms : [message.selector, ...atoms]).join(' ') || message.selector;
 };
+/** The controls a component may hold, which keep a press on them to themselves. */
+const CONTROLS = ['button, a[href], summary, label', ...['button', 'checkbox', 'combobox', 'link', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option',
+  'radio', 'scrollbar', 'searchbox', 'slider', 'spinbutton', 'switch', 'tab', 'textbox', 'treeitem'].map(role => `[role="${role}"]`)].join();
 const isEditable = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 const keyMatches = (key: string, event: KeyboardEvent) => key === event.code || key.toLowerCase() === event.key.toLowerCase() || (key === 'Space' && event.key === ' ');
 const numberOf = (message: Message | undefined) => {
@@ -814,54 +819,77 @@ function mountPage(host: HTMLElement, input: unknown, options: PageOptions, oute
   const pressable = new Set(interactions.flatMap(item => 'press' in item.on ? [item.on.press] : 'release' in item.on ? [item.on.release] : []));
   const press = (id: string, time?: number) => { for (const item of interactions) if ('press' in item.on && item.on.press === id) run(item, undefined, time); };
   const release = (id: string, time?: number) => { for (const item of interactions) if ('release' in item.on && item.on.release === id) run(item, undefined, time); };
+  /** Whether a node shows text, or a picture with a description: a button is called by that, its values as they are included. */
+  const speaks = (node: PageNode) => pageNodes(node).some(item => item.type === 'text' ? !!item.text.trim() : item.type === 'image' && !!item.alt);
   for (const id of pressable) {
     const element = elements.get(id);
     const node = nodes.find(item => item.id === id);
     if (!element || !node) continue;
     element.setAttribute('role', 'button');
     element.tabIndex = 0;
-    element.setAttribute('aria-label', nodeLabel(node));
+    if (node.label || !speaks(node)) element.setAttribute('aria-label', nodeLabel(node));
     // The pointers and the key that went down on the node and have not come up: each press has its release.
     const pointers = new Set<number>();
     let keyHeld = false;
+    /** What an event passed inside the node, the node last. */
+    const within = (event: Event) => { const path = event.composedPath(); return path.slice(0, path.indexOf(element) + 1).filter(target => target instanceof Element); };
     // Leave a component's own controls (including ones in a shadow tree) in charge.
     const down = (event: PointerEvent) => {
       if (event.button !== 0 || event.defaultPrevented) return;
-      for (const target of event.composedPath()) {
-        if (target === element) break;
-        if (!(target instanceof Element)) continue;
-        if (isEditable(target) || target.matches('button, a[href]') ||
-          ['button', 'slider', 'switch', 'checkbox', 'combobox', 'spinbutton', 'textbox'].includes(target.getAttribute('role') ?? '')) return;
-      }
+      const inside = within(event);
+      if (inside.some(target => target !== element && (isEditable(target) || target.matches(CONTROLS)))) return;
       pointers.add(event.pointerId);
+      // The pointer is the node's until it comes up, over a frame of the page too, whose own page would hear that in its
+      // place. A component follows the pointers on its face itself.
+      if (!inside.some(target => target.hasAttribute('data-wm-component'))) { try { inside[0]?.setPointerCapture?.(event.pointerId); } catch { /* It has gone, or a script made it. */ } }
       press(id, audioTimeOfGesture(event));
     };
     const up = (event: PointerEvent) => { if (event.button === 0 && pointers.delete(event.pointerId)) release(id, audioTimeOfGesture(event)); };
     // A pointer let go off the node, or taken by the browser for a scroll, releases what it pressed.
     const away = (event: PointerEvent) => { if (pointers.delete(event.pointerId)) release(id, audioTimeOfGesture(event)); };
-    const keyDown = (event: KeyboardEvent) => { if (event.composedPath()[0] === element && (event.key === 'Enter' || event.key === ' ') && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); keyHeld = true; press(id, audioTimeOfGesture(event)); } };
+    // A press that moves on a picture would become a drag of it, for which the browser takes the pointer, WebKit without a
+    // word of it. What a component offers to be dragged may be, and the press ends there.
+    const dragged = (event: DragEvent) => {
+      if (!pointers.size || event.defaultPrevented) return;
+      if (!within(event).some(target => target.getAttribute('draggable') === 'true')) { event.preventDefault(); return; }
+      for (const pointer of [...pointers]) if (pointers.delete(pointer)) release(id, audioTimeOfGesture(event));
+    };
+    const keyDown = (event: KeyboardEvent) => {
+      if (event.composedPath()[0] !== element || event.key !== 'Enter' && event.key !== ' ' || event.altKey || event.ctrlKey || event.metaKey) return;
+      // Each repeat of a held key as well, which would scroll the page: a button's does not.
+      event.preventDefault();
+      if (event.repeat) return;
+      keyHeld = true;
+      press(id, audioTimeOfGesture(event));
+    };
     const keyUp = (event: KeyboardEvent) => { if (keyHeld && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); keyHeld = false; release(id, audioTimeOfGesture(event)); } };
     // A node that loses the focus with its key down hears no key come up.
     const blur = (event: FocusEvent) => { if (keyHeld) { keyHeld = false; release(id, audioTimeOfGesture(event)); } };
     element.addEventListener('pointerdown', down); element.addEventListener('pointerup', up);
     document.addEventListener('pointerup', away); document.addEventListener('pointercancel', away);
+    element.addEventListener('dragstart', dragged);
     element.addEventListener('keydown', keyDown); element.addEventListener('keyup', keyUp); element.addEventListener('blur', blur);
     releases.push(() => {
       element.removeEventListener('pointerdown', down); element.removeEventListener('pointerup', up);
       document.removeEventListener('pointerup', away); document.removeEventListener('pointercancel', away);
+      element.removeEventListener('dragstart', dragged);
       element.removeEventListener('keydown', keyDown); element.removeEventListener('keyup', keyUp); element.removeEventListener('blur', blur);
-      element.removeAttribute('role'); element.removeAttribute('tabindex');
+      for (const name of ['role', 'tabindex', 'aria-label']) element.removeAttribute(name);
     });
   }
   const keyed = interactions.filter(item => 'key' in item.on);
   if (keyed.length) {
     const onKey = (event: KeyboardEvent) => {
       // A key held with Command, Control or Alt is the browser's or the system's shortcut, not the page's.
-      if (event.repeat || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isTyping(event)) return;
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isTyping(event)) return;
       const matched = keyed.filter(item => keyMatches((item.on as {key: string}).key, event));
       if (!matched.length) return;
       event.preventDefault();
+      // What a held key repeats does nothing, the browser's own scrolling included.
+      if (event.repeat) return;
       const time = audioTimeOfGesture(event);
+      // Without the focus in the app its component hears no key, and this one may be the first press on the page.
+      pressComponent(component);
       for (const item of matched) run(item, undefined, time);
     };
     document.addEventListener('keydown', onKey);

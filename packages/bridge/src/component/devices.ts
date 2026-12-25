@@ -22,6 +22,9 @@ export const PRESS_EVENTS = ['pointerdown', 'pointerup', 'click', 'keydown'] as 
 /** Keys that move through a page or modify another key: pressed in a component, they ask nothing of it. */
 const PASSING_KEYS: readonly string[] = ['Tab', 'Escape', 'Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock'];
 
+/** Whether somebody is acting on the page just now, as the browser says where it can: a script's own event is nobody's. */
+export const isActing = (): boolean => (globalThis.navigator as {userActivation?: {readonly isActive: boolean}}).userActivation?.isActive !== false;
+
 /**
  * True when `event`, one of `PRESS_EVENTS`, is a person pressing something:
  * the act on which a page may open a device, such as the microphone. The
@@ -30,8 +33,7 @@ const PASSING_KEYS: readonly string[] = ['Tab', 'Escape', 'Shift', 'Control', 'A
  * assistive technology sends, counts too.
  */
 export function isPress(event: Event): boolean {
-  const {userActivation} = globalThis.navigator as {userActivation?: {readonly isActive: boolean}};
-  if (userActivation?.isActive === false) return false;
+  if (!isActing()) return false;
   if (event.type === 'keydown') {
     const {key, metaKey, ctrlKey, altKey} = event as KeyboardEvent;
     return !metaKey && !ctrlKey && !altKey && !PASSING_KEYS.includes(key);

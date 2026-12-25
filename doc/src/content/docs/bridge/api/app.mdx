@@ -183,6 +183,31 @@ the face. Nested buttons, links, sliders and fields retain their own gestures.
 Releasing outside the node, cancellation and losing keyboard focus end a
 held gesture once. Other app shortcuts still work from the focused face.
 
+A pressable node is called by what it shows, the values in its text included.
+Give a `label` to a component, and to a box or text whose words alone do not
+say what it does.
+
+A press that moves on a picture or a text of the page stays a press, and no drag
+begins. What a component offers to be dragged (`draggable="true"`) is dragged,
+and the press ends there. A pointer pressed on a box, a text or an image is that
+node's until it comes up, also over a frame that stands on the page. One pressed
+on a component's face and let go over such a frame has its release with the next
+button that comes up on the page.
+
+### Sound and the microphone wait for a press
+
+A browser lets a page sound only once somebody has pressed something. In an app
+that is a press anywhere on its page or a key the page names (`{key: 'KeyR'}`),
+wherever the focus is; where the project holds the computer keyboard as lanes
+(`KeySource`), any plain key typed into no field starts the audio too.
+
+The same press on the page, or key the page names, opens the
+[microphone of the project](/bridge/api/component/element/#the-microphone-of-a-project),
+for which the browser then asks: a recorder started by a key records from that
+key on, less the moment the microphone takes to open and the first time the
+person's answer. A document opened, or begun anew, waits for a press of its own.
+A host that opens it otherwise passes `component: {microphone}`.
+
 ## Read one value from an event
 
 Fields, visibility conditions and motion can choose an argument of the last
