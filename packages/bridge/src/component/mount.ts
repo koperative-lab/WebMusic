@@ -176,8 +176,8 @@ export interface ComponentHandle {
 
 const {rule: RULE, maxStageHeight: MAX_STAGE, controlSize: CONTROL_SIZE} = COMPONENT_FRAME;
 
-/** Each mounted component's scope: its root and its boxes carry it, and its rules select by it. */
-let componentCount = 0;
+/** How many components were mounted in a document, kept on it: each has a scope of its own, which its root and its boxes carry and its rules select by. */
+const SCOPES = Symbol.for('webmusic.component.scopes');
 let boxCount = 0;
 
 /** What each mounted component does for a key pressed outside it that is its own all the same. */
@@ -271,7 +271,9 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
 
   // Whose rules are whose (DEC-101): the component's root and every box it places carry its scope, so the
   // theme's rules reach its boxes wherever a host puts them and no other component's.
-  const scope = `c${componentCount += 1}`;
+  // Counted on the document, as its fonts are, so that two copies of this package in one page count together.
+  const page = document as Document & {[SCOPES]?: number};
+  const scope = `c${page[SCOPES] = (page[SCOPES] ?? 0) + 1}`;
   const root = document.createElement('div');
   root.className = 'wmc';
   root.dataset.wmc = scope;
@@ -389,6 +391,32 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     if (context) void resumeAudioContext(context).catch(() => {});
   };
   const releases: (() => void)[] = [];
+  /** Take the component off the page and let go of all it holds; also what was made of one that could not be placed. */
+  const release = () => {
+    if (destroyed) return;
+    destroyed = true;
+    for (const stop of watching) stop();
+    for (const control of controls.values()) control.destroy();
+    // Off the page first: a player that loses its lent Session then is
+    // leaving, and does not start a Session of its own.
+    root.remove();
+    style.remove();
+    sheet?.remove();
+    for (const adopted of inRoots.values()) adopted.remove();
+    inRoots.clear();
+    fonts.release();
+    assets.release();
+    for (const each of releases) { try { each(); } catch (error) { report(error); } }
+    runtime.dispose();
+    for (const registration of registrations) registration.release();
+    if (!options.audio) audio.dispose();
+    gestures.removeEventListener('keydown', keyed);
+    gestures.removeEventListener('keyup', keyed);
+    stopMidi?.();
+  };
+  let destroyed = false;
+  /** What follows the boxes and the graph, stopped before either goes. */
+  const watching: (() => void)[] = [];
   const openMicrophone = () => {
     pressed = true;
     for (const input of closed) listen(input);
@@ -605,8 +633,9 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     }
   }
   };
-  placeLevel(shown, stage, minX, minY, true);
-  fit();
+  /** A component that cannot be placed whole leaves nothing in its host. */
+  const whole = (place: () => void) => { try { place(); } catch (error) { release(); throw error; } };
+  whole(() => { placeLevel(shown, stage, minX, minY, true); fit(); });
   /**
    * Draw each control with the skin it now has (DEC-101): its box's own, else the theme's for its kind, else
    * its own drawing. A control is mounted again only when its skin or the address of one of its pictures
@@ -684,22 +713,21 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     }
     fit();
   };
-  applyDecorations();
+  whole(applyDecorations);
   /** Load the theme's fonts whose asset is a declared font, and take back the ones it no longer names. */
   const applyFonts = () => fonts.update(styling === 'own' ? styleFonts(look.layout.fonts, look.assets) : [], id => assets.address(id, 'font'));
-  applyFonts();
-  applyRules();
+  whole(() => { applyFonts(); applyRules(); });
 
   // An Element makes its shadow root when it is connected, which may be after this: its rules follow it there.
   const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { fit(); spreadRules(); }) : undefined;
   for (const {cell} of cells) resized?.observe(cell);
+  watching.push(() => resized?.disconnect());
 
   const refresh = () => {
     for (const [id, control] of controls) control.refresh(moduleControlOf(runtime.getModule(id)));
   };
-  const stopRuntime = runtime.subscribe(refresh);
+  watching.push(runtime.subscribe(refresh));
 
-  let destroyed = false;
   // A picture or a font a host loads arrives later: what named it is drawn again, and nothing once the component is gone.
   restyleAll = () => { if (destroyed) return; applyFonts(); applySkins(); applyDecorations(); applyRules(); };
   // The published parameters (DEC-100): the handles the `PublishedParameter` modules of the project's own level own —
@@ -763,29 +791,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       await Promise.all([runtime.session?.play(), running]);
     },
     async pause() { ++plays; await runtime.session?.pause(); },
-    destroy() {
-      if (destroyed) return;
-      destroyed = true;
-      resized?.disconnect();
-      stopRuntime();
-      for (const control of controls.values()) control.destroy();
-      // Off the page first: a player that loses its lent Session then is
-      // leaving, and does not start a Session of its own.
-      root.remove();
-      style.remove();
-      sheet?.remove();
-      for (const adopted of inRoots.values()) adopted.remove();
-      inRoots.clear();
-      fonts.release();
-      assets.release();
-      for (const release of releases) { try { release(); } catch (error) { report(error); } }
-      runtime.dispose();
-      for (const registration of registrations) registration.release();
-      if (!options.audio) audio.dispose();
-      gestures.removeEventListener('keydown', keyed);
-      gestures.removeEventListener('keyup', keyed);
-      stopMidi?.();
-    },
+    destroy: release,
   };
   keyPresses.set(handle, () => { resume(); if (!pressed && isActing()) openMicrophone(); });
   return handle;

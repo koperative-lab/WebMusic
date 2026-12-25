@@ -385,6 +385,37 @@ describe('a mounted component\'s rules (DEC-101)', () => {
     expect(meter.shadowRoot!.querySelector('style[data-webmusic-rules]')).toBeNull();
   });
 
+  it('leaves nothing in its host when it cannot be placed, and says why', async () => {
+    const host = document.body.appendChild(document.createElement('div')), place = document.body.appendChild(document.createElement('div'));
+    const heard = vi.spyOn(host, 'addEventListener'), unheard = vi.spyOn(host, 'removeEventListener'), released = vi.fn();
+    const plugins = createComponentPlugins();
+    const register = vi.spyOn(ProjectPluginRegistry.prototype, 'register').mockReturnValue({release: released} as never);
+    let count = 0;
+    const mounting = () => mountComponent(host, project({rules: theme}, own), {audio: environment(), plugins, place: () => { if (count++) throw new Error('No place for it.'); return place; }});
+    expect(mounting).toThrow('No place for it.');
+    expect([host.childNodes.length, place.childNodes.length]).toEqual([0, 0]);
+    expect(heard).toHaveBeenCalled();
+    const calls = (spy: {mock: {calls: unknown[][]}}) => spy.mock.calls.map(([type, listener]) => [type, listener]);
+    expect(calls(unheard)).toEqual(expect.arrayContaining(calls(heard)));
+    expect(released).toHaveBeenCalledTimes(plugins.length);
+    register.mockRestore();
+  });
+
+  it('has a scope no other copy of this package gives on the page', async () => {
+    const scopes: (string | undefined)[] = [];
+    for (let copies = 0; copies < 2; copies++) {
+      vi.resetModules();
+      const copy = await import('../src/component/element');
+      const host = document.body.appendChild(document.createElement('div'));
+      const handle = copy.mountComponent(host, project({rules: theme}, own), {audio: environment()});
+      await handle.ready;
+      scopes.push(host.querySelector<HTMLElement>('.wmc')!.dataset.wmc);
+      handle.destroy();
+    }
+    expect(scopes[0]).toBeTruthy();
+    expect(scopes[1]).not.toBe(scopes[0]);
+  });
+
   it('scopes the rules of a component placed by its host to the boxes it placed', async () => {
     const places = new Map<string, HTMLElement>();
     const page = document.createElement('main');
