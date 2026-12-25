@@ -839,7 +839,7 @@ describe('a command given in the turn that sets the next clip', () => {
       element.seek(1.5);
       await page.pass(.3);
       expect(page.heard()).toEqual([]);
-      expect(element.playing).toBe(true);
+      expect([element.playing, element.waiting]).toEqual([false, true]);
       loads.at(-1)!.resolve(clipOf(3));
       await page.pass(.5);
       expect(page.heard()).toEqual([expect.objectContaining({clip: 3, from: 1.5})]);

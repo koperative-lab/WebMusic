@@ -58,8 +58,10 @@ export interface MusicalTimeSource {
    * with what it was, and the clock time at which it was, `at`: what playback
    * came to before that time is as it was. A command that a message brings is
    * for the message's time, which may lie a moment ahead, or ago. Both are
-   * undefined from a source that does not say. A loop's own jump is not called
-   * out: `passes` has it ahead of time.
+   * undefined from a source that does not say. A Session that a stream keeps
+   * waiting, at its start or for want of data, says `pause`, and `play` once it
+   * goes on, or steps to the place the stream plays. A loop's own jump is not
+   * called out: `passes` has it ahead of time.
    */
   subscribe(listener: (change?: TransportChange, at?: number) => void): () => void;
   /**
@@ -107,10 +109,12 @@ export function createMusicalTimeSource(session: ModuleSession, tempo: () => Mus
     let subscribed = false, jumped: TransportChange | undefined;
     // The scheduling says when a command begins and when it has moved the Session, before any player follows. A command that
     // another overtakes says only that it begins: when it was a jump, the next notice is that jump's.
-    const end = session.scheduling.subscribe(({type, cause, at}) => {
+    const end = session.scheduling.subscribe(({type, cause, at, snapshot}) => {
       if (!subscribed) return;
       if (type === 'invalidate') { if (cause === 'stop' || cause === 'seek' && jumped !== 'stop') jumped = cause; return; }
-      const change = jumped ?? cause ?? (session.snapshot.ended ? 'end' : undefined);
+      // What stands still for a stream is paused, whoever asked for it to play, and starts when the stream does.
+      const moved = cause !== 'play' && cause !== 'waiting' ? cause : snapshot.paused ? 'pause' : 'play';
+      const change = jumped ?? moved ?? (session.snapshot.ended ? 'end' : undefined);
       jumped = undefined;
       commanded = at ?? commanded;
       tell(change, at);

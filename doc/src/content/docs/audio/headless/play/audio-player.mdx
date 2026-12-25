@@ -111,11 +111,12 @@ Sharing this facade does not complete shared-clock injection across mix members.
 
 Owned buffer and stretch clips and an attached document can borrow a Session
 scheduling binding through `attachScheduling(binding)`. Register `preload` as
-participant preparation and `activateScheduling` as activation. Stretch
-preparation must finish before attachment. Activation resumes audio before the
-Session chooses its future origin. While attached, route all transport changes to
-the Session. Direct transport commands throw and scratch input is unavailable.
-Gain, pan, effects and stretch pitch and formant controls remain editable.
+participant preparation, `activateScheduling` as activation and `unlock` for the
+user's press. Stretch preparation must finish before attachment. Activation
+resumes audio before the Session chooses its future origin. While attached, route
+all transport changes to the Session. Direct transport commands throw and scratch
+input is unavailable. Gain, pan, effects and stretch pitch and formant controls
+remain editable.
 
 `timingCapabilities` is a resource-free declaration of the selected backend.
 `schedulingMode` reports independent playback, native Session timing for
@@ -279,8 +280,9 @@ unavailable.
 | --- | --- |
 | `play(when?)` | Go on from the current position, or start over at 0 from the end. Promise resolves after start/preparation, not at natural completion. `when` is absolute AudioContext seconds, supported according to the selected backend; without it a document begins 30 ms later, so that its first piece is in time for the second. Another place, rate or loop given while the start still waits for the AudioContext goes into that start; `pause()` and `stop()` call it off. Empty/disposed instances do nothing. |
 | `pause()` / `stop()` | Delegate to the current backend. Pause retains position; stop resets according to that backend. |
-| `seek(seconds)` / `seekFraction(fraction)` / `scrub(deltaSeconds)` | Delegate seeks on the selected content axis. Nonfinite `seconds` throw `RangeError` before any backend command or document position intent. A `NaN` fraction throws; other fractions, including `±Infinity`, clamp to 0–1. Scrub is a relative seek, not scratch audio. |
-| `preload()` | Prepare the selected backend without starting sound, when supported. Owned stretch clips share [attack analysis](/audio/headless/play/audio-clip-player/#live-time-stretching) across players using the same clip instance. |
+| `seek(seconds)` / `seekFraction(fraction)` / `scrub(deltaSeconds)` | Delegate seeks on the selected content axis. Nonfinite `seconds` throw `RangeError` before any backend command or document position intent. A `NaN` fraction throws; other fractions, including `±Infinity`, clamp to 0–1. While the length is unknown a fraction above 0 does nothing. Scrub is a relative seek, not scratch audio. |
+| `unlock()` | Ask for sound inside the user's press when the start comes later, after a download or an analysis: for the context and, where a stream plays or may play, for its media element. Starts nothing. `play()` does this by itself. See [starting inside the user's press](/audio/headless/play/audio-clip-player/#starting-inside-the-users-press). |
+| `preload()` | Prepare the selected backend without starting sound, when supported. For a stream it settles once that can play, and rejects when it never can. Owned stretch clips share [attack analysis](/audio/headless/play/audio-clip-player/#live-time-stretching) across players using the same clip instance. |
 | `activateScheduling()` | Promise; resume the context of the owned clip or the attached document, once the document's requested revision is applied, or delegate the borrowed backend's explicit activation capability. Does not start a private clock. Unsupported backends throw. |
 | `attachScheduling(binding)` | Return a ConnectionLease for shared Session scheduling. Delegate to the owned clip, the attached document or an explicitly supporting borrowed backend; unsupported backends throw. |
 | `setTempo(bpm)` | Set the BPM of an independent owned clip with a BeatGrid and [the stretch engine](/audio/headless/play/audio-clip-player/#live-time-stretching). Throws while attached to a Session, for other sources or for a ratio outside 0.25–4. |
@@ -291,8 +293,12 @@ unavailable.
 | `setVolume(value)` / `setRate(value)` / `setPan(value)` | Set clip controls; rate clamps to 0.25–4, pan to −1–1, volume is nonnegative. Nonfinite input throws. A selected borrowed backend must expose the requested setter or the command throws without committing a new retained setting. |
 | `setLoop(loop)` / `setPreservesPitch(value)` | Clip/sequence configuration. `setPreservesPitch(undefined)` returns to the engine's default, as without the option. `setLoop` applies to the owned clip engine or document sequence and is never forwarded to a borrowed queue or mix: with one selected it throws without changing the configured loop, and attaching one does not replay it. Queue loop belongs to the queue's list policy; do not infer group loop/pan/pitch support. |
 | `beginScratch()` / `scratching` | Borrow the selected backend's optional scratch session. See [scratch sessions](/audio/headless/play/audio-clip-player/#scratch-sessions). |
-| `seconds` / `currentTime` / `duration` / `progress` | Live position, duration and fraction; zero for empty input. |
-| `playing` | Selected backend's playback state. |
+| `seconds` / `currentTime` / `duration` / `progress` | Live position, duration and fraction; zero for empty input. `duration` is 0 while a stream tells no length. |
+| `durationSeconds` | The length as a Session reads it: `null` while it is unknown, `Infinity` for a live stream. |
+| `playing` | Selected backend's playback state. True too while a stream waits for data. |
+| `waiting` | Asked to play and silent: a stream has no data, or a queue's entry still loads. The position stands still, and it goes on by itself. |
+| `ended` | Whether it stands at its end, played to it or put there. |
+| `startLatencySeconds` | Seconds from a start or a move until it is heard; 0 for a decoded clip. |
 | `loading` / `loadError` | The owner's preparation (`setPreparation`) first, then the selected borrowed backend's pending input and failure; false/undefined for an owned clip or a backend without readiness ports. Playlist prefetch is excluded unless it is the selected entry. |
 | `volume` / `rate` / `pan` | Facade clip settings; `rate` reads the effective mapped Session rate while an owned clip or a document follows a Session. A backend can expose narrower control support. |
 | `timingCapabilities` | PlaybackTimingCapabilities declaration without preparing audio; an undeclared external backend reports no shared-clock, future-start or native-loop guarantees. |
@@ -319,7 +325,7 @@ or the owner's preparation changes, including detachment and disposal. Backend s
 changes even while playback is paused. Read current state again after
 reentrant callbacks. Source observation does not
 start playback. `load` carries `{duration}`; `end` carries the clip or undefined
-for a backend without one. `regionenter`, `regionleave` and `beat` forward clip
+for a backend without one, once for each start that plays to the end. `regionenter`, `regionleave` and `beat` forward clip
 annotations. `error` carries an Error from the selected backend. When an owned
 clip's processor fails during playback, the player publishes the stopped
 state before forwarding the failure. See [live playback recovery](/audio/headless/play/audio-clip-player/#live-time-stretching).
@@ -333,11 +339,14 @@ to failed. Terminal cleanup continues through a throwing asset release, then
 reports the first cleanup error to the caller.
 
 `AudioPlayerTransport` requires seconds/duration/playing, play/pause/stop/seek.
-Optional loading/loadError, waiting, ended, clip/currentClip, analyser, clock, rate/volume/pan/pitch configuration,
+Optional loading/loadError, clip/currentClip, analyser, clock, rate/volume/pan/pitch configuration,
+durationSeconds, waiting, ended, startLatencySeconds and unlock for what streams, and
 preload/scratch and subscribe/onLoad/onEnd/onError ports expose backend
-capabilities without DOM; clip loops are not part of it. A queue also declares
-`onTrackChange(notify)`, `waiting` (asked to play and silent) and `empty` (nothing to
-play). An `AudioPlaylist` implements this contract; use `AudioMixer.transport` for a mix. Backends with
+capabilities without DOM; clip loops are not part of it. A queue adds
+[`onTrackChange` and `onTrackReady`](/audio/headless/play/audio-playlist/#ports-and-composition),
+by which a Session goes with it from entry to entry, `waiting` (asked to play and
+silent) and `empty` (nothing to play). An `AudioPlaylist`
+implements this contract; use `AudioMixer.transport` for a mix. Backends with
 readiness ports notify their `subscribe` observers whenever that state changes.
 Loading describes the selected input, not unrelated prefetch. `ended` is true while
 nothing is left to play, so that the next start begins anew.

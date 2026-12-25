@@ -6,6 +6,7 @@
 //
 // Attributes: src loop autoplay volume rate prefetch engine skip-failed
 // Properties: .entries .playlist .player (central owner) .activePlayer .clip .analyser .currentTime
+//             .playing .waiting
 // Events (webaudio:*, {bubbles, composed}):
 //   trackchange {id, index}  trackend {id, index}  playlistend
 //   timeupdate {seconds, duration, progress}  seek {seconds, progress}  error
@@ -32,6 +33,7 @@ import {
   numAttr,
   upgradeProperties,
 } from './internal/base';
+import {StartWatch} from './internal/start-watch';
 import {
   mountAudioPlaylistQueue,
   type AudioPlaylistQueueHandle,
@@ -116,6 +118,8 @@ export class AudioPlaylistElement extends WebMusicElement {
   private readonly subscribers = new Set<() => void>();
   private readonly failures = new FailureLog();
   private autoplayed = false;
+  private readonly startWatch = new StartWatch(this,
+    () => ({waiting: this.waiting, context: this.queue?.peekOutputPort()?.context}), () => this.notifyUI());
   private offFns: Array<() => void> = [];
   private announcedLoading = false;
   private announcedLoadError?: Error;
@@ -219,8 +223,14 @@ export class AudioPlaylistElement extends WebMusicElement {
     return this.queue?.duration ?? 0;
   }
 
+  /** Whether it plays: the position moves. From a start until its first sound, and while a stream has no data, it is {@link waiting} instead. */
   get playing(): boolean {
-    return this.queue?.playing ?? false;
+    return this.queue !== undefined && this.queue.playing && !this.queue.waiting;
+  }
+
+  /** Whether it was asked to play and cannot be heard yet, or for a moment: an entry loads, or its stream has run out of data. */
+  get waiting(): boolean {
+    return this.queue?.waiting ?? false;
   }
 
   /** Index of the current entry, or -1 when the queue is empty. */
@@ -234,6 +244,7 @@ export class AudioPlaylistElement extends WebMusicElement {
     if (!this.owner && this.connection.requested) return;
     this.failures.renew();
     this.activateQueue();
+    this.startWatch.press();
     const {commands} = this.connection;
     // A list that is over begins again at its start, where it takes the others of its player's Session along.
     if (commands && this.queue?.ended) commands.seek(0);
@@ -401,22 +412,26 @@ export class AudioPlaylistElement extends WebMusicElement {
     const items: AudioPlaylistQueueItem[] = (queue?.entries ?? []).map((entry) => {
       const status = queue?.statusOf(entry.id);
       const clip = entry.clip ?? queue?.clipOf(entry.id);
-      const length = clip && clip.duration > 0 ? clip.duration : entry.id === currentId ? queue?.duration ?? 0 : 0;
+      const current = entry.id === currentId;
+      const length = clip && clip.duration > 0 ? clip.duration : current ? queue?.duration ?? 0 : 0;
       return {
         id: entry.id,
         label: labelFor(entry),
         // A streamed entry's clip may not know its length; the current one's player does once its
         // metadata arrives. Until one of them knows, the row shows no duration rather than 0:00.
         ...(length > 0 ? {duration: formatTime(length)} : {}),
-        active: entry.id === currentId,
-        ...(status === 'loading' || status === 'error' ? {status} : {}),
+        active: current,
+        ...(status === 'loading' || (current && this.startWatch.busy) ? {status: 'loading' as const} : status === 'error' ? {status} : {}),
       };
     });
     return {
-      playing: queue?.playing ?? false,
+      // Asked to play it offers Pause at once, which calls a start off that still waits.
+      playing: this.playing || this.startWatch.pending,
       disabled: this.connection.requested && !this.owner,
       progress: queue?.progress ?? 0,
       duration: queue?.duration ?? 0,
+      // Before the entry has a player a place is kept for it; a stream of unknown length has none.
+      seekable: !queue?.activePlayer || queue.duration > 0,
       status: this.connection.requested && !this.owner
         ? {kind: 'waiting' as const, message: 'Waiting for the playback owner.'}
         : {kind: items.length ? 'ready' as const : 'waiting' as const, message: 'Waiting for playlist entries.'},
@@ -428,7 +443,8 @@ export class AudioPlaylistElement extends WebMusicElement {
   private seekFraction(fraction: number): void {
     const queue = this.queue;
     if (!queue) return;
-    this.seek(fraction * queue.duration);
+    if (queue.duration > 0) this.seek(fraction * queue.duration);
+    else queue.seekFraction(fraction);
     this.notifyUI();
     this.dispatch('seek', {seconds: queue.seconds, progress: fraction});
   }
@@ -449,6 +465,7 @@ export class AudioPlaylistElement extends WebMusicElement {
   }
 
   private teardown(): void {
+    this.startWatch.stop();
     if (this.owner && this.owner.transport === this.queue) this.owner.setTransport(undefined);
     for (const off of this.offFns) {
       try {
@@ -469,6 +486,7 @@ export class AudioPlaylistElement extends WebMusicElement {
   }
 
   private notifyUI(): void {
+    this.startWatch.follow();
     const clip = this.clip;
     if (clip !== this.announcedClip) {
       this.announcedClip = clip;

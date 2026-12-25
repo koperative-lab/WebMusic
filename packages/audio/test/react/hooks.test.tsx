@@ -253,6 +253,15 @@ describe('AudioPlayerControls', () => {
     expect(player.playing).toBe(false);
     vi.restoreAllMocks();
   });
+
+  it('has nothing to seek in until the length is known', async () => {
+    const {container} = render(<AudioProvider clip={clip('live', 0)}><AudioPlayerControls /></AudioProvider>);
+    const player = mocks.players[0], slider = () => container.querySelector('.webaudio-react-controls__seek [role="slider"]')!;
+    await act(async () => { player.emit('timeupdate', {seconds: 7, duration: 0, progress: 0}); });
+    expect([slider().getAttribute('aria-disabled'), Number(slider().getAttribute('aria-valuenow'))]).toEqual(['true', 0]);
+    await act(async () => { player.emit('timeupdate', {seconds: 7, duration: 28, progress: 0.25}); });
+    expect([slider().getAttribute('aria-disabled'), Number(slider().getAttribute('aria-valuenow'))]).toEqual(['false', 0.25]);
+  });
 });
 
 describe('useAudioAnalysis', () => {

@@ -79,7 +79,10 @@ The live `level` is linear RMS over retained channels:
 `sqrt(sum(sample²) / (frames × channels))`. Channel energy is combined after
 squaring, so opposite phases do not cancel. It is not dBFS, LUFS or true peak.
 A context must reach `running` before `start()` resolves and emits `start`;
-permission and resume failures release the acquired device and context.
+permission and resume failures release the acquired device and context. Call
+`start()` in the user's press: it asks a borrowed context to run at once, before
+the browser asks for the microphone, because the answer can take longer than the
+press counts.
 
 ## Selecting a device
 
@@ -90,9 +93,9 @@ caller's job: the recorder opens no picker, and no Component lists devices.
 
 ## Time, ownership and contract source
 
-This is a capture owner, not a session TransportClock driver. Its stream and
-capture context are created by the recorder; the options do not accept a borrowed
-context. A completed clip survives teardown. Input permission and device support
+This is a capture owner, not a session TransportClock driver. Its stream is
+created by the recorder, and its capture context too unless `audioContext` lends
+one. A completed clip survives teardown. Input permission and device support
 remain browser responsibilities.
 
 The public barrel and `packages/audio/src/play/headless/recorder.ts` define the value, option, state and event
@@ -116,6 +119,7 @@ fields into public API.
 | `deviceId` | option | system default | Input device identifier for getUserMedia. |
 | `echoCancellation` | option | `true` | Requested audio constraint. |
 | `sampleRate` | option | context-selected | Requested AudioContext rate; output uses actual context.sampleRate. |
+| `audioContext` | option | created at start | Borrowed AudioContext, or a function that returns one; never closed. |
 | `maxRecordedFrames` | option | `30_000_000` | Maximum retained frames per channel. |
 | `maxRecordedBytes` | option | 256 MiB | Maximum retained Float32 PCM bytes across channels. |
 

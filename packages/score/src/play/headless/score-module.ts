@@ -15,6 +15,7 @@ import {
   type AudioOutputPort,
   type NoteEvent,
 } from '@webmusic/kernel/module';
+import {resumeAudioContext} from '@webmusic/kernel/audio-context';
 import type {InsertChain} from '@webmusic/kernel/effect';
 import type {ModuleSession} from '@webmusic/kernel/session';
 import type {SyncFollowerTransport} from '@webmusic/kernel/session';
@@ -86,9 +87,10 @@ export class ScorePlayerModule implements ModuleHandle {
     });
     this.noteTarget = {
       prepare: async () => {
+        // Asked for in the press itself: a browser forgets it while samples still load.
+        const running = this.resume();
         await this.prepare();
-        const audio = this.player.preparedContext!;
-        if (audio.state === 'suspended') await audio.resume();
+        await running;
         if (this.disposed) throw new Error('Score module preparation was cancelled.');
       },
       noteOn: (note) => {
@@ -156,22 +158,22 @@ export class ScorePlayerModule implements ModuleHandle {
           attachScheduling: (binding) => player.attachScheduling(binding),
           timing: player.sessionTiming,
           identity: player,
-          durationSeconds: () => player.durationSeconds * player.rate,
-          // Also where a seek has put it: the next start of a Session with nothing left to play begins anew.
-          ended: () => player.playback.snapshot().state === 'ended' || !player.isPlaying() && player.progress >= 1 - 1e-9,
+          // A piece knows its length: it is over behind it, whether it was started there or not.
+          durationSeconds: () => player.durationSeconds * player.rate, endPolicy: 'position',
+          unlock: () => this.resume(),
           prepare: () => this.prepare(),
           // A start is refused while a document is being applied; a preload waits for it in `prepare`.
           assertStartable: () => player.assertDocumentPlayable(),
           activate: async () => {
             const audio = player.preparedContext;
             if (!audio || audio.state === 'closed') throw new Error('Score Session requires a live prepared AudioContext.');
-            if (audio.state !== 'running') await audio.resume();
+            await resumeAudioContext(audio);
             if (this.disposed || audio.state !== 'running') throw new Error('Score Session activation was cancelled or the AudioContext is not running.');
           },
         });
         // A document revision pauses the transport that plays it (DEC-053); here that is the Session (DEC-086).
         this.sessionRequests = {
-          pause: () => { if (!session.snapshot.paused) void session.pause().catch((error) => this.onError?.(error)); },
+          pause: () => { if (!session.snapshot.paused || session.snapshot.waiting) void session.pause().catch((error) => this.onError?.(error)); },
           refresh: () => this.participant?.refresh(),
         };
         player.setSessionRequests(this.sessionRequests);
@@ -288,6 +290,14 @@ export class ScorePlayerModule implements ModuleHandle {
 
   getPort(name: string): AudioOutputPort | undefined {
     return name === 'output' || name === 'main' ? this.player.audioOutput : undefined;
+  }
+
+  /** Ask the browser for sound: it grants it only in the user's press, before anything is awaited. */
+  private resume(): Promise<void> {
+    const running = resumeAudioContext(this.context.audio.prepare());
+    // Whoever starts something waits for it, and says what is missing.
+    running.catch(() => {});
+    return running;
   }
 
   prepare(): Promise<void> {

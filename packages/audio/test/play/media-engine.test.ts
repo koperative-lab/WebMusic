@@ -540,3 +540,206 @@ describe('MediaEngine unusable loop ranges', () => {
     }
   });
 });
+
+describe('MediaEngine with a stream that takes its time', () => {
+  const settle = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
+  const context = () => ({createGain: () => ({disconnect: vi.fn()}), currentTime: 10}) as unknown as BaseAudioContext & {currentTime: number};
+
+  it('is bounded only by a length it knows', () => {
+    const adapter = loopAdapter(NaN), engine = new MediaEngine(context(), streamingClip(), {adapterFactory: () => adapter});
+    expect(engine.durationSeconds).toBeNull();
+    engine.prepare();
+    adapter.currentTime = 3.2;
+    // A stream that tells no length is heard all the same, and its position counts.
+    expect([engine.durationSeconds, engine.duration, engine.currentTime]).toEqual([null, 0, 3.2]);
+    Object.assign(adapter, {duration: Infinity});
+    expect([engine.durationSeconds, engine.duration, engine.currentTime]).toEqual([Infinity, 0, 3.2]);
+    Object.assign(adapter, {duration: 3});
+    expect([engine.durationSeconds, engine.duration, engine.currentTime]).toEqual([3, 3, 3]);
+    engine.dispose();
+  });
+
+  it('has the length of what was heard once it has ended, and is silent behind that', async () => {
+    const adapter = loopAdapter(Infinity), engine = new MediaEngine(context(), streamingClip(), {adapterFactory: () => adapter});
+    await engine.play();
+    adapter.currentTime = 12.3;
+    expect([engine.durationSeconds, engine.duration]).toEqual([Infinity, 0]);
+    adapter.onended!();
+    expect([engine.durationSeconds, engine.duration, engine.ended]).toEqual([12.3, 12.3, true]);
+    engine.seek(20);
+    expect([engine.ended, engine.currentTime]).toEqual([true, 12.3]);
+    engine.seek(4);
+    expect([engine.ended, engine.currentTime]).toEqual([false, 4]);
+    // One that ended before the length it had told, as an estimate may be, is over from there on.
+    Object.assign(adapter, {duration: 12.5});
+    await engine.play();
+    adapter.currentTime = 12.3;
+    adapter.onended!();
+    engine.seek(12.4);
+    expect([engine.durationSeconds, engine.ended]).toEqual([12.5, true]);
+    engine.dispose();
+  });
+
+  it('says that it waits, by its adapter or by a clock that stands', async () => {
+    const at = context(), adapter = loopAdapter(10), engine = new MediaEngine(at, streamingClip(), {adapterFactory: () => adapter});
+    expect(engine.waiting).toBe(false);
+    await engine.play();
+    expect(engine.waiting).toBe(false);
+    at.currentTime = 10.4;
+    expect(engine.waiting).toBe(false);
+    at.currentTime = 10.6;
+    expect(engine.waiting).toBe(true);
+    adapter.currentTime = 0.1;
+    expect(engine.waiting).toBe(false);
+    // One that can say it is believed at once.
+    Object.assign(adapter, {waiting: true});
+    expect(engine.waiting).toBe(true);
+    engine.pause();
+    expect(engine.waiting).toBe(false);
+    engine.dispose();
+  });
+
+  it('tells the place that is heard, and starts early by what the adapter needs to be heard', async () => {
+    vi.useFakeTimers();
+    try {
+      const adapter = Object.assign(loopAdapter(10), {latency: 0.3, position: 0}), engine = new MediaEngine(context(), streamingClip(), {adapterFactory: () => adapter});
+      engine.prepare();
+      expect(engine.startLatencySeconds).toBe(0.3);
+      const started = engine.play(undefined, 10.5);
+      // Asked to play it counts as playing, although it is silent until its time.
+      expect(engine.playing).toBe(true);
+      await vi.advanceTimersByTimeAsync(190);
+      expect(adapter.playCalls).toBe(0);
+      await vi.advanceTimersByTimeAsync(20);
+      await started;
+      expect(adapter.playCalls).toBe(1);
+      Object.assign(adapter, {currentTime: 2, position: 1.8});
+      expect(engine.currentTime).toBe(1.8);
+      engine.dispose();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('is prepared once it can play, and asks for another stream after one that never could', async () => {
+    let fail!: (error: Error) => void, open!: () => void;
+    const adapters = [
+      Object.assign(loopAdapter(NaN), {prepare: () => new Promise<void>((_, reject) => { fail = reject; })}),
+      Object.assign(loopAdapter(10), {prepare: () => new Promise<void>(resolve => { open = resolve; })}),
+    ];
+    const factory = vi.fn(() => adapters[factory.mock.calls.length - 1]!), engine = new MediaEngine(context(), streamingClip(), {adapterFactory: factory});
+    engine.seek(4);
+    const refused = expect(engine.prepare()).rejects.toThrow('no such song');
+    fail(new Error('no such song'));
+    await refused;
+    expect(adapters[0]!.dispose).toHaveBeenCalledOnce();
+    // The place it was asked for is kept for the next one.
+    expect([engine.currentTime, engine.playing]).toEqual([4, false]);
+    let prepared = false;
+    void Promise.resolve(engine.prepare()).then(() => { prepared = true; });
+    await settle();
+    expect([factory.mock.calls.length, prepared, adapters[1]!.currentTime]).toEqual([2, false, 4]);
+    open();
+    await settle();
+    expect(prepared).toBe(true);
+    engine.dispose();
+  });
+
+  it('goes on from a place that it is given between its end and the browser\'s word for that', async () => {
+    const adapter = loopAdapter(10), engine = new MediaEngine(context(), streamingClip(), {adapterFactory: () => adapter}), onEnded = vi.fn();
+    const play = vi.spyOn(adapter, 'play');
+    engine.onEnded(onEnded);
+    await engine.play();
+    // The element stops at its end before it tells of it, and a move alone would not run it again.
+    Object.assign(adapter, {currentTime: 10, ended: true, paused: true});
+    engine.seek(4);
+    Object.assign(adapter, {ended: false});
+    await settle();
+    expect([adapter.currentTime, play.mock.calls.length, engine.playing, engine.ended, onEnded.mock.calls.length]).toEqual([4, 2, true, false, 0]);
+    engine.dispose();
+  });
+
+  it('keeps nobody waiting for a stream that is given up, whatever its adapter does', async () => {
+    const engine = new MediaEngine(context(), streamingClip(), {adapterFactory: () => Object.assign(loopAdapter(NaN), {prepare: () => new Promise<void>(() => {})})});
+    const waiting = [engine.prepare(), engine.prepare()];
+    engine.dispose();
+    await expect(Promise.all(waiting)).resolves.toEqual([undefined, undefined]);
+  });
+
+  it('reports a stream that breaks off once: by the start that waits for it, by its error while it plays, and not at all while it is silent', async () => {
+    const adapters = [0, 1, 2].map(() => Object.assign(loopAdapter(10), {onerror: null as ((error: unknown) => void) | null}));
+    const factory = vi.fn(() => adapters[factory.mock.calls.length - 1]!), engine = new MediaEngine(context(), streamingClip(), {adapterFactory: factory});
+    const onError = vi.fn(), onEnded = vi.fn();
+    engine.onError(onError);
+    engine.onEnded(onEnded);
+    adapters[0]!.play = () => new Promise<void>(() => {});
+    const started = expect(engine.play()).rejects.toThrow('refused');
+    adapters[0]!.onerror!(new Error('refused'));
+    await started;
+    expect([onError.mock.calls.length, engine.playing]).toEqual([0, false]);
+    await engine.play();
+    adapters[1]!.currentTime = 3;
+    adapters[1]!.onerror!(new Error('broken off'));
+    expect(onError.mock.calls).toEqual([[new Error('broken off')]]);
+    expect([engine.playing, engine.waiting, engine.ended, engine.currentTime]).toEqual([false, false, false, 3]);
+    engine.prepare();
+    adapters[2]!.onerror!(new Error('gone'));
+    expect([onError.mock.calls.length, onEnded.mock.calls.length, factory.mock.calls.length]).toEqual([1, 0, 3]);
+    engine.dispose();
+  });
+
+  it.each(['pause', 'stop'] as const)('reports its end once when a %s comes before the word of its adapter', async (command) => {
+    const adapter = loopAdapter(10), engine = new MediaEngine(context(), streamingClip(), {adapterFactory: () => adapter}), onEnded = vi.fn();
+    engine.onEnded(onEnded);
+    await engine.play();
+    Object.assign(adapter, {currentTime: 10, ended: true, paused: true});
+    const told = adapter.onended!;
+    expect(engine.ended).toBe(true);
+    engine[command]();
+    await settle();
+    told();
+    engine.pause();
+    await settle();
+    expect(onEnded).toHaveBeenCalledOnce();
+    expect(engine.ended).toBe(command === 'pause');
+    engine.dispose();
+  });
+
+  it('has ended as soon as it is moved to its end, whether the browser says so or not, but not in a loop', async () => {
+    const adapter = loopAdapter(10), engine = new MediaEngine(context(), streamingClip(), {adapterFactory: () => adapter}), onEnded = vi.fn();
+    engine.onEnded(onEnded);
+    engine.prepare();
+    engine.seek(12);
+    await settle();
+    expect([engine.ended, engine.playing, onEnded.mock.calls.length]).toEqual([true, false, 0]);
+    engine.seek(2);
+    await engine.play();
+    engine.seek(12);
+    expect([engine.ended, engine.playing]).toEqual([true, false]);
+    await settle();
+    adapter.onended!();
+    expect(onEnded).toHaveBeenCalledOnce();
+    engine.seek(2);
+    engine.setLoop(true);
+    await engine.play();
+    engine.seek(10);
+    await settle();
+    expect([engine.playing, onEnded.mock.calls.length]).toEqual([true, 1]);
+    engine.dispose();
+  });
+
+  it('asks for the grant of a press without starting, and moves a stream only to another place', async () => {
+    const adapter = Object.assign(loopAdapter(10), {unlock: vi.fn()}), engine = new MediaEngine(context(), streamingClip(), {adapterFactory: () => adapter});
+    engine.unlock();
+    expect([adapter.unlock.mock.calls.length, adapter.playCalls]).toEqual([1, 0]);
+    let place = 0;
+    const moves = vi.fn((value: number) => { place = value; });
+    Object.defineProperty(adapter, 'currentTime', {get: () => place, set: moves});
+    engine.seek(0);
+    await engine.play(0);
+    expect(moves).not.toHaveBeenCalled();
+    engine.seek(2);
+    engine.stop();
+    engine.stop();
+    expect(moves.mock.calls).toEqual([[2], [0]]);
+    engine.dispose();
+  });
+});

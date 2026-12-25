@@ -23,7 +23,7 @@ import {
 } from './engines/stretch-engine';
 import {MediaEngine, type MediaPlaybackAdapterFactory} from './engines/media-engine';
 import {ScratchEngine} from './engines/scratch-engine';
-import {createWebAudioContext} from '@webmusic/kernel/audio-context';
+import {createWebAudioContext, resumeAudioContext} from '@webmusic/kernel/audio-context';
 import {loopIterationAt, type TransportClockReader} from '@webmusic/kernel/transport';
 import {AudioOutputPort, createConnectionLease, type ConnectionLease, type ModuleContext} from '@webmusic/kernel/module';
 import type {SessionSchedulingBinding} from '@webmusic/kernel/session';
@@ -186,6 +186,8 @@ export class AudioClipPlayer {
   private settleBeat?: (starts?: boolean) => void;
   private disposed = false;
   private schedulingLease?: ConnectionLease;
+  /** The engine's own place on the schedule; it gives it up by itself when it fails. */
+  private engineScheduling?: ConnectionLease;
   private schedulingBinding?: SessionSchedulingBinding;
   /** Invalidates work that resumes after an asynchronous playback boundary. */
   private lifecycleGeneration = 0;
@@ -248,7 +250,12 @@ export class AudioClipPlayer {
     this.observationRevision++;
     try {
       const context = this.ensureContext();
-      if (context.state === 'suspended') await context.resume();
+      if (context.state !== 'running') {
+        // The browser grants sound only in the press itself: ask for all of it before waiting for any.
+        const running = resumeAudioContext(context);
+        this.engine?.unlock?.();
+        await running;
+      }
       this.checkContext();
       if (!this.isCurrentGeneration(generation)) return;
       this.ensureGraph();
@@ -323,8 +330,11 @@ export class AudioClipPlayer {
     if (this.isCurrentObservation(revision)) this.emitTimeupdate();
   }
 
+  /** Seek to a part of the length, `0…1`. While that is unknown, and in a live stream, there is no such place. */
   seekFraction(fraction: number): void {
-    this.seek(Math.max(0, Math.min(1, fraction)) * this.duration);
+    const part = Math.max(0, Math.min(1, fraction));
+    if (part > 0 && !(this.duration > 0)) return;
+    this.seek(part * this.duration);
   }
 
   /**
@@ -548,18 +558,34 @@ export class AudioClipPlayer {
   }
 
   /**
-   * Warm everything the first `play()` would otherwise build: the context, the
-   * graph, and through the engine's own `prepare`, the decoded buffer, worklet or
-   * the media element. Building the graph alone left the whole-buffer copy to
-   * land at start, which is exactly the hitch a queue's prefetch exists to
-   * avoid.
+   * Call this inside the user's press when the start comes later, after a load
+   * or an analysis: the browser grants sound only there. It asks for the
+   * context and, for a streamed clip, for its element, and starts nothing. What
+   * was not granted, the start itself reports.
+   */
+  unlock(): void {
+    if (this.disposed) return;
+    try {
+      void resumeAudioContext(this.ensureContext()).catch(() => {});
+      if (this.chooseEngineKind() !== 'media') return;
+      this.ensureGraph();
+      this.engine?.unlock?.();
+    } catch { /* The start finds the same obstacle and says so. */ }
+  }
+
+  /**
+   * Warm everything the first `play()` would otherwise build or wait for: the
+   * context, the graph, and through the engine's own `prepare`, the decoded
+   * buffer, the worklet or a stream until it can play. Building the graph alone
+   * left the whole-buffer copy to land at start, which is exactly the hitch a
+   * queue's prefetch exists to avoid.
    */
   async preload(): Promise<void> {
     if (this.disposed) return;
     this.checkContext();
     this.ensureGraph();
-    // Await only a genuinely asynchronous warm-up. Buffer and media
-    // prepare synchronously. An unconditional `await` would add a
+    // Await only a genuinely asynchronous warm-up. A decoded buffer is
+    // prepared synchronously. An unconditional `await` would add a
     // microtask to every aligned start (the mixer schedules its shared `when`
     // right after preloading every member).
     const warming = this.engine?.prepare?.();
@@ -583,7 +609,7 @@ export class AudioClipPlayer {
   async activateScheduling(): Promise<void> {
     if (this.disposed) throw new Error('AudioClipPlayer has been disposed');
     const context = this.ensureContext();
-    if (context.state === 'suspended') await context.resume();
+    if (context.state !== 'running') await resumeAudioContext(context);
     this.checkContext();
     if (this.disposed) throw new Error('AudioClipPlayer activation was cancelled');
   }
@@ -594,7 +620,7 @@ export class AudioClipPlayer {
     if (!this.timingCapabilities.sharedSessionClock) throw new Error('The media engine does not support shared Session scheduling; use approximate transport coordination.');
     this.yieldScratch();
     this.ensureGraph();
-    const engineLease = this.engine!.attachScheduling!(binding);
+    const engineLease = this.engineScheduling = this.engine!.attachScheduling!(binding);
     this.lifecycleGeneration++;
     let unsubscribe: (() => void) | undefined;
     const lease = createConnectionLease(() => {
@@ -606,6 +632,7 @@ export class AudioClipPlayer {
           this.rate = this.engine instanceof StretchEngine ? stretchRate(binding.clock.rate) : binding.clock.rate;
         } catch (error) { failure = error; }
         this.schedulingLease = undefined;
+        this.engineScheduling = undefined;
         this.schedulingBinding = undefined;
         this.settleBeat = undefined;
         this.lifecycleGeneration++;
@@ -709,6 +736,13 @@ export class AudioClipPlayer {
     return this.engine?.duration ?? this.clip.duration;
   }
 
+  /** The length as a Session reads it: `null` while a streamed clip tells none, where {@link duration} is 0, and `Infinity` for a live one. */
+  get durationSeconds(): number | null {
+    const {engine} = this;
+    if (engine) return engine.durationSeconds === undefined ? engine.duration : engine.durationSeconds;
+    return this.clip.duration > 0 || this.chooseEngineKind() !== 'media' ? this.clip.duration : null;
+  }
+
   get progress(): number {
     const d = this.duration;
     return d > 0 ? this.seconds / d : 0;
@@ -722,6 +756,18 @@ export class AudioClipPlayer {
   get playing(): boolean {
     return this.engine?.playing ?? false;
   }
+
+  /** A streamed clip was asked to play and has no data: the position stands still until more has arrived. Never for a decoded one. */
+  get waiting(): boolean { return this.engine?.waiting ?? false; }
+
+  /** Whether it stands at its end, played to it or put there. */
+  get ended(): boolean {
+    const {engine} = this;
+    return engine !== null && (engine.ended ?? (!engine.playing && engine.duration > 0 && engine.currentTime >= engine.duration));
+  }
+
+  /** Seconds from a start or a move until it is heard: nothing for a decoded clip, what the browser needs for a streamed one. */
+  get startLatencySeconds(): number { return this.engine?.startLatencySeconds ?? 0; }
 
   /**
    * Read-only view of the active engine's transport clock, when it owns one
@@ -1063,10 +1109,13 @@ export class AudioClipPlayer {
       const installedEngine = engine;
       engine.onEnded(() => {
         if (this.disposed || this.engine !== installedEngine) return;
-        this.lifecycleGeneration++;
-        this.observationRevision++;
-        this.forgetBeat();
-        this.stopCursor();
+        // The end of one start can be told while the next one sounds already.
+        if (!installedEngine.playing) {
+          this.lifecycleGeneration++;
+          this.observationRevision++;
+          this.forgetBeat();
+          this.stopCursor();
+        }
         this.emitter.emit('end', this.clip);
       });
       engine.onError?.(error => {
@@ -1076,6 +1125,10 @@ export class AudioClipPlayer {
           this.observationRevision++;
           this.stopCursor();
           this.resetScratchHandoff();
+        }
+        // An engine that left the schedule of a Session takes the player with it, until it is prepared again.
+        if (this.engineScheduling?.active === false) {
+          try { this.schedulingLease?.release(); } catch { /* The failure itself is what is reported. */ }
         }
         this.emitter.emitSafely('error', error instanceof Error ? error : new Error(String(error)), () => {});
       });

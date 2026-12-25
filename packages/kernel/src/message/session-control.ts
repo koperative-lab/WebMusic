@@ -15,7 +15,7 @@
 // parameter handles, its subscriptions and the clock events it scheduled,
 // and releases them on dispose.
 
-import type {ModuleSession, SessionTransportEvent} from '../session';
+import type {ModuleSession, SessionTransportEvent, SessionTransportSnapshot} from '../session';
 import {
   DEFAULT_MUSICAL_TEMPO, TempoMap, secondsAtBarsBeatsTicks, timeValueSeconds,
   type MusicalTempo,
@@ -71,6 +71,9 @@ export function sessionPosition(atoms: readonly Atom[], tempo: MusicalTempo = DE
   return value !== undefined && value >= 0 ? value : undefined;
 }
 
+/** Whether a Session plays, or was asked to and waits until it can be heard. */
+const plays = ({paused, waiting}: Pick<SessionTransportSnapshot, 'paused' | 'waiting'>): boolean => !paused || waiting === true;
+
 /**
  * The Session's transport as a module: commands in, beats, bars and changes
  * out, tempo, rate and playing as parameters. Needs a Session to act; without
@@ -86,7 +89,7 @@ export class SessionControl extends GraphModule {
   readonly outputs = {
     bar: this.output('bar', 'the bar that begins, on its downbeat'),
     beat: this.output('beat', 'the beat of the bar, on each beat while playing'),
-    start: this.output('start', 'bang when the Session starts'),
+    start: this.output('start', 'bang when the Session starts to be heard'),
     stop: this.output('stop', 'bang when the Session stops before its end'),
     end: this.output('end', 'bang when the Session reaches its end'),
     loop: this.output('loop', 'bang when a loop pass begins again'),
@@ -101,7 +104,8 @@ export class SessionControl extends GraphModule {
   #rates = 0;
   readonly #releases: (() => void)[] = [];
   #syncing = false;
-  #wasPaused = true;
+  /** Whether `start` was sent and neither `stop` nor `end` since. */
+  #started = false;
   /** The musical time of the Session it commands, and its beats and loop jumps as playback reaches them. */
   readonly #time?: MusicalTimeSource;
   readonly #steps?: GridReader<PlaceAhead & Partial<GridLine>>;
@@ -132,11 +136,11 @@ export class SessionControl extends GraphModule {
     this.#rate = new ParamHandle({id: 'rate', label: 'Rate', unit: 'ratio', range: {...SESSION_CONTROL_RATE}, defaultValue: 1, step: 0.01},
       {baseValue: this.#clampRate(this.rate), apply: rate => { if (!this.#syncing && !isGivenSaved()) this.setRate(rate); }});
     this.params = new ParamSurface([this.#tempo, this.#playing, this.#rate]);
-    this.#wasPaused = this.#session?.snapshot.paused ?? true;
+    this.#started = this.#session?.snapshot.paused === false;
   }
 
-  /** Whether the Session plays. */
-  get playing(): boolean { return this.#session ? !this.#session.snapshot.paused : false; }
+  /** Whether the Session plays, or was asked to and waits until it can be heard. */
+  get playing(): boolean { return this.#session !== undefined && plays(this.#session.snapshot); }
   /** The Session's tempo and meter. */
   get tempo(): MusicalTempo { return this.#musicalTempo(); }
   /** How fast the Session plays its content: 1 as written, 2 twice as fast. */
@@ -285,10 +289,11 @@ export class SessionControl extends GraphModule {
 
   #onSession(event: SessionTransportEvent): void {
     const snapshot = event.snapshot;
-    this.#sync(this.#playing, snapshot.paused ? 0 : 1);
+    this.#sync(this.#playing, plays(snapshot) ? 1 : 0);
     if (this.#rates === 0) this.#sync(this.#rate, this.#clampRate(snapshot.rate));
-    if (snapshot.paused === this.#wasPaused) return;
-    this.#wasPaused = snapshot.paused;
+    // It starts when it is heard. Standing still until a stream has data again is neither a stop nor another start.
+    if (this.#started ? plays(snapshot) : snapshot.paused) return;
+    this.#started = !this.#started;
     // A start that waits for its origin sounds at the origin, not when it was asked for.
     const scheduling = this.#session?.scheduling.snapshot;
     const time = Math.max(this.clock.now(), !snapshot.paused && scheduling?.holding ? scheduling.originTime : snapshot.referenceTime);

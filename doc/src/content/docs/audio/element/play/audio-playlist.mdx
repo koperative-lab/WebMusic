@@ -83,19 +83,25 @@ or alone on a page, the queue keeps its own context as described above.
 
 In a Session the linked queue is one **queue source**: the player registers it
 once (axis `queue-entry-seconds`), not once per entry. Session time is the
-selected entry's time; an entry change re-anchors the Session at 0 in one
-committed seek that every member follows, and the Session ends when the queue
-ends, not at each entry's end. A list that skips prepares the
-first entry it can play, and the Session starts with that one. Where the list must
-not skip a failed entry, or can play none, the Session stays paused; one that was
-running for this list alone pauses. The failure shows as the player's load error, and
-the next play tries again. Without a link, the playlist shows its own
-transport and joins no Session.
+selected entry's time. An entry change is one committed seek of the Session to
+where the entry begins, as soon as it can be heard: every member begins there
+together with it, and until then the Session waits there. The Session ends when the
+queue ends, not at each entry's end, and goes on without it for a longer member.
+A list that skips prepares the first entry it can play, and the Session starts with
+that one. Where the list must not skip a failed entry, or can play none, the Session
+stays paused; one that was running for this list alone pauses. The failure shows as
+the player's load error, and the next play tries again. While an entry loads, or
+streams and has no data, the Session waits with it. Without a link, the playlist shows
+its own transport and joins no Session.
+
+One press plays the whole list. The browser grants sound only in the press, so
+`play()` asks there also for the streamed entries that come later, and the queue
+goes from entry to entry without another press.
 
 Play at the end of an entry, where the bar can be left, goes on with the next entry;
 at the end of the last one it begins that entry again. A list that is over stays
-silent beside members that go on, also when they are paused and resumed, until a seek
-takes the Session back before the end of the last entry.
+silent beside members that go on, whatever the Session is told, until a seek takes that
+back before the end of the last entry. Then the entry plays on from there.
 
 A queue can also stop by itself: when new `.entries` no longer hold the current one, or
 at an entry that it can neither play nor skip. Its player then rests at the start of the
@@ -120,14 +126,15 @@ start: `play()` starts only the other members, if there are any.
 | `autoplay` | attribute | Start once, on mount or when enabled, using the current selection, as soon as there are entries and the player the list is linked to. Disabling does not pause active playback. Browsers may still block playback. |
 | `volume` / `rate` | attribute | Applied live to the entry that is playing — changing them never interrupts it. Linked, the queue plays at the `rate` of its player. |
 | `prefetch` | attribute | Live policy for resolving the next entry. On by default; disabling prevents future prefetches while an in-flight load may still finish and cache. |
-| `skip-failed` | attribute | Live policy for the next entry that cannot be loaded or played, or that breaks off, including one that is loading. On by default; false stops at the failed entry. |
+| `skip-failed` | attribute | Live policy for the next failure, also of an entry that is loading now: one that cannot be loaded or played, or a stream that breaks off. On by default; false stops at the failed entry. |
 | `engine` | attribute | `auto` (default) / `buffer` / `media`, forwarded to every entry's player. |
 | `.entries` | property | `AudioPlaylistEntry[]` — `{id, label?, clip?, src?, streaming?, format?}`. Overrides markup. The current entry plays on if the new list holds it too, by its `id`; otherwise the queue stops at the new first entry. |
 | `.playlist` | property | The underlying `AudioPlaylist` controller, for the full queue API. Borrowed — do not dispose it. Linked to a player, it follows that player's Session, so play, pause, stop and seek through the player. Its own `play()`, `pause()` and `stop()` command the queue alone: a player that has nothing else in its own Session goes along, other members do not. |
 | `.player` | property | Assign/read the linked central `AudioPlayer` (or its Element). Explicit assignment takes precedence over the selector. |
 | `.activePlayer` | readonly property | The current entry's low-level `AudioClipPlayer`, borrowed from the queue and replaced on advance. |
 | `.index` | property | Index of the current entry, or `-1` when the queue is empty. |
-| `.play()` / `.pause()` / `.stop()` | method | Transport for the queue as a whole. Linked, they are the commands of its `<audio-player>`, whose Session starts and stops every member. |
+| `.play()` / `.pause()` / `.stop()` | method | Transport for the queue as a whole. `.pause()` gives up a start that still waits. Linked, they are the commands of its `<audio-player>`, whose Session starts and stops every member. |
+| `.playing` / `.waiting` | readonly property | Whether the position moves, and whether the queue was asked to play and is not heard yet: an entry loads, or a stream has run out of data. The button offers Pause during both. |
 | `.next()` / `.previous()` / `.select(idOrIndex)` | method | Move between entries, retaining playback intent: a start that still waits for an entry to load goes on with the new one at once. Invalid select ids or non-integer/out-of-range indices reject with RangeError and preserve the old entry. |
 | `.seek(seconds)` | method | Seek within the current entry; linked, as the player does. |
 | `.clip` / `.seconds` / `.currentTime` / `.duration` / `.analyser` | property | The `PlayerLike` facade, so [`<audio-view input="#id">`](/audio/element/view/audio-view/) can visualize the queue itself rather than one entry. |

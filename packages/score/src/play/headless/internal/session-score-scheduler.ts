@@ -36,6 +36,8 @@ export function scoreSchedulingCapabilities(synth?: HeadlessSynth): ScoreSchedul
 
 /** How far, in seconds, a new anchor may put playback beside where the old one had it for a note that sounds to go on through it. */
 const GOES_ON_WITHIN = 0.001;
+/** Positions closer than this, in seconds, are the same place: they are read back from a clock. */
+const SAME_PLACE = 1e-6;
 
 /** Schedules against the borrowed Session anchor; never creates or writes a clock. */
 export class SessionScoreScheduler {
@@ -47,6 +49,12 @@ export class SessionScoreScheduler {
   private nextId = 1_000_000_000;
   private disposed = false;
   private ended = false;
+  /** The piece was started and has not told its end. */
+  private open = false;
+  /** It had played to its end when its last anchor was taken back. */
+  private over = false;
+  /** Whether the Session's loop plays part of the piece in every pass. */
+  private loops = false;
   private lastCursorAt = -Infinity;
   private active = false;
   /** Where playback was, and how fast it went, when another rate or loop was announced: what sounds goes on, unless that puts playback elsewhere. */
@@ -58,6 +66,8 @@ export class SessionScoreScheduler {
     private readonly host: ScorePlayerSchedulerHost,
     private readonly options: ScorePlayerSchedulerOptions,
     private readonly changed: () => void,
+    /** Leave the Session: the context is closed and nothing can sound here again. */
+    private readonly leave: () => void,
   ) {}
 
   connect(): void {
@@ -104,10 +114,17 @@ export class SessionScoreScheduler {
   private update(snapshot: SessionSchedulingSnapshot, cause?: string, at?: number): void {
     if (this.disposed) return;
     const generation = ++this.generation;
+    const now = this.host.getContext()?.currentTime ?? snapshot.referenceTime, duration = this.timeline.duration;
+    // A command, or the Session's own end, may come before the tick that would find the end of the piece.
+    if (snapshot.phase === 'invalidated' && this.running && !this.loops && this.binding.positionAt(now) >= duration - SAME_PLACE) {
+      this.over = true;
+      // Its last notes are let ring, as that tick would.
+      if (cause === 'end') for (const voice of [...this.records.values()]) if (voice.end <= now + SAME_PLACE) this.retire(voice, voice.end, false);
+      if (generation !== this.generation || this.disposed) return;
+    }
     this.active = false;
     this.changed();
     this.tickSource?.stop();
-    const now = this.host.getContext()?.currentTime ?? snapshot.referenceTime;
     const onwards = cause === 'rate' || cause === 'loop', was = this.goingOn;
     this.goingOn = undefined;
     if (snapshot.phase === 'invalidated' && onwards) {
@@ -124,8 +141,15 @@ export class SessionScoreScheduler {
       this.committed.clear();
     }
     if (generation !== this.generation || this.disposed) return;
-    this.ended = false;
-    this.active = snapshot.phase === 'ready' && !snapshot.paused;
+    const {loop, paused} = snapshot, ready = snapshot.phase === 'ready';
+    this.loops = loop !== null && loop.endSeconds > 0 && loop.startSeconds < duration - SAME_PLACE;
+    const position = this.binding.positionAt(snapshot.holding ? Math.max(now, snapshot.originTime) : now);
+    // Behind its end nothing is started, and an end is told once for each start: also when the piece is moved behind it. An empty piece is over as it begins.
+    const behind = !this.loops && position > 0 && position >= duration - SAME_PLACE;
+    if (ready && this.open && (this.over || !paused && behind)) this.reportEnd();
+    this.ended = ready && behind;
+    this.active = ready && !paused && !behind;
+    if (ready) { this.over = false; this.open = this.active; }
     this.lastCursorAt = -Infinity;
     if (this.active) {
       this.tickSource ??= (this.options.createTickSource ?? ((intervalMs) => createTickSource({intervalMs, context: this.host.getContext()})))(this.options.schedulerIntervalMs);
@@ -137,7 +161,11 @@ export class SessionScoreScheduler {
   private tick(): void {
     const context = this.host.getContext();
     if (!this.running || !context || this.binding.snapshot.phase !== 'ready') return;
-    if (context.state === 'closed') { this.dispose(); return; }
+    if (context.state === 'closed') {
+      this.report('session playback', new Error('The AudioContext is closed.'));
+      this.leave();
+      return;
+    }
     // Wall-clock ticks do not imply elapsed audio time during interruptions.
     if (context.state !== 'running') return;
     const generation = this.generation;
@@ -194,9 +222,9 @@ export class SessionScoreScheduler {
     if (iteration !== undefined) for (const [key, pass] of this.committed) {
       if (pass < iteration && !this.records.has(key)) this.committed.delete(key);
     }
-    if (!loop && this.position >= this.timeline.duration && this.records.size === 0) {
+    if (!this.loops && this.position >= this.timeline.duration && this.records.size === 0) {
       this.ended = true;
-      this.active = false;
+      this.active = this.open = false;
       this.tickSource?.stop();
       this.changed();
       this.host.onEnd();
@@ -206,6 +234,11 @@ export class SessionScoreScheduler {
       this.lastCursorAt = now;
       this.emitCursor();
     }
+  }
+
+  /** Tell the end behind the command that found it. */
+  private reportEnd(): void {
+    queueMicrotask(() => { if (!this.disposed) this.host.onEnd(); });
   }
 
   private retimePreserved(now: number, again: boolean): void {

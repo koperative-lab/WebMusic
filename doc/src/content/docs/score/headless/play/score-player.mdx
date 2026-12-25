@@ -353,6 +353,13 @@ is `lookahead` or `callback`, `cancellation` is `occurrence` or `pitch`, and
 cancellation with occurrence handles; native releases additionally require
 scheduled duration. Public note/cursor events remain callback observations.
 
+A score ends where the Session's time passes its last note, whichever of the two
+finds it first, and `end` is told once per start. A Session loop wholly behind the
+end leaves the score silent; a loop that holds a part of it repeats without an
+`end`. When its AudioContext closes, the player reports `operationError`, tells no
+`end` and gives its lease up, so the Session goes on with the others, or pauses
+when nothing else sounds.
+
 Lookahead consumes mapped future loop segments and cancels obsolete epochs.
 Note gates crossing a loop end are clipped, and the incoming pass retriggers its
 intersecting notes; tied notes are already merged by the timeline. Native backend
@@ -423,7 +430,7 @@ remaining live voices.
 | `retryDocumentApplication()` | `Promise<ScoreDocumentApplicationResult>` | Retry the latest source snapshot with a fresh attempt. |
 | `preload()` | `Promise<void>` | Builds the timeline/graph and awaits sample readiness for sounding pitches, including part transposition; use `play()` to start and resume audio. |
 | `attachScheduling(binding)` | `ConnectionLease` | Borrow a prepared Session anchor; release removes only this scheduling attachment. |
-| `play(when?)` | `Promise<void>` | Prepares audio and starts or arms playback at absolute AudioContext seconds, from the current position. From the end of the piece, where a seek may have left it, it begins again at 0. |
+| `play(when?)` | `Promise<void>` | Prepares audio and starts or arms playback at absolute AudioContext seconds, from the current position. From the end of the piece, where a seek may have left it, it begins again at 0. While a start still waits for sound, another call asks the browser again and settles with that start. |
 | `pause()` · `stop()` | `void` | Pause preserves the point; stop resets to the beginning. |
 | `seek(seconds, when?)` · `seekFraction(fraction, when?)` · `seekNominal(seconds, when?)` | `Promise<void>` | Seek in transport seconds, fraction, or nominal score seconds, clamped to the timeline. While playing, optional `when` schedules the restart, and a seek to the end finishes the piece; paused seeks ignore it. A start that still waits for its context or samples begins at the new place. A `NaN` or infinite position or fraction rejects with a `RangeError` and leaves the transport unchanged. |
 | `scrub(deltaSeconds)` | `Promise<void>` | Relative transport seek. |
@@ -453,7 +460,7 @@ remaining live voices.
 | --- | --- |
 | `cursor` | `TimePosition`; also once after each applied document revision. |
 | `noteOn` · `noteOff` | The score `Note`. |
-| `end` | The completed `Score`. |
+| `end` | The completed `Score`, once per start that reaches its end. In a Session the last notes ring out, nothing starts again behind the end, and a move, a speed or a resume there tells no second `end`. |
 | `timeupdate` | `PlayerTimeUpdate`: `nominalSeconds`, `transportSeconds`, `transportDurationSeconds`, `progress`; deprecated `seconds` and `duration` alias the transport fields. |
 | `operationError` | Contained backend/graph/lifecycle failure: `kind`, `source`, `operation`, `error`. |
 | `listenerError` | Subscriber failure: `kind`, `source`, `event`, `mode`, `error`. Distinct from an operational failure. |

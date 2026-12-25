@@ -15,7 +15,7 @@ public members.
 |---|---|---|
 | `TransportClock` | Pure affine reference-time/position math, pause and future origin. | It has no listeners and cannot retract submitted sound. |
 | `TransportClockReader` | Read-only clock view. | A reader alone carries no invalidation protocol. |
-| `TransportGroup` | Command sequencing and approximate reconciliation of participants without a shared anchor. | A Session's internal; it has no public entry. |
+| `TransportGroup` | Command sequencing, approximate reconciliation of participants without a shared anchor, and following or waiting for a stream. | A Session's internal; it has no public entry. |
 | `SessionTransport` | Source-free Session-seconds writer, preparation and participant lifetime. | A Session owns no source or borrowed player/context. |
 | `SessionSchedulingBinding` | Authority identity, epoch, mapped anchor, invalidation and loop segments. | Borrowed schedulers cannot mutate its origin or dispose the authority. |
 | Domain scheduler | Schedule and cancel its own notes/sources against an anchor. | Capabilities remain backend-specific. |
@@ -72,6 +72,14 @@ synchronous and ordered:
 3. **Dispose:** cancel owned work and detach observers. Borrowed engines and audio
    environments retain their original resource owners.
 
+An event names its `cause`: the command, `end`, or `waiting`, and an anchor the time
+`at` which that acted, as a pause may be for a moment ahead or ago. An engine that takes
+its sources back also takes back the browser's word that they ended, so it reads
+the position instead. When it had played to its own end before the invalidation, or
+the new anchor puts it behind that end while the Session plays, it reports the end
+itself, behind that anchor and once for each start. `end` says that the Session
+has come to its own end, where the last notes may ring out.
+
 Scheduling callbacks must complete synchronously. Async preparation finishes
 before attachment/start; late work checks its generation before publishing.
 Removing a member unregisters it before cancellation, and pending work retains
@@ -109,12 +117,75 @@ constant grid on that axis. See
 [stretch timing and limits](../../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#shared-session-scheduling).
 
 A loop of the Session is continuous: its clock counts on through the passes, and
-native participants place each pass ahead. A participant that only follows
-commands plays on past the end and is put back by the drift check, so its wrap is
-approximate. Native timing is not inferred from matching display positions.
+native participants place each pass ahead. The wrap of a participant that only
+follows commands is approximate: a stream is moved at the boundary, as early as it
+takes to be heard, and any other plays on past the end and is put back by the drift
+check. Native timing is not inferred from matching display positions.
 The default watcher cadence and lead-in are configuration values, not a bound on
 browser stalls or preparation time. A lookahead scheduler can still underrun if
 its execution is suspended beyond the prepared horizon.
+
+## Waiting, streams and ends
+
+A Session that was asked to play may be **waiting**: `snapshot.waiting` is true and
+the position stands still. This is a state of its own beside `paused`, so that a
+control can show a start at once, offer to give it up, and mark it as busy when it
+lasts. There are two reasons for it.
+
+- **A start waits** for preparation, pending sources and the context. A browser
+  grants sound only inside a press or a few seconds after it, so the Session asks
+  for it before it waits for anything: `unlock` is called inside the play call,
+  `activate` again after preparation. What a start waits for may never come, so no
+  command queues behind it: a pause, a stop and a newer play end the wait, and a
+  seek, a rate or a loop goes first and the start begins anew with it. A
+  play while the Session plays has silenced its members by then, so the timeline
+  stands with them when that start has to wait; when it has not, the timeline goes
+  on for a stream, which would lose sound by a move.
+- **A stream has run out of data.** The whole Session stands where the stream
+  stands. The stream goes on by itself, and to stop it once more would cost a second
+  gap, so the others join it a tick and a lead-in later, where it is by then. Where a
+  seek has put them all meanwhile nobody has been heard yet: there they begin from
+  one origin, as a start does. A list whose next entry still loads is such a stream
+  too: everybody stands where that entry begins, and begins with it.
+
+A media element has no start time and no readable clock. Its reported position is a
+constant away from what is heard, it jumps after a start and stands for a moment in
+some browsers, and every seek costs sound. So a stream is **followed, not
+corrected**. When it is the only member that sounds, the Session's clock is set to
+its position; nothing else keeps to that clock, so no sound is lost. The time that an
+ordinary move takes is no wait: the clock runs on for so long and is then set back, so
+that no control blinks at a seek or in every pass of a loop. Beside others
+the shared clock stays the authority, the start is put off by the time a stream
+needs until it is heard, and the stream is moved once when it still came in
+elsewhere. If that did not help, it needs longer than it says, and its later moves,
+as into the next pass of a loop, begin earlier by as much. Its position is read as
+the furthest one within 0.6 s, because a media clock moves in steps and therefore
+reads late, never early. A stream that stumbles for less time than a wait is told
+for would stay apart until the next command, so it is moved once more when two such
+readings agree that it fell behind; a clock that drifts steadily never looks like
+that, and is left alone. All this is measured in seconds that pass, not in seconds of
+the music. A new rate leaves the timeline where it is, so it moves no stream; it only
+reads it anew. A follower without a clock that does not tell when it waits is only
+sampled, with a wider tolerance. A drift of up to a second that comes back after a
+correction is taken for its lateness; a larger one is a follower that does not follow,
+and is reported.
+
+A member's end is what the member says, not the length it told: the length of a
+stream is an estimate, and may be unknown (`null`) or live (`Infinity`). A member
+is not started behind its end, and therefore tells no second one: behind its word
+that it has ended, asked again where a move has put it, and behind the length it
+told unless its end is its own. A list is such a member: its length is that of one
+entry, and once it has played out it stays silent at its end until it is played or
+put before it. The end is looked for on every tick. A command that leaves nothing to
+play ends the Session itself, and does not leave the end for the next tick to find, so
+that no control shows a Session that plays in silence. A member whose engine leaves
+the schedule by itself has failed; it is silent and in nobody's way, and the next play
+prepares it again.
+
+The numbers are constants beside the group in
+[sync.ts](../../packages/kernel/src/sync.ts). They come from recordings of
+Chromium, Firefox and WebKit: a media element is heard 0.03 to 0.4 s after a start
+and 0.1 to 0.3 s after a move, and its clock is up to 0.1 s away from its sound.
 
 ## Automation, modulation, latency and tails
 

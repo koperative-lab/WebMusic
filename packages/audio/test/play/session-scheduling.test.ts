@@ -454,3 +454,120 @@ describe('Audio shared Session scheduling', () => {
     expect(f.sources).toHaveLength(0);
   });
 });
+
+describe('the end of a clip in a Session', () => {
+  /** Something longer sounds as well, so that the Session outlives the clip. */
+  const beside = (f: ReturnType<typeof fixture>, duration = 60) => {
+    const other = {running: false, position: 0, play() { this.running = true; }, pause() { this.running = false; }, stop() { this.running = false; }, seek(position: number) { this.position = position; }};
+    Object.defineProperty(other, 'clock', {get: () => f.session.clock});
+    f.session.register(other, {axis: 'other-seconds', durationSeconds: duration, endPolicy: 'position'});
+  };
+  const listen = (f: ReturnType<typeof fixture>) => { const end = vi.fn(); f.player.on('end', end); return end; };
+  const pass = async (f: ReturnType<typeof fixture>, to: number) => { f.time(to); await vi.advanceTimersByTimeAsync(300); };
+
+  it('is told once, by the Session when it comes first and by the browser when that does', async () => {
+    vi.useFakeTimers();
+    const f = fixture(), end = listen(f);
+    f.attach();
+    await f.session.play();
+    const late = f.sources[0]!.onended!;
+    // The page was busy: the Session is over before the word of the browser has come.
+    await pass(f, 8.2);
+    expect(f.session.snapshot).toMatchObject({ended: true, paused: true, position: 8});
+    expect([end.mock.calls.length, f.player.playing]).toEqual([1, false]);
+    late();
+    await f.session.play();
+    expect(end).toHaveBeenCalledOnce();
+    f.time(16.35);
+    f.sources[1]!.onended!();
+    expect(end).toHaveBeenCalledTimes(2);
+    await pass(f, 16.4);
+    expect(f.session.snapshot.ended).toBe(true);
+    await f.session.pause();
+    expect(end).toHaveBeenCalledTimes(2);
+  });
+
+  it('is told by a command that comes before the browser, on a Session and without one', async () => {
+    const f = fixture(), end = listen(f);
+    f.attach();
+    beside(f);
+    await f.session.play();
+    f.time(8.11);
+    await f.session.pause();
+    expect(end).toHaveBeenCalledOnce();
+    await f.session.play();
+    await f.session.stop();
+    expect(end).toHaveBeenCalledOnce();
+    const local = fixture(), localEnd = listen(local);
+    for (const [index, command] of (['pause', 'stop'] as const).entries()) {
+      local.player.stop();
+      await local.player.play();
+      const started = local.context.currentTime;
+      local.time(started + 7.9);
+      local.player.pause();
+      await local.player.play();
+      local.time(started + 8.05);
+      local.player[command]();
+      await Promise.resolve();
+      expect(localEnd).toHaveBeenCalledTimes(index + 1);
+    }
+  });
+
+  it('is not told again, and nothing is started, by a move, a speed or a resume behind it', async () => {
+    const f = fixture(), end = listen(f);
+    f.attach();
+    beside(f);
+    await f.session.play();
+    f.time(8.15);
+    f.sources[0]!.onended!();
+    expect([end.mock.calls.length, f.player.playing]).toEqual([1, false]);
+    await f.session.seek(20);
+    await f.session.setRate(1.5);
+    await f.session.pause();
+    await f.session.play();
+    expect([f.sources.length, end.mock.calls.length, f.player.playing]).toEqual([1, 1, false]);
+    // Before its end it sounds again, and ends again.
+    await f.session.seek(6);
+    expect([f.sources.length, f.player.playing]).toEqual([2, true]);
+    await f.session.seek(30);
+    expect([f.sources.length, end.mock.calls.length, f.player.playing]).toEqual([2, 2, false]);
+    await f.session.seek(31);
+    expect(end).toHaveBeenCalledTimes(2);
+  });
+
+  it('comes in a loop that lies behind the clip, and never in one that has a part of it', async () => {
+    vi.useFakeTimers();
+    const f = fixture(), end = listen(f);
+    f.attach();
+    beside(f);
+    await f.session.setLoop({startSeconds: 10, endSeconds: 12});
+    await f.session.play();
+    expect([f.sources.length, f.sources[0]!.loop, f.player.playing]).toEqual([1, false, true]);
+    f.time(8.15);
+    f.sources[0]!.onended!();
+    expect([end.mock.calls.length, f.player.playing]).toEqual([1, false]);
+    await pass(f, 14);
+    expect([f.sources.length, end.mock.calls.length, f.player.playing]).toEqual([1, 1, false]);
+    await f.session.setLoop({startSeconds: 7, endSeconds: 9});
+    await pass(f, 15);
+    expect([end.mock.calls.length, f.player.playing]).toEqual([1, true]);
+  });
+
+  it('is no place to start from: with nothing left for anybody the start begins anew, and beside others it is silent', async () => {
+    vi.useFakeTimers();
+    const f = fixture(), end = listen(f);
+    f.attach();
+    await f.session.seek(8);
+    await f.session.play();
+    await pass(f, 0.5);
+    expect([f.sources.length, end.mock.calls.length, f.player.playing]).toEqual([1, 0, true]);
+    expect(f.session.position).toBeCloseTo(0.45, 1);
+    await f.session.pause();
+    beside(f);
+    await f.session.seek(8);
+    await f.session.play();
+    await pass(f, 1);
+    expect([f.sources.length, end.mock.calls.length, f.player.playing]).toEqual([1, 0, false]);
+    expect(f.session.position).toBeGreaterThan(8.3);
+  });
+});

@@ -7,6 +7,7 @@ import {formantRatio, pitchRatio, validatePreservesFormants} from '../../core/st
 import {StretchClock, wrapStretchPosition, type StretchAnchor, type StretchLoop} from '../../core/stretch-clock';
 import type {StretchControl} from '../../core/stretch-worklet';
 import {atClipEnd, normalizeLoopOption, type PlaybackEngine, type PlaybackSchedulingMode, type PlaybackTimingCapabilities, type BufferEngineOptions} from './buffer-engine';
+import {SessionPass} from './session-pass';
 
 export const STRETCH_TIMING_CAPABILITIES: PlaybackTimingCapabilities = Object.freeze({
   engine: 'stretch', sharedSessionClock: true, futureStart: true, nativeLoop: false,
@@ -67,7 +68,7 @@ export class StretchEngine implements PlaybackEngine {
   readonly output: GainNode;
   readonly timing: StretchClock;
   private anchor: StretchAnchor;
-  private scheduling?: {binding: SessionSchedulingBinding; lease: ConnectionLease; tempo?: TempoClock};
+  private scheduling?: {binding: SessionSchedulingBinding; lease: ConnectionLease; pass: SessionPass; tempo?: TempoClock};
   private preservesPitch: boolean;
   private pitchSemitones: number;
   private preservesFormants: boolean;
@@ -81,7 +82,7 @@ export class StretchEngine implements PlaybackEngine {
   private generation = 0;
   private revision = 0;
   private disposed = false;
-  private ended?: () => void;
+  private endedCb?: () => void;
   private error?: (error: unknown) => void;
 
   constructor(private readonly context: BaseAudioContext, private readonly clip: AudioClip, options: BufferEngineOptions & TuningOptions) {
@@ -108,7 +109,7 @@ export class StretchEngine implements PlaybackEngine {
   get tempoClock() { return this.scheduling?.tempo ?? this.timing.tempoClock; }
   get schedulingMode(): PlaybackSchedulingMode { return this.scheduling ? 'session-native' : 'independent'; }
   get playing() { return this.anchor.playing; }
-  onEnded(callback: () => void) { this.ended = callback; }
+  onEnded(callback: () => void) { this.endedCb = callback; }
   onError(callback: (error: unknown) => void) { this.error = callback; }
 
   // Session subscriptions deliver synchronously, including when joining a
@@ -135,12 +136,13 @@ export class StretchEngine implements PlaybackEngine {
       this.commit({session: false, playing: false, loop: local.loop, position, rate});
       if (failure) throw failure;
     });
-    this.scheduling = {binding, lease, tempo};
+    const pass = new SessionPass(this.duration, () => this.reportEnd());
+    this.scheduling = {binding, lease, pass, tempo};
     try {
       const stop = binding.subscribe(event => {
         if (!lease.active || event.snapshot.epoch !== binding.epoch) return;
         if (event.type === 'dispose') lease.release();
-        else this.follow(binding, event);
+        else this.follow(binding, event, pass);
       });
       if (lease.active) unsubscribe = stop;
       else stop();
@@ -151,18 +153,19 @@ export class StretchEngine implements PlaybackEngine {
     return lease;
   }
 
-  private follow(binding: SessionSchedulingBinding, {snapshot, type, cause}: SessionSchedulingEvent) {
+  private follow(binding: SessionSchedulingBinding, event: SessionSchedulingEvent, pass: SessionPass) {
+    const {snapshot, type, cause} = event;
     const {originTime, originPosition, rate, loop, referenceTime} = snapshot;
     const ready = type === 'anchor' && snapshot.phase === 'ready';
-    const playing = ready && !snapshot.paused;
-    if (ready && (playing || cause === 'rate')) validateMapping(snapshot);
-    if (playing && !this.node) throw new Error('Stretch processor unavailable. Retry Session preparation before playback.');
+    if (ready && (!snapshot.paused || cause === 'rate')) validateMapping(snapshot);
+    const part = pass.follow(binding, event), playing = part !== 'none';
     // Keep the authority's original reference time, even on late delivery.
     // Its position and loop already include the participant offset and scale.
     const anchor: StretchAnchor = {
       session: true, playing, rate, time: ready ? originTime : referenceTime,
       position: ready ? originPosition : binding.clock.positionAt(referenceTime),
-      loop: loop && {start: loop.startSeconds, end: loop.endSeconds},
+      // A loop that has no part of the clip does not keep it from its end.
+      loop: loop && (part === 'loop' || !playing) ? {start: loop.startSeconds, end: loop.endSeconds} : null,
     };
     this.timing.commit(anchor);
     this.anchor = anchor;
@@ -208,7 +211,7 @@ export class StretchEngine implements PlaybackEngine {
       if (data.received === this.revision) return this.arrived?.();
       if (data !== this.revision || !this.playing) return;
       this.commit({playing: false, position: this.duration});
-      this.ended?.();
+      if (!this.scheduling || this.scheduling.pass.finish()) this.endedCb?.();
     };
     node.onprocessorerror = () => {
       if (node !== this.node) return;
@@ -269,11 +272,18 @@ export class StretchEngine implements PlaybackEngine {
     }
   }
 
+  /** Without its processor it is silent, off a Session's schedule and in no command's way, until it is prepared again. */
   private fail(error: unknown) {
     this.release();
+    try { this.scheduling?.lease.release(); } catch { /* The failure itself is what counts. */ }
     this.pause();
     this.error?.(error);
   }
+
+  /** Whether local playback has come to its end, which the processor reports only a moment later. */
+  private get playedOut() { return this.playing && !this.scheduling && !this.anchor.loop && this.currentTime >= this.duration; }
+  /** An end that a command found: reported behind that command, as the processor's word is. */
+  private reportEnd() { queueMicrotask(() => this.endedCb?.()); }
 
   async play(offset?: number, when?: number) {
     if (this.disposed || this.playing) return;
@@ -289,15 +299,19 @@ export class StretchEngine implements PlaybackEngine {
   pause() {
     this.generation++;
     if (!this.playing) return;
+    const ended = this.playedOut;
     // Keep completed passes on the clock. Only the displayed clip position
     // wraps, since a loop need not contain a whole number of bars.
     if (this.anchor.loop) this.commit({playing: false});
     else this.commit({playing: false, position: this.currentTime});
+    if (ended) this.reportEnd();
   }
 
   stop() {
     this.generation++;
+    const ended = this.playedOut;
     this.commit({playing: false, position: 0});
+    if (ended) this.reportEnd();
   }
 
   seek(seconds: number) {
@@ -347,7 +361,7 @@ export class StretchEngine implements PlaybackEngine {
     if (this.disposed) return;
     this.disposed = true;
     this.cancelPrepare?.();
-    this.ended = this.error = undefined;
+    this.endedCb = this.error = undefined;
     try {
       this.scheduling?.lease.release();
     } finally {

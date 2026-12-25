@@ -27,12 +27,15 @@ function cancelFrame(handle: number): void {
   else globalThis.clearTimeout(handle);
 }
 
+/** Whether a Session runs, or waits until it can be heard, whoever asked it to play: shown as playing, and a pause gives either up. */
+export function plays({paused, waiting}: SessionTransportSnapshot): boolean {
+  return !paused || waiting === true;
+}
+
 /** What a strip that commands a Session follows of it. */
 export interface SessionFollower {
-  /** It runs, or a start is still being prepared, whoever asked for it: a pause gives either up. */
-  readonly playing: boolean;
   /**
-   * Whether a Session that runs is in its last moment, told once that is over.
+   * Whether a Session that plays is in its last moment, told once that is over.
    * False at once where more is left to play, and as soon as somebody pauses it
    * or takes it elsewhere.
    */
@@ -43,8 +46,9 @@ export interface SessionFollower {
 /** The last moment of a Session, in seconds: its members tell their ends one after the other, and a stream may be shorter than it told. */
 const LAST_MOMENT_SECONDS = 0.25;
 
-function inLastMoment({paused, disposed, loop, position, durationSeconds}: SessionTransportSnapshot): boolean {
-  return !paused && !disposed && !loop && durationSeconds !== null && position >= durationSeconds - LAST_MOMENT_SECONDS;
+function inLastMoment(state: SessionTransportSnapshot): boolean {
+  const {disposed, loop, position, durationSeconds} = state;
+  return plays(state) && !disposed && !loop && durationSeconds !== null && position >= durationSeconds - LAST_MOMENT_SECONDS;
 }
 
 /**
@@ -55,7 +59,6 @@ function inLastMoment({paused, disposed, loop, position, durationSeconds}: Sessi
 export function followSession(session: ModuleSession, notify: (event?: SessionTransportEvent) => void, frames = false): SessionFollower {
   let frame: number | undefined;
   let closed = false;
-  let starting = session.snapshot.pending;
   let waiting: Array<(ended: boolean) => void> = [];
   const settle = (ended: boolean) => {
     const settled = waiting;
@@ -75,10 +78,6 @@ export function followSession(session: ModuleSession, notify: (event?: SessionTr
   };
   const unsubscribe = session.subscribe((event) => {
     if (closed) return;
-    const {paused, pending} = event.snapshot;
-    // A start may go on under a later seek or rate; only a pause or a stop gives it up.
-    if (event.type === 'invalidate' && event.command.type === 'play') starting = true;
-    else if (!paused || !pending || isPause(event)) starting = false;
     // Moved, even to a place in its last moment, it plays from there and ends once more.
     const command = event.type === 'invalidate' ? event.command : event.type === 'commit' ? event.commit.command : undefined;
     if (command?.type === 'seek' || !inLastMoment(event.snapshot)) settle(event.snapshot.ended);
@@ -87,7 +86,6 @@ export function followSession(session: ModuleSession, notify: (event?: SessionTr
   });
   schedule();
   return {
-    get playing() { return starting || !session.snapshot.paused; },
     over: () => closed || !inLastMoment(session.snapshot) ? Promise.resolve(false) : new Promise(resolve => { waiting.push(resolve); }),
     release() {
       closed = true;
@@ -112,7 +110,8 @@ export function mountModuleTransport(
   options: {visible: boolean; time: TimeControl; volume: VolumeControl; getVolume(): number; onVolumeChange(value: number): void; onError(error: unknown): void},
 ): PresetPlayerHandle {
   // A Session that runs goes on as it is; asked in its last moment, as from an end event, it begins anew after that.
-  const play = async () => { if (session.snapshot.paused || await follower?.over() && !follower?.playing) await session.play(); };
+  // One that waits is asked again: in this press the browser may grant what it refused before.
+  const play = async () => { if (session.snapshot.paused || await follower?.over() && !plays(session.snapshot)) await session.play(); };
   const seek = async (seconds: number) => { await session.seek(seconds); };
   const seekFraction = async (value: number) => {
     const duration = session.snapshot.durationSeconds;
@@ -126,7 +125,7 @@ export function mountModuleTransport(
       const state = session.snapshot;
       const duration = state.durationSeconds ?? 0;
       return {
-        playing: follower?.playing ?? !state.paused,
+        playing: plays(state),
         seconds: state.position,
         duration,
         progress: duration > 0 ? Math.max(0, Math.min(1, state.position / duration)) : 0,

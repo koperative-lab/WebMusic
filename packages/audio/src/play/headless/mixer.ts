@@ -12,8 +12,9 @@ import {InsertChain, type Effect} from '@webmusic/kernel/effect';
 import {AudioOutputPort, createConnectionLease, type ConnectionLease, type ModuleContext, type ModuleHandle, type ModulePort} from '@webmusic/kernel/module';
 import {AudioClipPlayer, type PlayerLike} from './player';
 import type {MediaPlaybackAdapterFactory} from './engines/media-engine';
-import {createWebAudioContext} from '@webmusic/kernel/audio-context';
+import {createWebAudioContext, resumeAudioContext} from '@webmusic/kernel/audio-context';
 import {AudioPlayer, type AudioPlayerTransport} from './audio-player';
+import type {TransportClockReader} from '@webmusic/kernel/transport';
 
 /**
  * Scheduling headroom before the stems join, in seconds. Schedulable
@@ -21,6 +22,8 @@ import {AudioPlayer, type AudioPlayerTransport} from './audio-player';
  * target. Actual alignment depends on each player and backend.
  */
 const MIXER_START_LEAD_SECONDS = 0.06;
+/** A stream is less than this away from the members it was started with, in seconds; one that is further away was put there. */
+const STREAM_OFF_SECONDS = 0.5;
 
 export interface AudioMixerOptions {
   audioContext?: AudioContext;
@@ -70,9 +73,22 @@ interface MixerMember {
   muted: boolean;
   offEnd: () => void;
   offSource: () => void;
+  offTime: () => void;
+  /** Whether it was heard when it was last looked at. */
+  sounding: boolean;
+  /** The last common start that it was part of, with its place there and its time. */
+  run: number;
+  from: number;
+  at: number;
   sourceRevision: number;
   audio?: ConnectionLease;
 }
+
+/** What a member's player may offer besides the control surface, as the players of this package do. */
+type StreamingPlayer = PlayerLike & Pick<AudioPlayerTransport, 'clock' | 'durationSeconds' | 'waiting' | 'startLatencySeconds' | 'preload' | 'unlock'> & {readonly playbackRate?: number};
+
+/** A stream that has run out of data, the place where it stands, and the members that stand there with it. */
+interface Hold {readonly stream: MixerMember; from: number; readonly others: readonly MixerMember[]}
 
 interface AudioChannel {
   source: AudioOutputPort;
@@ -98,6 +114,9 @@ export class AudioMixer {
   private soloId: string | null = null;
   private readonly endedIds = new Set<string>();
   private generation = 0;
+  /** The start under way: its generation, while its members are prepared and asked to play. */
+  private starting = -1;
+  private held?: Hold;
   private intent: 'playing' | 'paused' | 'stopped' = 'stopped';
   private disposed = false;
   private mixRevision = 0;
@@ -115,15 +134,24 @@ export class AudioMixer {
     const readSeconds = () => this.seconds;
     const readDuration = () => this.duration;
     const readPlaying = () => this.playing;
+    const readLength = () => this.durationSeconds;
+    const readClock = () => this.clock;
+    const readWaiting = () => this.waiting;
+    const readLatency = () => this.startLatencySeconds;
     const readAnalyser = () => this.masterAnalyser;
     const readPort = () => this.disposed ? undefined : this.port;
     return {
       peekOutputPort: readPort,
       get seconds() { return readSeconds(); },
       get duration() { return readDuration(); },
+      get durationSeconds() { return readLength(); },
+      get clock() { return readClock(); },
       get playing() { return readPlaying(); },
+      get waiting() { return readWaiting(); },
+      get startLatencySeconds() { return readLatency(); },
       get analyser() { return readAnalyser(); },
-      play: () => this.play(), pause: () => this.pause(), stop: () => this.stop(),
+      preload: () => this.preload(), unlock: () => this.unlock(),
+      play: (when?: number) => this.play(when), pause: () => this.pause(), stop: () => this.stop(),
       seek: (seconds: number) => this.seek(seconds),
       setVolume: (volume: number) => this.setMasterVolume(volume),
       subscribe: (notify: () => void) => this.on('change', notify),
@@ -139,9 +167,35 @@ export class AudioMixer {
   get duration(): number {
     return Math.max(0, ...[...this.members.values()].map(({player}) => player.duration ?? 0));
   }
+  /** The longest member's length as a Session reads it: `null` while one of them tells none, `Infinity` with a live one. */
+  get durationSeconds(): number | null {
+    const lengths = [...this.members.values()].map(({player}: {player: StreamingPlayer}) =>
+      player.durationSeconds === undefined ? player.duration ?? 0 : player.durationSeconds);
+    return lengths.includes(Infinity) ? Infinity : lengths.includes(null) ? null : Math.max(0, ...lengths as number[]);
+  }
   get playing(): boolean {
     return [...this.members.values()].some(({player}) => player.playing === true);
   }
+  /** The clock of the furthest member, whose timeline they all share. `undefined` while a member plays a stream, which has none. */
+  get clock(): TransportClockReader | undefined {
+    const players: StreamingPlayer[] = [...this.members.values()].map(({player}) => player);
+    if (players.some(streams)) return undefined;
+    const timed = players.filter((player) => player.clock), playing = timed.filter((player) => player.playing);
+    return (playing.length ? playing : timed)
+      .reduce<StreamingPlayer | undefined>((most, player) => most && (most.seconds ?? 0) >= (player.seconds ?? 0) ? most : player, undefined)?.clock;
+  }
+  /**
+   * Asked to play and silent: a start is under way, or everybody waits for the
+   * stream of a member that has run out of data. `undefined` when no member's
+   * player tells such a thing.
+   */
+  get waiting(): boolean | undefined {
+    const players: StreamingPlayer[] = [...this.members.values()].map(({player}) => player);
+    if (!players.some((player) => player.waiting !== undefined)) return undefined;
+    return this.starting === this.generation || this.held !== undefined || players.some((player) => player.playing === true && player.waiting === true);
+  }
+  /** Seconds from a start until every member can be heard: what the slowest stream needs. */
+  get startLatencySeconds(): number { return startLatency([...this.members.values()]); }
 
   constructor(options: AudioMixerOptions = {}) {
     this.options = {...options};
@@ -318,13 +372,24 @@ export class AudioMixer {
       muted: false,
       offEnd: () => {},
       offSource: () => {},
+      offTime: () => {},
+      sounding: false,
+      run: 0,
+      from: 0,
+      at: 0,
       sourceRevision: 0,
     };
     let channel: AudioChannel | undefined;
     try {
-      member.offEnd = player.on('end', () => this.onMemberEnd(member));
+      member.offEnd = player.on('end', () => { member.sounding = false; this.onMemberEnd(member); this.follow(member); });
       if (player instanceof AudioPlayer) {
         member.offSource = player.on('sourcechange', () => this.onMemberSourceChange(member, player));
+      }
+      const follow = () => this.follow(member), fail = (error: Error) => this.onMemberError(member, error);
+      if (player instanceof AudioPlayer || player instanceof AudioClipPlayer) {
+        const events = player as Pick<AudioClipPlayer, 'on'>;
+        const offs = [events.on('timeupdate', follow), events.on('error', fail)];
+        member.offTime = () => { for (const off of offs) off(); };
       }
       const routable = player as PlayerLike & {readonly outputPort?: AudioOutputPort; peekOutputPort?(): AudioOutputPort | undefined};
       const port = routable.peekOutputPort ? routable.peekOutputPort() : routable.outputPort;
@@ -357,6 +422,7 @@ export class AudioMixer {
     // Release the old member after its ownership is detached. Cleanup can
     // reenter add/remove without the outer call installing the candidate again.
     if (previous) this.releaseMember(previous, errors);
+    if (previous) this.follow(previous);
     try { this.applyGains(); } catch (error) { errors.push(error); }
     if (errors.length) throw errors[0];
     return this;
@@ -370,6 +436,7 @@ export class AudioMixer {
     if (this.soloId === id) this.soloId = null;
     const errors: unknown[] = [];
     this.releaseMember(member, errors);
+    this.follow(member);
     try { this.applyGains(); } catch (error) { errors.push(error); }
     if (errors.length) throw errors[0];
   }
@@ -377,25 +444,49 @@ export class AudioMixer {
   // --- transport: owned members share a context, not a writable clock ---
 
   /**
-   * Start the members together from where they stand. One that has ended stays
-   * silent while the others go on; once every member has, the group starts
-   * over at 0.
+   * Start the members together from where they stand, as soon as all of them
+   * can play, and not before the AudioContext time `when`. One that has ended
+   * stays silent while the others go on; once every member has, the group
+   * starts over at 0.
    */
-  async play(): Promise<void> {
+  async play(when?: number): Promise<void> {
     if (this.disposed) return;
     this.commandRevision++;
-    const generation = ++this.generation;
+    const generation = this.starting = ++this.generation;
+    this.held = undefined;
     this.intent = 'playing';
     try {
       const context = this.ensureContext();
-      if (context.state === 'suspended') await context.resume();
+      // The browser grants sound only in the press itself: ask for all of it before waiting for any.
+      const running = context.state === 'running' ? undefined : resumeAudioContext(context);
+      this.unlockMembers();
+      if (running) await running;
       if (!this.isCurrent(generation)) return;
-      await this.startAligned(context, generation);
+      await this.startAligned(context, generation, undefined, {earliest: when});
       if (this.isCurrent(generation)) this.emitChange();
     } catch (error) {
-      if (this.isCurrent(generation)) this.rollbackStart([...this.members.values()], generation);
+      this.rollbackStart(generation);
       this.emitError(error);
       throw error;
+    }
+  }
+
+  /** Prepare every member to start without a wait: decoded audio, processors, and streams until they can play. */
+  async preload(): Promise<void> {
+    if (this.disposed) return;
+    await Promise.all([...this.members.values()].map(({player}: {player: StreamingPlayer}) => player.preload?.()));
+  }
+
+  /** Call this inside the user's press when the start comes later: it asks the browser for what it grants only there, and starts nothing. */
+  unlock(): void {
+    if (this.disposed) return;
+    try { void resumeAudioContext(this.ensureContext()).catch(() => {}); } catch { /* The start finds the same obstacle and says so. */ }
+    this.unlockMembers();
+  }
+
+  private unlockMembers(): void {
+    for (const {player} of [...this.members.values()] as Array<{player: StreamingPlayer}>) {
+      try { player.unlock?.(); } catch { /* Its own start says what is missing. */ }
     }
   }
 
@@ -403,10 +494,20 @@ export class AudioMixer {
     if (this.disposed) return;
     const command = ++this.commandRevision;
     this.generation++;
+    this.held = undefined;
     this.intent = 'paused';
-    for (const member of [...this.members.values()]) {
+    const members = [...this.members.values()], stopped = members.filter(({player}) => player.playing === true);
+    const stream = stopped.find(({player}) => streams(player));
+    for (const member of members) {
       if (!this.isCurrentCommand(command)) return;
       if (this.members.get(member.id) === member) member.player.pause();
+    }
+    // Nothing schedules a stream, so it stops a little before or after the others. Resumed from there, they would be further apart each time.
+    if (stream) for (const member of stopped) {
+      const {player, run} = member, off = passed(stream) - passed(member);
+      if (!this.isCurrentCommand(command)) return;
+      if (member === stream || run !== stream.run || player.seconds === undefined || Math.abs(off) > STREAM_OFF_SECONDS) continue;
+      player.seek(Math.max(0, player.seconds + off));
     }
     if (this.isCurrentCommand(command)) this.emitChange();
   }
@@ -415,6 +516,7 @@ export class AudioMixer {
     if (this.disposed) return;
     const command = ++this.commandRevision;
     this.generation++;
+    this.held = undefined;
     this.intent = 'stopped';
     this.endedIds.clear();
     for (const member of [...this.members.values()]) {
@@ -437,11 +539,10 @@ export class AudioMixer {
   seek(seconds: number): void {
     if (this.disposed) return;
     const command = ++this.commandRevision;
-    const all = [...this.members.values()];
-    const running = all.filter((member) => member.player.playing === true);
+    const all = [...this.members.values()], waiting = this.held?.others;
+    const running = all.filter((member) => member.player.playing === true || waiting?.includes(member));
     const rejoining = this.intent === 'playing'
-      ? all.filter((member) => this.endedIds.has(member.id) &&
-        seconds < (member.player.duration ?? member.player.seconds ?? Infinity))
+      ? all.filter((member) => this.endedIds.has(member.id) && reaches(member.player, seconds))
       : [];
     const targets = [...new Set([...running, ...rejoining])];
     if (targets.length === 0) {
@@ -453,7 +554,8 @@ export class AudioMixer {
       if (this.isCurrentCommand(command)) this.emitChange();
       return;
     }
-    const generation = ++this.generation;
+    const generation = this.starting = ++this.generation;
+    this.held = undefined;
     this.intent = 'playing';
     for (const member of running) {
       if (!this.isCurrent(generation) || !this.isCurrentCommand(command)) return;
@@ -467,6 +569,53 @@ export class AudioMixer {
     for (const member of targets) this.endedIds.delete(member.id);
     const context = this.ensureContext();
     void this.startAligned(context, generation, targets).then(() => {
+      if (this.isCurrent(generation)) this.emitChange();
+    }).catch((error: unknown) => {
+      this.emitError(error);
+    });
+  }
+
+  /** Look at a member: the mix stands still with its stream and goes on with it. */
+  private follow(member: MixerMember): void {
+    const {player}: {player: StreamingPlayer} = member, {held} = this, present = this.members.get(member.id) === member;
+    member.sounding = present && player.playing === true;
+    if (held?.stream !== member) {
+      if (member.sounding && player.waiting) this.hold(member);
+      return;
+    }
+    const {seconds = 0} = player;
+    if (seconds < held.from) held.from = seconds;
+    // It sounds again, or there is nothing to wait for any more.
+    if (!member.sounding || (!player.waiting && seconds > held.from)) this.goOn(held);
+  }
+
+  /**
+   * A stream that has run out of data stops the whole mix, which would go on
+   * without it and never find it again. The stream itself is left alone, to go
+   * on when it can: a browser may say that it can play while it still cannot.
+   */
+  private hold(stream: MixerMember): void {
+    if (this.intent !== 'playing' || this.held || this.starting === this.generation) return;
+    const others = [...this.members.values()].filter((member) => member !== stream && member.player.playing === true);
+    if (!others.length) return;
+    const command = ++this.commandRevision, from = stream.player.seconds ?? 0;
+    this.generation++;
+    this.held = {stream, from, others};
+    for (const member of others) {
+      if (!this.isCurrentCommand(command)) return;
+      if (this.members.get(member.id) !== member) continue;
+      member.player.pause();
+      member.player.seek(from);
+    }
+    if (this.isCurrentCommand(command)) this.emitChange();
+  }
+
+  /** The others join the stream where it is by then, or go on without it. */
+  private goOn({stream, others}: Hold): void {
+    const present = others.filter((member) => this.members.get(member.id) === member);
+    const generation = this.starting = ++this.generation;
+    this.held = undefined;
+    void this.startAligned(this.ensureContext(), generation, present, {joined: stream.sounding ? stream : undefined}).then(() => {
       if (this.isCurrent(generation)) this.emitChange();
     }).catch((error: unknown) => {
       this.emitError(error);
@@ -539,6 +688,8 @@ export class AudioMixer {
     if (this.disposed) return;
     this.disposed = true;
     this.generation++;
+    this.starting = -1;
+    this.held = undefined;
     this.mixRevision++;
     this.intent = 'stopped';
     const members = [...this.members.values()];
@@ -585,19 +736,20 @@ export class AudioMixer {
    * buffer engine passes that target to `source.start(when)` for audio-clock
    * scheduling. This does not establish measured output-device precision.
    * Structural players without a scheduled start begin as soon as they can,
-   * exactly as before; they are the reason this stays best-effort.
+   * exactly as before; they are the reason this stays best-effort. A stream is
+   * told earlier by what it needs to be heard, and awaited until it can play.
+   * The start is not before `earliest`. With `joined` they come in where that
+   * member, which plays, is by then.
    */
   private async startAligned(
     context: AudioContext,
     generation: number,
     members?: readonly MixerMember[],
+    {earliest, joined}: {readonly earliest?: number; readonly joined?: MixerMember | undefined} = {},
   ): Promise<void> {
     const targets = members ?? [...this.members.values()];
-    if (targets.length === 0) return;
     try {
-      await Promise.all(
-        targets.map((m) => (m.player as PlayerLike & {preload?(): void | Promise<void>}).preload?.()),
-      );
+      await Promise.all(targets.map(({player}: {player: StreamingPlayer}) => player.preload?.()));
       if (!this.isCurrent(generation)) return;
       for (const member of targets) {
         if (member.audio || this.members.get(member.id) !== member) continue;
@@ -621,18 +773,34 @@ export class AudioMixer {
       }
       this.applyGains();
       if (!this.isCurrent(generation)) return;
+      const now = context.currentTime, latency = startLatency(targets);
+      const when = earliest !== undefined && earliest >= now + latency ? earliest : now + Math.max(MIXER_START_LEAD_SECONDS, latency);
+      if (joined) {
+        const {player}: {player: StreamingPlayer} = joined;
+        const place = (player.seconds ?? 0) + (when - now) * (player.playbackRate ?? 1);
+        Object.assign(joined, {run: generation, from: place, at: when});
+        for (const {player} of targets) player.seek(place);
+        if (!this.isCurrent(generation)) return;
+      }
       // A member at its own end has nothing to add at this place, and a start
       // would take it back to 0 under the others.
       const over = targets.filter(({player}) => standsAtEnd(player));
       const startsOver = !members && over.length === targets.length;
       const starting = startsOver ? targets : targets.filter((member) => !over.includes(member));
-      for (const member of starting) this.endedIds.delete(member.id);
-      const when = context.currentTime + MIXER_START_LEAD_SECONDS;
+      for (const member of starting) {
+        this.endedIds.delete(member.id);
+        // One that stands for a later start begins with the others.
+        if (member.at > now && member.player.playing === true) member.player.pause();
+        Object.assign(member, {run: generation, from: startsOver ? 0 : member.player.seconds ?? 0, at: when});
+      }
+      // The end of the last start may have been told since this one was asked for.
+      if (starting.length) this.intent = 'playing';
       const starts = starting.map(async (m) => {
         // A member removed or replaced while warming no longer belongs to
         // this start. Recheck per member because play may call host listeners.
         if (!this.isCurrent(generation) || this.members.get(m.id) !== m) return;
         await (m.player instanceof AudioClipPlayer || m.player instanceof AudioPlayer ? m.player.play(when) : m.player.play());
+        m.sounding = m.player.playing === true;
         // Structural players can finish an async start after pause/stop.
         if (!this.isCurrent(generation) && this.members.get(m.id) === m) {
           if (this.intent === 'paused') m.player.pause();
@@ -642,18 +810,20 @@ export class AudioMixer {
       if (!startsOver) for (const member of over) this.onMemberEnd(member);
       await Promise.all(starts);
     } catch (error) {
-      if (this.isCurrent(generation)) this.rollbackStart(targets, generation);
+      this.rollbackStart(generation);
       throw error;
+    } finally {
+      if (this.starting === generation) this.starting = -1;
     }
   }
 
   /** Retract every participant, including starts scheduled before one rejects. */
-  private rollbackStart(targets: readonly MixerMember[], generation: number): void {
+  private rollbackStart(generation: number): void {
     if (!this.isCurrent(generation)) return;
     const command = ++this.commandRevision;
     this.generation++;
     this.intent = 'paused';
-    for (const member of targets) {
+    for (const member of [...this.members.values()]) {
       if (!this.isCurrentCommand(command)) return;
       if (this.members.get(member.id) !== member) continue;
       try { member.player.pause(); } catch (error) { this.emitError(error); }
@@ -671,6 +841,7 @@ export class AudioMixer {
 
   private releaseMember(member: MixerMember, errors: unknown[]): void {
     try { member.offSource(); } catch (error) { errors.push(error); }
+    try { member.offTime(); } catch (error) { errors.push(error); }
     try { member.audio?.release(); } catch (error) { errors.push(error); }
     try { member.offEnd(); } catch (error) { errors.push(error); }
     if (member.ownsPlayer) {
@@ -788,6 +959,17 @@ export class AudioMixer {
     if (errors.length) throw errors[0];
   }
 
+  /** A member that can sound no longer has nothing left in this pass: the mix ends without it, and a move or the next start brings it back. */
+  private onMemberError(member: MixerMember, error: Error): void {
+    const sounded = member.sounding;
+    this.follow(member);
+    if (!sounded || member.sounding || this.intent !== 'playing' || this.members.get(member.id) !== member) return;
+    this.endedIds.add(member.id);
+    if (this.endedIds.size >= this.members.size) this.intent = 'paused';
+    if (member.ownsPlayer) this.emitError(error);
+    this.emitChange();
+  }
+
   private onMemberEnd(member: MixerMember): void {
     if (this.members.get(member.id) !== member || this.endedIds.has(member.id)) return;
     const generation = this.generation;
@@ -805,6 +987,23 @@ export class AudioMixer {
 /** Build an {@link AudioMixer} (the `createX` convention). */
 export function createAudioMixer(options?: AudioMixerOptions): AudioMixer {
   return new AudioMixer(options);
+}
+
+/** Whether a player plays a stream: it tells when it waits for data, and has no clock. */
+function streams(player: StreamingPlayer): boolean {
+  return player.waiting !== undefined && !player.clock;
+}
+
+/** How far a member has come since its last start. */
+function passed({player, from}: MixerMember): number { return (player.seconds ?? from) - from; }
+
+function startLatency(members: readonly MixerMember[]): number {
+  return Math.max(0, ...members.map(({player}: {player: StreamingPlayer}) => player.startLatencySeconds ?? 0));
+}
+
+/** Whether a player has something to play behind `position`; a stream that tells no length may have. */
+function reaches({duration, seconds, durationSeconds = duration ?? seconds}: StreamingPlayer, position: number): boolean {
+  return position < (durationSeconds ?? Infinity);
 }
 
 /** Whether a player stands at its own end. One that tells no place or no length never does. */

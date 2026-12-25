@@ -1,3 +1,4 @@
+import {resumeAudioContext} from '@webmusic/kernel/audio-context';
 import {isOfflineModuleContext} from '@webmusic/kernel/module';
 import {createTickSource} from '@webmusic/kernel/tick';
 import {insertEffect, resolveEffect, type Effect, type EffectNode} from '../effects';
@@ -788,7 +789,7 @@ export class InteractiveVoiceMixer {
 
 async function ensureContextRunning(context: AudioContext, label: string): Promise<void> {
   assertLiveAudioContext(context, label);
-  if (context.state !== 'running') await context.resume();
+  if (context.state !== 'running') await resumeAudioContext(context);
   assertLiveAudioContext(context, label);
   if (context.state !== 'running') {
     throw new Error(`${label} is ${context.state} and cannot drive live playback.`);

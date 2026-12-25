@@ -25,6 +25,8 @@ export interface AudioPlaylistQueueState {
   progress: number;
   /** Length of the current entry in seconds, for the seek slider's spoken value. */
   duration?: number;
+  /** Whether the current entry has places to choose from: a live stream has none. Default true. */
+  seekable?: boolean;
   disabled?: boolean;
   items: readonly AudioPlaylistQueueItem[];
   /** The owner's readiness; an empty list otherwise waits for entries. */
@@ -143,6 +145,7 @@ function normalize(state: AudioPlaylistQueueState): Required<Omit<AudioPlaylistQ
     playing: state?.playing === true,
     progress: clamp01(state?.progress),
     duration: Math.max(0, Number(state?.duration) || 0),
+    seekable: state?.seekable !== false,
     disabled: state?.disabled === true,
     items,
     status: state?.status ?? {kind: items.length ? 'ready' : 'waiting', message: 'Waiting for playlist entries.'},
@@ -217,7 +220,7 @@ export function mountAudioPlaylistQueue(
       }, {...common, glyph: 'play', labels: {off: 'Play', on: 'Pause'}}));
       handles.push(mountButton(slots.next, {snapshot: disabled, press: () => send(() => binding.next()), subscribe}, {...common, label: 'Next', glyph: 'next'}));
       handles.push(mountSlider(slots.seek, {
-        snapshot: () => ({value: state.progress, min: 0, max: 1, float: true, disabled: state.disabled}),
+        snapshot: () => ({value: state.progress, min: 0, max: 1, float: true, disabled: state.disabled || !state.seekable}),
         setValue: (value) => send(() => binding.seek(clamp01(value))),
         subscribe,
       }, {

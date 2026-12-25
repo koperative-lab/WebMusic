@@ -58,6 +58,17 @@ const join = (session: ModuleSession, options: Partial<SessionParticipantOptions
   }, {axis: 'recording-seconds', durationSeconds: () => 6, endPolicy: 'position', ...options});
   return starts;
 };
+/** A streamed recording beside it, as a media element plays: by itself, and it stands still where its data end. */
+const stream = (session: ModuleSession, seconds: number, data = Infinity) => {
+  let from = 0, since = 0, asked = false;
+  const heard = () => Math.min(from + (asked ? Math.max(0, clock.currentTime - since) : 0), data, seconds);
+  const put = (position: number) => { from = position; since = clock.currentTime; };
+  const lease = session.register({
+    play: async () => { put(heard() < seconds ? heard() : 0); asked = true; }, pause: () => { put(heard()); asked = false; }, stop: () => { put(0); asked = false; }, seek: put,
+    get running() { return asked && heard() < seconds; }, get waiting() { return asked && heard() >= data; }, get position() { return heard(); },
+  }, {axis: 'recording-seconds', durationSeconds: seconds, ended: () => heard() >= seconds});
+  return {lease, /** The server sends on. */ feed: () => { put(heard()); data = Infinity; }};
+};
 async function player(setup?: (element: ScorePlayerElement) => void) {
   const element = document.createElement('score-player') as ScorePlayerElement;
   const context = audioContext(), synth: HeadlessSynth = {connect: vi.fn(() => vi.fn()), noteOn: vi.fn(), noteOff: vi.fn(), dispose: vi.fn()};
@@ -153,6 +164,48 @@ describe('the strip of a <score-player> that conducts a longer Session', () => {
     await settle();
     expect(shown.button).toBe('Play');
   });
+
+  it('shows the Session as playing while it stands still for a stream, and pauses it there at a press', async () => {
+    const element = await player((element) => { element.score = score(); });
+    const session = element.sessionTransport!, shown = strip(element), recording = stream(session, 6, 1);
+    await shown.press();
+    await runTo(1.5);
+    expect([shown.button, session.snapshot.paused, session.snapshot.waiting, session.position]).toEqual(['Pause', true, true, expect.closeTo(1, 1)]);
+    recording.feed();
+    await runTo(2);
+    expect([shown.button, session.snapshot.paused]).toEqual(['Pause', false]);
+    await shown.press();
+    expect([shown.button, session.snapshot.paused]).toEqual(['Play', true]);
+
+    // Once more, and this time it is given up while it stands.
+    const second = await player((element) => { element.score = score(); });
+    const other = second.sessionTransport!, button = strip(second);
+    stream(other, 6, 1);
+    await button.press();
+    await runTo(1.5);
+    expect([button.button, other.snapshot.waiting]).toEqual(['Pause', true]);
+    await button.press();
+    expect([button.button, other.snapshot.waiting, other.snapshot.paused]).toEqual(['Play', false, true]);
+  });
+
+  it.each([[1, 'gives its start up when its piece is part of it', false], [4, 'leaves it to the others when its piece is over there', true]])(
+    'at %s s, a document that cannot be played any more, in a Session that waits, %s', async (seconds, _what, waits) => {
+      const element = await player((element) => { element.editor = createScoreEditor(score()); });
+      const session = element.sessionTransport!;
+      join(session);
+      await strip(element).press();
+      await runTo(seconds);
+      await session.pause();
+      join(session, {prepare: () => new Promise<void>(() => {})});
+      void session.play().catch(() => {});
+      await settle();
+      expect(session.snapshot.waiting).toBe(true);
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+      element.setAttribute('src', 'another.mid');
+      await settle();
+      expect(session.snapshot.waiting).toBe(waits);
+      errors.mockRestore();
+    });
 
   it.each([[1, 'pauses it when its piece still sounds', true], [4, 'leaves it running when its piece has ended', false]])(
     'at %s s, a document that cannot be played any more %s', async (seconds, _what, paused) => {
@@ -258,6 +311,20 @@ describe('a <score-player> that its end event asks to play again', () => {
     const {element, session, starts, ends} = await repeating(seconds);
     await runTo(8);
     expect([ends, starts, strip(element).button, session.snapshot.ended]).toEqual([[1, 2, 3], [0, 0, 0], 'Play', true]);
+  });
+
+  it('begins anew after that also where the stream beside it has to wait for its last data', async () => {
+    const element = await player((element) => { element.score = score(); });
+    const session = element.sessionTransport!, shown = strip(element), recording = stream(session, 2.2, 2.1), ends = vi.fn(() => { if (ends.mock.calls.length < 2) void element.play(); });
+    element.addEventListener('webscore:end', ends);
+    await shown.press();
+    await runTo(3);
+    expect([ends.mock.calls.length, shown.button, session.snapshot.waiting, session.position]).toEqual([1, 'Pause', true, expect.closeTo(2.1, 1)]);
+    recording.feed();
+    await runTo(3.7);
+    expect([ends.mock.calls.length, shown.button, session.snapshot.paused, session.position < 1]).toEqual([1, 'Pause', false, true]);
+    await runTo(6.5);
+    expect([ends.mock.calls.length, shown.button, session.snapshot.ended]).toEqual([2, 'Play', true]);
   });
 
   it('leaves the Session alone where that plays on', async () => {

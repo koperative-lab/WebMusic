@@ -319,8 +319,9 @@ describe('document playback application', () => {
   it('treats a zero-length ready sequence as available and a disposed source as unavailable', async () => {
     const doc = document(); const player = new AudioPlayer();
     doc.publish(createAudioSequence({sampleRate: 1000, channelLayout: ['mono']}));
-    player.setDocumentSource(doc.source); await wait(player, doc.source); await player.play();
-    expect(player.source.kind).toBe('sequence'); expect(player.duration).toBe(0); expect(player.documentBinding.status).toBe('ready');
+    player.setDocumentSource(doc.source); expect(player.durationSeconds).toBeNull();
+    await wait(player, doc.source); await player.play();
+    expect(player.source.kind).toBe('sequence'); expect([player.duration, player.durationSeconds]).toEqual([0, 0]); expect(player.documentBinding.status).toBe('ready');
     doc.publish(doc.source.getSnapshot().content, [], 'disposed');
     await expect(player.play()).rejects.toMatchObject({code: 'not-ready'}); player.dispose(); doc.initialLease.release(); doc.assets.dispose();
   });
@@ -445,6 +446,19 @@ describe('bounded sequence scheduling', () => {
     expect([engine.playing, engine.seconds]).toEqual([false, 1]);
     expect(ended).toHaveBeenCalledOnce(); expect(sources).toHaveLength(started);
     engine.dispose(); doc.initialLease.release(); doc.assets.dispose();
+  });
+  it.each(['pause', 'stop'] as const)('tells the end that a %s finds before its own tick does, once', async (command) => {
+    const doc = document(); const {ctx, advance} = context(); const player = new AudioPlayer(undefined, {audioContext: ctx});
+    player.setDocumentSource(doc.source); await wait(player, doc.source); await player.play();
+    expect(player.durationSeconds).toBe(1);
+    const ended = vi.fn(); player.on('end', ended);
+    advance(0.5); player[command](); await Promise.resolve();
+    expect(ended).not.toHaveBeenCalled();
+    await player.play(); advance(3); player[command]();
+    expect(player.playing).toBe(false);
+    await Promise.resolve(); player.pause(); await Promise.resolve();
+    expect(ended).toHaveBeenCalledOnce();
+    player.dispose(); doc.initialLease.release(); doc.assets.dispose();
   });
   it('schedules a module-scope document on the scope tick source, not a wall-clock interval', async () => {
     vi.useFakeTimers();

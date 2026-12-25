@@ -167,7 +167,7 @@ export function Views({ clip }: { clip: AudioClip }) {
 
 `PitchView` tracks the clip's pitch once per clip and abandons a track when the clip changes or the view unmounts. Each view disposes what it drew on unmount.
 
-`AudioPlayerControls` uses the UI Kit play toggle and seek slider. The provided player owns playback state.
+`AudioPlayerControls` uses the UI Kit play toggle and seek slider. The provided player owns playback state. The slider is disabled while the length of a stream is unknown.
 
 `AudioAnalysisSummary` shows length, tempo, key, integrated loudness in LUFS and
 [estimated true peak](/audio/api/analyze/#loudness) in dBTP. When the clip

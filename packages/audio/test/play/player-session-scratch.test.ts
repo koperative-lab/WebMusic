@@ -234,6 +234,30 @@ describe('a clip that plays, taken hold of', () => {
   });
 });
 
+describe('a clip whose start still waits, taken hold of', () => {
+  it('is silent until it moves, and plays from the place where it is let go', async () => {
+    const element = mount(), prepared: Array<() => void> = [];
+    element.clip = clipOf(8);
+    await settle();
+    const {player} = element, preload = player!.preload.bind(player);
+    vi.spyOn(player!, 'preload').mockImplementation(() => new Promise((resolve) => { prepared.push(() => { void preload().then(resolve); }); }));
+    void element.play();
+    await page.pass(.2);
+    expect([element.waiting, element.playing]).toEqual([true, false]);
+    const scratch = element.beginScratch()!;
+    expect(element.waiting).toBe(false);
+    for (const prepare of prepared.splice(0)) prepare();
+    await page.pass(.5);
+    expect(page.heard()).toEqual([]);
+    const place = await drag(scratch, element, 1);
+    vi.mocked(player!.preload).mockImplementation(preload);
+    void scratch.end();
+    await page.pass(1);
+    expect([element.playing, element.scratching]).toEqual([true, false]);
+    expect(element.seconds).toBeGreaterThan(place + .7);
+  });
+});
+
 describe('a clip that rests, taken hold of', () => {
   it.each(['paused', 'never prepared'])('sounds and stays where it comes to rest: %s', async (state) => {
     const element = state === 'paused' ? await playing() : mount({preload: 'none'});

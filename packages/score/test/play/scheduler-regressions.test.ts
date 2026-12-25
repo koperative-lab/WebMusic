@@ -961,7 +961,7 @@ describe('ScorePlayer scheduler regressions', () => {
     player.stop();
   });
 
-  it('coalesces concurrent play calls while a suspended context resumes', async () => {
+  it('coalesces concurrent play calls while a suspended context resumes, each of which asks for sound again', async () => {
     vi.useFakeTimers();
     let resume!: () => void;
     const pendingResume = new Promise<void>((resolve) => { resume = resolve; });
@@ -976,7 +976,8 @@ describe('ScorePlayer scheduler regressions', () => {
     const first = player.play();
     const second = player.play();
     expect(first).toBe(second);
-    expect(resumeSpy).toHaveBeenCalledTimes(1);
+    // The first request may have come outside a press, where the browser grants none.
+    expect(resumeSpy).toHaveBeenCalledTimes(2);
     resume();
     await Promise.all([first, second]);
     run(advance, 20);

@@ -87,15 +87,36 @@ backend's gain fallback. This does not overwrite the facade's stored source
 volume for a later clip. Switching between a clip output and a borrowed backend
 releases the obsolete channel and reapplies the current member mix.
 
+## Members that stream
+
+`play(when?)` asks for sound inside the call, prepares every member, and starts all
+together at `when`, or as soon as every one can play. `waiting` is true until then.
+A `play()` that comes before the `when` of an earlier one begins at once.
+A member that streams is started earlier by what it needs to be heard. When it runs
+out of data, the whole mix stands still with it, because the others would otherwise
+go on without it and never meet it again. The stream goes on by itself, and the
+others come in about 0.1 s later where it is by then. Nothing schedules a stream:
+it is heard up to about 0.05 s before or after the others, which a pause puts to its
+place, so that they do not move further apart. Decode the clips that must keep
+exactly together. `pause()` also gives a start up, and `unlock()` asks for sound in
+the user's press when the start comes later.
+
+A member that has played to its end stays silent while the others go on, also after
+a pause and a resume, and tells its end once for each start. A stream has no clock,
+so `clock` is undefined while one of the members streams.
+
 ## Errors from two levels
 
 Members emit their own failures, and the mixer emits `error` for its own
-transport work — notably a seek-restart that fails partway. An element that
+transport work — notably a seek-restart that fails partway — and for a player that
+it built from a `clip`, which nobody else can listen to. An element that
 forwards only `end` and `memberEnd` reports a mixer stuck mid-seek as silence;
 forward `error` as well.
 If one member fails during a group start, the mixer pauses every participant
 that started and retracts any later asynchronous start before rejecting the
-group command. A later `play()` call can retry the group.
+group command. A later `play()` call can retry the group. A member that fails
+while it plays, such as a stream whose connection breaks, is only silent: the others
+play on, the mix ends once they have, and a seek or the next `play()` tries it again.
 
 ## Time, ownership and contract source
 
@@ -174,7 +195,9 @@ See [the mixed module example](/bridge/modular-composition/).
 | --- | --- | --- |
 | `add(init)` | this | Requires clip or player; subscribes to member end. |
 | `remove(id)` | void | Detaches the member, clears its solo if selected, reapplies gains and releases owned resources. Attempts all cleanup before rethrowing the first synchronous failure. |
-| `play()` | `Promise<void>` | Prepares built-in members and starts them together from where they stand. A member at its own end stays silent while others go on; once all have ended, the group starts over at 0. Does not await track completion. |
+| `play(when?)` | `Promise<void>` | Prepares built-in members and starts them together from where they stand, at `when` in absolute AudioContext seconds or as soon as every member can sound. A member at its own end stays silent while others go on; once all have ended, the group starts over at 0. Does not await track completion. |
+| `preload()` | `Promise<void>` | Prepares every member to start without a wait: decoded audio, processors, and streams until they can play. Rejects when one cannot. |
+| `unlock()` | void | Asks for sound in the user's press when the start comes later; starts nothing. |
 | `pause()` | void | Pauses members and invalidates pending start intent. |
 | `stop()` | void | Stops members and clears ended tracking. |
 | `seek(seconds)` | void | Seeks in clip seconds; running members and eligible naturally ended stems rejoin on a future origin. Independently paused members stay paused. Async restart failures emit error. |
@@ -190,6 +213,11 @@ See [the mixed module example](/bridge/modular-composition/).
 | --- | --- | --- |
 | `ids()` | string[] | Snapshot of current member identifiers. |
 | `snapshot()` | AudioMixerSnapshot | Detached frozen mix state; it does not expose player objects or a group clock. Retain member references for playback readouts. |
+| `seconds` / `duration` / `playing` | readouts | Position of the furthest timed member, length of the longest, and whether any member plays. |
+| `durationSeconds` | number or null | The length as a Session reads it: `null` while a member tells none, `Infinity` with a live one. |
+| `waiting` | boolean or undefined | Asked to play and silent: the start is not ready yet, or a stream has run out of data. Undefined when no member's player can tell. |
+| `clock` | TransportClockReader or undefined | Clock of the furthest member; undefined while a member streams. |
+| `startLatencySeconds` | number | Seconds from a start until every member is heard: what the slowest stream needs. |
 
 **Snapshot fields**
 
@@ -210,9 +238,9 @@ See [the mixed module example](/bridge/modular-composition/).
 | `once(event, listener)` | unsubscribe function | One delivery. |
 | `off(event, listener)` | void | Remove listener. |
 | `change` | void payload | Membership or mix changed; reread snapshot. Listener failures are routed to error without blocking later readers. |
-| `end` | void payload | All tracked members have ended. |
-| `memberEnd` | object | `{id}` for one completed member. |
-| `error` | Error | Mixer-level failure, including asynchronous seek restart. Member errors are separate subscriptions. |
+| `end` | void payload | All tracked members have ended, once per start. |
+| `memberEnd` | object | `{id}` for one completed member, once per start. |
+| `error` | Error | Mixer-level failure, including asynchronous seek restart, and the failure of a player that the mixer built. Errors of a `player` that you pass are separate subscriptions. |
 
 **Lifecycle and types**
 

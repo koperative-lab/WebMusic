@@ -261,10 +261,11 @@ Session provider instead (see "Session root and standalone players").
 The aggregate root uses a named Session-seconds axis and never chooses the
 first DOM child as a hidden master. Duration follows mapped member ranges;
 unloaded/live/unbounded members produce pending/unknown duration or an explicit
-Session range. By default finite members all ending ends the Session; live or
-unbounded members require stop. Explicit Session range/loop policy overrides
-that default. A start where nothing is left to play begins anew, and no start,
-seek or correction begins a member behind its own end beside the others. An externally supplied master must declare its axis and removal
+Session range. By default all members ending ends the Session; a live or
+unbounded member ends when it says so, and requires stop until then. Explicit
+Session range/loop policy overrides that default. A start where nothing is left
+to play begins anew, and no start, seek or correction begins a member behind its
+own end beside the others. An externally supplied master must declare its axis and removal
 behavior; losing it pauses/reconfigures rather than silently electing another.
 
 Commands extend DEC-018 and existing TransportGroup outcomes: committed,
@@ -556,8 +557,11 @@ backed by that Rack; without one it is a module Rack.
 - **Groups.** A playlist has one queue bus `output`; a mixer lists
   `channel:<id>` taps; a player over either lists the group's output as its
   own, observed and never rerouted. A borrowed queue is one Session participant
-  on `queue-entry-seconds`: each entry change re-anchors the Session where that
-  entry starts, and the Session ends with the queue.
+  on `queue-entry-seconds`: an entry that the queue goes on to is one seek of the
+  Session to where it begins, once the entry can be heard, so that every member
+  begins with it from one origin, and the Session ends with the queue. A queue that
+  has played out is silent, whatever its Session is told, and opens nothing until it
+  is played again or put before its end.
 - **In-place replacement.** `.score` and `.sound` keep a mounted Score engine,
   its route and Session membership; a sound that changes the Session timing
   class rebuilds. `SessionParticipantLease.refresh()` republishes a member's

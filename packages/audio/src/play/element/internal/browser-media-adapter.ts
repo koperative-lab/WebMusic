@@ -3,49 +3,255 @@ import type {
   MediaPlaybackAdapterFactory,
 } from "../../headless/engines/media-engine";
 
-/** Browser-only bridge used by the styled element for streaming playback. */
-export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = (
-  context,
-  sourceUrl,
-) => {
+/**
+ * A media element and its one node in an audio graph: the browser connects
+ * an element once, and may grant sound to each element on its own.
+ */
+interface MediaStage {
+  readonly media: HTMLAudioElement;
+  node?: MediaElementAudioSourceNode;
+  /** The browser lets it sound without another press. */
+  granted: boolean;
+}
+
+/** Granted elements of a context that no stream uses at the moment. */
+const spares = new WeakMap<BaseAudioContext, MediaStage[]>();
+const MAX_SPARES = 2;
+
+/** How long a start or a move takes before a stream that has no data counts as waiting, in seconds. */
+const STARTING_SECONDS = 0.25;
+/** A clock that stands this long, in seconds, has nothing to play, even where the element does not say so. */
+const STANDING_SECONDS = 0.35;
+
+/**
+ * A media clock and the sound that it sends into an audio graph go apart, in
+ * seconds, as measured. WebKit's runs ahead of the sound by LEAD after a start or
+ * a move, stops until the sound has passed it, and is BEHIND it from then on.
+ * Chromium's is ahead all the time, and Firefox's goes with the sound.
+ */
+const WEBKIT = {LATENCY: 0.25, LEAD: 0.18, SETTLING: 0.65, BEHIND: 0.095};
+const CHROMIUM_AHEAD = 0.022;
+/** How often WebKit is told to play again while its clock stands, and after how many milliseconds each. */
+const INSIST = {TIMES: 20, MS: 50};
+/** Whether this is the browser whose media elements alone have such a member. */
+const has = (member: string) => typeof HTMLMediaElement !== "undefined" && member in HTMLMediaElement.prototype;
+
+/** A browser that saves data loads no more before the start: this long without a word, in milliseconds, and there is nothing to wait for. */
+const IDLE_MS = 1000;
+/** How often a stream that broke off is asked whether it has played what had come, in milliseconds. */
+const DRAIN_MS = 100;
+/** What breaks off this close to the length that it told, in seconds, was all of it. */
+const WHOLE_SECONDS = 0.5;
+
+const HAVE_FUTURE_DATA = 3;
+const NETWORK_IDLE = 1;
+/** The connection broke: nothing more comes, and what has come can be played. */
+const NETWORK_ERROR = 2;
+
+function createStage(): MediaStage {
   const media = document.createElement("audio");
   media.crossOrigin = "anonymous";
   media.preload = "auto";
+  return {media, granted: false};
+}
+
+/** Inside the user's press: a start that is taken back at once is not heard, and the element may sound from then on. */
+function grant(stage: MediaStage): void {
+  if (stage.granted || !stage.media.paused) return;
+  const started = stage.media.play() as Promise<void> | undefined;
+  stage.media.pause();
+  // Taken back it rejects as aborted, refused as not allowed.
+  void started?.then(() => { stage.granted = true; }, (error: unknown) => {
+    stage.granted = (error as {name?: string} | null)?.name !== "NotAllowedError";
+  });
+}
+
+function mediaError(media: HTMLAudioElement): Error {
+  const {error} = media;
+  return new Error(error?.message || (error?.code === NETWORK_ERROR ? "The audio stream broke off." : "The audio stream cannot be played."));
+}
+
+/** Browser-only bridge used by the styled element for streaming playback. */
+export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.assign((
+  context: BaseAudioContext,
+  sourceUrl: string,
+): MediaPlaybackAdapter => {
+  const spare = spares.get(context)?.pop(), stage = spare ?? createStage();
+  const {media} = stage;
+  const webkit = has("webkitShowPlaybackTargetPicker");
+  const ahead = !webkit && has("webkitAudioDecodedByteCount") ? CHROMIUM_AHEAD : 0;
   media.src = sourceUrl;
-  let node: MediaElementAudioSourceNode | null = null;
+  // A place that an element was given before it knew its file stays with it, for the next file as well.
+  if (spare) media.currentTime = 0;
   let endedListener: (() => void) | null = null;
+  let errorListener: ((error: unknown) => void) | null = null;
+  let disposed = false;
+  /** Ends the wait of a preparation that is no longer wanted. */
+  const releases = new Set<() => void>();
   // Set while an element that has run out is on its way to another place.
   // WebKit, told to play before it has left its end, runs into that end again
   // at the new place, takes it for the length of the file and stops there.
   let leavingEnd: Promise<void> | null = null;
   let command = 0;
+  /** The start that waits for that. */
+  let starting = -1;
+  /** It stands because its context does, and goes on with it. */
+  let held = false;
+  const paused = () => media.paused && !held && starting !== command;
   // The length that the file told when it was opened. WebKit reckons that of a
   // FLAC file anew at each seek, and where it takes the file for longer than it
   // is, it does not say that it has run out.
   let length = NaN;
-  media.addEventListener("loadedmetadata", () => { length = media.duration; });
+  const opened = () => { length = media.duration; };
+  media.addEventListener("loadedmetadata", opened);
 
-  const adapter: MediaPlaybackAdapter = {
+  // Where and when the last start or move put it, and its clock's last new reading.
+  let from = 0, since = 0, movedAt: number | undefined, seen = 0, seenAt = 0;
+  /** What was heard when it paused, which its clock does not say. */
+  let heard: number | undefined;
+  /** The length that it told when its connection broke. */
+  let told = NaN;
+  /** Firefox ends a stream that broke off, at the length that it told, as if all of it had been played. */
+  const cut = () => media.ended && !!media.error && !(told - seen < WHOLE_SECONDS);
+  const now = () => context.currentTime;
+  const begin = (place: number) => {
+    from = seen = place;
+    since = seenAt = now();
+    movedAt = undefined;
+  };
+  const read = () => {
+    const time = cut() ? seen : media.currentTime;
+    if (time !== seen) {
+      seen = time;
+      seenAt = now();
+      if (movedAt === undefined && time > from) movedAt = seenAt;
+    }
+    return time;
+  };
+  let insisting: ReturnType<typeof setTimeout> | undefined;
+  /** WebKit loses a start that comes while it still carries out a pause, such as that of a grant. Told once more, it goes. */
+  const insist = (times = INSIST.TIMES) => {
+    clearTimeout(insisting);
+    insisting = setTimeout(() => {
+      read();
+      if (disposed || media.paused || movedAt !== undefined || times === 0) return;
+      if (media.readyState >= HAVE_FUTURE_DATA) void (media.play() as Promise<void> | undefined)?.catch(() => {});
+      insist(times - 1);
+    }, INSIST.MS);
+  };
+  const position = () => {
+    const time = read();
+    if (media.paused) return heard ?? time;
+    // Until the first sound it stands at its start. A loop of the element's own brings it before that.
+    if (!webkit) return Math.max(time < from ? 0 : from, time - ahead * media.playbackRate);
+    const passed = movedAt === undefined ? 0 : now() - movedAt;
+    const settled = time + WEBKIT.BEHIND * media.playbackRate;
+    return passed < WEBKIT.SETTLING
+      ? Math.min(settled, from + Math.max(0, passed - WEBKIT.LEAD) * media.playbackRate)
+      : settled;
+  };
+  /** Whether its clock has stood for so long that it has nothing to play. */
+  const stands = () => {
+    read();
+    // WebKit's clock stops for a moment after it has begun to move.
+    const settled = webkit && movedAt !== undefined ? movedAt + WEBKIT.SETTLING : since;
+    return now() - Math.max(seenAt, settled) > STANDING_SECONDS;
+  };
+  let draining: ReturnType<typeof setTimeout> | undefined;
+  /** Plays what has come of a stream that broke off, and has failed where that ends. */
+  const drain = () => {
+    clearTimeout(draining);
+    draining = undefined;
+    if (disposed || !media.error || media.paused && !cut()) return;
+    if (cut() || stands()) errorListener?.(mediaError(media));
+    else draining = setTimeout(drain, DRAIN_MS);
+  };
+  const failed = () => {
+    told = media.duration;
+    if (media.error?.code === NETWORK_ERROR) drain();
+    else if (!disposed) errorListener?.(mediaError(media));
+  };
+  media.addEventListener("error", failed);
+
+  const halted = () => context.state === "suspended" || (context.state as string) === "interrupted";
+  // The element serves another stream once this one is disposed: what comes late must not touch it.
+  const start = (): Promise<void> | undefined => {
+    if (disposed) return undefined;
+    starting = -1;
+    held = halted();
+    if (held) {
+      grant(stage);
+      return undefined;
+    }
+    // WebKit goes on from its clock, the others from what was heard.
+    if (webkit && heard !== undefined && heard !== media.currentTime) media.currentTime = heard;
+    begin(heard ?? media.currentTime);
+    heard = undefined;
+    const started = media.play() as Promise<void> | undefined;
+    void started?.then(() => {
+      stage.granted = true;
+      if (webkit && !disposed && !media.paused) insist();
+    }, () => {});
+    drain();
+    return started;
+  };
+  /** Pause where it is heard. Taken back before its first sound it has no data at hand that it could go on with at once. */
+  const stand = () => {
+    if (!media.paused) {
+      const place = position();
+      heard = movedAt === undefined ? undefined : place;
+    }
+    media.pause();
+  };
+  /** Where its context stops, as in a phone call, an element plays on unheard in most browsers: it would come back further on. */
+  const keepWithContext = () => {
+    if (halted()) {
+      if (media.paused) return;
+      stand();
+      held = true;
+    } else if (held) {
+      held = false;
+      if (context.state === "running") void start();
+    }
+  };
+  context.addEventListener?.("statechange", keepWithContext);
+
+  return {
     get duration() {
       return media.duration;
     },
     get paused() {
-      return media.paused;
+      return paused();
     },
     get ended() {
-      return media.ended;
+      return media.ended && !cut();
     },
     get currentTime() {
       return media.currentTime;
     },
     set currentTime(value: number) {
-      const ended = media.ended || (media.duration > length && media.currentTime >= length - 1e-3);
+      heard = undefined;
+      const ended = media.ended || (media.paused && media.duration > length && media.currentTime >= length - 1e-3);
       if (ended) media.pause();
       media.currentTime = value;
+      begin(value);
       if (!ended || !media.seeking) return;
       const left = (leavingEnd = seekSettled(media).then(() => {
         if (leavingEnd === left) leavingEnd = null;
       }));
+    },
+    get position() {
+      return position();
+    },
+    get waiting() {
+      if (held) return true;
+      if (paused() || media.ended || now() - since < STARTING_SECONDS) return false;
+      return stands() || media.readyState < HAVE_FUTURE_DATA || media.seeking;
+    },
+    get latency() {
+      if (webkit) return WEBKIT.LATENCY;
+      // Paused, the others keep their data and go on at once.
+      return heard === undefined ? 0.05 : 0;
     },
     get playbackRate() {
       return media.playbackRate;
@@ -70,16 +276,66 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = (
     },
     set onended(listener: (() => void) | null) {
       endedListener = listener;
-      media.onended = listener ? () => listener() : null;
+      media.onended = listener ? () => {
+        // It may have been given another place since the browser found it at its end.
+        if (!media.ended) return;
+        if (!cut()) listener();
+        else if (draining !== undefined) drain();
+      } : null;
+    },
+    get onerror() {
+      return errorListener;
+    },
+    set onerror(listener: ((error: unknown) => void) | null) {
+      errorListener = listener;
+    },
+    prepare() {
+      if (disposed) return Promise.resolve();
+      if (media.error && media.error.code !== NETWORK_ERROR) return Promise.reject(mediaError(media));
+      if (media.readyState >= HAVE_FUTURE_DATA) return Promise.resolve();
+      return new Promise<void>((resolve, reject) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const settle = (finish: () => void) => {
+          clearTimeout(timer);
+          releases.delete(release);
+          media.removeEventListener("canplay", release);
+          media.removeEventListener("suspend", idle);
+          media.removeEventListener("error", broken);
+          finish();
+        };
+        const release = () => settle(resolve);
+        const refuse = () => settle(() => reject(mediaError(media)));
+        // Loaded to the end it is idle as well, and can play in a moment. So it may be when its connection broke off.
+        const idle = () => {
+          clearTimeout(timer);
+          if (media.error) timer = setTimeout(refuse, IDLE_MS);
+          else if (media.networkState === NETWORK_IDLE) timer = setTimeout(() => { if (media.networkState === NETWORK_IDLE) release(); }, IDLE_MS);
+        };
+        const broken = () => { if (media.error?.code === NETWORK_ERROR) idle(); else refuse(); };
+        releases.add(release);
+        media.addEventListener("canplay", release);
+        media.addEventListener("suspend", idle);
+        media.addEventListener("error", broken);
+        idle();
+      });
+    },
+    unlock() {
+      if (!disposed) grant(stage);
     },
     play() {
+      if (disposed) return;
       const issued = ++command;
-      if (!leavingEnd) return media.play();
-      return leavingEnd.then(() => (issued === command ? media.play() : undefined));
+      if (!leavingEnd) return start();
+      starting = issued;
+      return leavingEnd.then(() => issued === command ? start() : undefined);
     },
     pause() {
+      if (disposed) return;
       command++;
-      media.pause();
+      clearTimeout(insisting);
+      clearTimeout(draining);
+      held = false;
+      stand();
     },
     connect(destination: AudioNode) {
       const online = context as BaseAudioContext & {
@@ -90,24 +346,36 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = (
       if (typeof online.createMediaElementSource !== "function") {
         throw new Error("Streaming playback requires an online AudioContext");
       }
-      node = online.createMediaElementSource(media);
-      node.connect(destination);
+      stage.node ??= online.createMediaElementSource(media);
+      stage.node.connect(destination);
     },
     disconnect() {
-      node?.disconnect();
-      node = null;
+      stage.node?.disconnect();
     },
     dispose() {
-      command++;
-      endedListener = null;
+      if (disposed) return;
+      disposed = true;
+      clearTimeout(insisting);
+      clearTimeout(draining);
+      endedListener = errorListener = null;
       media.onended = null;
+      media.removeEventListener("error", failed);
+      media.removeEventListener("loadedmetadata", opened);
+      context.removeEventListener?.("statechange", keepWithContext);
       media.pause();
+      for (const release of [...releases]) release();
       media.removeAttribute("src");
       media.load();
+      keep(context, stage);
     },
   };
-  return adapter;
-};
+}, {
+  unlock(context: BaseAudioContext) {
+    const kept = spares.get(context) ?? [];
+    if (kept.length === 0) keep(context, createStage(), true);
+    for (const stage of spares.get(context) ?? []) grant(stage);
+  },
+});
 
 /** Settles when a running seek is over, or the element has let go of its file. */
 function seekSettled(media: HTMLMediaElement): Promise<void> {
@@ -119,4 +387,11 @@ function seekSettled(media: HTMLMediaElement): Promise<void> {
     };
     for (const name of names) media.addEventListener(name, settle);
   });
+}
+
+/** Keep an element the browser lets sound for the next stream of its context. */
+function keep(context: BaseAudioContext, stage: MediaStage, asked = false): void {
+  if (!asked && !stage.granted) return;
+  const kept = spares.get(context) ?? [];
+  if (kept.length < MAX_SPARES) spares.set(context, [...kept, stage]);
 }

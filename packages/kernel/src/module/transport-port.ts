@@ -11,7 +11,13 @@ export interface TransportPortSnapshot {
   readonly position: number;
   /** null while unknown; Infinity for live or unbounded material. */
   readonly durationSeconds: number | null;
+  /** The position moves. */
   readonly playing: boolean;
+  /**
+   * Playback was asked for, and the position stands still until it can be
+   * heard. Always set by `createTransportPort`.
+   */
+  readonly waiting?: boolean;
   readonly rate: number;
   readonly loop: Readonly<SyncLoopRegion> | null;
   readonly ended: boolean;
@@ -72,6 +78,7 @@ function project(snapshot: SessionTransportSnapshot): TransportPortSnapshot {
     position: snapshot.position,
     durationSeconds: snapshot.durationSeconds,
     playing: !snapshot.paused,
+    waiting: snapshot.waiting === true,
     rate: snapshot.rate,
     loop: snapshot.loop,
     ended: snapshot.ended,

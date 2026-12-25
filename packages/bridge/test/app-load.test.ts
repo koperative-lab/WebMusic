@@ -549,6 +549,48 @@ describe('an export and the app it plays', () => {
       expect(title()).toBe('Next 0');
     } finally { click.mockRestore(); vi.unstubAllGlobals(); }
   });
+
+  it('asks for sound in the press itself, also while an app still loads, and plays the document that stands once it may sound', async () => {
+    const context = new FakeAudioContext(), browser = context as unknown as Record<string, unknown>, offered: string[] = [];
+    browser.createScriptProcessor = () => Object.assign(context.createGain(), {onaudioprocess: null});
+    browser.createChannelSplitter = browser.createChannelMerger = () => context.createGain();
+    context.state = 'suspended';
+    context.resume.mockImplementation(() => new Promise<void>(() => {}));
+    vi.stubGlobal('URL', Object.assign(URL, {createObjectURL: () => 'blob:recording', revokeObjectURL() {}}));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { offered.push(this.download); });
+    try {
+      const handle = mountApp(document.body.appendChild(document.createElement('div')), app('Study'), {address: false, component: {audio: new ModuleAudioEnvironment({context: context.native}), extra}});
+      handles.push(handle);
+      handle.act({document: 'export-audio'});
+      expect([context.resume.mock.calls.length, handle.component.runtime.session]).toEqual([1, undefined]);
+      await handle.ready;
+      await settled();
+      expect(handle.component.runtime.session!.snapshot).toMatchObject({paused: true, waiting: false});
+      await handle.load(app('Next'));
+      context.state = 'running';
+      context.dispatchEvent(new Event('statechange'));
+      await vi.waitFor(() => expect(handle.component.runtime.session!.snapshot.paused).toBe(false));
+      await handle.load(app('Last'));
+      await vi.waitFor(() => expect(offered).toEqual(['Next.wav']));
+    } finally { click.mockRestore(); vi.unstubAllGlobals(); }
+  });
+});
+
+describe('a press on Play while a document loads', () => {
+  it('starts the document it was made in, and no other that takes its place', async () => {
+    const handle = mountApp(document.body.appendChild(document.createElement('div')), app('Slow', {modules: [module('slow', 'test.silent')]}), {address: false, component: {audio: new ModuleAudioEnvironment({context: new FakeAudioContext().native}), extra}});
+    handles.push(handle);
+    const playing = () => handle.read({session: 'playing'});
+    handle.act({session: 'play'});
+    await settled();
+    expect([playing(), handle.component.runtime.session]).toEqual([1, undefined]);
+    await handle.load(app('Next'));
+    await settled();
+    expect([playing(), handle.component.runtime.session!.snapshot.paused]).toEqual([0, true]);
+    handle.act({session: 'play'});
+    await settled();
+    expect([playing(), handle.component.runtime.session!.snapshot.paused]).toEqual([1, false]);
+  });
 });
 
 describe('the host and the markup in it (DEC-142)', () => {

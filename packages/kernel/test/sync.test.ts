@@ -3,6 +3,7 @@ import {TransportClock} from '../src/transport';
 import {
   TransportGroup,
   type SyncFollowerTransport,
+  type TransportCommand,
 } from '../src/sync';
 
 /**
@@ -152,6 +153,47 @@ describe('TransportGroup joins and drift', () => {
     expect(ops).toEqual(['pause', 'seek', 'play']);
     world.advance(0.05);
     expect(world.follower.position).toBeCloseTo(world.master.position, 9);
+  });
+
+  it('leaves a follower without a clock its lateness: it is moved once, and not again for the same reading', async () => {
+    const world = makeWorld();
+    let late = 0.08;
+    const lagging = {...world.follower, get running() { return world.follower.running; }, get position() { return Math.max(0, world.follower.position - late); }};
+    const group = new TransportGroup(world.master, world.now, {leadInSeconds: 0.05, driftCheckIntervalMs: 0});
+    group.addFollower(lagging);
+    await group.play();
+    const check = async () => { world.advance(1); const drift = group.checkDrift(); await vi.advanceTimersByTimeAsync(0); return drift; };
+    // A sampled position leaves this much open.
+    expect(await check()).toBeCloseTo(-0.08);
+    expect(world.followerCalls.filter(({op}) => op === 'play')).toHaveLength(1);
+    // Really elsewhere it is moved; that it is late again afterwards is how it is.
+    late = 0.36;
+    for (let checks = 0; checks < 4; checks++) expect(await check()).toBeCloseTo(-0.36);
+    expect(world.followerCalls.filter(({op}) => op === 'play')).toHaveLength(2);
+    // Put elsewhere by somebody else, it is brought back again.
+    world.follower.seek(world.follower.position + 1);
+    expect(await check()).toBeCloseTo(0.64);
+    expect(await check()).toBeCloseTo(-0.36);
+    expect(world.followerCalls.filter(({op}) => op === 'play')).toHaveLength(3);
+    group.dispose();
+  });
+
+  it('says so when a follower without a clock does not follow at all: that is no lateness', async () => {
+    const world = makeWorld(), errors: string[] = [];
+    const deaf = {...world.follower, seek: () => {}, get running() { return world.follower.running; }, get position() { return world.follower.position; }};
+    const group = new TransportGroup(world.master, world.now, {leadInSeconds: 0.05, driftCheckIntervalMs: 0,
+      onOperationError: (operation, error) => errors.push(`${operation}: ${(error as Error).message}`)});
+    group.addFollower(deaf);
+    await group.play();
+    world.advance(1);
+    await group.seek(10);
+    for (let checks = 0; checks < 8; checks++) {
+      world.advance(1);
+      expect(Math.abs(group.checkDrift())).toBeGreaterThan(8);
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(errors).toEqual([expect.stringMatching(/^drift re-join: .*4 consecutive drift corrections failed to converge/)]);
+    group.dispose();
   });
 
   it('waits for a follower\'s later armed start without hiding other followers\' drift', async () => {
@@ -645,6 +687,31 @@ describe('TransportGroup command authority', () => {
     group.dispose();
   });
 
+  it.each([
+    {request: {type: 'loop', loop: {startSeconds: 1, endSeconds: 4}}, result: {loop: {startSeconds: 1, endSeconds: 4}}},
+    {request: {type: 'rate', rate: 2}, result: {rate: 2}},
+    {request: {type: 'seek', position: 2}, result: {position: 2}},
+  ] satisfies {request: TransportCommand; result: object}[])('carries out the play, pause or stop whose notice makes an observer ask for a $request.type', async ({request, result}) => {
+    const world = makeWorld();
+    const group = makeGroup(world);
+    const answers: Promise<unknown>[] = [];
+    group.subscribe((event) => {
+      if (event.type === 'invalidate' && event.command.type !== request.type) answers.push(group.dispatch(request));
+    });
+    await group.dispatch({type: 'play'});
+    await Promise.all(answers);
+    expect(group.snapshot).toMatchObject({paused: false, ...result});
+    expect(world.follower.running).toBe(true);
+    for (const type of ['pause', 'stop'] as const) {
+      await group.dispatch({type: 'play'});
+      await group.dispatch({type});
+      await Promise.all(answers);
+      expect(group.snapshot.paused).toBe(true);
+      expect(world.follower.running).toBe(false);
+    }
+    group.dispose();
+  });
+
   it('awaits late-start reconciliation before committing pause', async () => {
     const world = makeWorld();
     let release!: () => void;
@@ -908,6 +975,7 @@ describe('TransportGroup observer and reconciliation lifetime', () => {
     const world = makeWorld();
     let replacement: ReturnType<TransportGroup['dispatch']> | undefined;
     const master = {...world.master, reconcile: () => {
+      if (replacement) return 'ok' as const;
       replacement = group.dispatch({type: 'seek', position: 0.2});
       return 'stalled' as const;
     }};

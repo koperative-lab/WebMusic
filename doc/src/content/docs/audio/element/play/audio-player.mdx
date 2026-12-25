@@ -65,10 +65,12 @@ editor document registers its engine once as a participant on the
 `clip-seconds` axis. A borrowed `.player` joins the same way. Buffer and
 [stretch playback](/audio/headless/play/audio-clip-player/#shared-session-scheduling)
 and editor documents report `shared-anchor` timing. Media playback reports
-`media-follower`. A source-free outer player conducts its nested members. A player
+`media-follower`; [streams](#streaming) are waited for and followed. A source-free
+outer player conducts its nested members. A player
 over a borrowed queue registers the queue once as a queue source on the
 `queue-entry-seconds` axis: its controls command the Session, each entry
-change re-anchors the Session at 0, and the Session ends with the queue. The
+change is one seek of the Session to where the entry begins, and the queue ends
+[with its last entry](/audio/element/play/audio-playlist/#ports-and-composition). The
 queue plays at the player's `rate` and keeps its own loop: the player's `loop` is
 for a clip or a document. A borrowed mix keeps its own commands, rate and loop.
 
@@ -329,6 +331,57 @@ and error, while unrelated prefetch leaves the ready transport usable.
 `webaudio:loadstatechange` publishes the combined state to bound views and
 analysis components. A paused or silent ready source is not loading.
 
+### From the press to the sound
+
+Press Play and the button offers Pause at once, also while the file still loads,
+`stretch` analyses it or a stream has no data yet. The position stands still until
+the first sound, so nothing is skipped, and a second press gives the start up. A
+wait of more than a quarter of a second shows the loading animation and sets
+`aria-busy`; an ordinary start shows neither.
+
+`.waiting` is true during such a wait, and again while a stream has run out of data
+in the middle of a song, or while the next `src` still loads although the last song
+is over: the position stands, the button keeps offering Pause, and playback goes on
+by itself. `.playing` says that the position moves, so it is false then.
+`webaudio:waitingchange` and `webaudio:statechange` tell the two.
+
+A browser grants sound only inside the user's press or for a few seconds after it.
+`play()` therefore asks for it in the call itself, before anything loads: call it
+directly in your click handler and let it wait. When the browser refuses, because
+no press led to the call, the button offers Play after two seconds, and one press
+on it is enough.
+
+## Streaming
+
+`engine="media"` plays a `src` through the browser's own `<audio>`, which needs only
+the beginning of a file to start. No decoded clip can do that, and a stream cannot
+do everything a decoded clip does.
+
+- **Time.** `.seconds` is what is heard, to about 0.05 s. Alone in its Session the
+  stream sets the time. Beside other members all keep the Session's clock, and the
+  start waits until the stream can be heard with them, about 0.3 s in Safari.
+- **Data.** A slow server makes the player wait, never skip. When the browser reports
+  that the connection broke, the player plays what has come and then pauses with
+  `webaudio:error`; the next press opens the stream again at that place.
+- **Interruptions.** Where its context stops, as in a phone call, the stream waits and
+  goes on from there with it. When the browser pauses the stream by itself, as for the
+  key of a headset, a player that plays alone is paused, and a press goes on.
+- **Length.** A stream may tell none, or be live. The clock then shows `—` in place
+  of the length and the seek slider is disabled; `.duration` is 0 and
+  `seekFraction()` does nothing. It plays until it ends, and from then on its length
+  is known. With `loop` it goes round from there, as does a stream that ends before
+  the length it told.
+- **Seeks and loops** are silent for a moment, 0.1 to 0.3 s, while the browser moves
+  to the place. That is no wait, and tells no event; a place whose data must be loaded
+  first is one. Use `buffer` for a loop without a gap. The server must answer requests
+  for a part of the file (HTTP ranges): from one that does not, Chrome starts any
+  `<audio>` over at a seek.
+- **Rate.** Safari plays a stream unevenly at any `rate` but 1. Use `buffer` or
+  `stretch` there.
+- **End.** `webaudio:end` comes when the stream itself has ended, not when the length
+  it told is reached, so its last sound is never cut off. In a loop that takes it
+  back it does not come, as with a decoded clip.
+
 ## Re-skinning
 
 Every visual knob is a CSS custom property, so the whole transport re-skins from
@@ -373,7 +426,7 @@ button.onclick = () => el.play();            // the element commands its Session
 | `rate` | attribute / property | Playback rate (`0.25`–`4`, default `1`); applies live. |
 | `pan` | attribute / property | Stereo position, `-1`–`1`; applies live. |
 | `.loop` | property | `true` loops the whole clip, `false` none; a region loop is written in the `loop` attribute. Each of `.volume`, `.rate`, `.pan` and `.loop` is seeded from its attribute until the property is assigned; from then on the property wins and the attribute is ignored, as on `<score-player>` (DEC-159). |
-| `preload` | attribute | On by default: warm the context (created suspended; the first play resumes it), graph and decoded buffer on mount, so the first play does not hitch and a linked meter or analyser binds before it; with an editor, after its first applied revision. The default preload runs after the connecting script, so a `.audioContext`, `.clip` or `.player` assigned in that script is the one it prepares. `preload="none"` opts out. |
+| `preload` | attribute | On by default: warm the context (created suspended; the first play resumes it), graph and decoded buffer or first streamed data on mount, so the first play does not hitch and a linked meter or analyser binds before it; with an editor, after its first applied revision. The default preload runs after the connecting script, so a `.audioContext`, `.clip` or `.player` assigned in that script is the one it prepares. `preload="none"` opts out. |
 | `.editor` | property | Assign an editor from `loadAudioClipEditor`/`createAudioClipEditor` (any `AudioDocumentSource`); borrowed, never disposed. `undefined` detaches it. Conflicts with independent sources. There is no `editor` attribute. |
 | `.source` | readonly property | Discriminated applied `empty`, `clip` or `sequence` snapshot; sequence includes `sequence`, `assets`, `documentId`, `documentRevision`, and publication `revision`. |
 | `.documentBinding` | readonly property | Requested/applied identities, `empty`/`preparing`/`ready`/`error` status, attempt, mapping policy, coordinate availability and error. |
@@ -385,14 +438,15 @@ button.onclick = () => el.play();            // the element commands its Session
 | `.transport` | readonly property | Currently borrowed AudioPlayerTransport, if any. |
 | `.effect` | property | An `Effect` recipe for the owned clip compatibility insert; reassigning updates that insert and preserves explicit slots. A caller-owned `.player` keeps its own effect. While the owned player drives a borrowed queue or mix, the recipe waits for the next owned clip; the group keeps its own effects. |
 | `.load(input)` | method | Load a non-URL `ArrayBuffer` / `Blob` imperatively. |
-| `.play(when?)` | method | Start playback. Buffer and stretch schedule against the absolute `AudioContext.currentTime` supplied as `when`. The streaming engine waits on a timer before starting its media element. A clip, an editor document or a borrowed queue starts through the player's Session. At the end, also where a seek has left it, playback starts over at 0; beside members that go on, a clip that is over stays silent. |
+| `.play(when?)` | method | Start playback. Buffer and stretch schedule against the absolute `AudioContext.currentTime` supplied as `when`. The streaming engine waits on a timer before starting its media element. A clip, an editor document or a borrowed queue starts through the player's Session. Asks the browser for sound inside the call and resolves once it is heard; `.pause()` gives a start up that still [waits](#from-the-press-to-the-sound). At the end, also where a seek has left it, playback starts over at 0; beside members that go on, a clip that is over stays silent. |
 | `.pause()` / `.stop()` | method | Transport. `.stop()` dispatches `webaudio:stop`. |
 | `.seek(seconds)` | method | Seek in content seconds (queue: current-entry seconds; mix: group axis). |
-| `.seconds` / `.currentTime` / `.duration` / `.playing` | readonly property | Read the active backend; empty input reports zero and false. While a clip has yet to join its paused Session, `.seconds` is where that stands, for it starts there. |
-| `.seekFraction(f)` / `.scrub(deltaSeconds)` | method | Seek by fraction, or nudge relative to the playhead; this `scrub` helper does not produce scratch audio. Both count from the present `.duration` and `.seconds`, which are the last source's while the next one loads. |
+| `.seconds` / `.currentTime` / `.duration` / `.playing` | readonly property | Read the active backend; empty input reports zero and false. `.playing` says that the position moves, which in a shared Session is the Session's, and `.duration` is 0 while a stream tells no length. While a clip has yet to join its paused Session, `.seconds` is where that stands, for it starts there. |
+| `.waiting` | readonly property | Asked to play and not heard: something loads or is prepared, the browser has not granted sound, or a stream has [run out of data](#from-the-press-to-the-sound). |
+| `.seekFraction(f)` / `.scrub(deltaSeconds)` | method | Seek by fraction, or nudge relative to the playhead; this `scrub` helper does not produce scratch audio. Both count from the present `.duration` and `.seconds`, which are the last source's while the next one loads. Without a known length only `seekFraction(0)` leads anywhere. |
 | `.beginScratch()` | method | Take hold of the clip and its Session. Returns an [`AudioScratchSession`](/audio/headless/play/audio-clip-player/#scratch-sessions), or `undefined` where the clip has no samples or is not the only source of a Session of its own; see [Scrubbing](#scrubbing). |
 | `.scratching` | readonly property | Whether such a gesture is under way, including the 0.28 s after it is let go. `.playing` is false while the clip is held, and tells from then on whether it plays on. |
-| `.preload()` | method | Warm the context, graph and decoded buffer without starting sound. |
+| `.preload()` | method | Warm the context, graph and decoded buffer without starting sound. For a stream it settles once that can play, and rejects when its address cannot be played. |
 | `.clock` | property (get) | The engine's read-only `TransportClockReader`, for anchoring a bridge or view against the clip's position axis. `undefined` before a clip engine exists and on the media engine. A document sequence exposes its stable clock before graph creation. |
 | `.tempoGrid` / `.tempoClock` | property (get) | The playing content's Kernel tempo grid (a document's beat grid or the clip's) and that grid read from `.clock`; see [AudioPlayer](/audio/headless/play/audio-player/). `undefined` without a grid or clock. |
 | `.analyser` | property (get) | The player's `AnalyserNode` (sequence: available after explicit play/preload), e.g. to feed a live [Analyze tool](/audio/element/#analyze) through its `.analyser` property. |
@@ -404,10 +458,11 @@ button.onclick = () => el.play();            // the element commands its Session
 | `webaudio:playerchange` | event | `{player}` after central player identity changes, as [another engine](#another-engine) does; companions rebind to the new owner. |
 | `loading` | boolean attribute / writable property | External flag defaults to false; setting the property reflects `"true"` / `"false"`. Getter combines that flag, this Element's current URL/input request and the active backend's loading. Clearing the flag never cancels pending work. |
 | `loadError` | readonly property | `Error \| undefined`; current Element load failure, or the active backend's input failure. Owned failures clear on new load/source selection; backend failures follow that owner. |
-| `webaudio:loadstatechange` | event | `{loading, error}` whenever source loading or its failure changes, including cancellation. Read `.loading` / `.loadError` to initialize a late follower. Does not describe normal pause or playback buffering. |
-| `webaudio:statechange` | event | `{playing}` from the selected backend, including Session playback changes. Seeking or changing rate during Session playback does not emit a temporary pause. |
+| `webaudio:loadstatechange` | event | `{loading, error}` whenever source loading or its failure changes, including cancellation. Read `.loading` / `.loadError` to initialize a late follower. Does not describe normal pause or playback buffering, which `webaudio:waitingchange` tells. |
+| `webaudio:statechange` | event | `{playing}` whenever its own source begins or stops to play, by the selected backend or by its Session. It agrees with `.playing`, except in a Session shared with others: a source that has ended or failed there tells false while `.playing` says that the Session goes on. Seeking or changing rate during Session playback does not emit a temporary pause; a stream that has no data yet at the new place waits for it. |
+| `webaudio:waitingchange` | event | `{waiting}` whenever `.waiting` changes. |
 | `webaudio:loaded` | event | `detail = { duration }` once the selected backend is prepared. Source replacement is a separate `webaudio:sourcechange` notification. |
-| `webaudio:end` | event | `detail` is the finished `AudioClip`, or undefined for a group with no single clip. |
+| `webaudio:end` | event | `detail` is the finished `AudioClip`, or undefined for a group with no single clip. Told once for each start that reaches the end; moving, resuming or changing the rate of a Session that is past the end tells no other. |
 | `webaudio:regionenter` / `webaudio:regionleave` | event | `detail` is the `Region` the playhead crossed. |
 | `webaudio:beat` | event | `detail = { index, seconds }` on each beat-grid crossing (when the clip carries a beat grid). |
 | `webaudio:error` | event | `detail` is the `Error` from a failed load, an unusable or conflicting editor binding, the playback engine or a presenter. One failure is one event, whether the preload, the button or `play()` met it, and it comes from the player whose source it is, not from the others in its Session. An audio context that closes, does not start or cannot be made is one failure for all of them. A new start tries again and tells again what fails. Only a file is not loaded again: `play()` rejects, and the button of the player that was pressed tells why. |
@@ -435,7 +490,8 @@ loop range preserves the previously accepted range. Disconnecting an owned playe
 announces its release through `webaudio:sourcechange`, retaining clip data while
 allowing connected companion views to drop the old graph and command binding.
 
-The play button toggles `play()` / `pause()`; clicking the bar seeks via `seekFraction`.
+The play button toggles `play()` / `pause()` from the press on, so a second press
+gives up a start that still waits; clicking the bar seeks via `seekFraction`.
 Both end a [scrub](#scrubbing) that is under way.
 
 Give transport commands to the element: `play()`, `pause()`, `stop()`, `seek()`,
@@ -443,8 +499,8 @@ Give transport commands to the element: `play()`, `pause()`, `stop()`, `seek()`,
 the [`AudioPlayer`](/audio/headless/play/audio-player/) behind `.player` follows that
 Session. Commanded itself, that player throws while it plays a buffer or stretch clip
 or a document there. A stream would start beside the Session, which stays paused, and so
-would a queue whose Session has other members. Use `.player` to read, to listen with `on()`, and for sound settings the
-element does not repeat, such as `setPitchSemitones()`.
+would a queue whose Session has other members. Use `.player` to read, to listen with
+`on()`, and for sound settings the element does not repeat, such as `setPitchSemitones()`.
 
 </details>
 

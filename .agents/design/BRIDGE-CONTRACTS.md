@@ -79,8 +79,15 @@ Audio engine on the `clip-seconds` axis, the same axis `<audio-player>` uses,
 so a Score mapping and an Audio mapping agree. Buffer and stretch clips and
 editor documents attach to and activate the Session's shared scheduling anchor;
 a media stream or a borrowed queue is commanded by the Session without
-activation. `prepare` loads and routes the player before the Session anchors a
-start.
+activation. The Session follows a media stream: it waits while the stream has no
+data and ends with it ([waiting, streams and ends](SHARED-CLOCK-INJECTION.md#waiting-streams-and-ends)).
+The player's `unlock` is called inside every play, while the browser still knows
+the user's press. `prepare` loads and routes the player before the Session anchors
+a start.
+
+Everything here that starts sound asks for it in the press itself and waits
+afterwards: a mounted component's `play()` before the project is restored, an app's
+`session` actions and `exportAudio()` before the app is made ready.
 
 Nothing is allocated until the Session prepares or plays. A failure in a
 participant's operation goes to `onOperationError(operation, error)`.

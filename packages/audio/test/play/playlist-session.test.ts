@@ -451,6 +451,25 @@ describe.each(['inside', 'beside'])('an <audio-player> whose <audio-playlist> %s
     expect(ended).toHaveBeenCalledOnce();
     expect(player.playing).toBe(false);
   });
+
+  it('tells it once too where a pause finds it before anything else does, and begins the last entry again', async () => {
+    const {player, list, told} = await playing(), ended = vi.fn();
+    player.addEventListener('webaudio:end', ended);
+    list.entries = [list.entries[0]!];
+    await page.pass(2);
+    page.heard();
+    // Time goes on without the page, which is busy: the entry is over by now.
+    page.currentTime += 1.01;
+    player.pause();
+    await page.pass(1);
+    expect(told).toEqual(['playlistend']);
+    expect(ended).toHaveBeenCalledOnce();
+    expect(state(player)).toEqual({playing: false, paused: true, at: 4, seconds: 0});
+    void player.play();
+    await page.pass(1.06);
+    expect(page.heard()).toEqual([{clip: 4, from: 0, seconds: 1}]);
+    expect([told, ended.mock.calls.length]).toEqual([['playlistend', '4 s'], 1]);
+  });
 });
 
 describe.each(['inside', 'beside'])('a start of an <audio-playlist> %s its <audio-player>', (where) => {
@@ -509,7 +528,9 @@ describe.each(['inside', 'beside'])('a start of an <audio-playlist> %s its <audi
     list.entries = entries(3);
     player.seek(1);
     await page.pass(1.06);
-    expect(page.heard()).toEqual([{clip: 3, from: 1, seconds: 1}]);
+    // Told to start before it had anything to prepare, the list sounds as soon as it can, as a stream does, and the timeline goes by it.
+    expect(page.heard()).toEqual([{clip: 3, from: 1, seconds: 1.05}]);
+    expect(player.sessionTransport!.position).toBeCloseTo(player.seconds, 2);
     list.entries = [];
     void start(player, list);
     player.pause();

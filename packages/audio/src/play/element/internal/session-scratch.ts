@@ -38,7 +38,7 @@ export class SessionScratch implements ScratchHost {
 
   hold(): boolean {
     const sounds = this.owner.sounds();
-    if (sounds || !this.owner.session.clock.paused) this.command((session) => session.pause());
+    if (this.runs) this.command((session) => session.pause());
     return sounds;
   }
   seek(seconds: number): void { this.run(() => this.owner.seek(seconds)); }
@@ -48,7 +48,7 @@ export class SessionScratch implements ScratchHost {
   }
   rest(seconds: number): void {
     this.heard = seconds;
-    if (this.owner.session.clock.paused) return;
+    if (!this.runs) return;
     this.command((session) => session.pause());
     this.seek(seconds);
   }
@@ -79,6 +79,9 @@ export class SessionScratch implements ScratchHost {
     this.cancel();
     return this.heard;
   }
+
+  /** The Session plays, or a start of it is under way. */
+  private get runs(): boolean { return this.owner.sounds() || !this.owner.session.clock.paused; }
 
   private command(run: (session: ModuleSession) => Promise<unknown>): void { this.run(() => this.owner.command(run)); }
 

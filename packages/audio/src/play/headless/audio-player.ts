@@ -1,7 +1,7 @@
 import {EventEmitter, AudioDocumentApplicationError, audioSequenceTempoGrid, isAudioDocumentSource, type AudioDocumentSource, type AudioDocumentPlaybackBinding, type AudioDocumentRevision, type AudioDocumentApplicationResult, type AudioPlaybackSourceSnapshot, type AudioDocumentSnapshot, type AudioClip, type Region} from '../../core';
 import {AudioDocumentBinding} from './audio-document-binding';
 import {AudioSequenceEngine, unsupportedTuning} from './sequence-engine';
-import {createWebAudioContext} from '@webmusic/kernel/audio-context';
+import {createWebAudioContext, resumeAudioContext} from '@webmusic/kernel/audio-context';
 import {InsertChain, type Effect} from '@webmusic/kernel/effect';
 import {AudioOutputPort, createConnectionLease, SOURCE_SCHEMAS, SourcePublisher, type ModuleHandle, type ModulePort} from '@webmusic/kernel/module';
 import {TempoClock, type TempoGrid, type TransportClockReader} from '@webmusic/kernel/transport';
@@ -21,11 +21,16 @@ import type {LoadClipFromUrlOptions} from '../../io/load';
 export interface AudioPlayerTransport {
   readonly seconds: number;
   readonly duration: number;
+  /** The length as a Session reads it: `null` while it is unknown, `Infinity` for a live stream. Without it a `duration` of 0 counts as unknown. */
+  readonly durationSeconds?: number | null;
+  /** Asked to play and neither paused nor at the end. */
   readonly playing: boolean;
-  /** Asked to play and silent: its input is still loaded, prepared or started. */
+  /** Asked to play and silent: its input is still loaded, prepared or started, or a stream has no data. The position stands still until then. */
   readonly waiting?: boolean;
   /** Whether nothing is left to play, so that the next start begins anew. */
   readonly ended?: boolean;
+  /** Seconds from a start or a move until it is heard. */
+  readonly startLatencySeconds?: number;
   /** Preparation of the selected input, excluding unrelated speculative prefetch. */
   readonly loading?: boolean;
   readonly loadError?: Error;
@@ -40,6 +45,8 @@ export interface AudioPlayerTransport {
    * which stops it, be it about to play.
    */
   onTrackChange?(notify: (stopped?: boolean) => void): () => void;
+  /** Queue capability: an entry that the queue goes on to by itself can be heard, and starts once what `notify` returns has settled. A Session begins together with it. */
+  onTrackReady?(notify: () => unknown): () => void;
   /** Queue capability: it has no entry, and nothing to play. */
   readonly empty?: boolean;
   /** Play in a scope's AudioContext so the group and its Session share one clock. */
@@ -59,6 +66,8 @@ export interface AudioPlayerTransport {
   setPan?(pan: number): void;
   setPreservesPitch?(preservesPitch: boolean): void;
   preload?(): void | Promise<void>;
+  /** Called inside the user's press when the start comes later: ask the browser for what it grants only there. It starts nothing. */
+  unlock?(): void;
   beginScratch?(): AudioScratchSession | undefined;
   readonly scratching?: boolean;
   /** Source or transport state changed; observers read the accepted snapshot. */
@@ -284,8 +293,24 @@ export class AudioPlayer {
   get seconds(): number { return this.borrowed?.seconds ?? this.engine?.seconds ?? 0; }
   get currentTime(): number { return this.seconds; }
   get duration(): number { return this.borrowed?.duration ?? this.engine?.duration ?? this.selectedClip?.duration ?? 0; }
+  /** The length as a Session reads it: `null` while it is unknown, where {@link duration} is 0, and `Infinity` for a live stream. */
+  get durationSeconds(): number | null {
+    const told = (this.borrowed ?? this.engine)?.durationSeconds;
+    if (told !== undefined) return told;
+    const {duration} = this;
+    return duration > 0 || (!this.borrowed && this.selectedClip && this.timingCapabilities.engine !== 'media') ? duration : null;
+  }
   get progress(): number { return this.duration > 0 ? this.seconds / this.duration : 0; }
   get playing(): boolean { return this.borrowed?.playing ?? this.engine?.playing ?? false; }
+  /** Asked to play and silent: a streamed source without data, or a queue whose entry still loads. The position stands still. */
+  get waiting(): boolean { return (this.borrowed ?? this.engine)?.waiting ?? false; }
+  /** Whether it stands at its end, played to it or put there. */
+  get ended(): boolean {
+    const {duration} = this;
+    return (this.borrowed ?? this.engine)?.ended ?? (!this.playing && duration > 0 && this.seconds >= duration);
+  }
+  /** Seconds from a start or a move until it is heard: nothing for a decoded clip, what the browser needs for a streamed one. */
+  get startLatencySeconds(): number { return (this.borrowed ?? this.engine)?.startLatencySeconds ?? 0; }
   /** Whether the next source is being prepared: by the borrowed transport, or by this player's owner. */
   get loading(): boolean { return this.preparation?.loading === true || (this.borrowed?.loading ?? false); }
   /** The failure of preparing the next source: the owner's, else the borrowed transport's. */
@@ -351,6 +376,8 @@ export class AudioPlayer {
   attachScheduling(binding: SessionSchedulingBinding): ConnectionLease {
     if (this.disposed) throw new Error('AudioPlayer has been disposed');
     if (this.scheduling?.active) throw new Error('AudioPlayer already follows a Session.');
+    // An engine that failed left the schedule by itself.
+    this.scheduling?.release();
     const generation = this.generation;
     const target = this.borrowed ?? this.ensureEngine();
     if (!target?.attachScheduling) throw new Error('The selected transport does not support shared Session scheduling.');
@@ -597,7 +624,12 @@ export class AudioPlayer {
     (this.borrowed ?? this.ensureEngine())?.seek(seconds);
     if (!this.disposed && generation === this.generation) this.publishState();
   }
-  seekFraction(fraction: number): void { this.seek(Math.max(0, Math.min(1, fraction)) * this.duration); }
+  /** Seek to a part of the length, `0…1`. While that is unknown, and in a live stream, there is no such place. */
+  seekFraction(fraction: number): void {
+    const part = Math.max(0, Math.min(1, fraction));
+    if (part > 0 && !(this.duration > 0)) return;
+    this.seek(part * this.duration);
+  }
   scrub(deltaSeconds: number): void { this.seek(this.seconds + deltaSeconds); }
   beginScratch(): AudioScratchSession | undefined {
     if (this.disposed || (!this.borrowed && !this.selectedClip?.hasSamples)) return undefined;
@@ -607,12 +639,34 @@ export class AudioPlayer {
   scratchFor(host: ScratchHost): AudioScratchSession | undefined {
     return this.disposed || this.borrowed || !this.selectedClip?.hasSamples ? undefined : this.ensureEngine()?.scratchFor(host);
   }
+  /**
+   * Call this inside the user's press when the start comes later, after a load
+   * or an analysis: the browser grants sound only there. It asks for the
+   * context and, for what is or will be streamed, for the element; it starts
+   * nothing. What was not granted, the start itself reports.
+   */
+  unlock(): void {
+    if (this.disposed) return;
+    try {
+      this.adoptScope();
+      const target = this.borrowed ?? this.engine;
+      if (target) target.unlock?.();
+      else {
+        void resumeAudioContext(this.audioContext).catch(() => {});
+        // An engine is built with its preparation; the element it will ask for is granted now.
+        if (this.timingCapabilities.engine === 'media') this.options.mediaAdapterFactory?.unlock?.(this.audioContext);
+      }
+    } catch { /* The start finds the same obstacle and says so. */ }
+  }
   async preload(): Promise<void> {
     if (this.disposed) return;
-    const scope = this.options.moduleContext;
-    // A borrowed group plays in the scope's context, whose clock the Session reads.
-    if (this.borrowed?.adoptAudioContext && scope) this.borrowed.adoptAudioContext(scope.audio.prepare() as AudioContext);
+    this.adoptScope();
     await (this.borrowed ?? this.ensureEngine())?.preload?.();
+  }
+  /** A borrowed group plays in the scope's context, whose clock the Session reads. */
+  private adoptScope(): void {
+    const scope = this.options.moduleContext;
+    if (this.borrowed?.adoptAudioContext && scope) this.borrowed.adoptAudioContext(scope.audio.prepare() as AudioContext);
   }
   private requireOwnedTuning(): void {
     if (this.borrowed || this.documentTarget || this.appliedDocument) {

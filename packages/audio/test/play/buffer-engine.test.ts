@@ -395,10 +395,12 @@ describe('BufferEngine natural end', () => {
     await Promise.resolve();
     expect([ended, engine.playing]).toEqual([0, true]);
     expect(started.at(-1)!.offset).toBe(0.25);
+    // A pause in the same turn finds the end, which is told behind it and only once.
     engine.seek(2);
     engine.pause();
+    expect(ended).toBe(0);
     await Promise.resolve();
-    expect([ended, engine.playing, engine.currentTime]).toEqual([0, false, 2]);
+    expect([ended, engine.playing, engine.currentTime]).toEqual([1, false, 2]);
   });
 });
 

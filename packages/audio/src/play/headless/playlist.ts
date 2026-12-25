@@ -23,7 +23,7 @@
 import {EventEmitter, type AudioClip, type AudioFormat} from '../../core';
 import {AudioClipPlayer, type PlayerEngineKind} from './player';
 import type {MediaPlaybackAdapterFactory} from './engines/media-engine';
-import {createWebAudioContext} from '@webmusic/kernel/audio-context';
+import {createWebAudioContext, resumeAudioContext} from '@webmusic/kernel/audio-context';
 import {AudioOutputPort, holdOfflineRender, isOfflineModuleContext} from '@webmusic/kernel/module';
 import {createTickSource, type TickSource} from '@webmusic/kernel/tick';
 
@@ -117,6 +117,10 @@ export class AudioPlaylist {
   private busPort: AudioOutputPort | null = null;
   private currentIndex = -1;
   private wantsPlayback = false;
+  /** The player told to play, until the queue is paused, stopped or moves on. */
+  private started: AudioClipPlayer | null = null;
+  /** The player whose end has been told, until it is moved or started again. */
+  private endTold: AudioClipPlayer | null = null;
   private volume: number;
   private rate: number;
   private disposed = false;
@@ -132,8 +136,11 @@ export class AudioPlaylist {
   private readonly failed = new Set<EntryState>();
   /** The failure its player told last; the start that failed with it does not tell it again. */
   private told: unknown;
-  /** Played to the end of the list, until the next start or move. */
-  private over = false;
+  /** The list was played to its end, until the next start or move: where its last entry came to it, and how long that was. One that failed has come to none. */
+  private playedOut: {readonly end: number; readonly length: number} | null = null;
+  /** The queue goes on to the selected entry by itself, and who keeps time with it has not begun there. */
+  private entering = false;
+  private readonly readyListeners = new Set<() => unknown>();
   /** The ticks of an offline render the queue plays in, while an entry is to come. */
   private renderTicks: TickSource | null = null;
   /** Clip-relative position requested before the selected entry has a player. */
@@ -187,8 +194,7 @@ export class AudioPlaylist {
     const generation = ++this.generation;
     // Changed sources replace their player; removed entries stop the queue.
     this.currentIndex = nextIndex >= 0 ? nextIndex : this.states.length > 0 ? 0 : -1;
-    this.wantsPlayback = resume;
-    this.over = false;
+    this.wantsPlayback = this.entering = resume;
     this.pendingSeek = null;
     this.teardownPlayer();
     if (generation !== this.generation || this.disposed) return;
@@ -260,14 +266,30 @@ export class AudioPlaylist {
    */
   play(when?: number): Promise<void> {
     this.beginPass();
-    this.unlock();
+    // The browser grants sound only in the press itself: ask before anything is loaded, and also when an earlier start still waits for it.
+    if (this.states.length > 0 && !this.playing) this.unlock();
     return this.start(when);
+  }
+
+  /**
+   * Call this inside the user's press when the start comes later: the browser
+   * grants sound only there. It asks for the context and for the elements the
+   * streamed entries will play through, and starts nothing.
+   */
+  unlock(): void {
+    if (this.disposed) return;
+    try {
+      const context = this.ensureContext();
+      void resumeAudioContext(context).catch(() => {});
+      this.player?.unlock();
+      this.options.mediaAdapterFactory?.unlock?.(context);
+    } catch { /* The start finds the same obstacle and says so. */ }
   }
 
   private start(when?: number): Promise<void> {
     if (this.disposed || this.states.length === 0) return Promise.resolve();
     this.wantsPlayback = true;
-    this.over = false;
+    this.playedOut = null;
     if (this.currentIndex < 0) this.currentIndex = 0;
     if (this.playRequest?.generation === this.generation) return this.playRequest.promise;
     let resolve!: () => void;
@@ -313,14 +335,15 @@ export class AudioPlaylist {
   }
 
   /**
-   * Load the selected entry, build its player and warm it without a start: the
-   * preparation a Session runs before a shared one. Where the queue skips, an
+   * Load the selected entry until it can play, without starting it: the
+   * preparation a Session runs before a shared start. Where the queue skips, an
    * entry that cannot be played gives way to the next. Where none can, this
    * rejects with the failure of the selected entry and leaves it selected; the
-   * next request may retry it.
+   * next request may retry it. A list that has played out has nothing to prepare
+   * until it is asked for something again.
    */
   async preload(): Promise<void> {
-    if (this.disposed || this.states.length === 0) return;
+    if (this.disposed || this.states.length === 0 || this.playedOut && !this.following) return;
     if (this.currentIndex < 0) this.currentIndex = 0;
     const {generation} = this, selected = this.states[this.currentIndex]!;
     this.beginPass();
@@ -335,21 +358,23 @@ export class AudioPlaylist {
 
   pause(): void {
     this.generation++;
-    this.wantsPlayback = false;
+    this.wantsPlayback = this.entering = false;
+    this.started = null;
     this.player?.pause();
     this.notify();
   }
 
   stop(): void {
     this.generation++;
-    this.wantsPlayback = this.over = false;
-    this.pendingSeek = null;
+    this.wantsPlayback = this.entering = false;
+    this.started = this.endTold = this.playedOut = this.pendingSeek = null;
     this.player?.stop();
     this.notify();
   }
 
+  /** Pause while it plays or waits to be heard, which gives a start up; play otherwise. */
   async toggle(): Promise<void> {
-    if (this.playing) this.pause();
+    if (this.playing || this.waiting) this.pause();
     else await this.play();
   }
 
@@ -376,9 +401,11 @@ export class AudioPlaylist {
     await this.goTo(index, {wrap: false});
   }
 
+  /** Move within the selected entry. Behind the end of a list that has played out there is nothing to go to: it goes on from an earlier place of its last entry only. */
   seek(seconds: number): void {
     if (this.disposed || this.currentIndex < 0) return;
-    this.over = false;
+    if (this.playedOut && !this.following && seconds >= this.playedOut.end) return;
+    this.endTold = this.playedOut = null;
     if (this.player) this.player.seek(seconds);
     else this.pendingSeek = {seconds};
     this.notify();
@@ -386,9 +413,11 @@ export class AudioPlaylist {
 
   seekFraction(fraction: number): void {
     if (this.disposed || this.currentIndex < 0) return;
-    this.over = false;
+    const {duration} = this, at = Math.max(0, Math.min(1, fraction));
+    if (!this.player && duration > 0) { this.seek(at * duration); return; }
+    this.endTold = this.playedOut = null;
     if (this.player) this.player.seekFraction(fraction);
-    else this.pendingSeek = {fraction: Math.max(0, Math.min(1, fraction))};
+    else this.pendingSeek = {fraction: at};
     this.notify();
   }
 
@@ -425,13 +454,15 @@ export class AudioPlaylist {
 
   // --- getters ---
 
+  /** The selected entry plays, or has come to its end and the browser is about to say so: the queue goes on with that. */
   get playing(): boolean {
-    return this.player?.playing ?? false;
+    const {player} = this;
+    return player !== null && (player.playing || this.wantsPlayback && this.started === player && player.ended);
   }
 
-  /** Asked to play and silent: an entry is still loaded, prepared or started. */
+  /** Asked to play and silent: an entry is still loaded, prepared or started, or its stream has run out of data. */
   get waiting(): boolean {
-    return this.wantsPlayback && !this.playing;
+    return this.wantsPlayback && !(this.playing && !this.player!.waiting);
   }
 
   /**
@@ -440,8 +471,17 @@ export class AudioPlaylist {
    * again. A list that loops never ends.
    */
   get ended(): boolean {
-    return !this.playing && !this.following && (this.over || this.duration > 0 && this.seconds >= this.duration);
+    if (this.player?.playing || this.following) return false;
+    return this.playedOut !== null || (this.player ? this.player.ended : this.duration > 0 && this.seconds >= this.duration);
   }
+
+  /** The selected entry's length as a Session reads it: `null` while it is unknown, `Infinity` for a live stream. */
+  get durationSeconds(): number | null {
+    return this.player ? this.player.durationSeconds : this.duration > 0 ? this.duration : null;
+  }
+
+  /** Seconds from a start or a move until the selected entry is heard. */
+  get startLatencySeconds(): number { return this.player?.startLatencySeconds ?? 0; }
 
   get seconds(): number {
     if (this.player) return this.player.seconds;
@@ -451,7 +491,7 @@ export class AudioPlaylist {
   }
 
   get duration(): number {
-    return this.player?.duration ?? this.states[this.currentIndex]?.clip?.duration ?? 0;
+    return this.player?.duration ?? (this.playedOut?.length || this.states[this.currentIndex]?.clip?.duration) ?? 0;
   }
 
   get progress(): number {
@@ -483,6 +523,13 @@ export class AudioPlaylist {
     const off = this.on('trackchange', tell);
     this.selectionObservers.add(tell);
     return () => { off(); this.selectionObservers.delete(tell); };
+  }
+
+  /** Queue capability for a borrowing player: an entry that the queue goes on to by itself can be heard, and starts once what `notify` returns has settled. */
+  onTrackReady(notify: () => unknown): () => void {
+    if (this.disposed) return () => {};
+    this.readyListeners.add(notify);
+    return () => { this.readyListeners.delete(notify); };
   }
 
   /** Observe existing queue state without creating another player or timer. */
@@ -526,6 +573,7 @@ export class AudioPlaylist {
     this.notify();
     this.subscribers.clear();
     this.selectionObservers.clear();
+    this.readyListeners.clear();
     this.emitter.removeAllListeners();
     if (this.context && this.ownsContext) {
       try {
@@ -565,15 +613,6 @@ export class AudioPlaylist {
     return this.context;
   }
 
-  /** A browser may grant sound only in the user's press, and an entry can take longer than that to load. */
-  private unlock(): void {
-    if (this.disposed || this.states.length === 0) return;
-    try {
-      const context = this.ensureContext();
-      if (context.state === 'suspended') void context.resume().catch(() => {});
-    } catch { /* The start meets the same obstacle and tells it. */ }
-  }
-
   /**
    * An offline render runs ahead of all that the page hears of, the end of an
    * entry included. So the queue looks for that end at the render's own ticks
@@ -592,7 +631,7 @@ export class AudioPlaylist {
     this.renderTicks ??= createTickSource({context});
     this.renderTicks.start(() => {
       const {player} = this;
-      if (player && this.playRequest?.generation !== this.generation && player.seconds >= player.duration) void this.onTrackEnd();
+      if (player && this.playRequest?.generation !== this.generation && player.seconds >= player.duration) void this.onTrackEnd(player);
     });
   }
 
@@ -660,7 +699,10 @@ export class AudioPlaylist {
       const player = await this.findPlayer();
       if (!this.isCurrentPlayback(generation)) return;
       // Left at its end, an entry has nothing more to play, and the next one takes the start.
-      if (player && this.following && player.duration > 0 && player.seconds >= player.duration) return this.onTrackEnd(when);
+      if (player?.ended && this.following) {
+        if (this.endTold !== player && !this.tellTrackEnd(player, generation)) return;
+        return this.advance(when);
+      }
       // The first entry that can be played takes the start: at `when`, or now once that has passed.
       if (player && await this.startPlayer(player, generation, when)) return;
       if (!this.isCurrentPlayback(generation)) return;
@@ -693,6 +735,7 @@ export class AudioPlaylist {
 
   private selectNext(): void {
     this.currentIndex = (this.currentIndex + 1) % this.states.length;
+    this.entering = this.wantsPlayback;
     this.pendingSeek = null;
     this.notify();
   }
@@ -700,6 +743,7 @@ export class AudioPlaylist {
   /** Come to rest at the selected entry; the next play request starts from there. */
   private rest(): void {
     this.wantsPlayback = false;
+    this.started = null;
     this.notify();
   }
 
@@ -767,6 +811,9 @@ export class AudioPlaylist {
         });
         this.installPlayer(player);
       }
+      // It may take long until a stream has data: its entry is told meanwhile.
+      if (player!.timingCapabilities.engine === 'media') this.announce(state);
+      if (!isSelected() || this.player !== player) return undefined;
       // What a browser refuses to play it refuses here, so that no listener and no Session counts on the entry.
       if (context.state !== 'closed') await player!.preload();
     } catch (error) {
@@ -778,17 +825,24 @@ export class AudioPlaylist {
       return undefined;
     }
     if (!isSelected() || this.player !== player) return undefined;
-    const {announced} = this;
-    this.announced = this.player;
-    if (announced !== player && announced !== state) this.emit('trackchange', {id: state.entry.id, index: this.currentIndex, entry: state.entry});
+    this.announce(state);
     return isSelected() ? player : undefined;
+  }
+
+  /** Tell that the entry is current, once for each player that it gets. One that was selected at rest is known, and only whoever plays the queue hears that it is made ready. */
+  private announce(state: EntryState): void {
+    const {announced} = this;
+    if (announced === this.player) return;
+    this.announced = this.player;
+    if (announced === state) this.notify(this.selectionObservers);
+    else this.emit('trackchange', {id: state.entry.id, index: this.currentIndex, entry: state.entry});
   }
 
   private installPlayer(player: AudioClipPlayer): void {
     this.player = player;
     this.playerOff = [
       player.on('timeupdate', (data) => this.emit('timeupdate', data)),
-      player.on('end', () => { if (!this.renderTicks?.running) void this.onTrackEnd(); }),
+      player.on('end', () => { if (!this.renderTicks?.running) void this.onTrackEnd(player); }),
       player.on('error', (error) => this.onPlayerError(player, error)),
     ];
     const {pendingSeek} = this;
@@ -802,9 +856,11 @@ export class AudioPlaylist {
   private async startPlayer(player: AudioClipPlayer, generation: number, when?: number): Promise<boolean> {
     const state = this.states[this.currentIndex]!;
     this.told = undefined;
+    this.started = player;
+    this.endTold = null;
     let failure: {error: unknown} | undefined;
     try {
-      await player.play(when);
+      if (await this.enter(player, generation)) await player.play(when);
       // A processor that dies while it is started tells that, and the start ends without a word.
       if (this.told && !player.playing) failure = {error: this.told};
     } catch (error) {
@@ -824,6 +880,15 @@ export class AudioPlaylist {
     this.report(error);
     if (isCurrent && refused) this.rest();
     return refused;
+  }
+
+  /** Who keeps time with the queue begins together with an entry that it goes on to, now that this can be heard. False when that took the start over. */
+  private async enter(player: AudioClipPlayer, generation: number): Promise<boolean> {
+    if (!this.entering) return true;
+    this.entering = false;
+    // One observer cannot break queue state.
+    await Promise.allSettled([...this.readyListeners].map(async (notify) => notify()));
+    return this.player === player && this.isCurrentPlayback(generation);
   }
 
   /** What is refused to every entry is the fault of none: a start without a press, or in a context that was closed. */
@@ -872,7 +937,7 @@ export class AudioPlaylist {
     }
     this.playerOff = [];
     const player = this.player;
-    this.player = this.announced = null;
+    this.player = this.announced = this.started = this.endTold = this.playedOut = null;
     if (!player) return;
     try {
       player.dispose();
@@ -883,13 +948,21 @@ export class AudioPlaylist {
     }
   }
 
-  /** The selected entry is over; the next one starts at `when`, or now. */
-  private async onTrackEnd(when?: number): Promise<void> {
-    const generation = this.generation;
+  /** The selected entry was played to its end, and the next one follows. */
+  private async onTrackEnd(player: AudioClipPlayer): Promise<void> {
+    // The end may come behind the pause that found it: then the next start goes on from there, unless the list is over.
+    const {generation} = this, running = this.started === player;
+    if (!this.tellTrackEnd(player, generation)) return;
+    if (running || !this.wantsPlayback && !this.following && player.ended) await this.advance();
+  }
+
+  /** Tell that the selected entry is over. False when somebody who heard of it has moved, paused or changed the queue. */
+  private tellTrackEnd(player: AudioClipPlayer, generation: number): boolean {
     const state = this.states[this.currentIndex];
+    this.endTold = player;
     this.failed.clear();
     if (state) this.emit('trackend', {id: state.entry.id, index: this.currentIndex});
-    if (this.isCurrentPlayback(generation) && this.states[this.currentIndex] === state) await this.advance(when);
+    return !this.disposed && generation === this.generation && this.states[this.currentIndex] === state;
   }
 
   /** Auto-advance after an end or a failure: next entry, list loop, or stop. */
@@ -900,8 +973,10 @@ export class AudioPlaylist {
     this.generation++;
     this.wantsPlayback = false;
     this.pendingSeek = null;
+    // A Session may go on behind this end, and still asks where it was.
+    const {seconds = 0, duration = 0} = this.player ?? {}, failed = this.states[this.currentIndex]?.status === 'error';
     this.teardownPlayer();
-    this.over = true;
+    this.playedOut = {end: failed ? Infinity : seconds, length: Number.isFinite(duration) ? Math.max(seconds, duration) : seconds};
     this.emit('playlistend', undefined);
   }
 
@@ -921,8 +996,7 @@ export class AudioPlaylist {
     const resume = this.wantsPlayback || this.playing;
     const generation = ++this.generation;
     this.currentIndex = target;
-    this.wantsPlayback = resume;
-    this.over = false;
+    this.wantsPlayback = this.entering = resume;
     this.pendingSeek = null;
     this.teardownPlayer();
     if (generation !== this.generation || this.disposed) return;

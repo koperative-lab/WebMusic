@@ -187,6 +187,22 @@ selected entry, so speculative prefetch does not turn a ready session into loadi
 Applications own cancellation, late results and errors for external preparation,
 and clear their flags when the current operation settles or is released.
 
+Loading a source and waiting for sound are two states. `waiting` and
+`webaudio:waitingchange` say that playback was asked for and is not heard: something
+is still prepared, the browser has not granted sound, or a stream has run out of
+data. `playing` says that the position moves. The transport of `<audio-player>` and
+`<audio-playlist>` offers Pause from the press on, as `<score-player>`'s does, so a
+second press gives the start up. A wait of more than 0.25 s shows the shared
+loading animation and `aria-busy`; an ordinary start must not flicker. A start that
+the browser refuses offers Play again after 2 s, because only a press can grant it.
+
+A stream is not a slower clip. Its length may be unknown (`null`, never 0) or live,
+only a known length bounds its position, and it ends when it says so. The player of
+a Session [follows it](SHARED-CLOCK-INJECTION.md#waiting-streams-and-ends) and never
+moves it for drift. It waits while its context is stopped, where a media element by
+itself plays on unheard. Each start that reaches its end reports `end` once, whichever
+engine plays it, and whether the browser or the Session finds the end first.
+
 AudioMixer owns mix state. `snapshot()` returns immutable master/member values,
 solo identity and effective gains; `change` invalidates that readback. Elements
 retain presentation subscriptions, not duplicate volume/mute/solo maps. Multiple
