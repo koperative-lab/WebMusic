@@ -273,9 +273,10 @@ press Enter on it, to learn its control; Delete removes the mapping.
 `mountTooltips(document)` names the icon button the pointer rests on in a
 small ink box beside the pointer, at once, in place of the platform's delayed
 `title` tooltip. Only an element that shows no words is named — its `title`,
-or a control's `aria-label`; text, cards and components get no box, and
-neither does an element marked `data-value-tag`, such as a drawn control's
-handle, which shows its own value beside it. It serves
+or a control's `aria-label`; text, cards and components get no box. Neither
+does a field that shows its value, a dial whose whole `caption` is printed under
+it, or an element marked `data-value-tag`, such as a drawn control's handle,
+which shows its own value beside it. It serves
 the whole document — every component's icon buttons, including those inside
 open shadow roots — so a page mounts it once. In help mode an element's
 `aria-description` joins its name, whether or not it shows text.
@@ -294,7 +295,7 @@ tooltips.dispose();
 
 Keyboard focus shows the box under the focused control, and moves it with the
 focus from one control of a component to the next; a press hides it until the
-pointer leaves; touch shows none.
+pointer leaves or a key is pressed; touch shows none.
 
 | Member | Contract |
 | --- | --- |

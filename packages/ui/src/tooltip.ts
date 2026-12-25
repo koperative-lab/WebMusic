@@ -74,8 +74,16 @@ function isControl(element: HTMLElement): boolean {
 
 /** The text an element shows, without the parts it hides from everyone. */
 function shownText(element: HTMLElement): string {
+  // A field shows its value.
+  if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA') return squash((element as HTMLInputElement).value);
   const text = (element as {innerText?: string}).innerText;
   return squash(typeof text === 'string' ? text : element.textContent);
+}
+
+/** The name printed under a dial, unless it is cut off there. */
+function printedName(element: HTMLElement): boolean {
+  const caption = [...element.parentElement?.children ?? []].find((node) => node.classList.contains('wui-control__caption'));
+  return !!caption && caption.scrollWidth <= caption.clientWidth + 1;
 }
 
 /** Text that names something: a letter or digit, not an icon glyph such as × or ▶. */
@@ -85,14 +93,15 @@ const WORDS = /[\p{L}\p{N}]/u;
  * What a tooltip would show for `element`, or undefined when it has nothing
  * to add. Only an element that shows no words of its own — an icon button —
  * is named: its `title`, or the `aria-label` of a control. Anything that
- * shows text (a card, a tab, a chip, a component) already says what it is,
- * and so does an element marked `data-value-tag`, whose presenter shows its
- * value beside it while it is pointed at. In help mode an element with an `aria-description` is described, with its
+ * shows text (a card, a tab, a chip, a field with its value, a component)
+ * already says what it is, and so does a dial with its name printed under it,
+ * and an element marked `data-value-tag`, whose presenter shows its value
+ * beside it while it is pointed at. In help mode an element with an `aria-description` is described, with its
  * name above, whether or not it shows text.
  */
 export function tooltipContent(element: HTMLElement, help = false, title = element.getAttribute('title')): TooltipContent | undefined {
   // A handle that shows its own value beside it while it is pointed at (a drawn control's, DEC-177) needs no box.
-  if (!help && element.hasAttribute('data-value-tag')) return undefined;
+  if (!help && (element.hasAttribute('data-value-tag') || printedName(element))) return undefined;
   const label = squash(element.getAttribute('aria-label'));
   const description = help ? squash(element.getAttribute('aria-description')) : '';
   const shown = shownText(element);
@@ -124,9 +133,11 @@ class Tooltips {
   private readonly trees = new Map<ShadowRoot, AbortController>();
   private readonly told = new WeakSet<Event>();
   private shown?: Shown;
-  /** Pressed: no box for it until the pointer leaves it. */
+  /** Pressed: no box for it until the pointer leaves it, nor for the focus the press gives it. */
   private quiet?: HTMLElement;
   private pointer = {x: 0, y: 0};
+  /** What the pointer was over last: a move inside a shadow tree is told by nothing else. */
+  private under?: EventTarget;
   help = false;
   handles = 0;
 
@@ -154,14 +165,18 @@ class Tooltips {
     listen(document, 'pointerover', (event) => this.over(event as PointerEvent));
     listen(document, 'pointermove', (event) => this.move(event as PointerEvent));
     listen(document, 'pointerout', (event) => { if (!(event as PointerEvent).relatedTarget) this.leave(); });
-    listen(document, 'pointerdown', () => { if (this.shown) { this.quiet = this.shown.element; this.hide(); } });
+    listen(document, 'pointerdown', (event) => { this.quiet = this.resolve(event.composedPath())?.element; this.hide(); });
     listen(document, 'focusin', (event) => this.focus(event));
     // The document hears that the focus leaves the outermost tree, and with it all those inside.
     listen(document, 'focusout', () => { this.blur(); this.leaveTrees(); });
-    listen(document, 'keydown', (event) => { if ((event as KeyboardEvent).key === 'Escape') this.hide(); });
+    listen(document, 'keydown', (event) => { this.quiet = undefined; if ((event as KeyboardEvent).key === 'Escape') this.hide(); });
     listen(document, 'scroll', () => { if (this.shown?.byPointer) this.hide(); });
     const view = document.defaultView;
     if (view) listen(view, 'blur', () => this.hide());
+    // The focus may stand in a shadow tree already.
+    const roots: ShadowRoot[] = [];
+    for (let root = document.activeElement?.shadowRoot; root; root = root.activeElement?.shadowRoot) roots.push(root);
+    this.enterTrees(roots);
   }
 
   private resolve(path: readonly EventTarget[]): {element: HTMLElement; content: TooltipContent} | undefined {
@@ -176,6 +191,7 @@ class Tooltips {
   }
 
   private over(event: PointerEvent): void {
+    this.under = event.composedPath()[0];
     if (event.pointerType === 'touch') { this.hide(); return; }
     this.pointer = {x: event.clientX, y: event.clientY};
     const found = this.resolve(event.composedPath());
@@ -186,6 +202,8 @@ class Tooltips {
   }
 
   private move(event: PointerEvent): void {
+    // From one control of a shadow tree to the next, the document hears of the moves alone.
+    if (event.composedPath()[0] !== this.under) { this.over(event); return; }
     if (!this.shown?.byPointer) return;
     if (!this.shown.element.isConnected) { this.hide(); return; }
     this.pointer = {x: event.clientX, y: event.clientY};
@@ -193,7 +211,7 @@ class Tooltips {
   }
 
   private leave(): void {
-    this.quiet = undefined;
+    this.quiet = this.under = undefined;
     if (this.shown?.byPointer) this.hide();
   }
 
@@ -227,7 +245,7 @@ class Tooltips {
     try { visible = !!target?.matches(':focus-visible'); } catch { visible = false; }
     if (!visible) return;
     const found = this.resolve(path);
-    if (found && found.element === target) this.show(found.element, found.content, false);
+    if (found && found.element === target && target !== this.quiet) this.show(found.element, found.content, false);
     else this.blur();
   };
 
@@ -302,7 +320,8 @@ class Tooltips {
       y = this.pointer.y + OFFSET.y;
       if (y + box.height > height - EDGE) y = this.pointer.y - box.height - EDGE;
     } else {
-      const anchor = shown.element.getBoundingClientRect();
+      // Under all of a dial, whose value stands below the knob that has the focus.
+      const anchor = (shown.element.closest('.wui-control--dial') ?? shown.element).getBoundingClientRect();
       x = anchor.left;
       y = anchor.bottom + 4;
       if (y + box.height > height - EDGE) y = anchor.top - box.height - 4;

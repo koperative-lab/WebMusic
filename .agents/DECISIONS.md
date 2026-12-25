@@ -3949,12 +3949,14 @@ purpose into each menu tab's title, where it could only be read slowly.
   pointer, in an ink box (`--wm-foreground` fill, `--wm-accent-foreground`
   mono text, square, no shadow) just below and right of the pointer, shown at
   once and following it, in the top layer above modal cards. Keyboard focus
-  shows the same box under the focused control. It reaches open shadow roots,
-  so it serves every component on the page without each drawing its own.
+  shows the same box under the focused control, under all of a dial; a focus
+  that a press gives shows none. It reaches open shadow roots, and goes with the
+  pointer and the focus from control to control inside one, so it serves every component on the page without each drawing its own.
 - Only an element that shows no words (no letter or digit) is named: its
   `title`, or the `aria-label` of a control (button, link, tab, slider and the
   like) — every icon button. A card, a tab, a chip, a readout or a component
-  shows its own text and gets no box. While a box is shown, the element's
+  shows its own text and gets no box; nor does a field that shows its value, or
+  a dial with its whole name printed under it. While a box is shown, the element's
   `title` waits beside it, so the platform's tooltip never follows; an icon
   control whose title was its only name keeps that name meanwhile.
 - Help mode is one per document (`setHelp`, `help: true`). In it, an element's

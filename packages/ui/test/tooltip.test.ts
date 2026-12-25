@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {mountTooltips, tooltipContent, type TooltipHandle} from '../src/controls';
+import {mountDial, mountNumber, mountTooltips, tooltipContent, type TooltipHandle} from '../src/controls';
 
 let handles: TooltipHandle[] = [];
 afterEach(() => {
@@ -75,6 +75,21 @@ describe('tooltipContent', () => {
     handle.dataset.valueTag = '';
     expect(tooltipContent(handle)).toBeUndefined();
     expect(tooltipContent(handle, true)).toEqual({name: 'Point 2 of 3', description: 'Drag to move the point'});
+  });
+
+  it('leaves out a field that shows its value and a dial whose name is printed under it, unless that is cut off', () => {
+    const host = () => document.body.appendChild(document.createElement('div')), range = {snapshot: () => ({value: 40, min: 0, max: 127}), setValue: () => {}};
+    const number = mountNumber(host(), range, {label: 'Start frame'});
+    expect(tooltipContent(number.element.querySelector('input')!)).toBeUndefined();
+    const plain = mountDial(host(), range, {label: 'Cutoff'}), printed = mountDial(host(), range, {label: 'Cutoff', caption: 'Cutoff'});
+    const knob = (dial: typeof plain) => dial.element.querySelector<HTMLElement>('[role="slider"]')!;
+    expect([tooltipContent(knob(plain))?.name, tooltipContent(knob(printed))]).toEqual(['Cutoff', undefined]);
+    knob(printed).setAttribute('aria-description', 'Turns the filter');
+    expect(tooltipContent(knob(printed), true)).toEqual({name: 'Cutoff', description: 'Turns the filter'});
+    const caption = printed.element.querySelector('.wui-control__caption')!;
+    Object.defineProperties(caption, {scrollWidth: {value: 90}, clientWidth: {value: 40}});
+    expect(tooltipContent(knob(printed))?.name).toBe('Cutoff');
+    for (const each of [number, plain, printed]) each.destroy();
   });
 
   it('adds the description only in help mode, naming even a control that shows its name', () => {
@@ -158,6 +173,50 @@ describe('mountTooltips', () => {
     handles.pop()!.dispose();
     second.focus();
     expect(box()).toBeNull();
+    spy.mockRestore();
+  });
+
+  it('follows the pointer from control to control inside a shadow tree, which only its moves tell of', () => {
+    mount();
+    const shadow = document.body.appendChild(document.createElement('div')).attachShadow({mode: 'open'});
+    const cell = shadow.appendChild(document.createElement('span')), first = iconButton('First'), second = iconButton('Second');
+    shadow.append(first, second);
+    const move = (target: Element, type = 'pointermove') => target.dispatchEvent(new PointerEvent(type, {bubbles: true, composed: true, clientX: 20, clientY: 30, pointerType: 'mouse'}));
+    hover(cell);
+    expect(shownName()).toBeUndefined();
+    const seen = [first, second, cell, second].map((target) => { move(target); return shownName(); });
+    expect(seen).toEqual(['First', 'Second', undefined, 'Second']);
+    move(second, 'pointerdown');
+    expect([move(second), shownName()]).toEqual([true, undefined]);
+    move(first);
+    expect(shownName()).toBe('First');
+  });
+
+  it('shows no name for the focus a press gives, as Chromium shows that of a slider, and shows it for the keyboard', () => {
+    const matches = Element.prototype.matches;
+    const spy = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) { return selector === ':focus-visible' ? this === document.activeElement : matches.call(this, selector); });
+    mount();
+    const button = iconButton('Level'), other = iconButton('Pan');
+    button.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, composed: true}));
+    button.focus();
+    expect(shownName()).toBeUndefined();
+    button.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', bubbles: true}));
+    other.focus();
+    expect(shownName()).toBe('Pan');
+    button.focus();
+    expect(shownName()).toBe('Level');
+    spy.mockRestore();
+  });
+
+  it('hears of a focus that stood in a shadow tree before it was mounted', () => {
+    const matches = Element.prototype.matches;
+    const spy = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) { return selector === ':focus-visible' || matches.call(this, selector); });
+    const shadow = document.body.appendChild(document.createElement('div')).attachShadow({mode: 'open'}), first = iconButton('First'), second = iconButton('Second');
+    shadow.append(first, second);
+    first.focus();
+    mount();
+    second.focus();
+    expect(shownName()).toBe('Second');
     spy.mockRestore();
   });
 

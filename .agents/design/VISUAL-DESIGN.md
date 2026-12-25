@@ -236,7 +236,8 @@ language (DEC-177):
   moment the pointer rests on an icon: an ink box with on-ink mono text, square
   and without shadow, just below and right of the pointer, following it; under
   the control for keyboard focus. Never on touch. Only what shows no text gets
-  a box: cards, tabs, chips, readouts and components already say what they are,
+  a box: cards, tabs, chips, readouts, fields with a value, dials with a printed
+  name and components already say what they are,
   so give them no `title` that repeats or expands their text.
 - Help is a pressed-state `?` icon at the right end of an application's menu.
   While it is on, the box adds the hovered element's `aria-description`, in the
