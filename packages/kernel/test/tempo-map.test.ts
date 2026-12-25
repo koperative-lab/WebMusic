@@ -2,13 +2,14 @@
 // and grid lines through tempo and meter changes, and the beats a Session
 // sends, a timer's ticks and a quantized message staying on them.
 import {afterEach, describe, expect, it} from 'vitest';
-import {MUSICAL_TIME, ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, createMusicalTimeSource, parseMessage, parseModuleProject, type Message, type NoteEvent} from '../src/module';
+import {MUSICAL_TIME, ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, createMusicalTimeSource, nextTempoPlace, parseMessage, parseModuleProject, type Message, type NoteEvent} from '../src/module';
 import {Quantizer, SessionControl} from '../src/message';
 import {SessionTransport} from '../src/session';
-import {TempoMap, barsBeatsTicksAt, createMusicalTempo} from '../src/transport';
+import {TempoMap, barsBeatsTicksAt, createMusicalTempo, type TempoMapInit} from '../src/transport';
 import {createSequence} from '../src/sequence';
 import {createKernelPlugins} from './kernel-plugins';
 import {FakeContext} from './processor-fakes';
+import {endRigs, hundredths, sessionRig} from './session-rig';
 
 const runtimes: ModuleProjectRuntime[] = [];
 afterEach(() => { for (const runtime of runtimes.splice(0)) runtime.dispose(); });
@@ -47,6 +48,62 @@ describe('a tempo map (DEC-143)', () => {
     const map = new TempoMap(tempo, {changes: [{at: 2, bpm: 60, beatsPerBar: 3, beatUnit: 8}]});
     expect(map.barsBeatsTicksAt(2.4999)).toEqual({bar: 2, beat: 1, tick: 239});
     expect(map.barsBeatsTicksAt(2.5)).toEqual({bar: 2, beat: 2, tick: 0});
+  });
+});
+
+describe('the Session\'s tempo parameter follows its tempo map', () => {
+  afterEach(endRigs);
+  const changes = [{at: 1, bpm: 60}, {at: 3, bpm: 90}];
+
+  it.each(['ahead', 'due'] as const)('shows the tempo in force as playback comes to it, through a loop, a seek and a pause: a clock that calls %s', async clock => {
+    const rig = await sessionRig({clock, tempo: {changes}});
+    const tempo = rig.runtime.getModule('session')!.params!.get('tempo')!, seen: string[] = [];
+    let last = tempo.snapshot.baseValue;
+    tempo.subscribe(({baseValue}) => { if (baseValue !== last) seen.push(`${last = baseValue}@${hundredths(rig.now())}`); });
+    /** What was shown since, each within the 50 ms that the clock is ahead. */
+    const shown = (...expected: [number, number][]) => {
+      expect(seen.map(item => Number(item.split('@')[0]))).toEqual(expected.map(([bpm]) => bpm));
+      seen.splice(0).forEach((item, index) => expect(Math.abs(Number(item.split('@')[1]) - expected[index]![1]), item).toBeLessThanOrEqual(0.07));
+    };
+    await rig.play();
+    await rig.run(4);
+    shown([60, 1], [90, 3]);
+    await rig.session.seek(0.5);
+    await rig.run(4.1);
+    shown([120, 4]);
+    await rig.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await rig.session.seek(0);
+    await rig.play();
+    await rig.run(4.5);
+    shown([60, 1], [120, 2], [60, 3], [120, 4]);
+    await rig.session.pause();
+    await rig.run(8);
+    shown();
+    expect(rig.errors).toEqual([]);
+  });
+
+  it('sets the first tempo and shows the one that is played, with the changes after it kept', async () => {
+    const rig = await sessionRig({tempo: {changes: [{at: 1, bpm: 60}]}});
+    const tempo = rig.runtime.getModule('session')!.params!.get('tempo')!;
+    await rig.play();
+    await rig.run(1.5);
+    tempo.setBaseValue(100);
+    await rig.step(0.005);
+    expect(tempo.snapshot.baseValue).toBe(60);
+    await rig.session.seek(0);
+    expect(tempo.snapshot.baseValue).toBe(100);
+  });
+
+  it('schedules nothing for a tempo that stays as it is', () => {
+    const at = (changes: TempoMapInit['changes'], loop = false) => nextTempoPlace({
+      playing: () => true, position: () => 2, timeAt: position => position - 2, tempo: () => createMusicalTempo({bpm: 120}),
+      map: () => new TempoMap(createMusicalTempo({bpm: 120}), {changes}),
+      passes: () => [{iteration: 0, referenceStart: 0, positionStart: 2, referenceEnd: loop ? 1 : Infinity, positionEnd: loop ? 3 : Infinity, rate: 1},
+        ...(loop ? [{iteration: 1, referenceStart: 1, positionStart: 1.5, referenceEnd: 2.5, positionEnd: 3, rate: 1}] : [])],
+    }, 0);
+    expect([at([]), at([{at: 1, bpm: 60}]), at([{at: 1, bpm: 60}], true)]).toEqual([undefined, undefined, undefined]);
+    expect(at([{at: 2.5, bpm: 60}])).toMatchObject({position: 2.5, time: 0.5});
+    expect(at([{at: 1.8, bpm: 60}], true)).toMatchObject({position: 1.5, time: 1, jump: true});
   });
 });
 

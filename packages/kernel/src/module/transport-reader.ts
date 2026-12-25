@@ -635,6 +635,21 @@ export class GridReader<Line extends PlaceAhead = GridLine> {
   }
 }
 
+/**
+ * Where playback next comes to another tempo or meter: a change of the map, or
+ * the jump of a loop that has one, which goes back before it. With `after`, a
+ * place found before, the one that follows it. Undefined while the transport
+ * stands, and where the tempo stays as it is.
+ */
+export function nextTempoPlace(source: GridTime, now: number, after?: PlaceAhead): PlaceAhead | undefined {
+  const {changes} = tempoMapOf(source);
+  if (!changes.length) return undefined;
+  const later = (position: number) => { const change = changes.find(({at}) => at > position + SAME_PLACE); return change && {position: change.at}; };
+  const place = nextPlace(after ? passesFrom(source, now, after) : transportPasses(source, now), later, {from: after?.position, jumps: true});
+  // A loop with no change in it stays at one tempo from its first jump on, and playback came to any before it already.
+  return place?.jump && !((later(place.position)?.position ?? Infinity) < place.pass.positionEnd - SAME_PLACE) ? undefined : place;
+}
+
 /** How far ahead of its time a clock says that it calls; none, for one that says nothing. */
 export const lookaheadOf = (clock: MessageClock): number => clock.lookahead ?? 0;
 

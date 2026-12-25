@@ -26,7 +26,7 @@ import {isGivenSaved, sentWhileOpening} from '../module/opening';
 import {atomsOf, bang, intMessage, type Atom, type Message} from '../module/message';
 import {ParamHandle, ParamSurface} from '../module/parameter';
 import type {MusicalTimeSource} from '../module/musical-time';
-import {GridReader, SAME_MOMENT, transportPasses, type GridLine, type PlaceAhead} from '../module/transport-reader';
+import {GridReader, SAME_MOMENT, TRANSPORT_LATE_LIMIT, nextTempoPlace, tempoMapOf, transportPasses, type GridLine, type PlaceAhead} from '../module/transport-reader';
 import {musicalTimeOf} from './session-time';
 import {TimedCommands, playsBy, type TimedCommand} from './timed-commands';
 
@@ -94,7 +94,10 @@ export class SessionControl extends GraphModule {
     end: this.output('end', 'bang when the Session reaches its end'),
     loop: this.output('loop', 'bang when a loop pass begins again'),
   };
-  /** `tempo` (bpm), `playing` (0 or 1) and `rate` (1 as written, 0.25 to 4). Turning one changes the Session. */
+  /**
+   * `tempo` (bpm), `playing` (0 or 1) and `rate` (1 as written, 0.25 to 4). Turning one changes the Session. `tempo`
+   * shows the tempo in force where playback is, and sets the first one: the changes after it stay.
+   */
   readonly params: ParamSurface;
   readonly #session?: ModuleSession;
   readonly #tempo: ParamHandle;
@@ -111,6 +114,8 @@ export class SessionControl extends GraphModule {
   readonly #steps?: GridReader<PlaceAhead & Partial<GridLine>>;
   /** What takes back the event scheduled next. */
   #cancel?: () => void;
+  /** What takes back the look at the tempo where playback comes to another one. */
+  #cancelTempo?: () => void;
   /** The beat sent last. */
   #sent?: PlaceAhead & Partial<GridLine>;
   readonly #commands = new TimedCommands(this.clock);
@@ -124,7 +129,13 @@ export class SessionControl extends GraphModule {
     }
     // A project holds its tempo and its rate for the Session itself: what a dial of either was saved with commands nothing.
     this.#tempo = new ParamHandle({id: 'tempo', label: 'Tempo', unit: 'bpm', range: {...SESSION_CONTROL_TEMPO}, defaultValue: 120, step: 1},
-      {baseValue: this.#clampTempo(this.#musicalTempo().bpm), apply: bpm => { if (!this.#syncing && !isGivenSaved()) this.setTempo(bpm); }});
+      {baseValue: this.#clampTempo(this.#musicalTempo().bpm), apply: bpm => {
+        if (this.#syncing || isGivenSaved()) return;
+        this.setTempo(bpm);
+        // The first tempo is the one set: past a change of the map the music keeps that one's, and it is the one shown.
+        const goOn = following() ?? (work => work());
+        queueMicrotask(() => goOn(() => this.guard(() => this.#showTempo())));
+      }});
     this.#playing = new ParamHandle({id: 'playing', label: 'Playing', unit: 'value', type: 'boolean', range: {min: 0, max: 1}, defaultValue: 0, saved: false},
       {baseValue: this.playing ? 1 : 0, apply: on => {
         if (this.#syncing) return;
@@ -212,14 +223,15 @@ export class SessionControl extends GraphModule {
     }
     const musical = this.musicalTime;
     // A saved dial may say another tempo than the project does: the Session's is the one shown.
-    if (musical) this.#sync(this.#tempo, this.#clampTempo(musical.tempo().bpm));
-    if (musical) this.#releases.push(musical.subscribe(() => this.guard(() => this.#sync(this.#tempo, this.#clampTempo(musical.tempo().bpm)))));
+    this.#showTempo();
+    if (musical) this.#releases.push(musical.subscribe(() => this.guard(() => this.#showTempo())));
     if (this.#time) this.#releases.push(this.#time.subscribe((change, at) => this.guard(() => { this.#steps!.changed(change, at); this.#schedule(); })));
     this.#schedule();
   }
 
   protected override onDispose(): void {
     this.#cancel?.(); this.#cancel = undefined;
+    this.#cancelTempo?.(); this.#cancelTempo = undefined;
     this.#commands.clear();
     for (const release of this.#releases.splice(0)) release();
     this.#tempo.dispose();
@@ -308,6 +320,25 @@ export class SessionControl extends GraphModule {
     this.#syncing = true;
     // Inside the handle's own write the same value is about to be stored: there is nothing to do.
     try { handle.setBaseValue(value); } catch { /* Re-entered from its own write. */ } finally { this.#syncing = false; }
+  }
+
+  /** Show the tempo now, and again wherever playback comes to another. */
+  #showTempo(): void {
+    if (this.disposed) return;
+    if (this.musicalTime) this.#sync(this.#tempo, this.#clampTempo(this.musicalTime.tempo().bpm));
+    this.#watchTempo();
+  }
+  #watchTempo(after?: PlaceAhead): void {
+    this.#cancelTempo?.(); this.#cancelTempo = undefined;
+    const time = this.musicalTime, place = time && this.active ? nextTempoPlace(time, this.clock.now(), after) : undefined;
+    if (!time || !place) return;
+    this.#cancelTempo = this.clock.schedule(place.time, () => {
+      this.#cancelTempo = undefined;
+      // A clock that fell far behind goes on from now.
+      if (this.clock.now() - place.time > TRANSPORT_LATE_LIMIT) { this.#showTempo(); return; }
+      this.#sync(this.#tempo, this.#clampTempo(tempoMapOf(time).tempoAt(place.position).bpm));
+      this.#watchTempo(place);
+    });
   }
 
   #musicalTempo(): MusicalTempo { return this.musicalTime?.tempo() ?? DEFAULT_MUSICAL_TEMPO; }

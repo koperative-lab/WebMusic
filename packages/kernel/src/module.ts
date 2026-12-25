@@ -11,7 +11,7 @@ export * from './module/mapping';
 export * from './module/binding';
 export * from './module/musical-time';
 export {
-  GridReader, nextPlace, passTimeAt, transportPasses,
+  GridReader, nextPlace, nextTempoPlace, passTimeAt, transportPasses,
   type GridLine, type GridReaderOptions, type GridTime, type NextPlaceOptions, type PlaceAhead, type TransportTime,
 } from './module/transport-reader';
 export * from './module/project-automation';

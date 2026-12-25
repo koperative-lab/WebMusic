@@ -989,7 +989,9 @@ one that playback reaches, in this pass or the one after it, as a `PlaceAhead`:
 `transportPasses(time, now, from?)` reads the passes of any time source, and
 `passTimeAt(pass, position)` the clock time a pass reaches a position. Of a loop
 shorter than a millisecond it gives the present pass alone, for nothing can follow
-passes that come so fast. A source
+passes that come so fast. `nextTempoPlace(time, now, after?)` is where another
+tempo or meter begins to hold, which a display of the tempo has to look at by
+itself: no listener is called there. A source
 of your own that never loops may leave `passes` out; one that loops without it
 calls its listeners at each jump. Sequences, a `metro` on a note value, Score's
 metronome, a `Quantizer`, an app's actions and the arrangement all read the
@@ -1346,6 +1348,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `MUSICAL_TIME` | constant | The capability a context lends its musical time under: tempo, meter and position over its Session. |
 | `NestedComponent` | class | The shell of a nested component. |
 | `nextPlace` | function | The next place playback reaches, in the first of `passes` or the one after it. |
+| `nextTempoPlace` | function | Where playback next comes to another tempo or meter: a change of the map, or the jump of a loop that has one. |
 | `NodesModule` | class | An interpolation pad: a cursor among nodes, sent as one weight per node. |
 | `nodeWeights` | function | Each node's weight: how far the cursor reaches inside it, normalized to sum to 1. |
 | `normalizeCurve` | function | A curve as it is kept: every point inside the unit square, in order of `x` (points given at one `x` keep the order they came in, which is a step), the first at 0 and the last at 1, at most `MAX_CURVE_POINTS` of them. |

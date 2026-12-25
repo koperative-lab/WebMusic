@@ -20,7 +20,7 @@
 // that starts and stops it, the steps of the bar with the beat that sounded,
 // a number for the tempo and a button to tap it. The strip is its own.
 
-import {GridReader, MUSICAL_TIME, createProviderScope, type ModuleContext, type MusicalTimeSource, type ProviderScope, type TransportChange} from '@webmusic/kernel/module';
+import {GridReader, MUSICAL_TIME, createProviderScope, messageClockFor, nextTempoPlace, type ModuleContext, type MusicalTimeSource, type ProviderScope, type TransportChange} from '@webmusic/kernel/module';
 import {observeModuleContext} from '@webmusic/kernel/element';
 import {createTickSource, type TickSource} from '@webmusic/kernel/tick';
 import {mountButton, mountNumber, mountToggle, type ControlHandle} from '@webmusic/ui/controls';
@@ -95,6 +95,8 @@ export class ScoreMetronomeElement extends WebMusicElement {
   #owned?: ProviderScope;
   #musical?: MusicalTimeSource;
   #unmusical?: () => void;
+  /** What takes back the look at the tempo where playback comes to another one. */
+  #cancelTempo?: () => void;
   #ticks?: TickSource;
   #running = false;
   /** Standalone: the index and time of the next beat to schedule. */
@@ -234,6 +236,8 @@ export class ScoreMetronomeElement extends WebMusicElement {
   protected override onUnmount(): void {
     this.stop();
     this.#unmusical?.();
+    this.#cancelTempo?.();
+    this.#cancelTempo = undefined;
     this.#unmusical = this.#musical = this.#lines = this.#scope = undefined;
     for (const control of this.#controls.splice(0)) { try { control.destroy(); } catch (error) { this.#report(error); } }
     this.#steps?.destroy();
@@ -258,9 +262,23 @@ export class ScoreMetronomeElement extends WebMusicElement {
     this.#scope = context;
     const musical = this.#musical = context?.capabilities.get(MUSICAL_TIME);
     this.#lines = musical && new GridReader(musical, () => this.#context().audio.peek()?.currentTime ?? 0, () => 'beat');
-    if (musical) this.#unmusical = musical.subscribe((change, at) => { if (this.#running) this.#moved(change, at); this.#paint(); });
+    if (musical) this.#unmusical = musical.subscribe((change, at) => { if (this.#running) this.#moved(change, at); this.#watchTempo(); this.#paint(); });
+    this.#watchTempo();
     if (running) this.start();
     this.#paint();
+  }
+
+  /** The tempo and the meter are shown again where playback comes to others, whether it clicks or not: nobody else says so. */
+  #watchTempo(): void {
+    this.#cancelTempo?.();
+    this.#cancelTempo = undefined;
+    const audio = this.#musical && this.#context().audio.peek();
+    if (!audio || audio.state === 'closed') return;
+    const place = nextTempoPlace(this.#musical!, audio.currentTime);
+    if (!place) return;
+    const clock = messageClockFor(audio);
+    // The clock calls ahead, and the place is to be reached.
+    this.#cancelTempo = clock.schedule(place.time + (clock.lookahead ?? 0) + 0.001, () => { this.#watchTempo(); this.#paint(); });
   }
 
   #context(): ModuleContext {

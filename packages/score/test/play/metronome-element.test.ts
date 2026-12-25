@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {MUSICAL_TIME, ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, createMusicalTimeSource, type MusicalTimeSource} from '@webmusic/kernel/module';
+import {MUSICAL_TIME, ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, createMusicalTimeSource, messageClockFor, type MusicalTimeSource} from '@webmusic/kernel/module';
 import {SessionTransport} from '@webmusic/kernel/session';
 import {TempoMap, createMusicalTempo, type MusicalTempo, type TempoMapInit} from '@webmusic/kernel/transport';
 import {provideModuleContext} from '@webmusic/kernel/element';
@@ -283,6 +283,31 @@ describe('<score-metronome> on a Session that loops', () => {
     await it.run(8.2);
     expect(it.clicks()).toEqual(['0!', '0.5', '1!', '1.5', '2!', '3', '4!', '4.5', '5!', '6', '7!', '7.5', '8!']);
     expect(it.told.slice(-4)).toEqual(['3.2', '2.1', '2.2', '3.1']);
+  });
+
+  it.each([true, false])('shows the tempo and the meter in force as playback comes to them, and sets the first tempo alone: clicking %s', async (running) => {
+    const it = await follow({loop: {startSeconds: 0, endSeconds: 4}, options: {changes: [{at: 2, bpm: 60, beatsPerBar: 3}]}});
+    const input = it.element.shadowRoot!.querySelector<HTMLInputElement>('[part~="score-metronome-tempo"] input')!;
+    const shown = () => [input.value, stepsOf(it.element).length];
+    const run = async (to: number) => { while (it.now() < to) { await it.run(Math.min(to, it.now() + 0.025)); messageClockFor(audio.native).tick(); } };
+    if (running) it.element.start();
+    expect(shown()).toEqual(['120', 4]);
+    await it.play();
+    await run(1.95);
+    expect(shown()).toEqual(['120', 4]);
+    await run(2.05);
+    expect(shown()).toEqual(['60', 3]);
+    await run(4.05); // the loop's jump
+    expect(shown()).toEqual(['120', 4]);
+    await run(6.05);
+    expect(shown()).toEqual(['60', 3]);
+    it.setTempo({bpm: 100});
+    expect(shown()).toEqual(['60', 3]);
+    await run(8.05);
+    expect(shown()).toEqual(['100', 4]);
+    // Nothing waits on the clock of an element that is gone.
+    it.element.remove();
+    expect(messageClockFor(audio.native).next).toBe(Infinity);
   });
 
   it('goes on in the pass now playing when the tempo, the rate or the loop change there, and after a seek and a pause', async () => {

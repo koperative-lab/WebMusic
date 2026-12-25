@@ -46,7 +46,10 @@ dragged each beat clicks once, and one that a faster tempo has just passed over
 clicks at once. A beat that passed while the page slept is not clicked
 afterwards. Where the Session lends `setTempo`, a
 tempo set on the metronome is the Session's; a project saves it. Where it does
-not, the field and the tap button are disabled.
+not, the field and the tap button are disabled. With a tempo map, the field and
+the steps show the tempo and the meter in force and change where playback comes
+to others, whether the metronome clicks or not; the tempo set is the one the
+music begins with, and the changes after it stay.
 
 In a graph the box is `metronome`, with an `output` that reaches the graph like
 a player's.
@@ -58,7 +61,7 @@ a player's.
 | --- | --- | --- |
 | `bpm` | attribute | Quarter notes per minute while it keeps its own tempo; default 120, 20–300. |
 | `beats` | attribute | Beats in a bar while it keeps its own tempo; default 4, 1–16. |
-| `.bpm` | property | The tempo now. Setting it writes the Session's tempo where it may be changed, else `bpm`; clamped to 20–300 and applied from the next beat. |
+| `.bpm` | property | The tempo in force now. Setting it writes the Session's tempo, the one before any change of its map, where it may be changed, else `bpm`; clamped to 20–300 and applied from the next beat. |
 | `.beats` | read-only property | Beats in a bar, the Session's or its own. |
 | `.running` | read-only property | `true` while it clicks, or clicks whenever the Session plays. |
 | `.followsSession` | read-only property | `true` inside a scope that lends the Session's musical time. |
