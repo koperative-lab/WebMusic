@@ -31,6 +31,12 @@ say what a host upgrading from `0.4.0` has to know.
 - The reference has a page for each entry of Kernel and Bridge and for the main
   Headless classes of Kernel. The UI Kit is shown as objects in four families,
   with a row for every value and type it exports.
+- A bundle that registers one Element carries only what that Element needs:
+  minified, about 340 KB for `<score-note-input>`, which was 595, and 540 for
+  `<score-grid>`, which was 1,020. Others are larger than they were, as that of
+  `<audio-player>`, which was 325 KB and is about 610.
+- The outline of the focus is one line in every object and every view.
+  `--wm-focus` is its colour, and `--wm-focus-ring` replaces it whole.
 - The Agent Toolkit compares the source with the published `0.4.0`. A copy of
   the `webmusic` skill has to be updated together with its context.
 
@@ -38,8 +44,13 @@ say what a host upgrading from `0.4.0` has to know.
 
 - The CommonJS source maps of Kernel, UI Kit, Score and Audio no longer name
   directories of the machine that built them.
-
-<!-- fixes of the last review -->
+- What is chosen while a start still waits goes into that start: a seek, a rate or
+  a loop given while the sound was prepared was late or lost.
+- `play()` at the end of a piece starts it over in every player, desk and Session.
+- One failure is one error event. A source that cannot be played was told two to
+  five times.
+- A drag belongs to the finger or the mouse button that began it, and is given up
+  when its control is disabled or leaves the page.
 
 ### Kernel
 
@@ -63,8 +74,9 @@ say what a host upgrading from `0.4.0` has to know.
   `updateBindings`, `bindingStates` and `control`.
 - `CONTROL_VALUE` with `controlValueParameter`: a mapping may move the value a
   control module holds itself.
-- `ModuleProjectRuntime.update(project)`, which makes again only the modules an
-  edit changed and keeps the state of the others, their voices and the Session.
+- `ModuleProjectRuntime.update(project, {from})`, which takes an edited project
+  over while it plays, whole or not at all. Only what the edit changed is made
+  again, and the rest keeps its state, its voices and the Session.
   `updateAutomation`, `updateModuleLook` and `updateModulationDepth` change one
   thing each.
 - `PROJECT_AUTOMATION` and `MODULATION_ROUTES`, through which a module reads and
@@ -102,9 +114,29 @@ say what a host upgrading from `0.4.0` has to know.
   with `tempo`, `playing` and `rate` as parameters. `rate` is 0.25 to 4 times
   the written speed.
 - `Quantizer`, `TimingJudge`, `KeySource` and `LatencyCheck`, with
-  `judgeTiming`, `timingGrade`, `gridSeconds`, `nextGridLine` and
+  `judgeTiming`, `timingGrade`, `gridSeconds`, `GridWait` and
   `sessionPosition`; and `InputClock` with `inputClockFor`, `readInputOffset`
   and `writeInputOffset`, for the time of a press.
+- `waiting` in the snapshots of a Session and of a transport port: `play()` was
+  called, and nothing is heard yet. A participant may have `unlock`, `latency` and
+  `waiting`; `resumeAudioContext` in `/audio-context` starts a context.
+- What follows a loop: `MusicalTimeSource.passes(from)`, `GridReader`,
+  `nextPlace`, `passTimeAt` and `transportPasses`; and commands for a time,
+  `when` on `pause` and `seek` of a Session, `at` on `setTempo`, `start(time)` and
+  `stop(time)` of a sequence, `TimedCommands` and `playsBy`.
+- `SequenceSink.retime`, `NoteEvent.follows`, `staysScheduled` and
+  `NoteOutputPort.holds`, by which a note sounds on through another tempo, rate or
+  loop; and `NoteEvent.continued` and `NoteEvent.noteId`.
+- `gestureTime`, `outputStampOf` and `reportedOutputDelay` in `/transport`, and
+  `isTyping` in `/element`, for the time of a press and for whose key it is.
+- `MAX_MESSAGE_DELIVERIES`, `MAX_WAITING_MESSAGES` and `MessageLimit`: what one
+  message may set off, and which limit it met.
+- `AnalyserMeter` has `readTimeDomain()`, `readFrequencyDecibels()` and
+  `readFrequencyBytes()`; `isSample` and `silenceBroken` in `/processor-worklet`;
+  `onWorkerFailure` and `postAnswer` in `/worker`; `reverbImpulse` in `/effect`.
+- `holdOfflineRender`, which lets an offline render wait for a worklet of your
+  own; `takeOver()` of a module, called once its graph is the one that plays; and
+  `ParamDescriptor.saved`, `false` for what a project does not save.
 - Clip tracks in `/sequence`: `CLIP_TRACK`, `clipRegion`, `moveRegion`,
   `trimRegion`, `splitRegion`, `removeRegion` and `regionsBetween`.
 - `/effect` holds the recipes of the eleven effects Score and Audio insert, from
@@ -142,6 +174,23 @@ say what a host upgrading from `0.4.0` has to know.
   `anything(text)`, unless the script has a function `symbol`.
 - A control of the `frequency` of a `SessionLFO` turns by ratio, from 0.01 to 20
   Hz.
+- `MusicalTimeSource.timeAt` answers for the pass of the loop that plays now, and
+  its listeners are called once for each command. `onEnd` of a sequence comes in
+  every pass that reaches the end.
+- `createNoteSink`, `Sequencer` and `NoteMaker` take back a note that has not begun
+  with `cancel`, where they sent `off`.
+- A `Metro` and a line take steps of 1 ms or more. A reverb is at most 60 s long, a
+  delay 179 s and a named buffer an hour.
+- A message whose name a script has no function for goes to `anything`, also
+  `close`, `eval`, `now`, `call` and `fetch`.
+- `prepareProcessor()` rejects with `ProcessorUnavailableError`, and the browser's
+  own error is its `cause`.
+- Listeners of a `ModuleProjectRuntime` are told of an opened project before its
+  modules act and again after.
+- An option that a module leaves out of `exportOptions()` is gone from the saved
+  project.
+- `readLevel()` of an `AnalyserMeter` reads float samples: a quiet signal has its
+  own level, and `rms` may pass 1.
 - `ScriptWorkerLike.postMessage` is given a transfer list.
 - A saved value so large that the audio clock cannot resolve its range is
   refused when a project opens.
@@ -173,8 +222,36 @@ say what a host upgrading from `0.4.0` has to know.
   inline height an Element writes itself, and gives a drawing the room of a row
   that goes also where what surrounds them stays as high as it was.
 - A `ScriptModule` disposed while its script loaded reported an error.
-
-<!-- fixes of the last review -->
+- A sequence and a `Metro` on a note value play every pass of their Session's
+  loop. They followed the first one only, and a start or another tempo in a later
+  pass froze the page.
+- A note of a sequence or of `NoteMaker` is heard once and whole when the tempo,
+  the rate or the loop changes. It was cut or lost, and an event near the change
+  could come twice.
+- `start`, `stop` and `loop` sent to a sequence act at their own time, not up to
+  50 ms before it.
+- A Session finds its end within 25 ms, where it took up to 250.
+- A Session goes on when one of its members has reached its own end or fails. It
+  stopped everybody with "Follower transport did not start."
+- `play(when)` during another start waits for its time, and a `play()` after it
+  starts at once.
+- A graph that feeds back into itself, a script that sends or prints without end
+  and a timer without length are ended and reported once. They held the page.
+- Session automation, `SessionLFO`, looped clips and SoundFont notes go on through
+  a whole offline render. Where a browser cannot do that, as Firefox, the render
+  rejects.
+- A modulation or an automation of an effect's parameter works in Firefox, where
+  it kept the project from opening. One that a parameter refuses is listed as
+  unresolved, and the rest of the project plays.
+- A named buffer holds again what a host put there once the module that declared
+  it has gone.
+- Notes that two modules send to one processor are kept apart.
+- A processor in Chromium keeps its time where the browser runs a block twice.
+- `defineOnce` registers a class that already has a tag under a further one, so a
+  page can keep a former tag beside `/auto` and `mountComponent`.
+- A long message, list or text is read in a time that grows with its length. A
+  message of 65,000 digits and a letter held the page for seconds.
+- `createFFT` runs more than ten times faster in Safari, with the same results.
 
 ### UI Kit
 
@@ -183,6 +260,10 @@ say what a host upgrading from `0.4.0` has to know.
 - The entry `/signal`: `mountLevel`, `mountTrace`, `mountSpectroscope`,
   `mountHistory` and `mountSteps`, read-outs of a signal. A trace and a
   spectroscope with `setCursor` are sliders over their drawing.
+- The entries `/keyboard` and `/fretboard`, which hold `mountKeyboard` and
+  `mountFretboard` without the staff that `/pitch` engraves.
+- `colorWatch` and `onColorChange` in `/stage`, which tell a drawing that its
+  colours changed; and `stylesheet: false` for `mountScrollRegion`.
 - In `/controls`: `mountList`, `mountRangeSlider`, `mountText`,
   `mountDocumentField`, `mountPlot`, `mountCanvas` and `createControlGlyph`; and
   controls that are drawn on, `mountCurve`, `mountPad`, `mountWavetable` and
@@ -233,10 +314,11 @@ say what a host upgrading from `0.4.0` has to know.
   with the value while a handle is dragged. Many tokens have other defaults.
 - A slider or a dial mounted with `stylesheet: false` has no size of its own;
   add `controlsStyle`.
-- The focus rings that took `--wm-focus` or `--wm-note-focus` take
-  `--wm-focus-ring`, a whole outline. Only the timeline's keeps `--wm-focus`.
+- A stage is a stacking context of its own.
+- The flow lane, the nameplate, the chip strip and the wheel take a page's
+  `--wm-harmony-size-*`, `--wm-harmony-space-*` and `--wm-harmony-motion-*`.
 - The staff is engraved by VexFlow 4.2.5, a new dependency, with the Bravura
-  font. Each staff shows its clef unless `clefs` says otherwise, and heads
+  font. Only a page that mounts a staff has them in its bundle. Each staff shows its clef unless `clefs` says otherwise, and heads
   without a `role` are ink.
 - The flow lane, the nameplate, the chip strip and the wheel have a hairline
   frame, unless `surface: 'none'`. The wheel prints no words.
@@ -257,6 +339,7 @@ say what a host upgrading from `0.4.0` has to know.
 - `EqOptions.formatFrequency`, `--wm-envelope-text`, and the `readout` of
   `EnvelopeParts` and `EqParts`.
 - `WheelState.centre`; use `needle` with a `label`.
+- `--wm-note-focus`; use `--wm-focus`.
 - `--wm-timeline-grid-size`; use `ticks` or `majorStep`.
 
 **Fixed:**
@@ -265,8 +348,22 @@ say what a host upgrading from `0.4.0` has to know.
 - The chips of a chip strip are of one size.
 - A raised key that fades no longer shows the keys under it.
 - A number box opened for typing and left as it was no longer rounds its value.
-
-<!-- fixes of the last review -->
+- A number box keeps what is pasted, erased or composed while its value changes. A
+  finger drags it up and down, where the page scrolled.
+- A second finger no longer takes over or ends the drag of a number box, a
+  multislider, nodes or a flow lane.
+- A number box, a multislider, nodes, an envelope, an EQ and a flow lane give their
+  drag up when they are disabled.
+- A control that leaves the page during a drag, or whose press ends under a dialog
+  of the browser, no longer follows the mouse without a button.
+- Only the first button of the mouse drags the handles of an envelope and an EQ.
+- A region of a timeline keeps its button, and with it the focus, when it is
+  selected or another one changes.
+- A drag on a multislider, nodes or an EQ selects no text of the page in Safari,
+  and Firefox no longer ends it to drag selected text.
+- An envelope, and whatever scrolls, shows the page's outline while it has the
+  focus, and nothing in it covers the line.
+- The target of a mapping overlay that is learning is inverted.
 
 ### Score
 
@@ -295,7 +392,7 @@ say what a host upgrading from `0.4.0` has to know.
   score.
 - Ratio tuning: `createTuning`, `pitchRatio`, `compileRatioSequence`,
   `centsToHz` and `hzToCents`; and pitch for each voice, `PitchVoices` and
-  `MpeZone`.
+  `MpeZone`, which reads bend ranges and the manager's channel.
 - Notes ahead of their sound: the player's `scored` output,
   `ScorePlayer.onScheduledNote` and `playScoreRegion`. A waterfall has `lanes`
   and `markPlayed()`.
@@ -318,9 +415,8 @@ say what a host upgrading from `0.4.0` has to know.
 - Where an Analyze tool seeks, a click goes to the point under it and an arrow
   key to the next beat. A drag and the wheel do nothing there.
 - With a wrong or missing attribute an Analyze tool draws its default or no
-  notes, where it put a message. The console says what is wrong, except of
-  `grouping`, and of `part` and `voice` in `<score-interval>` and
-  `<score-scale>`.
+  notes, where it put a message. The console says what is wrong, except of `part`
+  and `voice` in `<score-interval>` and `<score-scale>`.
 - Transports, desks, recorders, toolbars, the synth panel and the note input are
   made of the UI Kit's objects. Their parts are named after the tag, and their
   documented tokens stay, except a few that the notes list. `/view/render` and
@@ -334,6 +430,14 @@ say what a host upgrading from `0.4.0` has to know.
 - `<score-pitch type="staff">` engraves the notes as the score writes them, and
   `<score-pitch type="fretboard">` shows the hand, one place for each note.
 - `<score-scale>` draws without a `tonic`.
+- In an editable `<score-sheet>` a finger drags the notehead it lands on, and
+  scrolls from anywhere else.
+- An arrow key moves the seek bar of `<score-player>` by a twentieth, with Shift
+  too, and Page Up and Page Down by a tenth.
+- `Sound.soundfont2()` rejects with `ProcessorUnavailableError` when its worklet
+  does not load.
+- From `/view/render`, only what draws notation brings VexFlow:
+  `renderPianoRollVisualizer` alone is 28 KB minified, where it was 589.
 - An arrow key moves `ScorePlayerControls` by a twentieth of the piece.
 - `Effect.tremolo({depth})` takes `depth` off the full level; it took off twice
   that. A gain sweeps 0 to 2, filter, delay and compressor have more parameters,
@@ -363,8 +467,8 @@ say what a host upgrading from `0.4.0` has to know.
 - `usePlayer`, `useCursor`, `PlayerControls` and `AnalysisSummary`; use
   `useScorePlayer`, `useScoreCursor`, `ScorePlayerControls` and
   `ScoreAnalysisSummary`.
-- `--wm-note-key-min-width`, `--wm-note-key-alt-border` and
-  `--wm-note-label-alt`, and the tokens of the box, the chips, the track, the
+- `--wm-note-key-min-width`, `--wm-note-key-alt-border`, `--wm-note-label-alt`,
+  `--wm-note-overlay`, `--wm-note-accent` and `--wm-note-accent-foreground`, and the tokens of the box, the chips, the track, the
   thumb and the buttons of an LFO.
 
 **Fixed:**
@@ -377,8 +481,24 @@ say what a host upgrading from `0.4.0` has to know.
 - `<score-player>` no longer logs two errors for the size of its icon.
 - A delay, a reverb, a tremolo, a chorus, a distortion and a bit crusher
   disconnect all their nodes when they are disposed.
-
-<!-- fixes of the last review -->
+- A part of a `Rack` that has ended rests until the Rack goes back before its end.
+  A resume started it again, and a seek back did not.
+- `<score-player>` answers for the Session it conducts: once its own piece had
+  ended while a longer member played on, its button offered Play and `pause()` did
+  nothing.
+- `<score-player>` drives the first desk below it also at a tag of the page's own,
+  and when the desk is moved or removed.
+- A loop set while notes of a score sound no longer cuts them.
+- `MidiClockSink` sends its first pulse with Start and follows a loop with Stop,
+  Song Position and Continue.
+- `recordNoteOutput` and `<score-recorder>` keep a held note when another one is
+  taken back.
+- A drag in `<score-sheet>` that ends outside it is kept, where it stayed a draft.
+  Escape, a change of the score and removing the sheet give it up.
+- `<score-sheet>`, `<score-grid>` and `<score-view>` show the page's outline while
+  the keyboard is in them.
+- `bindPointer` follows the finger that pressed first.
+- An SFZ file and an ABC score are read in a time that grows with their length.
 
 ### Audio
 
@@ -434,6 +554,12 @@ say what a host upgrading from `0.4.0` has to know.
 - `<audio-player>` has `time-control`, `volume-control`, `.volume`, `.rate`,
   `.pan`, `.loop`, `webaudio:stop`, and `playing` in `webaudio:timeupdate`;
   `<audio-mixer>` has `master` and `mute`; `<audio-recorder>` has `.record()`.
+- `.waiting` on `<audio-player>` with `webaudio:waitingchange`, and on
+  `<audio-playlist>`: playback was asked for and is not heard yet, or a stream has
+  no data. The Headless players have `waiting`, `unlock()` and
+  `startLatencySeconds`, and `AudioMixer.play` takes a time.
+- `AudioPlaylist.ended` and `AudioPlaylist.empty`; and in a `MediaPlaybackAdapter`
+  the optional `prepare`, `position`, `waiting`, `latency`, `onerror` and `unlock`.
 - `createAudioView`, `createAudioPlayerFromUrl`, `AudioPlayer.setPreparation`,
   `playBufferRegion` and `SharedBuffers.edited`; the entry `/play/drivers`.
 - In `/react`, `AudioProvider` with `useAudioPlayer`, `useAudioCursor` and
@@ -458,9 +584,13 @@ say what a host upgrading from `0.4.0` has to know.
   `NaN`.
 - `measureLoudness` weighs four, six and eight channels as quad, 5.1 and 7.1, or
   by `channelWeights`.
-- `detectAudioKey` and `computeChromagram` count spectral peaks and add the
-  energy of the channels; `channelMode: 'mix'` averages them. The onsets of a
-  session are read the same way.
+- `detectAudioKey` and `computeChromagram` count spectral peaks from C1 up, where
+  they counted every bin from A1, and add the energy of the channels;
+  `channelMode: 'mix'` averages them. The onsets of a session are read the same
+  way. Silence and noise have a key of confidence 0.
+- `detectTempo` follows every tempo from 18 to 420 BPM and prefers the level
+  nearest to about 115. `grid.downbeats` can be present. The [notes](.agents/release/0.5.0.md#tempo)
+  say what it reads well and when to give limits.
 - `detectOnsets` finds an onset on the first sample; `fromSilence: false` does
   not.
 - `trackPitch` gives `0` for noise, finds a tone from 27.5 Hz up, and reads a
@@ -471,9 +601,9 @@ say what a host upgrading from `0.4.0` has to know.
 - The analysis refuses sizes that are not whole and positive, plain arrays,
   channels of unequal length, a chroma that is not twelve numbers of 0 or more,
   and, for a loudness, a sample rate under 3,364 Hz.
-- `detectOnsets`, `computeSpectrogram`, `measureLoudness`, `computeChromagram`
-  and `detectAudioKey` refuse samples that are not finite, and `extractFeatures`
-  counts them as 0.
+- A sample that is not finite counts as silence in every analysis, where it spoiled
+  the answer. Only `verifyPitchCurve` reports it as an error.
+- `truePeakDb` of a session whose `tasks` leave out `loudness` is `NaN`.
 - The four Analyze tools are a chart or a readout without controls, in a shadow
   root. Their tokens are named after the tag, such as
   `--wm-audio-level-foreground`.
@@ -483,8 +613,22 @@ say what a host upgrading from `0.4.0` has to know.
 - `<audio-clip>` draws dotted grid lines. Its playhead, and that of
   `<audio-view>`, is a hairline with a square at its top. A region of a waveform
   follows the colour scheme, or `--wm-audio-view-region`.
-- A drag on a seek bar seeks once, when it is let go. An arrow key moves in
-  `<audio-playlist>` without choosing.
+- A drag on a seek bar seeks once, when it is let go, and an arrow key moves it by
+  a twentieth. In the rows of `<audio-playlist>` an arrow key moves without
+  choosing.
+- Another clip given to an `<audio-player>` starts at its beginning, where it went
+  on at the second the last one had reached. The last one sounds until the next
+  `src` has loaded.
+- A streamed file keeps its pitch at another rate; `preserves-pitch="false"` or
+  `preservesPitch: false` lets it follow.
+- At the end of an `<audio-player>`, `webaudio:statechange` comes before
+  `webaudio:end`.
+- `trackchange` of an `AudioPlaylist` comes once for an entry that was selected at
+  rest, and its `error` when the turn of the entry comes.
+- An edited document follows the schedule of its Session and takes rate and loop
+  from it. `setDocumentSource()` refuses options for pitch and formants with an
+  `AudioDocumentApplicationError`, where it ignored most of them.
+- `<audio-view>` is a stacking context of its own.
 - `<audio-player>` reads `0`, `no` and `off` in `controls` as `hide`, and its
   `source` port says `loading` while a new `src` loads.
 - `<audio-mixer solo="false">` removes the solo toggles.
@@ -547,8 +691,39 @@ say what a host upgrading from `0.4.0` has to know.
   dial showed an error in its place, and a `height` under 3rem holds.
 - Edits of a range and the rendering of a document keep their pace on a hidden
   page.
-
-<!-- fixes of the last review -->
+- In Safari a press on Play is used at once. Where the file or its samples took more
+  than about five seconds, that press and every later one stayed silent.
+- A streamed file plays in a Session as it plays alone. The Session moved it again
+  and again, most of all in Firefox and Safari, and skipped what had not arrived.
+- A stream of unknown length plays, and its length is shown as `—`.
+- A clip that plays in a Session sounds on when the speed or the loop changes. It
+  paused for up to 5 ms, and in Firefox it went on up to 16 ms late.
+- `end` is told once for each start. It could be lost, or come again at every seek
+  behind the end.
+- An `<audio-player>` plays on through a change of `engine`. A failed change leaves
+  the former engine in place.
+- `<audio-view drag-mode="scrub">` sounds on an `<audio-player>` that is alone in
+  its Session. It only moved the position.
+- `<audio-mixer>` plays also when its members came before it was in the page, or
+  after it was moved or given another context. `autoplay` starts members given with
+  `.members`.
+- An `<audio-playlist>` that plays through an `<audio-player>` commands that player,
+  which said that it did not play.
+- A playlist goes on past an entry it cannot play where `skipFailed` says so, also
+  one that failed after it had loaded.
+- A `src` that failed leaves the last clip playable and is tried again when the
+  player is moved.
+- An edited document in a loop has no holes, and no clicks between its parts at
+  another sample rate or speed.
+- A request to a Worker whose answer cannot be made, posted or read rejects with the
+  reason, where it stayed pending. Without a Worker, `analyze(clip)` after
+  `update()` reads the edited clip.
+- A note on the limit of `minFreq` or `maxFreq` is counted whole in
+  `computeChromagram` and `trackPitch`.
+- `<audio-meter>` keeps its words whole in a small frame, and leaves out what has no
+  place.
+- `<audio-clip>` is hidden by `hidden`, and shows the page's outline while the
+  keyboard is in it.
 
 ### Bridge
 
@@ -592,6 +767,8 @@ say what a host upgrading from `0.4.0` has to know.
 - `data-wmc-module` on each box `mountComponent` draws, the ID of its module.
 - `resolveComponentAsset` also reads a picture, a font, JSON or a binary file as
   a `Blob`, a script as its text and WebAssembly as its bytes.
+- `readComponentProject(project)`, which reads a component's project whichever
+  release saved it.
 - `OFFICIAL_ELEMENT_TAGS`, the tags of the official components;
   `loadStyleFonts`, `controlCaption` and `padResponseTrace`, for a host that
   draws a component itself.
@@ -606,13 +783,17 @@ say what a host upgrading from `0.4.0` has to know.
   settings.
 - A key pressed in a component reaches the `mappings` and `bindings` of its
   project.
-- A `keys` box without a saved range has 24 keys.
+- A project's microphone opens with the first press in the component, and `ready`
+  does not wait for it. The option `microphone` of `mountComponent` says otherwise.
+- A project that `0.4.0` saved is read by `readComponentProject`, and
+  `COMPONENT_PLUGIN_VERSION`, the version its boxes are saved in, is `2.0.0`.
 - A box with a height is filled by its component; `roll`, `view`, `sheet`,
   `level`, `transients`, `chords`, `intervals`, `rhythm` and `degrees` kept
   their own height or were scaled down, and `scope` and `spectrum` were scaled
   down.
 - The boxes `clip` and `live` have new identifiers,
-  `webmusic.component.audio-clip` and `webmusic.component.audio-live`.
+  `webmusic.component.audio-clip` and `webmusic.component.audio-live`. A project
+  with the former ones opens with them.
 - `webmusic.effect` has six more types, `panner`, `limiter`, `tremolo`,
   `chorus`, `distortion` and `bitcrusher`. `webmusic.lfo` has an input `shape`,
   and with `run: 'note'` an input `notes`.
@@ -630,8 +811,12 @@ say what a host upgrading from `0.4.0` has to know.
   context of its output.
 - A component mounted with `place` takes its pointer and key listeners off the
   page when it is destroyed.
-
-<!-- fixes of the last review -->
+- A hosted Web Audio Module plays a note on the Session's clock at its time, where
+  it played it at once. One whose worklet does not load is listed as unresolved,
+  and the rest of the project opens.
+- `mountComponent` works in a page that registered an Element under a tag of its
+  own.
+- An address given to `componentPageSource` cannot end its script.
 
 ## 0.4.0 (2026-12-01)
 
