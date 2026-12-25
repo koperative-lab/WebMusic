@@ -490,6 +490,48 @@ describe('a judge follows the Session', () => {
     expect([judge.value('score'), judge.value('accuracy')]).toEqual([0, 1]);
   });
 
+  it('starts the count again when the music is played again after a pause on the very line where it ends', async () => {
+    const output = new Output(0.03), session = new SessionTransport(() => output.currentTime, {range: {startSeconds: 0, endSeconds: 1.2}});
+    const judge = judgeInCode({context: contextOf(output, session)});
+    // As a sequence does: it gives its notes at the anchor itself.
+    session.scheduling.subscribe(({type, snapshot}) => {
+      if (type === 'anchor' && !snapshot.paused && snapshot.originPosition < 1) judge.expected.accept(note(session.clock.timeAt(1.1), 60, {noteId: 'last', epoch: snapshot.epoch}));
+    });
+    for (const time of [1, 2]) {
+      await session.play();
+      expect([judge.value('score'), judge.value('accuracy')], `${time}`).toEqual([0, 1]);
+      const start = session.clock.timeAt(0);
+      press(output, start + 1.1, judge.played);
+      await until(start + 1.16);
+      await session.pause(start + 1.2);
+      expect(session.snapshot).toMatchObject({paused: true, ended: false, position: expect.closeTo(1.2, 6)});
+      await until(start + 2);
+      expect(judge.results.map(result => result.split(' @')[0])).toEqual(Array(time).fill('hit 0 perfect'));
+    }
+  });
+
+  it.each([
+    ['play and a loop', async (session: SessionTransport) => { await session.pause(); await until(now() + 1); void session.play(); await session.setLoop({startSeconds: 0, endSeconds: 8}); }],
+    ['a pause, play and a loop', async (session: SessionTransport) => { void session.pause(); void session.play(); await session.setLoop({startSeconds: 0, endSeconds: 8}); }],
+    ['a pause and a loop', async (session: SessionTransport) => { void session.pause(); await session.setLoop({startSeconds: 0, endSeconds: 8}); await until(now() + 1); await session.play(); }],
+  ])('takes the passes a loop had played off once, whatever is told in one turn: %s', async (_, tell) => {
+    const output = new Output(0.03), session = new SessionTransport(() => output.currentTime), judge = judgeInCode({context: contextOf(output, session)});
+    await session.setLoop({startSeconds: 0, endSeconds: 1});
+    await session.play();
+    const third = session.clock.timeAt(0) + 2.5; // the note at 0.5 s, in the third pass
+    judge.expected.accept(note(third));
+    await until(third + 0.02);
+    await tell(session);
+    await until(now() + 0.001);
+    expect(judge.results).toEqual([]);
+    // Its window goes on where the music does, 20 ms after it began.
+    const {originTime, originPosition} = session.clock.state;
+    expect(originPosition).toBeCloseTo(0.52, 2);
+    press(output, originTime - (originPosition - 0.5) + 0.06, judge.played);
+    await until(now() + 1);
+    expect(judge.results.map(result => result.split(' @')[0])).toEqual(['hit 60 great']);
+  });
+
   it('starts the count again at a seek, and when the music is played again after a stop, and drops what it expected', async () => {
     const output = new Output(0.03), {session, judge} = await projectWith(output, {sequence: line(1, 2, 3)});
     await session.play();
@@ -509,6 +551,40 @@ describe('a judge follows the Session', () => {
     expect(judge.value('score')).toBe(300); // what was played is there to be read
     await session.play();
     expect(judge.value('score')).toBe(0);
+  });
+});
+
+describe('a judge with a stream that stands still', () => {
+  it.each([[0.05, 1], [0.4, 2]])('expects again what the music plays another time, but not where it goes back so little that one press is for both: %s s', async (back, times) => {
+    const output = new Output(0.03), session = new SessionTransport(() => output.currentTime), judge = judgeInCode({context: contextOf(output, session)});
+    let from = 0, since = 0, asked = false, waiting = false;
+    const place = () => from + (asked && !waiting ? Math.max(0, now() - since) : 0);
+    const put = (position: number, when = now()) => { from = position; since = Math.max(now(), when); };
+    session.register({
+      play: async (when?: number) => { if (!asked) put(from, when); asked = true; }, pause: () => { put(place()); asked = false; }, stop: () => { asked = false; from = 0; },
+      seek: position => { put(position); }, setRate: () => {},
+      get position() { return place(); }, get running() { return asked; }, get waiting() { return asked && waiting; },
+    }, {axis: 'clip-seconds', durationSeconds: 60, endPolicy: 'participant', ended: () => false});
+    const heard: number[] = [];
+    session.scheduling.subscribe(({type, snapshot}) => {
+      if (type !== 'anchor' || snapshot.paused || snapshot.originPosition > 1) return;
+      const time = session.clock.timeAt(1);
+      heard.push(time);
+      judge.expected.accept(note(time, 60, {noteId: 'one', epoch: snapshot.epoch}));
+      press(output, time, judge.played);
+    });
+    void session.play();
+    await until(now() + 0.2);
+    await until(session.clock.timeAt(1.0 + back - 0.02));
+    expect(judge.results.map(result => result.split(' @')[0])).toEqual(back < 0.1 ? [] : ['hit 0 perfect']);
+    put(0.98); waiting = true; // its data ended there, and it says so only now
+    session.checkDrift();
+    await until(now() + 1);
+    waiting = false; put(0.98);
+    session.checkDrift();
+    await until(now() + 2);
+    expect(heard).toHaveLength(2);
+    expect(judge.results.filter(result => result.startsWith('hit'))).toHaveLength(times);
   });
 });
 

@@ -908,7 +908,8 @@ export class SessionTransport implements ModuleSession {
   /** Whether a start at `position` would find nothing to play. */
   #finished(position: number): boolean {
     if (this.#pendingSources.size > 0 || this.#group.loop) return false;
-    if (this.#range) return position >= this.#range.endSeconds;
+    // A pause for the very line of the end stands there but for the rounding of the clock.
+    if (this.#range) return position > this.#range.endSeconds - SAME_PLACE;
     // What a member says of its end may be older than the move to this position.
     return this.#members.size > 0 && [...this.#members].every((member) => this.#memberBehind(member, position)
       || this.#memberOver(member, position) && behindEnd(member.options, position, STREAM_END));

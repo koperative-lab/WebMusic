@@ -205,8 +205,8 @@ export interface TimingJudgeOptions extends GraphModuleOptions {
  * keeps the result it has, however much later that is. One that has begun stays
  * expected until its window is over, and while the Session is paused the window
  * stands still with the music. If the music goes back to it, as it does at a
- * slower tempo, it is expected again, as in the next pass of a loop, unless it
- * comes so soon after that one press is for both. The judge knows a note by its
+ * slower tempo or where a stream had stood still, it is expected again, as in the
+ * next pass of a loop, unless it comes so soon after that one press is for both. The judge knows a note by its
  * source's name for it, `noteId`, and one without a name by its pitch and its place.
  */
 export class TimingJudge extends GraphModule {
@@ -313,12 +313,15 @@ export class TimingJudge extends GraphModule {
     const place = session.scheduling.clock.positionAt(now);
     if (type === 'invalidate') {
       this.#broken = {place, loop: snapshot.loop};
-      if (cause === 'seek' || cause === 'play' && (this.#over || session.snapshot.ended)) this.reset();
+      if (cause === 'seek' || cause === 'play' && (this.#over || this.#atEnd(session))) this.reset();
       else if (cause === 'stop') { this.#clear(); this.#over = true; }
     } else if (type === 'anchor') {
       // The Session's clock counts the passes of a loop, and starts over when the loop goes or moves.
       const loop = this.#broken?.loop, length = loop ? loop.endSeconds - loop.startSeconds : 0;
       const passes = length ? Math.round((this.#broken!.place - place) / length) * length : 0;
+      const back = (this.#broken?.place ?? place) - passes - place;
+      // A start that waits comes with an anchor more: they are taken off once.
+      if (passes) this.#broken = undefined;
       for (const note of [...this.#past, ...this.#open]) {
         if (note.place === undefined || note.position === undefined) continue;
         const stays = staysScheduled(note, cause);
@@ -328,6 +331,11 @@ export class TimingJudge extends GraphModule {
         }
         const comes = !paused && Math.abs(session.scheduling.positionAt(note.time) - note.position) < 1e-3;
         if (note.time > now && !comes && !stays) this.#takeBack(note);
+      }
+      // A stream that stood still or was late puts the music back a little, and what it plays another time is expected
+      // again, but for so short a way that one press is for both.
+      if (cause === 'waiting' && back > Math.max(this.windows.good, SAME)) {
+        this.#past = this.#past.filter(note => note.withdrawn || note.time > now || note.place === undefined || note.place < place - SAME);
       }
       for (const note of [...this.#open]) {
         if (!note.open || note.place === undefined || note.time > now || note.ends <= now) continue;
@@ -344,6 +352,12 @@ export class TimingJudge extends GraphModule {
         this.#serve(note);
       }
     }
+  }
+
+  /** Whether the Session stands at its end, where a play begins anew: it came there, or a pause was asked for on that very line. */
+  #atEnd({snapshot: {ended, loop, position, range, durationSeconds}}: ModuleSession): boolean {
+    const end = range?.endSeconds ?? durationSeconds;
+    return ended || !loop && typeof end === 'number' && position >= end - 1e-3;
   }
 
   #lane(event: NoteEvent): number {
