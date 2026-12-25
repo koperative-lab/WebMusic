@@ -1,7 +1,9 @@
 import {describe, expect, it} from 'vitest';
-import {Duration, NoteId, PartId, Pitch, Rational, ScoreBuilder, VoiceId, type NoteData, type Score} from '../../src/core';
+import {Duration, NoteId, PartId, Pitch, Rational, ScoreBuilder, VoiceId, tieChains, type NoteData, type Score} from '../../src/core';
 import {arrangeForGuitar} from '../../src/view/core/guitar-arrangement';
 import {layoutGuitarTab} from '../../src/view/render/renderers/tab';
+import {ScoreTimeline} from '../../src/play/headless/score-timeline';
+import {scoreToNoteSequence} from '../../src/view/core/note-sequence';
 import {loadArabesqueMxlFixture} from '../arabesque-fixture';
 
 /** Notes as `[pitch, onset, quarters, extra?]`, one part, one voice. */
@@ -70,6 +72,49 @@ describe('arrangeForGuitar', () => {
     expect([b.fret - a.fret, b.from]).toEqual([2, 'hammer-on']);
   });
 
+  it('holds a tied note on one string and fret, whatever is struck meanwhile', () => {
+    const place = (arrangement: ReturnType<typeof arrangeForGuitar>, id: string) => {
+      const position = arrangement.positions.get(`guitar/${id}`);
+      return position && `${position.string}:${position.fret}`;
+    };
+    // A5 needs the string E4 alone would be played on: E4 is put where it can ring on.
+    const over = arrangeForGuitar(score([['E4', 0, 1, {tie: 'start'}], ['E4', 1, 1, {tie: 'stop'}], ['A5', 1, 1]]));
+    expect(over.omitted).toEqual([]);
+    expect(place(over, 'n2')).toBe('5:17');
+    expect(place(over, 'n0')).not.toMatch(/^5:/);
+    expect(place(over, 'n1')).toBe(place(over, 'n0'));
+    // The score's place on either part of a tie holds for all of it.
+    const E4 = (first: Partial<NoteData>, second: Partial<NoteData>) =>
+      arrangeForGuitar(score([['E4', 0, 1, {tie: 'start', ...first}], ['A2', 0.5, 0.5], ['E4', 1, 1, {tie: 'stop', ...second}]]));
+    expect(['n0', 'n2'].map((id) => place(E4({guitar: {string: 3, fret: 9}}, {}), id))).toEqual(['3:9', '3:9']);
+    expect(['n0', 'n2'].map((id) => place(E4({}, {guitar: {string: 3, fret: 9}}), id))).toEqual(['3:9', '3:9']);
+    // A place written on each part is kept as written.
+    expect(['n0', 'n2'].map((id) => place(E4({guitar: {string: 1}}, {guitar: {string: 2}}), id))).toEqual(['5:0', '4:5']);
+    // A note the score puts on the held string is played there, and the tie let go.
+    const taken = arrangeForGuitar(score([['E4', 0, 1, {tie: 'start', guitar: {string: 1}}], ['E4', 1, 1, {tie: 'stop'}], ['F#4', 1, 1, {guitar: {string: 1}}]]));
+    expect([place(taken, 'n0'), place(taken, 'n1'), place(taken, 'n2')]).toEqual(['5:0', undefined, '5:2']);
+    expect(taken.omitted).toEqual(['guitar/n1']);
+    // A voice that strikes the tied pitch again strikes the string it is held on.
+    const again = arrangeForGuitar(score([['E4', 0, 1, {tie: 'start', guitar: {string: 3}}], ['E4', 1, 1, {voice: VoiceId('w')}], ['E4', 1, 1, {tie: 'stop'}]]));
+    expect([place(again, 'n1') ?? place(again, 'n2'), again.omitted.length]).toEqual(['3:9', 1]);
+  });
+
+  it('says where the strings sound: one place to a string, the last struck, a tie counting from its start', () => {
+    const on = (string: number, tie?: NoteData['tie']): Partial<NoteData> => ({guitar: {string}, ...(tie ? {tie} : {})});
+    const arrangement = arrangeForGuitar(score([['E4', 0, 2, on(1, 'start')], ['G4', 1, 2, on(1)], ['E4', 2, 2, on(1, 'stop')], ['C4', 1, 1, on(2)]]));
+    const at = (quarters: number, notes?: string[]) => arrangement.soundingAt(quarters, notes).map((position) => position.noteId).sort();
+    expect(at(0.5)).toEqual(['n0']);
+    // G4 took the string from E4, and keeps it while E4's second part is written.
+    expect(at(1.5)).toEqual(['n1', 'n3']);
+    expect(at(2.5)).toEqual(['n1']);
+    expect(at(3.5)).toEqual(['n2']);
+    expect(at(4)).toEqual([]);
+    // A player names a tie by its first note.
+    expect(at(2.5, ['guitar/n0', 'guitar/n1'])).toEqual(['n1']);
+    expect(at(2.5, ['guitar/n0'])).toEqual(['n2']);
+    expect(at(0.5, ['guitar/none'])).toEqual([]);
+  });
+
   it('reads a slur joining two notes on one string as a hammer-on going up and a pull-off coming down', () => {
     const slurred = arrangeForGuitar(score([['E4', 0, 0.5, {slur: 'start'}], ['F#4', 0.5, 0.5], ['E4', 1, 0.5, {slur: 'stop'}], ['F#4', 1.5, 0.5]]));
     const at = (id: string) => slurred.positions.get(`guitar/${id}`)!;
@@ -78,6 +123,10 @@ describe('arrangeForGuitar', () => {
     // A gap between the notes is no legato.
     const detached = arrangeForGuitar(score([['E4', 0, 0.25, {slur: 'start'}], ['F#4', 0.5, 0.5, {slur: 'stop'}]]));
     expect(detached.positions.get('guitar/n1')!.from).toBeUndefined();
+    // Nor is one whose string another voice has struck meanwhile.
+    const between = (string: number) => arrangeForGuitar(score([['F#4', 0, 1, {slur: 'start', guitar: {string: 1}}], ['E4', 0.5, 0.5, {voice: VoiceId('w'), guitar: {string}}],
+      ['G4', 1, 1, {slur: 'stop', guitar: {string: 1}}]])).positions.get('guitar/n2')!.from;
+    expect([between(2), between(1)]).toEqual(['hammer-on', undefined]);
   });
 
   it('moves a note out of range by octaves, or leaves it out when told not to', () => {
@@ -111,10 +160,34 @@ describe('arrangeForGuitar', () => {
       const fretted = shape.positions.filter((position) => position.fret > 0).map((position) => position.fret);
       if (fretted.length) expect(Math.max(...fretted) - Math.min(...fretted)).toBeLessThanOrEqual(5);
     }
+    // Every tie the guitar holds stays on its string and fret, and few are let go.
+    const ties = arabesque.parts.flatMap((part) => tieChains(part).filter((chain) => chain.length > 1)
+      .map((chain) => chain.map((note) => arrangement.positions.get(`${part.id}/${note.id}`)).filter((position) => position !== undefined)));
+    for (const tie of ties) expect(new Set(tie.map((position) => `${position.string}:${position.fret}`)).size).toBeLessThanOrEqual(1);
+    expect(ties.length).toBeGreaterThan(40);
+    expect(ties.filter((tie) => tie.length < 2).length).toBeLessThanOrEqual(3);
     // The hand holds positions: far fewer shapes than the piece has bars' worth of moments, and short shifts.
     const travel = arrangement.shapes.slice(1).reduce((sum, shape, index) => sum + Math.abs(shape.position - arrangement.shapes[index]!.position), 0);
     expect(arrangement.shapes.length).toBeLessThan(arabesque.measures.length * 3);
     expect(travel / arrangement.shapes.length).toBeLessThan(2.2);
+  });
+
+  it('gives the notes a player names and the notes written at a time the same places, all through Arabesque No. 1', async () => {
+    const arabesque = await loadArabesqueMxlFixture();
+    const arrangement = arrangeForGuitar(arabesque);
+    // A player names a tie by its first note for as long as it sounds; the tablature has each written part.
+    const played = new ScoreTimeline(arabesque).prepare().map(({note, partId, start, end}) => ({key: `${partId}/${note.id}`, start, end}));
+    const written = scoreToNoteSequence(arabesque).notes.map(({noteId, partId, startTime, endTime}) => ({key: `${partId}/${noteId}`, start: startTime, end: endTime}));
+    const changes = [...new Set(written.flatMap(({start, end}) => [start, end]))].sort((a, b) => a - b);
+    changes.slice(1).forEach((end, index) => {
+      const at = (changes[index]! + end) / 2;
+      const quarters = arabesque.timeMap.secondsToQuarters(at).toFloat();
+      const places = (notes: typeof played) => arrangement.soundingAt(quarters, notes.filter((note) => note.start <= at && at < note.end).map((note) => note.key))
+        .map((position) => `${position.string}:${position.fret} ${position.noteId}`).sort();
+      const now = places(played);
+      expect(new Set(now.map((place) => place[0])).size).toBe(now.length);
+      expect(places(written), `at ${at} s`).toEqual(now);
+    });
   });
 
   it('lays the arrangement of Arabesque No. 1 out as tablature No. 1: every arranged note in one column of its own bar', async () => {

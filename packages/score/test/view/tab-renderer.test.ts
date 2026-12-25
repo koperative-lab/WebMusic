@@ -144,6 +144,22 @@ describe('guitar tablature renderer', () => {
     expect(host.firstElementChild?.childElementCount).toBe(0);
   });
 
+  it('lights one fret to a string, and a tie under the part of it being played', () => {
+    const builder = new ScoreBuilder();
+    const part = PartId('guitar');
+    builder.addPart({id: part, name: 'Guitar'});
+    builder.addTempo({atQuarters: Rational.from(0), bpm: 60});
+    ([['a', 'E4', 0, 2, 1], ['b', 'G4', 1, 2, 1], ['c', 'C4', 0, 2, 2, 'start'], ['d', 'C4', 2, 2, 2, 'stop']] as const).forEach(([id, pitch, at, length, string, tie]) =>
+      builder.addNote(part, {id: NoteId(id), pitch: Pitch.parse(pitch), onsetQuarters: Rational.from(at), duration: new Duration({base: Rational.from(length)}),
+        voice: VoiceId(id === 'b' ? 'w' : 'v'), guitar: {string}, ...(tie ? {tie} : {})}));
+    const {host, rendered} = mount(builder.build());
+    const lit = (seconds: number) => { rendered.redrawAtTime!(seconds, false);
+      return [...host.querySelectorAll<SVGTextElement>('text[data-active]')].map((text) => text.dataset.noteId).sort(); };
+    expect(lit(0.5)).toEqual(['a', 'c']);
+    expect(lit(1.5)).toEqual(['b', 'c']);
+    expect(lit(2.5)).toEqual(['b', 'd']);
+  });
+
   it('follows playback by scrolling its own viewport', () => {
     const long = score(Array.from({length: 32}, (_unused, index) => ['E4', index, 1] as [string, number, number]), 8);
     const {host, rendered} = mount(long);

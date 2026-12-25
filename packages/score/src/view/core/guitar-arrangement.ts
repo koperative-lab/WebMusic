@@ -2,7 +2,7 @@
 // note, chosen across the whole piece so the hand holds shapes and moves as
 // little as it can (DEC-129). A geometry, not a teaching of fingers.
 
-import {isPitchedNote, type GuitarTechnique, type Note, type Part, type Score, type SlurMark} from '../../core';
+import {isPitchedNote, tieChains, type GuitarTechnique, type Note, type Part, type Score, type SlurMark} from '../../core';
 import {STANDARD_VIEW_TUNING} from './pitch-readout';
 
 /** The instrument `arrangeForGuitar` arranges for. */
@@ -51,24 +51,38 @@ export interface GuitarArrangement {
   readonly tuning: readonly number[];
   /** Each placed note by `partId/noteId`. */
   readonly positions: ReadonlyMap<string, GuitarPosition>;
-  /** Notes the guitar could not take with the others, by `partId/noteId`. */
+  /** Notes the guitar could not take with the others, and tied ones it had to let go, by `partId/noteId`. */
   readonly omitted: readonly string[];
   /** The hand's shapes in time order, none longer than a bar. */
   readonly shapes: readonly GuitarShape[];
   /** The shape the hand holds at a quarter-note position, if any. */
   shapeAt(quarters: number): GuitarShape | undefined;
+  /**
+   * Where the strings sound at a quarter-note position: one place to a string,
+   * the last note struck on it, and a tied note where its written part of that
+   * moment stands. `notes`, the `partId/noteId` of what a player sounds (a tie
+   * under any of its notes), takes the place of the written times.
+   */
+  soundingAt(quarters: number, notes?: Iterable<string>): GuitarPosition[];
 }
 
+interface Place {readonly string: number; readonly fret: number}
 interface Placed {
   readonly key: string; readonly midi: number; readonly fold: number; readonly start: number; readonly end: number;
   /** The string and fret the score asks for, when the tuning can give them. */
-  readonly authored?: {readonly string: number; readonly fret: number};
+  readonly authored?: Place;
+  /** The note a tie holds it over from, by key: it stays on that note's string and fret. */
+  readonly heldFrom?: string;
+  /** Struck here, not only held over. */
+  readonly struck: boolean;
   readonly technique?: GuitarTechnique;
   /** The note it is hammered, pulled or slid from, by key. */
   readonly previous?: string;
 }
+/** A tied note while it rings: where it is, until when, and whether a later note has taken its string. */
+interface Held {readonly place: Place; readonly end: number; readonly cut: boolean}
 interface Candidate {
-  readonly choices: readonly ({string: number; fret: number} | undefined)[];
+  readonly choices: readonly (Place | undefined)[];
   /** Lowest and highest fretted frets, or undefined for open strings alone. */
   readonly low: number | undefined;
   readonly high: number | undefined;
@@ -92,7 +106,7 @@ function handFor(candidate: Candidate, from: number): number {
  * strings rather than climbing one; the hand's height on the neck and an open
  * string's ease only break near-ties.
  */
-const COST = {position: 0.1, shift: 2, shiftAny: 4, open: 0.3};
+const COST = {position: 0.1, shift: 2, shiftAny: 4, open: 0.3, cut: 1.5};
 
 /** How far apart fretted notes may be in one shape. */
 const HAND_SPAN = 4;
@@ -106,12 +120,18 @@ function soundingMidi(part: Part, note: Note): number {
   return note.pitch!.midi + (transpose ? transpose.chromatic + 12 * (transpose.octaveChange ?? 0) : 0);
 }
 
-/** The shapes one moment's notes can take, cheapest first. */
-function candidatesFor(notes: readonly Placed[], tuning: readonly number[], frets: number): Candidate[] {
-  const options = notes.map((note) => note.authored ? [note.authored] : tuning.flatMap((open, string) => {
-    const fret = note.midi - open;
-    return fret >= 0 && fret <= frets ? [{string, fret}] : [];
-  }));
+/** The shapes one moment's notes can take, cheapest first; `held` says where the notes tied over from earlier are. */
+function candidatesFor(notes: readonly Placed[], tuning: readonly number[], frets: number, held: ReadonlyMap<string, Held>): Candidate[] {
+  const options = notes.map((note): readonly Place[] => {
+    if (note.authored) return [note.authored];
+    const place = note.heldFrom === undefined ? undefined : held.get(note.heldFrom)?.place;
+    // A string the score gives to another note here is let go for it.
+    if (place && !notes.some((other) => other.authored?.string === place.string)) return [place];
+    return note.struck ? tuning.flatMap((open, string) => {
+      const fret = note.midi - open;
+      return fret >= 0 && fret <= frets ? [{string, fret}] : [];
+    }) : [];
+  });
   const found: Candidate[] = [];
   const chosen: ({string: number; fret: number} | undefined)[] = [];
   const used = new Set<number>();
@@ -128,8 +148,8 @@ function candidatesFor(notes: readonly Placed[], tuning: readonly number[], fret
     for (let a = 0; a < chosen.length; a += 1) for (let b = a + 1; b < chosen.length; b += 1) {
       if (chosen[a] && chosen[b] && tuning[chosen[b]!.string]! < tuning[chosen[a]!.string]!) crossings += 1;
     }
-    // Leaving out the bass or the top costs most; an inner voice less.
-    const dropped = chosen.reduce((sum, choice, index) => sum + (choice ? 0 : index === lowest || index === highest ? 30 : 12), 0);
+    // Leaving out the bass or the top costs most; an inner voice, or letting go of a note tied over, less.
+    const dropped = chosen.reduce((sum, choice, index) => sum + (choice ? 0 : notes[index]!.struck && (index === lowest || index === highest) ? 30 : 12), 0);
     const opens = placed.length - fretted.length;
     const cost = dropped + crossings * 4 + span * 1.5 + (position ?? 0) * COST.position - opens * COST.open;
     found.push({choices: [...chosen], low: position, high, cost});
@@ -236,7 +256,9 @@ function slurredPairs(score: Score): [string, string][] {
  * by octaves when `foldOctaves` allows. A note whose technique names a string
  * (DEC-130) is played there; one hammered, pulled or slid from the note before
  * is kept on that note's string; and a slur joining two notes the arrangement
- * puts on one string becomes a hammer-on or pull-off.
+ * puts on one string, with none between them there, becomes a hammer-on or
+ * pull-off. A tied note is one note held: all its parts have one place, and
+ * what the hand cannot hold on to is let go.
  */
 export function arrangeForGuitar(score: Score, options: GuitarArrangementOptions = {}): GuitarArrangement {
   const tuning = [...(options.tuning ?? STANDARD_VIEW_TUNING)];
@@ -247,16 +269,34 @@ export function arrangeForGuitar(score: Score, options: GuitarArrangementOptions
   const notes: Placed[] = [];
   const omitted: string[] = [];
   const previous = notesLeftBy(score);
+  // A tie is one note held: struck where it begins, on one string and fret to its end.
+  const heldFrom = new Map<string, string>();
+  const ringsUntil = new Map<string, number>();
+  const givenByTie = new Map<string, Place>();
+  const ties = new Map<string, readonly string[]>();
   for (const part of score.parts) {
+    for (const chain of tieChains(part)) {
+      const [first, ...rest] = chain.filter((note) => !note.grace);
+      if (!first || !rest.length) continue;
+      const head = keyOf(part, first);
+      ringsUntil.set(head, Math.max(...rest.map((note) => note.offsetQuarters.toFloat())));
+      const keys = [first, ...rest].map((note) => keyOf(part, note));
+      for (const key of keys) ties.set(key, keys);
+      for (const key of keys.slice(1)) heldFrom.set(key, head);
+      // A place the score writes on a later note of the tie is where all of it is held.
+      const written = rest.map((note) => authoredPlace(note.guitar, soundingMidi(part, note), tuning, frets)).find((place) => place);
+      if (written) givenByTie.set(head, written);
+    }
     for (const note of part.notes) {
       if (!isPitchedNote(note) || note.grace) continue;
       const key = keyOf(part, note);
       const start = note.onsetQuarters.toFloat();
       const end = Math.max(start, note.offsetQuarters.toFloat());
       const technique = note.guitar;
-      const extra = {...(technique ? {technique} : {}), ...(previous.has(key) ? {previous: previous.get(key)} : {})};
+      const extra = {struck: !heldFrom.has(key), ...(heldFrom.has(key) ? {heldFrom: heldFrom.get(key)} : {}),
+        ...(technique ? {technique} : {}), ...(previous.has(key) ? {previous: previous.get(key)} : {})};
       // The score's own string and fret, when this tuning has that string and the fret is in reach.
-      const authored = authoredPlace(technique, soundingMidi(part, note), tuning, frets);
+      const authored = authoredPlace(technique, soundingMidi(part, note), tuning, frets) ?? givenByTie.get(key);
       if (authored) {
         notes.push({key, midi: tuning[authored.string]! + authored.fret, fold: 0, start, end, authored, ...extra});
         continue;
@@ -270,35 +310,83 @@ export function arrangeForGuitar(score: Score, options: GuitarArrangementOptions
     }
   }
   // Moments: notes starting together, a pitch taken once (a doubled unison is one string).
+  const startOf = new Map(notes.map((note) => [note.key, note.start]));
   const byStart = new Map<number, Placed[]>();
+  const standsFor = new Map<string, string>();
   for (const note of notes) {
     const list = byStart.get(note.start) ?? [];
-    if (!list.some((other) => other.midi === note.midi)) list.push(note);
-    else omitted.push(note.key);
+    const at = list.findIndex((other) => other.midi === note.midi);
+    if (at < 0) list.push(note);
+    else {
+      // The one kept stands for both: struck if either is, held where either is, and at the place the score gives either.
+      const kept = list[at]!;
+      const held = kept.heldFrom ?? note.heldFrom;
+      const authored = kept.authored ?? note.authored;
+      list[at] = {...kept, struck: kept.struck || note.struck, ...(held === undefined ? {} : {heldFrom: held}), ...(authored ? {authored} : {})};
+      const until = ringsUntil.get(note.key);
+      if (until !== undefined) ringsUntil.set(kept.key, Math.max(until, ringsUntil.get(kept.key) ?? 0));
+      standsFor.set(note.key, kept.key);
+      omitted.push(note.key);
+    }
     byStart.set(note.start, list);
   }
-  const moments = [...byStart.entries()].sort(([a], [b]) => a - b).map(([start, list]) => ({start, notes: list.sort((a, b) => a.midi - b.midi)}));
+  type Moment = {readonly start: number; readonly notes: readonly Placed[]};
+  const moments = [...byStart.entries()].sort(([a], [b]) => a - b).map(([start, list]): Moment => ({start,
+    // What is tied to a note another stands for is held from that one.
+    notes: list.map((note) => note.heldFrom !== undefined && standsFor.has(note.heldFrom) ? {...note, heldFrom: standsFor.get(note.heldFrom)} : note)
+      .sort((a, b) => a.midi - b.midi)}));
+  /** Whether a shape strikes a note on the string of one still held by a tie. */
+  const cutsOff = (moment: Moment, candidate: Candidate, key: string, held: Held): boolean => held.end > moment.start + 1e-9
+    && candidate.choices.some((choice, n) => choice?.string === held.place.string && moment.notes[n]!.heldFrom !== key);
+  /** The tied notes held once a shape is played: those before it that still ring, and those it strikes. */
+  const heldAfter = (moment: Moment, candidate: Candidate, before: ReadonlyMap<string, Held>): ReadonlyMap<string, Held> => {
+    if (!before.size && !moment.notes.some((note) => ringsUntil.has(note.key))) return none;
+    const after = new Map<string, Held>();
+    for (const [key, held] of before) if (held.end > moment.start + 1e-9) after.set(key, held.cut || !cutsOff(moment, candidate, key, held) ? held : {...held, cut: true});
+    moment.notes.forEach((note, n) => {
+      const place = candidate.choices[n];
+      if (!place) return;
+      const end = ringsUntil.get(note.key);
+      if (end !== undefined) after.set(note.key, {place, end, cut: false});
+      const over = note.heldFrom === undefined ? undefined : after.get(note.heldFrom);
+      if (over) after.set(note.heldFrom!, {...over, place});
+    });
+    return after;
+  };
   // Where each note sits: its moment and its index there, for notes hammered, pulled or slid from it.
   const where = new Map<string, {moment: number; index: number}>();
   moments.forEach((moment, index) => moment.notes.forEach((note, n) => where.set(note.key, {moment: index, index: n})));
-  const candidates = moments.map((moment) => candidatesFor(moment.notes, tuning, frets));
-  // Viterbi: the cheapest path of shapes, the hand's place carried through open-string moments.
-  type Step = {total: number; from: number; hand: number};
+  // Viterbi: the cheapest path of shapes, the hand's place carried through open-string moments and the tied notes' through what is played meanwhile.
+  type Step = {total: number; from: number; hand: number; candidate: Candidate; held: ReadonlyMap<string, Held>};
+  const none: ReadonlyMap<string, Held> = new Map();
   const steps: Step[][] = [];
   moments.forEach((moment, index) => {
-    const row: Step[] = candidates[index]!.map((candidate) => {
-      if (index === 0 || !steps[index - 1]!.length) return {total: candidate.cost, from: -1, hand: handFor(candidate, 1)};
-      let best: Step = {total: Infinity, from: -1, hand: 0};
-      steps[index - 1]!.forEach((previous, from) => {
+    const earlier = steps[index - 1] ?? [];
+    const ties = moment.notes.flatMap((note) => note.heldFrom === undefined ? [] : [note.heldFrom]);
+    // Ways here that hold the tied notes at the same places have the same shapes to go on with.
+    const ways = new Map<string, {held: ReadonlyMap<string, Held>; from: number[]}>();
+    earlier.forEach(({held}, from) => {
+      const places = ties.map((key) => { const place = held.get(key)?.place; return place ? `${place.string}:${place.fret}` : ''; }).join();
+      const way = ways.get(places);
+      if (way) way.from.push(from);
+      else ways.set(places, {held, from: [from]});
+    });
+    if (!ways.size) ways.set('', {held: none, from: []});
+    const row: Step[] = [];
+    for (const way of ways.values()) for (const candidate of candidatesFor(moment.notes, tuning, frets, way.held)) {
+      let best: {total: number; from: number; hand: number} = way.from.length ? {total: Infinity, from: -1, hand: 0} : {total: candidate.cost, from: -1, hand: handFor(candidate, 1)};
+      for (const from of way.from) {
+        const previous = earlier[from]!;
         const hand = handFor(candidate, previous.hand);
         let cost = previous.total + candidate.cost + Math.abs(hand - previous.hand) * COST.shift + (hand !== previous.hand ? COST.shiftAny : 0);
         // A new note on a string whose last note still rings cuts it off.
-        const before = candidates[index - 1]![from]!;
+        const before = previous.candidate;
         moments[index - 1]!.notes.forEach((note, n) => {
           const place = before.choices[n];
-          if (!place || note.end <= moment.start + 1e-9) return;
-          if (candidate.choices.some((choice) => choice?.string === place.string)) cost += 1.5;
+          if (!place || !note.struck || ringsUntil.has(note.key) || note.end <= moment.start + 1e-9) return;
+          if (candidate.choices.some((choice) => choice?.string === place.string)) cost += COST.cut;
         });
+        for (const [key, held] of previous.held) if (!held.cut && cutsOff(moment, candidate, key, held)) cost += COST.cut;
         // A note the score hammers, pulls or slides from the one before has to be on its string.
         moment.notes.forEach((note, n) => {
           const leaves = note.previous === undefined ? undefined : where.get(note.previous);
@@ -306,9 +394,9 @@ export function arrangeForGuitar(score: Score, options: GuitarArrangementOptions
           if (candidate.choices[n]?.string !== before.choices[leaves.index]?.string) cost += 6;
         });
         if (cost < best.total) best = {total: cost, from, hand};
-      });
-      return best;
-    });
+      }
+      row.push({...best, candidate, held: heldAfter(moment, candidate, earlier[best.from]?.held ?? none)});
+    }
     steps.push(row);
   });
   const picks: number[] = Array(moments.length).fill(-1);
@@ -322,7 +410,7 @@ export function arrangeForGuitar(score: Score, options: GuitarArrangementOptions
   const positions = new Map<string, GuitarPosition>();
   const placedMoments: {start: number; hand: number; positions: GuitarPosition[]}[] = [];
   moments.forEach((moment, index) => {
-    const candidate = candidates[index]![picks[index]!];
+    const candidate = steps[index]![picks[index]!]?.candidate;
     const hand = steps[index]![picks[index]!]?.hand ?? 0;
     const placed: GuitarPosition[] = [];
     moment.notes.forEach((note, n) => {
@@ -338,10 +426,17 @@ export function arrangeForGuitar(score: Score, options: GuitarArrangementOptions
     placedMoments.push({start: moment.start, hand, positions: placed});
   });
   // A slur joining two notes on one string is played legato: hammered on going up, pulled off coming down.
+  // Another voice's note on that string between the two ends the first, so nothing is left to hammer or pull from.
+  const onStringBefore = new Map<string, string>();
+  const lastOnString = new Map<number, string>();
+  for (const [key, {string}] of positions) {
+    if (lastOnString.has(string)) onStringBefore.set(key, lastOnString.get(string)!);
+    lastOnString.set(string, key);
+  }
   for (const [leaves, reaches] of slurredPairs(score)) {
     const from = positions.get(leaves);
     const to = positions.get(reaches);
-    if (!from || !to || to.from || from.string !== to.string || Math.abs(to.startQuarters - from.endQuarters) > 1e-6) continue;
+    if (!from || !to || to.from || onStringBefore.get(reaches) !== leaves || Math.abs(to.startQuarters - from.endQuarters) > 1e-6) continue;
     const step = to.fret - from.fret;
     if (step === 0 || Math.abs(step) > HAND_SPAN || from.technique?.harmonic || to.technique?.harmonic) continue;
     const legato: GuitarPosition = {...to, from: step > 0 ? 'hammer-on' : 'pull-off'};
@@ -388,6 +483,20 @@ export function arrangeForGuitar(score: Score, options: GuitarArrangementOptions
         if (shapes[middle]!.startQuarters <= quarters + 1e-9) { found = shapes[middle]; low = middle + 1; } else high = middle - 1;
       }
       return found && quarters < found.endQuarters ? found : undefined;
+    },
+    soundingAt(quarters, sounding) {
+      const now = quarters + 1e-6;
+      const byString = new Map<number, {position: GuitarPosition; struck: number}>();
+      for (const key of sounding ?? notes.filter((note) => note.start <= now && now < note.end).map((note) => note.key)) {
+        const tie = ties.get(key) ?? [key];
+        const parts = tie.flatMap((part) => positions.get(part) ?? positions.get(standsFor.get(part) ?? '') ?? []);
+        // A tie counts from where it was struck, and stands where its part of this moment is written.
+        const struck = startOf.get(tie[0]!) ?? 0;
+        const position = parts.filter((part) => part.startQuarters <= Math.max(now, struck + 1e-6)).pop();
+        const other = position && byString.get(position.string);
+        if (position && (!other || struck > other.struck || (struck === other.struck && position.startQuarters > other.position.startQuarters))) byString.set(position.string, {position, struck});
+      }
+      return [...byString.values()].map(({position}) => position);
     },
   };
 }

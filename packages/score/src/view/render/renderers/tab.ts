@@ -223,19 +223,20 @@ export class TabSVGVisualizer extends BaseVisualizer {
   public redrawAtTime(seconds: number, follow = true): number | null {
     if (this.disposed) return null;
     if (!Number.isFinite(seconds)) throw new RangeError('Score view time must be finite.');
-    const next = new Set<SVGElement>();
+    const quarter = secondsToQuarters(this.noteSequence.tempos, Math.max(0, seconds));
+    const sounding: string[] = [];
     const range = this.getActiveTimeCandidateRange(seconds);
     for (let i = range.start; i < range.end; i += 1) {
       const note = this.noteSequence.notes[i]!;
-      if (!(note.startTime <= seconds && seconds < note.endTime)) continue;
-      for (const paint of this.paints.get(`${note.partId}/${note.noteId}`) ?? []) next.add(paint);
+      if (note.startTime <= seconds && seconds < note.endTime) sounding.push(`${note.partId}/${note.noteId}`);
     }
+    // One fret to a string, by the rule the fretboard lights by.
+    const next = new Set(this.arrangement.soundingAt(quarter, sounding).flatMap(({partId, noteId}) => this.paints.get(`${partId}/${noteId}`) ?? []));
     for (const paint of this.active) if (!next.has(paint)) this.setActive(paint, false);
     for (const paint of next) if (!this.active.has(paint)) this.setActive(paint, true);
     this.active = next;
     this.position = seconds;
     this.followRequested = follow && seconds >= 0 && seconds <= this.noteSequence.totalTime;
-    const quarter = secondsToQuarters(this.noteSequence.tempos, Math.max(0, seconds));
     const x = this.xAtQuarter(quarter) * this.scale;
     if (this.followRequested) this.follow(x, quarter);
     this.paintViewport();

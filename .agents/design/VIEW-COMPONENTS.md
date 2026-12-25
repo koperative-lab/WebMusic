@@ -119,7 +119,8 @@ gesture contract belong to [Editing contracts](EDIT-COMPONENTS.md#score-grid-edi
 Staff, sheet, waterfall and tab have no editing capability. The tab draws
 the score's arrangement for guitar (DEC-129), the one the pitch view's
 fretboard plays, and writes each note's guitar technique (DEC-130) in the
-signs of tablature. On the grid, `editable`
+signs of tablature. What sounds is one place to a string, and a tie one held
+note: both surfaces light what the arrangement's `soundingAt` says. On the grid, `editable`
 without a ready editor reports unavailable instead of creating a private editor. Independent `.score`
 or `src` alongside an editor is a configuration conflict, reported before
 replacing a working binding. Without an editor, existing data precedence and

@@ -4,6 +4,8 @@ vi.mock('@webmusic/ui/pitch', () => import('../../../ui/src/pitch'));
 import type {ScorePlaybackNote, ScorePlaybackSnapshot, ScorePlaybackSource} from '../../src/core';
 import {definePitchViewElement, type PitchViewElement, type PitchViewType} from '../../src/view/element/score-pitch';
 import {Duration, NoteId, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '../../src/core';
+import {renderScoreVisualizer} from '../../src/view/render';
+import {ScoreTimeline} from '../../src/play/headless/score-timeline';
 import {writtenStaffMarks, writtenStaffValue} from '../../src/view/core/pitch-readout';
 
 definePitchViewElement();
@@ -271,4 +273,43 @@ describe('the fretboard shows the hand, not a list of positions', () => {
     expect(fretboard.querySelectorAll('.wui-pitch-fretboard__muted')).toHaveLength(0);
   });
 
+  it('marks full what the tablature lights, through a tie and a note that takes a ringing string', () => {
+    const builder = new ScoreBuilder();
+    const part = PartId('piano');
+    builder.addPart({id: part, name: 'Guitar'});
+    // E4 alone would be the open first string, which A5 needs while E4 is tied over; then G5 takes A5's string while A5 rings.
+    ([['e', 'E4', 0, 1, 'start'], ['tied', 'E4', 1, 2, 'stop'], ['a', 'A5', 1, 2], ['g', 'G5', 2, 2], ['c', 'C#5', 2, 1]] as const).forEach(([id, pitch, at, length, tie]) =>
+      builder.addNote(part, {id: NoteId(id), pitch: Pitch.parse(pitch), onsetQuarters: Rational.from(at), duration: new Duration({base: length}),
+        voice: VoiceId(id === 'g' ? 'w' : 'v'), ...(tie ? {tie} : {}), ...(id === 'a' || id === 'g' ? {guitar: {string: 1}} : {})}));
+    const score = builder.build();
+    const timeline = new ScoreTimeline(score).prepare();
+    const tab = document.createElement('div');
+    document.body.append(tab);
+    const rendered = renderScoreVisualizer(score, tab, 'tab');
+    const owner = player(snapshot({score}));
+    const fretboard = mount('fretboard');
+    fretboard.setAttribute('first-fret', '0');
+    fretboard.setAttribute('frets', '24');
+    const open = [64, 59, 55, 50, 45, 40];
+    // The middle of every stretch between two changes of what sounds.
+    const changes = [...new Set(timeline.flatMap(({start, end}) => [start, end]))].sort((a, b) => a - b);
+    let revision = 0;
+    const seen: string[][] = [];
+    changes.slice(1).forEach((end, index) => {
+      const at = (changes[index]! + end) / 2;
+      rendered.redrawAtTime!(at, false);
+      owner.emit(snapshot({revision: revision += 1, score, nominalSeconds: at, activeNotes: timeline.filter((each) => each.start <= at && at < each.end)
+        .map((each) => ({...note(String(each.note.id), each.midi), partId: each.partId}))}));
+      const lit = [...tab.querySelectorAll<SVGElement>('text[data-active]')].map((text) => `${open[Number(text.dataset.string) - 1]! + Number(text.dataset.fret)}@${text.dataset.fret}`).sort();
+      const full = [...fretboard.querySelectorAll<SVGElement>('[data-midi][data-fret]')].filter((dot) => (dot.style.getPropertyValue('--wui-pitch-weight') || '1') === '1')
+        .map((dot) => `${dot.dataset.midi}@${dot.dataset.fret}`).sort();
+      expect(full, `at ${at} s`).toEqual(lit);
+      seen.push(lit);
+    });
+    // E4 where it was struck, and A5 until G5 takes the string.
+    expect(seen.map((lit) => lit.length)).toEqual([1, 2, 3, 1]);
+    expect(seen[1]).toEqual(expect.arrayContaining([seen[0]![0], '81@17']));
+    expect(seen[2]).toEqual(expect.arrayContaining([seen[0]![0], '79@15']));
+    expect(seen[3]).toEqual(['79@15']);
+  });
 });
