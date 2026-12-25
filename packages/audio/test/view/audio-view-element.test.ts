@@ -454,6 +454,66 @@ describe('<audio-view> viewport', () => {
   });
 });
 
+describe('<audio-view> pitch it tracks itself', () => {
+  /** One stage with the contour in it, and nothing left of the tracking. */
+  const expectContour = async (view: AudioViewElement, drawings = 1): Promise<void> => {
+    await vi.waitFor(() => expect(mocks.pitch).toHaveBeenCalledTimes(drawings));
+    expect(view.querySelectorAll('.wui-stage')).toHaveLength(1);
+    expect(view.querySelector('.wui-stage')!.contains(mocks.pitch.mock.calls.at(-1)![0] as HTMLElement)).toBe(true);
+    expect(view.querySelector('[role="status"]')).toBeNull();
+  };
+
+  it('draws the contour of a clip it had before it entered the page, and what it is given next', async () => {
+    const view = mount({type: 'pitch', clip: toneClip(40)});
+    expect(view.querySelector('[role="status"]')?.textContent).toContain('Tracking pitch');
+    await expectContour(view);
+
+    view.type = 'waveform';
+    expect(mocks.waveform).toHaveBeenCalledOnce();
+    expect(view.querySelector('.wui-stage')!.contains(mocks.waveform.mock.calls[0]![0] as HTMLElement)).toBe(true);
+  });
+
+  it('draws again where it is moved to', async () => {
+    const view = mount({type: 'pitch'});
+    view.clip = toneClip(40);
+    await expectContour(view);
+    const place = document.createElement('section');
+    document.body.append(place);
+    place.append(view);
+    await expectContour(view, 2);
+  });
+
+  it('tracks nothing for a clip it draws as a waveform', async () => {
+    const view = mount({type: 'pitch', clip: toneClip(40)});
+    await expectContour(view);
+    view.type = 'waveform';
+    const read = vi.spyOn(Object.getPrototypeOf(toneClip(1)) as AudioClip, 'channelData');
+    view.clip = toneClip(40);
+    const waveform = read.mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve));
+    const model = (view as unknown as {model: {state: {pitch: {status: string}}}}).model;
+    expect(model.state.pitch.status).toBe('none');
+    expect(read.mock.calls.length).toBe(waveform);
+  });
+});
+
+describe('<audio-view> asked to draw while it draws', () => {
+  it('keeps one stage when a listener answers its first failure with other data', () => {
+    mocks.waveform.mockImplementationOnce(() => { throw new Error('no context'); });
+    const view = document.createElement('probe-audio-view') as AudioViewElement;
+    view.clip = toneClip(4);
+    const other = toneClip(5);
+    view.addEventListener('webaudio:error', () => { view.clip = other; }, {once: true});
+    document.body.append(view);
+
+    expect(view.querySelectorAll('.wui-stage')).toHaveLength(1);
+    expect(mocks.waveform).toHaveBeenCalledTimes(2);
+    view.clip = toneClip(6);
+    expect(mocks.waveform).toHaveBeenCalledTimes(3);
+    expect(view.querySelector('.wui-stage')!.contains(mocks.waveform.mock.calls[2]![0] as HTMLElement)).toBe(true);
+  });
+});
+
 describe('<audio-view> properties', () => {
   it('reports the scale the surface is actually drawn at', () => {
     const view = mount({clip: toneClip(10)});

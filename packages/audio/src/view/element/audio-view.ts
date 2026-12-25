@@ -873,14 +873,16 @@ export class AudioViewElement extends WebMusicElement {
 
   private createModel(): AudioView {
     const model = createAudioView(undefined, {type: 'waveform'});
-    // Tracking ends off the render pass: redraw a pitch view, and say a failure once.
+    // Tracking ends off the render pass: redraw a pitch view then, and say a failure once.
+    // What the pass itself tells the model, such as its clip, is no reason to draw again.
     model.subscribe((state) => {
       if (this.model !== model) return;
       if (state.pitch.status === 'error' && state.pitch.error !== this.modelError) {
         this.modelError = state.pitch.error;
         this.onViewError(state.pitch.error!);
       }
-      if (this.isConnected && this.type === 'pitch' && state.pitch.status !== 'tracking') this.refresh();
+      const ended = state.pitch.status === 'ready' || state.pitch.status === 'error';
+      if (ended && this.isConnected && this.type === 'pitch') this.refresh();
     });
     return model;
   }
@@ -906,6 +908,8 @@ export class AudioViewElement extends WebMusicElement {
     if (this.sourcePeaks) return this.sourcePeaks;
     const clip = this.resolveClip();
     if (!clip) return undefined;
+    // A waveform has no use for the pitch of a new clip: a model that drew one before would track it.
+    if (clip !== this.model.state.clip) this.model.setType('waveform');
     this.model.setClip(clip);
     return this.model.peaks();
   }
@@ -1000,15 +1004,16 @@ export class AudioViewElement extends WebMusicElement {
 
   private refresh(): void {
     if (!this.stage) {
+      // The stage is held before it draws. A drawing can ask for another (a listener that answers a failure
+      // does), and one asked for while the stage was still being mounted would mount a second over it.
       this.stage = mountStage(
         this,
-        {render: (surface) => this.renderStage(surface)},
+        {render: (surface) => { if (this.stage) this.renderStage(surface); }},
         {label: 'Audio visualization', onError: (error) => this.onViewError(error)},
       );
       applyAudioPresenterSurface(this, this.stage.element, 'audio-view', 'stage');
-    } else {
-      this.stage.update();
     }
+    this.stage.update();
   }
 
   /**
