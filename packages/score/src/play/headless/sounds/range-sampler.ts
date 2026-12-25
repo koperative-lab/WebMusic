@@ -53,7 +53,10 @@ export class RangeSampler implements HeadlessSynth {
   private readonly active = new Map<number, Set<ActiveRangeSample>>();
   /** Sources remain owned until onended, including voices in their release tail. */
   private readonly sources = new Set<ActiveRangeSample>();
+  /** What a release can still end. */
   private readonly byId = new Map<number, {midi: number; voice: ActiveRangeSample}>();
+  /** Every voice until it is silent: a release given ahead can still be withdrawn. */
+  private readonly byHandle = new Map<number, ActiveRangeSample>();
   private nextId = 1;
   private readonly roundRobin = new Map<string, number>();
   readonly params: ParamSurface;
@@ -220,11 +223,13 @@ export class RangeSampler implements HeadlessSynth {
     this.sources.add(voice);
     const id = this.nextId++;
     this.byId.set(id, {midi, voice});
+    this.byHandle.set(id, voice);
     source.onended = () => {
       voices?.delete(voice);
       this.sources.delete(voice);
       if (voices?.size === 0) this.active.delete(midi);
       this.byId.delete(id);
+      this.byHandle.delete(id);
       source.disconnect();
       gain.disconnect();
     };
@@ -247,8 +252,12 @@ export class RangeSampler implements HeadlessSynth {
     this.releaseById(handle, time);
   }
 
+  /** Before its onset the voice never sounds; one that sounds is released at `time`, also when its release was given for later. A release under way goes on. */
   cancelScheduledNote(handle: unknown, time: number): void {
-    this.releaseById(handle, time);
+    const voice = typeof handle === 'number' ? this.byHandle.get(handle) : undefined;
+    if (!voice || time >= voice.envelope.releasesAt) return;
+    if (this.byId.has(handle as number)) this.releaseById(handle, time);
+    else this.releaseVoice(voice, time);
   }
 
   retimeScheduledNote(handle: unknown, time: number): void {
@@ -275,6 +284,7 @@ export class RangeSampler implements HeadlessSynth {
     this.active.clear();
     this.sources.clear();
     this.byId.clear();
+    this.byHandle.clear();
     this.zones = [];
     this.roundRobin.clear();
     try { this.disconnect(); } catch (error) { firstError ??= error; }

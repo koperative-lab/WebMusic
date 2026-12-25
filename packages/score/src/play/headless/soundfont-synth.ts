@@ -57,7 +57,10 @@ export class SoundfontSynth implements HeadlessSynth {
   private readonly active = new Map<number, Set<ActiveSample>>();
   /** Sources remain owned until onended, including voices in their release tail. */
   private readonly sources = new Set<ActiveSample>();
+  /** What a release can still end. */
   private readonly byId = new Map<SampleVoiceHandle, {midi: number; voice: ActiveSample}>();
+  /** Every sample voice until it is silent: a release given ahead can still be withdrawn. */
+  private readonly byHandle = new Map<SampleVoiceHandle, ActiveSample>();
   private nextId = 1;
   private readonly fallback: HeadlessSynth;
   private readonly gain: number;
@@ -164,11 +167,13 @@ export class SoundfontSynth implements HeadlessSynth {
       id: this.nextId++,
     });
     this.byId.set(handle, {midi, voice});
+    this.byHandle.set(handle, voice);
     source.onended = () => {
       voices?.delete(voice);
       this.sources.delete(voice);
       if (voices?.size === 0) this.active.delete(midi);
       this.byId.delete(handle);
+      this.byHandle.delete(handle);
       source.disconnect();
       gain.disconnect();
     };
@@ -200,16 +205,13 @@ export class SoundfontSynth implements HeadlessSynth {
     this.releaseVoice(record.voice, time);
   }
 
-  /** Retract a future sample attack without allowing its envelope to begin. */
+  /** Before its onset the voice never sounds; one that sounds is released at `time`, also when its release was given for later. A release under way goes on. */
   cancelScheduledNote(handle: unknown, time: number): void {
-    const record = this.byId.get(handle as SampleVoiceHandle);
-    if (!record) {
-      this.fallback.cancelScheduledNote?.(handle, time);
-      return;
-    }
-    this.byId.delete(handle as SampleVoiceHandle);
-    this.active.get(record.midi)?.delete(record.voice);
-    this.releaseVoice(record.voice, time);
+    const voice = this.byHandle.get(handle as SampleVoiceHandle);
+    if (!voice) this.fallback.cancelScheduledNote?.(handle, time);
+    else if (time >= voice.envelope.releasesAt) return;
+    else if (this.byId.has(handle as SampleVoiceHandle)) this.noteOffById(handle, time);
+    else this.releaseVoice(voice, time);
   }
 
   /** Move the hard sample-source stop while an active transport is retimed. */
@@ -263,6 +265,7 @@ export class SoundfontSynth implements HeadlessSynth {
     this.active.clear();
     this.sources.clear();
     this.byId.clear();
+    this.byHandle.clear();
     this.buffers.clear();
     this.totalSourceBytes = 0;
     this.totalDecodedBytes = 0;

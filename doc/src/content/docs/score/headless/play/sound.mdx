@@ -257,7 +257,7 @@ selection helpers are documented with `RangeSampler`.
 | `noteOff(midi, time)` | command | Forwards pitch release when available. |
 | `noteOffById(handle, time)` | command | Forwards exact-voice release when available. |
 | `supportsScheduledCancellation` | state | True only when the connected backend opts in and supplies cancellation and exact release. False before connection. |
-| `cancelScheduledNote(handle, time)` | command | Forwards exact cancellation when supported. Wavetable voices stop without a release phase, including active voices and tails with an already scheduled note-off. |
+| `cancelScheduledNote(handle, time)` | command | Forwards exact cancellation when supported: a note still to come never sounds, and one that sounds is released at `time`, also where its release was given for later. A release under way goes on. Wavetable voices stop without a release phase, tails included. |
 | `retimeScheduledNote(handle, time)` | command | Forwards the new logical note-off time when supported. |
 | `disconnect()` | lifecycle | Releases the route and invokes backend-wide disconnection when provided. |
 | `dispose()` | lifecycle | Releases the route and calls backend `dispose()`, falling back to `disconnect()`. Custom cleanup errors can propagate. |
@@ -427,7 +427,7 @@ const dispose = () => {
 | `supportsScheduledCancellation?` | Explicit opt-in to player lookahead. True requires a unique, non-null attack handle, exact release, and cancellation that can silence an attack before it sounds. |
 | `supportsScheduledDuration?` | Explicit guarantee that `durationSeconds` schedules the logical gate end against audio time; Session scheduling can then preserve native release deadlines across late visual callbacks. Release tails remain backend-owned. |
 | `supportsScheduledRetiming?` | Explicit guarantee that `retimeScheduledNote` can shorten or lengthen an active finite gate without another attack. Shared Session rate edits preserve an active voice only with this flag and scheduled-duration support; other backends cancel/retrigger at the new anchor. |
-| `cancelScheduledNote?(handle, time)` | Retracts a scheduled voice; stronger than allowing it to play a release tail after a future onset. |
+| `cancelScheduledNote?(handle, time)` | Retracts a scheduled voice; stronger than allowing it to play a release tail after a future onset. It has to end a sounding voice too whose release `noteOffById` scheduled for later: a sequence and a score give a note with its end, ahead of its time, and a pause withdraws it. |
 | `retimeScheduledNote?(handle, time)` | Moves an active voice's logical note-off; the backend accounts for its release tail. |
 | `preload?(notes?)` | Optional `PreloadableHeadlessSynth` readiness. Native/offline playback supplies sounding-pitch notes with original ids and other data; direct callers supply the pitches they intend to play. |
 | `dispose?()` | Optional backend-wide final cleanup. A player does not call it on a borrowed synth. |

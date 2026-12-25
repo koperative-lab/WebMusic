@@ -176,14 +176,21 @@ and restore the configured ranges.
 note-off messages into occurrences on its `notes` output port (axis
 `performance-seconds`, from the message time stamp); a repeated note-on closes
 the earlier occurrence first, and `dispose()` cancels held notes and restores the
-input's previous handler. `new MidiNoteSink(output, {id?, channel?})` sends the
-events connected to its `notes` input port to a Web MIDI output and releases held
-notes on disposal; device timing stays external to any Session.
+input's previous handler. `new MidiNoteSink(output, {id?, channel?, context?})`
+sends the events connected to its `notes` input port to a Web MIDI output and
+releases held notes on disposal. Give it the `ModuleContext`, as a project does:
+a note that comes ahead of its time, with its end, is then sent when the audio
+clock comes to it, on a main-thread timer, and what a pause or a seek of the
+Session takes back is ended or not sent at all. A live note goes out at once.
+Without a `context` the sink has no clock and sends every gate as it comes, so a
+score player's `scored`, which gives the two ends of a note together, is silent
+there.
 `recordNoteOutput(recorder, notes)` captures a note output into a
 `ScoreRecorderSession` take and returns a lease that stops capturing. Each note
 ends with its own `off`. A `cancel` takes back that note alone, for a sequence
 withdraws a note it had given ahead where a command moves it; what else is held
-stays in the take. What is held when the lease is released is not recorded.
+stays in the take. A gate is recorded when it comes, on the recorder's clock, so
+this is for what is played live and for a sequence, and not for `scored`. What is held when the lease is released is not recorded.
 
 `new MidiControlSource(input, {id?, channel?})` (DEC-076) turns control change,
 pitch bend and program change into Kernel `ControlEvent`s for listeners added

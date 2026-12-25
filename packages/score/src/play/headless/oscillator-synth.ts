@@ -29,7 +29,10 @@ export class OscillatorSynth implements HeadlessSynth {
   private readonly output: GainNode;
   private readonly active = new Map<number, Set<ActiveOscillator>>();
   private readonly sources = new Set<ActiveOscillator>();
+  /** What a release can still end. */
   private readonly byId = new Map<number, {midi: number; voice: ActiveOscillator}>();
+  /** Every voice until it is silent: a release given ahead can still be withdrawn. */
+  private readonly byHandle = new Map<number, ActiveOscillator>();
   private nextId = 1;
   private type: OscillatorType;
   private disposed = false;
@@ -99,11 +102,13 @@ export class OscillatorSynth implements HeadlessSynth {
     this.sources.add(voice);
     const id = this.nextId++;
     this.byId.set(id, {midi, voice});
+    this.byHandle.set(id, voice);
     oscillator.onended = () => {
       voices.delete(voice);
       if (voices.size === 0) this.active.delete(midi);
       this.sources.delete(voice);
       this.byId.delete(id);
+      this.byHandle.delete(id);
       this.cleanupVoice(voice);
     };
     return id;
@@ -118,7 +123,14 @@ export class OscillatorSynth implements HeadlessSynth {
   }
 
   noteOffById(handle: unknown, time: number): void { this.releaseById(handle, time); }
-  cancelScheduledNote(handle: unknown, time: number): void { this.releaseById(handle, time); }
+
+  /** Before its onset the voice never sounds; one that sounds is released at `time`, also when its release was given for later. A release under way goes on. */
+  cancelScheduledNote(handle: unknown, time: number): void {
+    const voice = typeof handle === 'number' ? this.byHandle.get(handle) : undefined;
+    if (!voice || time >= voice.envelope.releasesAt) return;
+    if (this.byId.has(handle as number)) this.releaseById(handle, time);
+    else this.releaseVoice(voice, time);
+  }
 
   retimeScheduledNote(handle: unknown, time: number): void {
     const record = typeof handle === 'number' ? this.byId.get(handle) : undefined;
@@ -132,11 +144,13 @@ export class OscillatorSynth implements HeadlessSynth {
     if (!record) return;
     this.byId.delete(handle as number);
     this.active.get(record.midi)?.delete(record.voice);
-    if (time <= record.voice.startTime) this.hardStopVoice(record.voice, time);
-    else {
-      try { record.voice.envelope.release(time); } finally {
-        try { record.voice.oscillator.stop(time + record.voice.envelope.settings.releaseSeconds); } catch { /* Already ended. */ }
-      }
+    this.releaseVoice(record.voice, time);
+  }
+
+  private releaseVoice(voice: ActiveOscillator, time: number): void {
+    if (time <= voice.startTime) { this.hardStopVoice(voice, time); return; }
+    try { voice.envelope.release(time); } finally {
+      try { voice.oscillator.stop(time + voice.envelope.settings.releaseSeconds); } catch { /* Already ended. */ }
     }
   }
 
@@ -166,7 +180,7 @@ export class OscillatorSynth implements HeadlessSynth {
       try { this.hardStopVoice(voice, now); } catch (error) { firstError ??= error; }
       try { this.cleanupVoice(voice); } catch (error) { firstError ??= error; }
     }
-    this.active.clear(); this.sources.clear(); this.byId.clear();
+    this.active.clear(); this.sources.clear(); this.byId.clear(); this.byHandle.clear();
     try { this.disconnect(); } catch (error) { firstError ??= error; }
     for (const handle of this.params) {
       try {

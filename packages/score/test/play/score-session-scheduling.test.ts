@@ -342,8 +342,9 @@ describe('Score consumes one Session scheduling authority', () => {
 
   it('preserves a sounding native occurrence on rate edits while retracting future work', async () => {
     const f = fixture({notes: [{start: 0, duration: 1}, {start: 0.5, duration: 0.2}], lookahead: 0.8});
-    const events = vi.fn();
+    const events = vi.fn(), scored: string[] = [];
     f.player.on('noteOn', events);
+    f.module.scored.subscribe(event => scored.push(`${event.gate}${event.continued ? '~' : ''} ${Math.round(event.time * 100) / 100}`));
     await f.session.play();
     const current = f.ons[0].handle, future = f.ons[1].handle;
     f.at(0.2);
@@ -355,6 +356,28 @@ describe('Score consumes one Session scheduling authority', () => {
     expect(f.ons).toHaveLength(3);
     expect(f.ons[2].time).toBeCloseTo(0.4);
     expect(events).toHaveBeenCalledOnce();
+    // An instrument behind the stream has let go of it, and is given what is left of it, with its new end.
+    expect(scored).toEqual(['on 0.1', 'off 1.1', 'on 0.6', 'off 0.8', 'on~ 0.2', 'off 0.65', 'on 0.4', 'off 0.5']);
+  });
+
+  it('is heard by instruments behind the stream through another rate, and falls silent with a pause', async () => {
+    const f = fixture({notes: [{start: 0, duration: 4}], lookahead: 0.1}), audio = new FakeAudioContext();
+    const sound = Sound.oscillator({releaseSeconds: 0.1}), environment = new ModuleAudioEnvironment({context: audio.native});
+    const instrument = new SoundModule(sound, {context: new ModuleContext({id: 'other', audio: environment, session: f.session})});
+    cleanups.push(() => { instrument.dispose(); sound.dispose(); });
+    instrument.prepare();
+    instrument.notes.connect(f.module.scored);
+    const at = (time: number) => { audio.currentTime = time; f.at(time); };
+    const ends = () => audio.createOscillator.mock.results.map(({value}) => Math.round(value.stop.mock.lastCall![0] * 100) / 100);
+    await f.session.play();
+    at(0.05);
+    at(1.1);
+    await f.session.setRate(2);
+    // The one before is released, and the one that takes over sounds to the new end.
+    expect(ends()).toEqual([1.2, 2.7]);
+    at(2);
+    await f.session.pause();
+    expect(ends()).toEqual([1.2, 2.1]);
   });
 
   it('plays on what sounds when a loop is set, moved or let go, to where the loop cuts it, and begins again where that puts playback elsewhere', async () => {

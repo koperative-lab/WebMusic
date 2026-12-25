@@ -86,6 +86,28 @@ describe('MIDI completion', () => {
     expect(messages).toEqual(['start', 'beat 1', 'tempo 120.', 'position 16', 'stop']);
   });
 
+  it('counts no stop between two pulses as a tempo', () => {
+    const port = input(), clock = new MidiClockSource(port), beat = 500 / 24;
+    const tempos: string[] = [];
+    new MessageInputPort(value => { if (value.selector === 'tempo') tempos.push(formatMessage(value)); }).connect(clock.clock);
+    /** Pulses from a time on; `length` between them. Gives the time after the last. */
+    const pulses = (from: number, count: number, length = beat) => { for (let pulse = 0; pulse < count; pulse++) port.onmidimessage!({data: [0xf8], timeStamp: from + pulse * length}); return from + count * length; };
+    let time = pulses(0, 48);
+    port.onmidimessage!({data: [0xfc]});
+    // Two seconds later it goes on, from there and then from the start: at the tempo it had, from the first beat.
+    port.onmidimessage!({data: [0xfb]});
+    time = pulses(time + 2000, 48);
+    port.onmidimessage!({data: [0xfa]});
+    time = pulses(time + 150, 48);
+    expect(clock.bpm).toBeCloseTo(120, 3);
+    // A cable out for a second, with no word of it.
+    time = pulses(time + 1000, 48);
+    expect(tempos).toEqual(['tempo 120.']);
+    // Another tempo is one, though it is a third of the one before.
+    pulses(time, 96, beat * 3);
+    expect(clock.bpm).toBeCloseTo(40, 3);
+  });
+
   it('drives a clock output from a transport', () => {
     vi.useFakeTimers();
     try {

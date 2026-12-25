@@ -163,7 +163,7 @@ export const MIDI_MODULE_TYPES = Object.freeze({
  * - `webmusic.midi-clock-source` — `MidiClockSource`: `start`, `stop`,
  *   `continue`, `position`, `beat` and `tempo` from a device's clock.
  * - `webmusic.midi-note-sink` — `MidiNoteSink`: notes to a device, on
- *   `channel` (0 by default).
+ *   `channel` (0 by default), each gate at its time on the project's audio clock.
  * - `webmusic.midi-message-sink` — `MidiMessageSink`: `cc`, `bend`,
  *   `program`, `note`, `sysex` and raw byte lists to a device.
  * - `webmusic.midi-clock-sink` — `MidiClockSink`: the Session's musical time
@@ -194,7 +194,7 @@ export function createMidiPlugins(access: MidiAccessSource = new MidiAccessSourc
     }),
     plugin(MIDI_MODULE_TYPES.noteSink, async request => {
       const channel = channelOf(request) ?? 0;
-      const module = new MidiNoteSink(await access.output(deviceOf(request)), {id: request.record.id, channel});
+      const module = new MidiNoteSink(await access.output(deviceOf(request)), {id: request.record.id, channel, context: request.context});
       return instance(request, module, [{id: 'notes', label: 'notes', kind: 'note', direction: 'input'}]);
     }),
     plugin(MIDI_MODULE_TYPES.messageSink, async request => {

@@ -14,6 +14,9 @@ import type {MidiInputLike} from './inputs';
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
+/** Pulses further apart than this, in milliseconds, or this many times further than the ones before, are no tempo: the sender stood still between them. */
+const LONGEST_PULSE = 250, TIMES_FURTHER = 4;
+
 export interface MidiClockSourceOptions {
   id?: string;
   /** Clock pulses averaged for the tempo estimate. Default 24 (one beat). */
@@ -67,7 +70,12 @@ export class MidiClockSource implements ModuleHandle {
     if (this.#disposed || !data.length) return;
     switch (data[0]) {
       case 0xf8: {
-        const time = timeStamp ?? now();
+        const time = timeStamp ?? now(), count = this.#pulses.length, last = this.#pulses[count - 1]!;
+        // Some devices hand over two or three pulses at once: a few of them have no distance to go by.
+        const apart = count > this.#smoothing / 2 ? (last - this.#pulses[0]!) / (count - 1) : 0;
+        const longest = apart > 0 ? Math.min(LONGEST_PULSE, TIMES_FURTHER * apart) : LONGEST_PULSE;
+        // What came before a gap says nothing of the tempo after it.
+        if (time - last > longest) this.#pulses.length = 0;
         this.#pulses.push(time);
         if (this.#pulses.length > this.#smoothing + 1) this.#pulses.shift();
         if (this.#pulses.length > this.#smoothing / 2) {
@@ -78,8 +86,8 @@ export class MidiClockSource implements ModuleHandle {
         if (this.#running && this.#count++ % MIDI_CLOCK_PPQ === 0) this.clock.send(message('beat', [intAtom(Math.floor((this.#count - 1) / MIDI_CLOCK_PPQ) + 1)]));
         return;
       }
-      case 0xfa: this.#running = true; this.#count = 0; this.clock.send(message('start', [])); return;
-      case 0xfb: this.#running = true; this.clock.send(message('continue', [])); return;
+      case 0xfa: this.#running = true; this.#count = 0; this.#pulses.length = 0; this.clock.send(message('start', [])); return;
+      case 0xfb: this.#running = true; this.#pulses.length = 0; this.clock.send(message('continue', [])); return;
       case 0xfc: this.#running = false; this.clock.send(message('stop', [])); return;
       case 0xf2:
         if (data.length >= 3) {

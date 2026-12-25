@@ -6,9 +6,14 @@ interface MidiNote {
   started: boolean;
   on?: ReturnType<typeof setTimeout>;
   off?: ReturnType<typeof setTimeout>;
+  /** When its end is due. */
+  ends?: number;
 }
 
 import type {MidiOutOptions, MidiOutputLike} from './contracts';
+
+/** A timer for longer than this many milliseconds fires at once: it is set again. */
+const LONGEST_TIMER = 2 ** 31 - 1;
 
 /** Sends Web MIDI note messages instead of producing audio. */
 export class MidiOutBackend implements HeadlessSynth {
@@ -65,6 +70,8 @@ export class MidiOutBackend implements HeadlessSynth {
     const note: MidiNote = {midi: midi & 0x7f, started: false};
     this.notes.set(id, note);
     this.schedule(id, note, 'on', time, () => {
+      // Two timers for one moment come in any order, and a key is let go before it is struck again.
+      for (const [other, {midi: key, started, ends = Infinity}] of this.notes) if (started && key === note.midi && ends < time + 0.001) this.releaseNote(other, this.notes.get(other)!);
       note.started = true;
       this.output?.send([0x90 | this.channel, note.midi, Math.max(0, Math.min(127, Math.round(velocity)))]);
     });
@@ -137,6 +144,10 @@ export class MidiOutBackend implements HeadlessSynth {
 
   private schedule(id: number, note: MidiNote, slot: 'on' | 'off', time: number, callback: () => void): void {
     if (note[slot] !== undefined) clearTimeout(note[slot]);
+    note[slot] = undefined;
+    if (slot === 'off') note.ends = time;
+    // A held note has no end to wait for.
+    if (time === Infinity) return;
     const connectionId = this.connectionId;
     const remaining = Math.max(0, time - (this.context?.currentTime ?? 0));
     const timer = setTimeout(() => {
@@ -160,7 +171,7 @@ export class MidiOutBackend implements HeadlessSynth {
       } catch (error) {
         reportPlaybackOperationFailure('Sound.midiOut', slot === 'on' ? 'noteOn' : 'noteOff', error);
       }
-    }, this.context?.state && this.context.state !== 'running' ? 50 : remaining * 1000);
+    }, this.context?.state && this.context.state !== 'running' ? 50 : Math.min(remaining * 1000, LONGEST_TIMER));
     note[slot] = timer;
   }
 }

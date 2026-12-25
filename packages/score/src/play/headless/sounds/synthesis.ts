@@ -63,6 +63,15 @@ class ExactSynthesisVoices {
     }
   }
 
+  /** Before its onset the voice never sounds; one that sounds is released at `time`, also when its release was given for later. A release under way goes on. */
+  withdrawById(handle: unknown, time: number): void {
+    const voice = typeof handle === 'number' ? this.byHandle.get(handle) : undefined;
+    if (!voice || time >= voice.contour.releasesAt) return;
+    this.byId.set(handle as number, voice);
+    this.releaseById(handle, time);
+  }
+
+  /** Stop the voice at `time` without a release, whatever it was given before. */
   cancelById(handle: unknown, time: number): void {
     const voice = typeof handle === 'number' ? this.byHandle.get(handle) : undefined;
     if (!voice) return;
@@ -200,7 +209,7 @@ export class FmBackend implements HeadlessSynth {
   }
 
   cancelScheduledNote(handle: unknown, time: number): void {
-    this.voices.releaseById(handle, time);
+    this.voices.withdrawById(handle, time);
   }
 
   retimeScheduledNote(handle: unknown, time: number): void {
@@ -376,7 +385,7 @@ export class NoiseBackend implements HeadlessSynth {
   }
 
   cancelScheduledNote(handle: unknown, time: number): void {
-    this.voices.releaseById(handle, time);
+    this.voices.withdrawById(handle, time);
   }
 
   retimeScheduledNote(handle: unknown, time: number): void {

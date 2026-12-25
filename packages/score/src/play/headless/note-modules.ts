@@ -3,13 +3,16 @@ import {
   NoteOutputPort,
   assertModuleId,
   createConnectionLease,
+  staysScheduled,
   type ConnectionLease,
+  type ModuleContext,
   type ModuleHandle,
   type ModulePort,
   type NoteEvent,
 } from '@webmusic/kernel/module';
 import type {MidiInputLike} from './inputs';
 import type {MidiOutputLike} from './sounds/contracts';
+import {reportPlaybackOperationFailure} from './playback-events';
 import {PortPresses, type ScoreRecorderSession} from './recorder';
 
 const MIDI_AXIS = 'performance-seconds';
@@ -136,19 +139,50 @@ export interface MidiNoteSinkOptions {
   id?: string;
   /** MIDI channel 0–15. Default 0. */
   channel?: number;
+  /**
+   * Borrowed. Its audio clock and its Session say when a note given ahead is
+   * due: each gate is sent then, and what a command to the Session withdraws is
+   * not sent, or ended. Without one every gate is sent as it comes.
+   */
+  context?: ModuleContext;
 }
+
+/** A note of a sink: struck once its `on` was sent. */
+interface SinkNote {
+  readonly midi: number;
+  readonly producer?: NoteOutputPort;
+  /** Given for a time of its own, not as a live gesture, and whether its source follows the Session. */
+  readonly scheduled: boolean;
+  readonly follows?: boolean;
+  struck: boolean;
+  /** Takes back a gate that is still to be sent. */
+  on?: () => void;
+  off?: () => void;
+  /** Its end where that waits: when, and what sends it. */
+  ends?: {readonly time: number; readonly send: () => void};
+}
+
+/** A timer for longer than this many milliseconds fires at once: it is set again. */
+const LONGEST_TIMER = 2 ** 31 - 1;
 
 /**
  * Send note events to a Web MIDI output (DEC-068's MIDI-out sink). Each
- * occurrence keeps its own pitch; a `cancel` sends a note-off immediately. The
- * device's timing is external to any Session.
+ * occurrence keeps its own pitch; a `cancel` sends a note-off immediately, or
+ * nothing for a note that is not struck yet. With a `context` a gate that is
+ * given ahead of its time, as a sequence and a score give them, is sent when
+ * the audio clock comes to it, on a main-thread timer.
  */
 export class MidiNoteSink extends NoteModule {
   readonly notes: NoteInputPort;
   readonly #output: MidiOutputLike;
   readonly #channel: number;
-  readonly #held = new Map<string, number>();
+  readonly #context?: ModuleContext;
+  readonly #producers = new WeakMap<NoteOutputPort, number>();
+  #nextProducer = 1;
+  /** Notes whose end was not sent. */
+  readonly #held = new Map<string, SinkNote>();
   readonly #ports: readonly ModulePort[];
+  readonly #unsubscribe?: () => void;
 
   constructor(output: MidiOutputLike, options: MidiNoteSinkOptions = {}) {
     super(options.id ?? 'midi-out');
@@ -156,8 +190,16 @@ export class MidiNoteSink extends NoteModule {
     if (!Number.isInteger(channel) || channel < 0 || channel > 15) throw new RangeError('MIDI channel must be an integer within 0–15');
     this.#output = output;
     this.#channel = channel;
-    this.notes = new NoteInputPort({accept: (event) => this.#send(event)}, {id: 'notes'});
+    this.#context = options.context;
+    this.notes = new NoteInputPort({
+      accept: (event, producer) => this.#accept(event, producer),
+      // An `off` that came ahead is no longer the port's to take back.
+      disconnect: producer => this.#endWhere(note => note.producer === producer),
+    }, {id: 'notes'});
     this.#ports = Object.freeze([this.notes]);
+    this.#unsubscribe = options.context?.session?.scheduling.subscribe(event => {
+      if (event.type !== 'anchor') this.#endWhere(note => note.scheduled && !(event.type === 'invalidate' && staysScheduled(note, event.cause)));
+    });
   }
 
   ports(): readonly ModulePort[] { return this.#ports; }
@@ -165,29 +207,73 @@ export class MidiNoteSink extends NoteModule {
   dispose(): void {
     if (this.disposed) return;
     let failure: unknown;
-    try { this.notes.dispose(); } catch (error) { failure = error; }
-    for (const midi of this.#held.values()) {
-      try { this.#output.send([0x80 | this.#channel, midi, 0]); } catch (error) { failure ??= error; }
+    for (const cleanup of [() => this.#unsubscribe?.(), () => this.notes.dispose(), () => this.#endWhere(() => true)]) {
+      try { cleanup(); } catch (error) { failure ??= error; }
     }
-    this.#held.clear();
     this.disposed = true;
     this.finish();
     if (failure !== undefined) throw failure;
   }
 
-  #send(event: NoteEvent): void {
+  #accept(event: NoteEvent, producer?: NoteOutputPort): void {
     if (this.disposed) return;
-    const key = `${event.sourceId}:${event.occurrenceId}`;
-    if (event.gate === 'on') {
-      const midi = Math.max(0, Math.min(127, Math.round(event.pitch.midi)));
-      this.#held.set(key, midi);
-      this.#output.send([0x90 | this.#channel, midi, Math.max(1, Math.min(127, Math.round(event.velocity * 127)))]);
+    let from = producer ? this.#producers.get(producer) : 0;
+    if (producer && from === undefined) this.#producers.set(producer, from = this.#nextProducer++);
+    // Two producers may use the same labels.
+    const key = JSON.stringify([from, event.sourceId, event.occurrenceId]), held = this.#held.get(key);
+    if (event.gate === 'cancel') { if (held) this.#end(key, held); return; }
+    const scheduled = event.axis !== 'performance-seconds', binding = this.#context?.session?.scheduling;
+    if (event.gate === 'off') {
+      if (!held || held.off) return;
+      const send = () => this.#end(key, held, event.velocity);
+      held.ends = {time: event.time, send};
+      held.off = this.#at(event, send);
       return;
     }
-    const midi = this.#held.get(key);
-    if (midi === undefined) return;
+    if (held || scheduled && binding && (event.epoch !== binding.epoch || binding.snapshot.phase !== 'ready')) return;
+    if (event.axis === 'session-seconds' && binding?.clock.paused) return;
+    const note: SinkNote = {midi: Math.max(0, Math.min(127, Math.round(event.pitch.midi))), producer, scheduled, follows: event.follows, struck: false};
+    this.#held.set(key, note);
+    note.on = this.#at(event, () => {
+      note.on = undefined;
+      // Two timers for one moment come in any order, and a key is let go before it is struck again.
+      for (const other of [...this.#held.values()]) if (other.struck && other.midi === note.midi && other.ends && other.ends.time < event.time + 0.001) other.ends.send();
+      note.struck = true;
+      this.#output.send([0x90 | this.#channel, note.midi, Math.max(1, Math.min(127, Math.round(event.velocity * 127)))]);
+    });
+  }
+
+  /** Send a gate when the audio clock comes to its time, or now. Returns what takes it back while it waits. */
+  #at(event: NoteEvent, send: () => void): (() => void) | undefined {
+    const audio = this.#context?.audio.peek(), clock = this.#context?.session?.clock;
+    const time = event.axis === 'audio-context-seconds' ? event.time : event.axis === 'session-seconds' && clock && !clock.paused ? clock.timeAt(event.time) : undefined;
+    if (!audio || time === undefined || time <= audio.currentTime) { send(); return undefined; }
+    let timer: ReturnType<typeof setTimeout>;
+    const wait = () => {
+      // A clock that stands still is looked at now and then: the note waits with it.
+      const left = (time - audio.currentTime) * 1000;
+      timer = setTimeout(() => {
+        if (audio.currentTime < time && audio.state !== 'closed') { wait(); return; }
+        try { send(); } catch (error) { reportPlaybackOperationFailure('MidiNoteSink', 'send', error); }
+      }, audio.state === 'running' ? Math.min(left, LONGEST_TIMER) : 50);
+    };
+    wait();
+    return () => clearTimeout(timer);
+  }
+
+  /** The note is over: what waits of it is not sent, and one that was struck ends. */
+  #end(key: string, note: SinkNote, velocity = 0): void {
+    note.on?.(); note.off?.();
     this.#held.delete(key);
-    this.#output.send([0x80 | this.#channel, midi, event.gate === 'off' ? Math.round(event.velocity * 127) : 0]);
+    if (note.struck) this.#output.send([0x80 | this.#channel, note.midi, Math.round(velocity * 127)]);
+  }
+
+  #endWhere(matches: (note: SinkNote) => boolean): void {
+    let failure: unknown;
+    for (const [key, note] of [...this.#held]) {
+      if (matches(note)) try { this.#end(key, note); } catch (error) { failure ??= error; }
+    }
+    if (failure !== undefined) throw failure;
   }
 }
 

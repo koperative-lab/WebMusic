@@ -40,6 +40,9 @@ export class VoiceEnvelope {
     this.scheduleGate(startTime + durationSeconds, startTime);
   }
 
+  /** When its release begins, or began; `Infinity` while it is held. */
+  get releasesAt(): number { return this.releaseAt; }
+
   /** Scheduled envelopes cannot be read through AudioParam.value. */
   valueAt(time: number): number {
     if (time < this.startTime) return 0;

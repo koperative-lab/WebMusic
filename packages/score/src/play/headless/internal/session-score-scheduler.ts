@@ -134,8 +134,7 @@ export class SessionScoreScheduler {
       }
     } else if (snapshot.phase === 'ready' && onwards && was && !snapshot.paused
       && Math.abs(this.binding.positionAt(at ?? now) - was.position - ((at ?? now) - was.time) * was.rate) < GOES_ON_WITHIN) {
-      // A loop's instruments have let go of what the stream of notes gave them, so what sounds on is given out again.
-      this.retimePreserved(now, cause === 'loop');
+      this.retimePreserved(now);
     } else {
       this.cancelAll();
       this.committed.clear();
@@ -241,7 +240,8 @@ export class SessionScoreScheduler {
     queueMicrotask(() => { if (!this.disposed) this.host.onEnd(); });
   }
 
-  private retimePreserved(now: number, again: boolean): void {
+  /** What sounds goes on to its new end. Instruments have let go of what the stream of notes gave them, so it is given out again. */
+  private retimePreserved(now: number): void {
     const generation = this.generation;
     const segment = this.binding.segments(now, now + this.options.lookaheadSeconds)[0];
     const limit = this.binding.snapshot.loop?.endSeconds ?? this.timeline.duration;
@@ -260,7 +260,7 @@ export class SessionScoreScheduler {
         this.report('session retimeScheduledNote', error);
         this.retire(voice, now, true);
       }
-      if (again && this.records.has(voice.key)) this.announce(voice, now, voice.end - now, segment.positionStart);
+      if (this.records.has(voice.key)) this.announce(voice, now, voice.end - now, segment.positionStart);
       if (generation !== this.generation) return;
     }
   }

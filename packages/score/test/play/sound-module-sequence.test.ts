@@ -1,12 +1,12 @@
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
-  ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry,
-  getModulePort, parseMessage, type MessageInputPort, type NoteEvent, type NoteOutputPort,
+  ManualMessageClock, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, NoteOutputPort, ProjectPluginRegistry,
+  getModulePort, parseMessage, type MessageInputPort, type NoteEvent, type NoteInputPort,
 } from '@webmusic/kernel/module';
 import {createStructurePlugins} from '@webmusic/kernel/module';
 import {createSequence, sequencerPlugin, type Sequence} from '@webmusic/kernel/sequence';
-import type {ModuleSession} from '@webmusic/kernel/session';
-import {MidiNoteSink, recordNoteOutput, ScoreRecorderSession, soundModulePlugin} from '../../src/play/headless';
+import {SessionTransport, type ModuleSession} from '@webmusic/kernel/session';
+import {MidiNoteSink, recordNoteOutput, ScoreRecorderSession, Sound, SoundModule, soundModulePlugin, type MidiOutputLike} from '../../src/play/headless';
 import {FakeAudioContext} from '../../../../test/web-audio';
 
 const runtimes: ModuleProjectRuntime[] = [];
@@ -109,6 +109,99 @@ describe.each(['seq', 'makenote'] as const)('a scheduled note of a %s in a MIDI 
     run(start + 1.3);
     expect(sent).toEqual(['on', 'off']);
     sink.dispose();
+  });
+});
+
+describe('a note given with its end, ahead of its time', () => {
+  const note = (gate: NoteEvent['gate'], time: number, more: Partial<NoteEvent> = {}): NoteEvent =>
+    ({occurrenceId: 'one', sourceId: 'score', pitch: {midi: 60}, velocity: 0.8, gate, axis: 'audio-context-seconds', time, epoch: 0, ...more});
+
+  /** A page's audio clock with a Session, and an output that notes when each message was sent. */
+  function device(playing: (context: ModuleContext, output: MidiOutputLike) => {readonly input: NoteInputPort; dispose(): void}) {
+    vi.useFakeTimers();
+    const audio = new FakeAudioContext(), begun = performance.now(), sent: string[] = [];
+    audio.state = 'running';
+    Object.defineProperty(audio.native, 'currentTime', {configurable: true, get: () => (performance.now() - begun) / 1000});
+    const session = new SessionTransport(() => audio.native.currentTime, {leadInSeconds: 0.05, driftCheckIntervalMs: 0});
+    const context = new ModuleContext({id: 'root', audio: new ModuleAudioEnvironment({context: audio.native}), session});
+    const {input, dispose} = playing(context, {send: data => sent.push(`${data[0]! >= 0x90 ? 'on' : 'off'} ${data[1]}@${audio.native.currentTime.toFixed(2)}`)});
+    const notes = new NoteOutputPort({id: 'scored'}), lease = input.connect(notes);
+    let count = 0;
+    /** A note from one clock time to another, as a score commits it. */
+    const give = (from: number, to: number, more: Partial<NoteEvent> = {}) => {
+      const named = {occurrenceId: `note-${++count}`, epoch: session.scheduling.epoch, ...more};
+      notes.emit(note('on', from, named)); notes.emit(note('off', to, named));
+    };
+    const until = (time: number) => vi.advanceTimersByTimeAsync(Math.round((time - audio.native.currentTime) * 1000));
+    return {audio, session, notes, lease, sent, give, until, dispose};
+  }
+  afterEach(() => { vi.useRealTimers(); });
+
+  const outputs = {
+    'a MIDI sink': (context: ModuleContext, output: MidiOutputLike) => { const sink = new MidiNoteSink(output, {context}); return {input: sink.notes, dispose: () => sink.dispose()}; },
+    'a sound that plays a MIDI output': (context: ModuleContext, output: MidiOutputLike) => {
+      const sound = new SoundModule(Sound.midiOut({output}), {context, soundOwnership: 'owned'});
+      sound.prepare();
+      return {input: sound.notes, dispose: () => sound.dispose()};
+    },
+  };
+  describe.each(Object.entries(outputs))('reaches a device through %s', (_name, playing) => {
+    it('with each gate at its time, and what a command to the Session, a cancel or a release takes back is not sent', async () => {
+      const d = device(playing);
+      await d.session.play();
+      d.give(0.3, 0.8);
+      d.give(0.5, 1, {pitch: {midi: 64}});
+      await d.until(0.1);
+      expect(d.sent).toEqual([]);
+      await d.until(1.2);
+      expect(d.sent.splice(0)).toEqual(['on 60@0.30', 'on 64@0.50', 'off 60@0.80', 'off 64@1.00']);
+      // One sounds and one is to come when the Session pauses.
+      d.give(1.25, 3);
+      d.give(1.7, 3, {pitch: {midi: 64}});
+      await d.until(1.5);
+      await d.session.pause();
+      expect(d.sent.splice(0)).toEqual(['on 60@1.25', 'off 60@1.50']);
+      await d.until(4);
+      expect(d.sent).toEqual([]);
+      // One of the time before the pause comes too late.
+      d.notes.emit(note('on', 4.1, {occurrenceId: 'stale', epoch: d.session.scheduling.epoch - 1}));
+      await d.session.play();
+      const now = d.audio.native.currentTime;
+      d.give(now + 0.2, now + 2);
+      d.give(now + 0.4, now + 2, {pitch: {midi: 64}});
+      await d.until(now + 0.3);
+      d.lease.release();
+      await d.until(now + 3);
+      expect(d.sent).toEqual([`on 60@${(now + 0.2).toFixed(2)}`, `off 60@${(now + 0.3).toFixed(2)}`]);
+      d.dispose();
+    });
+
+    it('and lets a key go before it strikes it again at the same moment', async () => {
+      const d = device(playing);
+      await d.session.play();
+      // The second is given first, so its timer is the older one.
+      d.give(0.5, 0.9);
+      d.give(0.2, 0.5);
+      await d.until(1);
+      expect(d.sent).toEqual(['on 60@0.20', 'off 60@0.50', 'on 60@0.50', 'off 60@0.90']);
+      d.dispose();
+    });
+
+    it('and one that follows the Session plays on at another rate, while a live one is sent at once and held through a pause', async () => {
+      const d = device(playing);
+      await d.session.play();
+      d.give(0.3, 1, {follows: true});
+      d.notes.emit(note('on', 99, {axis: 'performance-seconds', occurrenceId: 'key', pitch: {midi: 72}}));
+      await d.until(0.5);
+      await d.session.setRate(2);
+      await d.until(1.1);
+      await d.session.pause();
+      await d.until(2);
+      expect(d.sent).toEqual([expect.stringMatching(/^on 72@0\.0/), 'on 60@0.30', 'off 60@1.00']);
+      d.dispose();
+      expect(d.sent.slice(3)).toEqual(['off 72@2.00']);
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 });
 

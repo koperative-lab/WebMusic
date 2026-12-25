@@ -1,5 +1,6 @@
 import {describe, expect, it, vi} from 'vitest';
 import {Sound} from '../../src/play/headless/sound';
+import {SoundfontSynth} from '../../src/play/headless/soundfont-synth';
 
 function audioFixture() {
   const param = () => ({
@@ -63,6 +64,35 @@ describe('native Sound note occurrences and ADSR', () => {
       sound.dispose();
       expect(voices[2].disconnect).toHaveBeenCalledOnce();
     } finally { sound.dispose(); }
+  });
+
+  it.each([...factories.filter(([name]) => name !== 'wavetable'), ['samples', undefined], ['soundfont', undefined]] as const)('%s takes back a note whose release was given ahead: one that sounds is released, one to come never sounds', async (name, create) => {
+    class BufferFixture { readonly length = 8000; readonly numberOfChannels = 1; }
+    vi.stubGlobal('AudioBuffer', BufferFixture);
+    const {context, destination, voices} = audioFixture(), buffer = new BufferFixture() as unknown as AudioBuffer;
+    const sound = create ? create() : name === 'samples' ? Sound.samples({60: buffer}, {releaseSeconds: 0.2})
+      : Sound.custom(audio => new SoundfontSynth(audio, {samples: {60: buffer}, releaseSeconds: 0.2}));
+    try {
+      sound.connect(destination);
+      await sound.preload();
+      const each = (from: number) => voices.slice(from).map(voice => voice.stop.mock.lastCall?.[0]);
+      const sounding = sound.noteOn(60, 127, 0, Infinity);
+      sound.noteOffById(sounding, 10);
+      const next = voices.length, coming = sound.noteOn(60, 127, 5, Infinity);
+      sound.noteOffById(coming, 6);
+      const other = voices.length;
+      sound.noteOffById(sound.noteOn(60, 127, 0, Infinity), 0.9);
+      Object.assign(context, {currentTime: 1});
+      sound.cancelScheduledNote(sounding, 1);
+      sound.cancelScheduledNote(coming, 1);
+      expect(new Set(each(0).slice(0, next))).toEqual(new Set([1.2]));
+      expect(new Set(each(next).slice(0, other - next))).toEqual(new Set([1]));
+      // A release that is under way goes on, and one release is enough.
+      sound.cancelScheduledNote(sounding, 1.1);
+      sound.noteOffById(sounding, 1.1);
+      expect(new Set(each(0).slice(0, next))).toEqual(new Set([1.2]));
+      expect(new Set(each(other))).toEqual(new Set([1.1]));
+    } finally { sound.dispose(); vi.unstubAllGlobals(); }
   });
 
   it.each(factories)('%s holds same-pitch occurrences independently and captures envelope settings at onset', (_name, create) => {

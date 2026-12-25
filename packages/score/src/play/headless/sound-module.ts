@@ -141,7 +141,7 @@ export class SoundModule implements ModuleHandle {
     if (event.gate === 'cancel') {
       if (held) {
         this.#occurrences.delete(key);
-        this.sound.cancelScheduledNote(held.handle, this.#now());
+        this.#withdraw(held, this.#now());
       }
       return;
     }
@@ -177,13 +177,19 @@ export class SoundModule implements ModuleHandle {
     }
   }
 
+  /** End a note now, its later release with it; a Sound that cannot withdraw one, such as a MIDI output, releases it. */
+  #withdraw({handle}: Occurrence, now: number): void {
+    if (this.sound.supportsScheduledCancellation) this.sound.cancelScheduledNote(handle, now);
+    else this.sound.noteOffById(handle, now);
+  }
+
   #cancelWhere(matches: (entry: Occurrence) => boolean): void {
     const now = this.#now();
     let failure: unknown;
     for (const [key, entry] of this.#occurrences) {
       if (!matches(entry)) continue;
       this.#occurrences.delete(key);
-      try { this.sound.cancelScheduledNote(entry.handle, now); } catch (error) { failure ??= error; }
+      try { this.#withdraw(entry, now); } catch (error) { failure ??= error; }
     }
     if (failure !== undefined) throw failure;
   }
