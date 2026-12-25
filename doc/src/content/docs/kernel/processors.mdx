@@ -380,6 +380,7 @@ export const wasmGainDsp: ProcessorImplementation<{memory: Float32Array; gain: (
   process(state, block) {
     state.memory[FACTOR] = block.params.gain[0]; // floats travel in memory, not as arguments
     const input = block.inputs[0], output = block.outputs[0];
+    if (!input || input.length === 0) return; // nothing is connected: Firefox hands over an input without channels
     for (let channel = 0; channel < output.length; channel++) {
       state.memory.set(input[channel] ?? input[0]);
       state.gain(output[channel].length);

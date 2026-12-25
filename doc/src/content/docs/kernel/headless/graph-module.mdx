@@ -19,8 +19,10 @@ and one outlet for its result, so a function from the
 
 ```ts
 import {Metro} from '@webmusic/kernel/message';
+import {messageClockFor} from '@webmusic/kernel/module';
 
-const metro = new Metro({interval: 500});
+const audio = new AudioContext(); // running once a user gesture has allowed it
+const metro = new Metro({interval: 500, clock: messageClockFor(audio)});
 const off = metro.outputs.ticks.subscribe((message) => console.log(message.selector));
 metro.start();
 
