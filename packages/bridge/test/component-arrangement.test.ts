@@ -184,6 +184,66 @@ describe('the arrange component (DEC-145, APPS-A12)', () => {
     expect([...lane.querySelectorAll('[part~="timeline-region"]')].map(item => item.textContent)).toEqual(['90', '140']);
   });
 
+  it('selects a tempo change of its lane and removes it, and keeps a meter that changes there', async () => {
+    const {handle, view} = await mount();
+    const changes = () => handle.runtime.exportProject().session.tempo!.changes;
+    const lane = view.shadowRoot!.querySelector('[part~="arrangement-tempo"]')!, button = (name: string) => view.shadowRoot!.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`);
+    const drawn = () => new Promise(resolve => setTimeout(resolve, 50));
+    const regions = () => [...lane.querySelectorAll<HTMLButtonElement>('[part~="timeline-region"]')];
+    const press = async (tempo: string) => { await drawn(); regions().find(region => region.textContent === tempo)!.click(); await drawn(); };
+    handle.runtime.updateTempo({bpm: 120, changes: [{at: 4, bpm: 90}, {at: 8, bpm: 140, beatsPerBar: 3, beatUnit: 4}, {at: 12, bpm: 60}]});
+    // The tempo at the start is always there, and a change is not split.
+    await press('120');
+    expect([button('Remove the tempo change')!.disabled, button('Split at the playhead')!.disabled]).toEqual([true, true]);
+    await press('90');
+    expect([button('Remove the tempo change')!.disabled, button('Split at the playhead')!.disabled]).toEqual([false, true]);
+    // What is selected stays selected when it is moved past another.
+    regions().find(region => region.textContent === '90')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', altKey: true, bubbles: true}));
+    for (let step = 0; step < 40 && changes()![0]!.bpm === 90; step++) {
+      await drawn();
+      regions().find(region => region.textContent === '90')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', altKey: true, bubbles: true}));
+    }
+    expect(changes()!.map(change => change.bpm)).toEqual([140, 90, 60]);
+    button('Remove the tempo change')!.click();
+    expect(changes()!.map(change => change.bpm)).toEqual([140, 60]);
+    expect(button('Remove the region')!.disabled).toBe(true);
+    await press('140');
+    lane.dispatchEvent(new KeyboardEvent('keydown', {key: 'Delete', bubbles: true}));
+    expect(changes()).toEqual([{at: 8, beatsPerBar: 3, beatUnit: 4}, {at: 12, bpm: 60}]);
+    // A recording placed while a tempo is selected goes to the first track.
+    await press('60');
+    button('Place a recording or a score')!.click();
+    [...view.shadowRoot!.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(item => item.textContent === 'take')!.click();
+    expect(view.arrangement!.sequence.tracks[0]!.events).toHaveLength(1);
+  });
+
+  it.each([
+    ['of a later form', {schema: 'webmusic.sequence', version: 2, unit: 'seconds', tracks: []}, /version 2 is not supported/],
+    ['that is none', {}, /schema must be/],
+    ['in ticks', {schema: 'webmusic.sequence', version: 1, unit: 'ticks', tracks: []}, /in seconds/],
+  ])('stays unresolved with a saved sequence %s, keeps it, and stops nothing else', async (_, sequence, reason) => {
+    const made = vi.fn();
+    vi.stubGlobal('AudioContext', class extends FakeAudioContext { constructor() { super(); made(); } });
+    const {handle, errors, view} = await mount({sequence}, [{id: 'gain', contextId: 'root', label: 'gain', plugin: {id: 'webmusic.effect', version: '1.0.0'}, config: {type: 'gain'}}]);
+    expect(handle.runtime.snapshot().unresolved).toMatchObject([{kind: 'module', id: 'arrange', reason: expect.stringMatching(reason)}]);
+    expect(handle.runtime.getModule('gain')).toBeDefined();
+    expect(errors).toEqual([]);
+    expect((await handle.save()).modules.find(module => module.id === 'arrange')!.config).toEqual({sequence});
+    // It is shown empty: it neither plays nor takes edits in a Session of its own, which nothing would save.
+    expect([view.arrangement, view.shadowRoot!.querySelector<HTMLButtonElement>('[aria-label="Add a track"]')!.disabled, made.mock.calls.length]).toEqual([undefined, true, 0]);
+    vi.unstubAllGlobals();
+  });
+
+  it('waits for the Session of its graph and makes no audio context of its own', async () => {
+    const made = vi.fn();
+    vi.stubGlobal('AudioContext', class extends FakeAudioContext { constructor() { super(); made(); } });
+    const {view, audio} = await mount({sequence: saved()});
+    expect(view.arrangement!.context.audio.prepare()).toBe(audio.native);
+    expect(view.arrangement!.sequence).toEqual(saved());
+    expect(made).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
   it('places the recordings and scores its box holds, named by their files', async () => {
     vi.stubGlobal('AudioContext', FakeAudioContext);
     defineArrangementViewElement();

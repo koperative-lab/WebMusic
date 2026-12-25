@@ -578,7 +578,8 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     configure: (element, config) => {
       if (seeded.has(element)) return;
       seeded.add(element);
-      if (config.sequence !== undefined) (element as HTMLElement & {sequence?: unknown}).sequence = config.sequence;
+      // One that cannot be read leaves the Element empty; its box says why it stays unresolved, and keeps what it saved.
+      try { if (config.sequence !== undefined) (element as HTMLElement & {sequence?: unknown}).sequence = config.sequence; } catch { /* Said by the box's module. */ }
     }},
 ]);
 

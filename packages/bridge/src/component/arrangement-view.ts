@@ -30,6 +30,8 @@ import {Arrangement} from '../arrangement';
 let sequence = 0;
 /** The selection's track when a tempo change is selected. */
 const TEMPO = '\u0000tempo';
+/** The region of the tempo at the start, which is no change: it is set, never removed. */
+const BASE = 'base';
 /** The tempos a change is set to, from the card. */
 const TEMPOS = Object.freeze([60, 72, 80, 90, 96, 100, 108, 112, 120, 126, 132, 140, 152, 160, 176, 200]);
 
@@ -144,6 +146,7 @@ export class ArrangementViewElement extends WebMusicElement {
 
   readonly #id = `arrangement-${++sequence}`;
   #scope?: ModuleContext;
+  #pending = false;
   #owned?: ProviderScope;
   #arrangement?: Arrangement;
   #initial?: Sequence;
@@ -273,12 +276,13 @@ export class ArrangementViewElement extends WebMusicElement {
       if ((event.key === 'Delete' || event.key === 'Backspace') && this.#selected?.region) { event.preventDefault(); this.#guard(() => this.#removeSelected()); }
       else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); this.#guard(() => event.shiftKey ? this.#arrangement?.redo() : this.#arrangement?.undo()); }
     });
-    this.own(observeModuleContext(this, context => {
-      if (context === this.#scope && this.#arrangement) return;
+    this.own(observeModuleContext(this, (context, state) => {
+      // A scope that has nothing to lend yet is waited for: it is shown empty, and makes no Session of its own meanwhile.
+      this.#pending = state === 'pending';
+      if (context && context === this.#scope && this.#arrangement) return;
       this.#scope = context;
       this.#rebuild();
     }));
-    if (!this.#arrangement) this.#rebuild();
   }
 
   protected override onUnmount(): void {
@@ -300,6 +304,9 @@ export class ArrangementViewElement extends WebMusicElement {
   #rebuild(): void {
     const held = this.#arrangement?.sequence ?? this.#initial;
     this.#teardown();
+    // A Session of its own is let go once a scope is there to lend one.
+    if (this.#scope || this.#pending) { this.#owned?.dispose(); this.#owned = undefined; }
+    if (!this.#scope && this.#pending) { this.#paint(); return; }
     const context = this.#scope ?? (this.#owned ??= createProviderScope({id: this.#id, parent: undefined})).context;
     let arrangement: Arrangement;
     try {
@@ -395,7 +402,7 @@ export class ArrangementViewElement extends WebMusicElement {
     if (!box) return;
     const document = box.ownerDocument;
     const tracks = arrangement?.tracks ?? [];
-    if (this.#selected && !tracks.some(track => track.id === this.#selected!.track)) this.#selected = undefined;
+    if (this.#selected && !this.#holds(this.#selected, tracks)) this.#selected = undefined;
     // Lanes are made for new tracks and let go for removed ones; the rest are kept and updated.
     for (const [id, lane] of this.#lanes) if (!tracks.some(track => track.id === id)) { lane.timeline.destroy(); lane.row.remove(); this.#lanes.delete(id); }
     tracks.forEach((track, index) => {
@@ -410,8 +417,12 @@ export class ArrangementViewElement extends WebMusicElement {
     const can = (enabled: boolean, id: string) => { const button = this.#buttons.get(id); if (button) button.disabled = !enabled; };
     can(!!arrangement, 'track');
     can(!!arrangement, 'place');
-    can(!!this.#selected?.region, 'split');
-    can(!!this.#selected?.region, 'remove');
+    const change = this.#selected?.track === TEMPO;
+    can(!!this.#selected?.region && !change, 'split');
+    // The tempo at the start is always there.
+    can(!!this.#selected?.region && this.#selected.region !== BASE, 'remove');
+    const remove = this.#buttons.get('remove');
+    if (remove) { remove.title = change ? 'Remove the tempo change' : 'Remove the region'; remove.setAttribute('aria-label', remove.title); }
     can(!!arrangement?.document.snapshot.canUndo, 'undo');
     can(!!arrangement?.document.snapshot.canRedo, 'redo');
     this.#buttons.get('snap')?.setAttribute('aria-pressed', String(this.#snap));
@@ -478,6 +489,12 @@ export class ArrangementViewElement extends WebMusicElement {
     return lane;
   }
 
+  /** Whether a selection still names something: a clip track, or a tempo the lane shows. */
+  #holds({track, region}: {track: string; region?: string}, tracks: readonly SequenceTrack[]): boolean {
+    if (track !== TEMPO) return tracks.some(item => item.id === track);
+    return region === BASE || this.#changes()[Number(region?.slice(1))]?.bpm !== undefined;
+  }
+
   /** The Session's tempo changes now, in order. */
   #changes(): TempoChange[] {
     const arrangement = this.#arrangement;
@@ -507,7 +524,9 @@ export class ArrangementViewElement extends WebMusicElement {
       const at = Math.round(arrangement.musicalTime.position() * 1000) / 1000;
       this.#openCard(add, 'Tempo', TEMPOS.map(bpm => ({label: String(bpm), run: () => {
         if (at <= 0) { arrangement.musicalTime.setTempo?.({bpm}); this.#paint(); return; }
-        this.#setChanges([...this.#changes().filter(change => Math.abs(change.at - at) > 1e-3), {at, bpm}]);
+        // A change already there takes the tempo and keeps its meter.
+        const changes = this.#changes(), there = changes.find(change => Math.abs(change.at - at) <= 1e-3);
+        this.#setChanges([...changes.filter(change => change !== there), {...there, at: there?.at ?? at, bpm}]);
       }})));
     }));
     head.append(add);
@@ -526,15 +545,20 @@ export class ArrangementViewElement extends WebMusicElement {
         const changes = this.#changes();
         return {duration, ticks, playhead: arrangement.musicalTime.position(), snap: this.#snap ? ticks.map(tick => tick.position) : [],
           // Each tempo holds from its change to the next, drawn as a span with its number.
-          regions: [{at: 0, bpm: map.tempoAt(0).bpm, id: 'base'}, ...changes.flatMap((change, index) => change.bpm === undefined ? [] : [{at: change.at, bpm: change.bpm, id: `c${index}`}])]
+          regions: [{at: 0, bpm: map.tempoAt(0).bpm, id: BASE}, ...changes.flatMap((change, index) => change.bpm === undefined ? [] : [{at: change.at, bpm: change.bpm, id: `c${index}`}])]
             .map((item, index, all) => ({id: item.id, start: item.at, end: Math.max(item.at + 1e-3, all[index + 1]?.at ?? duration), label: String(Math.round(item.bpm)), selected: selected(item.id)}))};
       },
       seek: position => { void this.#arrangement?.context.session?.seek(position); },
       selectRegion: id => this.#select({track: TEMPO, region: id}),
       moveRegion: (id, start) => this.#guard(() => {
-        if (id === 'base') return;
-        const index = Number(id.slice(1));
-        this.#setChanges(this.#changes().map((change, at) => at === index ? {...change, at: Math.max(0, start)} : change));
+        if (id === BASE) return;
+        const changes = this.#changes(), change = changes[Number(id.slice(1))];
+        if (!change) return;
+        const moved = {...change, at: Math.max(0, start)}, next = changes.map(item => item === change ? moved : item).sort((a, b) => a.at - b.at);
+        const selected = this.#selected?.track === TEMPO ? changes[Number(this.#selected.region?.slice(1))] : undefined;
+        this.#setChanges(next);
+        // A change is named by its place among them: one that is moved past another stays selected under its new name.
+        if (selected) this.#select({track: TEMPO, region: `c${next.indexOf(selected === change ? moved : selected)}`});
       }),
       subscribe: notify => { this.#notifies.add(notify); return () => { this.#notifies.delete(notify); }; },
     }, {label: 'Tempo', onError: error => this.#fail(error)});
@@ -722,7 +746,8 @@ export class ArrangementViewElement extends WebMusicElement {
   #place(source: {buffer: string} | {asset: string} | {score: string}): void {
     const arrangement = this.#arrangement;
     if (!arrangement) return;
-    const track = this.#selected?.track ?? arrangement.tracks[0]?.id ?? arrangement.addTrack();
+    const selected = this.#selected?.track === TEMPO ? undefined : this.#selected?.track;
+    const track = selected ?? arrangement.tracks[0]?.id ?? arrangement.addTrack();
     const start = arrangement.musicalTime.position();
     // A score's length is its own: the region holds all of it.
     const duration = 'score' in source ? Math.max(0.5, this.#scores.get(source.score)?.durationSeconds ?? 8) : undefined;
@@ -741,9 +766,16 @@ export class ArrangementViewElement extends WebMusicElement {
     const arrangement = this.#arrangement, selected = this.#selected;
     if (!arrangement || !selected?.region) return;
     if (selected.track === TEMPO) {
+      if (selected.region === BASE) return;
       const index = Number(selected.region.slice(1));
-      if (selected.region !== 'base') this.#setChanges(this.#changes().filter((_, at) => at !== index));
       this.#selected = undefined;
+      // A change of the meter that stands there too stays: only the tempo is taken out.
+      this.#setChanges(this.#changes().flatMap((change, at) => {
+        if (at !== index) return [change];
+        const {bpm: _removed, ...meter} = change;
+        return meter.beatsPerBar === undefined && meter.beatUnit === undefined ? [] : [meter];
+      }));
+      this.#announce('Removed the tempo change');
       return;
     }
     arrangement.remove(selected.track, selected.region);

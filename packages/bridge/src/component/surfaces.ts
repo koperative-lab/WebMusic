@@ -49,6 +49,7 @@ import {
   ProjectModuleUnavailableError,
   type ProjectFactoryRequest, type ProjectJson, type ProjectJsonObject, type ProjectModuleInstance, type ProjectPluginFactory, type ProjectPortDescriptor,
 } from '@webmusic/kernel/module';
+import {parseSequence} from '@webmusic/kernel/sequence';
 import {Score, type ScorePlaybackNote, type ScorePlaybackSnapshot, type ScorePlaybackSource} from '@webmusic/score';
 import {createScoreEditor, type ScoreEditor} from '@webmusic/score/view/headless';
 import {decodeScore, encodeScore} from './document';
@@ -240,6 +241,14 @@ export class SurfaceSlot {
    * it returns nothing while that box has no score.
    */
   readonly lender = new Provided<() => ScoreEditor | undefined>();
+}
+
+/** A box whose saved sequence cannot be read or played stays unresolved with its config, so nothing is lost, as one with such a score does. */
+function assertSequence(id: string, saved: unknown): void {
+  if (saved === undefined || saved === null) return;
+  try { if (parseSequence(saved).unit !== 'seconds') throw new TypeError('An arrangement\'s sequence is in seconds.'); } catch (error) {
+    throw new ProjectModuleUnavailableError(`The saved sequence of ${id} cannot be read: ${error instanceof Error ? error.message : String(error)}`, {cause: error});
+  }
 }
 
 /** A box's document and what the box saves of it. */
@@ -601,6 +610,7 @@ export class ComponentSurfaces {
     }
   }
   #assemble(manifest: ComponentManifest, {record, context}: ProjectFactoryRequest, fail: SurfaceFailure, asset: BoxAsset | undefined, {member, leave}: {readonly member: Member; readonly leave: () => void}, releases: (() => void)[]): ProjectModuleInstance {
+    if (manifest.keeps === 'sequence') assertSequence(record.id, record.config.sequence);
     const slot = this.slot(record.id), behind = this.#before(record.id, member);
     member.asset = asset;
     /** One of the box's ends: the one the module before this has under `key`, unless the box moved to another context, or a new one. */

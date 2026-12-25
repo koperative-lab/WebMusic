@@ -31,8 +31,9 @@ that is data and the part that is a page, and an app's page (DEC-142).
 | [`@webmusic/bridge/component/global`](/bridge/api/component/global/) | browser bundle | Both component entries and `/app` as the `WebMusicComponent` global, with the five packages inside. A classic script, not a module. |
 
 There is no `/headless` or `/auto` subpath: the Bridge's one Element of its
-own, `<arrangement-view>`, and the packages' Elements a project asks for are
-defined by `/component/element`.
+own, `<arrangement-view>`, and the packages' Elements that its official
+components are, all of them with the first component on a page, are defined by
+`/component/element`.
 
 ## Session composition
 
@@ -297,13 +298,16 @@ toolbar to add a track, place a named buffer, a clip or a score at the
 Session's position, split and remove the selected region, undo, redo and
 snap to the beats; one UI Kit timeline per track over the Session's bars; a
 tempo lane over them whose card sets the tempo at the playhead, and whose
-changes are moved along it; and, in a project, a lane of the project's
+changes are moved along it, or selected and removed as a region is (undo and
+redo are the regions', not the tempo's); and, in a project, a lane of the project's
 automation for each parameter chosen from its card. Its `module` is its
 `Arrangement`; `sequence` starts it from a saved one; `score`, `scores` and
 `clips` give what regions name; it sends `webmusic:arrangementchange` after
-each edit. Inside a module scope it plays in that scope's Session; alone, in
-one of its own. In a graph it is `arrange` (`outputs` its argument), which
-saves its sequence with its box and plays its asset's score as `score`.
+each edit. Inside a module scope it plays in that scope's Session, and is empty
+while the scope has none to lend yet; alone, in one of its own. In a graph it is
+[`arrange`](/bridge/api/component/#components-in-a-graph) (`outputs` its
+argument), which saves its sequence with its box and offers the recordings and
+scores of its box's assets, `media1`, `media2`, ….
 
 ## API Reference
 

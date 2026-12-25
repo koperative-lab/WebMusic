@@ -483,7 +483,7 @@ compression streams.
 | SAVE-S1 | A score encodes to text the project schema accepts and decodes to the same notes and IDs |
 | SAVE-S2 | An edit puts `document` in the box's config; undoing it in the view takes it out |
 | SAVE-S3 | A project mounted again plays the saved score in a `score` object and in a `player`, with no view editing |
-| SAVE-S4 | A saved score that cannot be read leaves its box unresolved with its config |
+| SAVE-S4 | A saved score or arrangement that cannot be read leaves its box unresolved with its config |
 | SAVE-S5 | `revert` gives the asset back in place; a deleted box takes its document with it |
 | SAVE-S6 | A document never edited gives way to a saved score; an edited one stays |
 | SAVE-S7 | An edited score is heard after the component is closed and opened again |
