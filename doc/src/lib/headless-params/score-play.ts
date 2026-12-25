@@ -1,11 +1,11 @@
-// @webmusic/score/play/headless — the objects the Play capability exports.
+// @webmusic/score/play/headless/player — the objects the Play capability exports.
 // Every option, command, state getter and event below was checked against
 // packages/score/src/play/headless/ (score-player.ts and audio-contracts.ts),
 // not against the API page.
 
 import type {HeadlessObjectCatalog} from './types';
 
-const ENTRY = '@webmusic/score/play/headless';
+const ENTRY = '@webmusic/score/play/headless/player';
 
 export const SCORE_PLAY_HEADLESS: HeadlessObjectCatalog = {
   'score-player': {

@@ -796,7 +796,7 @@ paintLiveNotes({context, width: canvas.width, height: canvas.height},
 
 ```ts
 import {bindPlayerToVisualizer} from '@webmusic/score/view/render';
-import {createScorePlayer} from '@webmusic/score/play/headless';
+import {createScorePlayer} from '@webmusic/score/play/headless/player';
 import {noteMidi, noteOnsetSeconds} from '@webmusic/score';
 
 const player = createScorePlayer(score);
@@ -816,7 +816,7 @@ note. `findSequenceNote` locates the rendered note by MIDI pitch and onset.
 ```ts
 import { findSequenceNote } from '@webmusic/score/view';
 import { renderPianoRollVisualizer } from '@webmusic/score/view/render';
-import { createScorePlayer } from '@webmusic/score/play/headless';
+import { createScorePlayer } from '@webmusic/score/play/headless/player';
 import { noteMidi, noteOnsetSeconds } from '@webmusic/score';
 
 const rendered = renderPianoRollVisualizer(score, svg);

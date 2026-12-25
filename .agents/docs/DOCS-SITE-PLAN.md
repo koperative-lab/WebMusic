@@ -67,11 +67,14 @@ forms actually exist.
 |---|---|---|
 | Introduction | `/` | Product and package orientation; `index.mdx` |
 | Quick Start | `/quick-start/` | First useful interaction and onward routing |
+| Architecture | `/architecture/` | The two ways in, the five packages, how an import address reads, sizes, where code runs, and who owns time and resources |
+| Find by task | `/headless/` | From a task to a Headless class or function, its import address and its page; then every group (DEC-232) |
+| Optional libraries | `/optional-libraries/` | Every library a host may install or hand over, how it is chosen, what happens without it, its licence (DEC-233) |
 | Agent Toolkit | `/agent-toolkit/` | Context downloads, reusable skill and application instructions |
 | Family page | `/<family>/` | Scope, capability navigation and full setup; Audio also owns its reviewed progressive workflow |
 | Components inventory | `/<family>/element/` | Every tag by capability, composition, registration and shared theming |
 | Element/workflow | `/<family>/element/<capability>/<tag>/` | Element template; dense order from 1 |
-| Headless inventory | `/<family>/headless/` | Export ownership and navigation, per capability |
+| Headless inventory | `/<family>/headless/` | Export ownership and navigation, per capability; Play's by function, one section per import address (DEC-232) |
 | Headless instance | `/<family>/headless/<capability>/<object>/` | Headless template; dense order from 1 |
 | Root API | `/<family>/api/` | Package root reference and complete subpath inventory |
 | Capability/API entry | `/<family>/api/<entry>/` | API template, including related sub-entries without separate pages |
@@ -147,7 +150,7 @@ objects (DEC-176).
 | Bridge Headless Overview | `/bridge/headless/` | Navigation to `createScoreAudioSession` |
 | createScoreAudioSession | `/bridge/headless/score-audio-session/` | Composition lifecycle under the Headless template |
 | Bridge API | `/bridge/api/` and one page per entry: `/bridge/api/component/`, `/bridge/api/component/element/`, `/bridge/api/app/`, `/bridge/api/component/global/` | The root page maps the entries and documents the root; each entry page is titled with its path and its API Reference names every value its barrel exports and gives every type a row (DEC-174, DEC-175) |
-| Kernel Overview | `/kernel/` | Platform scope, the seventeen entries by concern and the admission boundary |
+| Kernel Overview | `/kernel/` | Platform scope, the entries by concern and the admission boundary |
 | Write a processor | `/kernel/processors/` | Self-contained author guide for authored DSP: definition, DSP, worklet file, instrument/effect/module use, controls, Element recipe, projects and testing, with a live demo of the reference processor playing Arabesque No. 1; members stay in the processor entry pages |
 | Kernel Headless | `/kernel/headless/` and one page per main object | Construction, ownership, members and composition of Kernel's objects, with a demo where the object can be heard at work (DEC-174) |
 | Kernel API | `/kernel/api/` and `/kernel/api/<entry>/` for each entry | The root page maps the entries; each entry page is titled with its path and its API Reference names every value its barrel exports and gives every type a row (DEC-174, DEC-175) |
@@ -181,6 +184,20 @@ design rationale.
 
 Do not maintain element or object lists, install instructions, or member
 reference here. Link the appropriate inventories and family pages.
+
+### Architecture, Find by task, Optional libraries
+
+`/architecture/` explains the division once: other pages link it instead of
+explaining layers again. `/headless/` holds no options and no signatures, only
+the way to them. `/optional-libraries/` is the one place with a library's
+range, its loading, its licence and the behaviour without it; the page of a
+function names its engines and links there. Every optional peer of a manifest
+has a row.
+
+The navigation lists Play's Headless classes by function from
+`doc/shared/headless-groups.ts`; a group without a page of its own links its
+section of the inventory. `check:docs` compares that list with the export maps,
+the inventories and the Import section of each page.
 
 ### Quick Start — `/quick-start/`
 

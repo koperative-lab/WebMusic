@@ -17,9 +17,10 @@ integration entries such as React build on the same contracts.
 
 | Capability | What it covers | Forms |
 | --- | --- | --- |
-| **play** | Get sound in and out: decoding and loading, buffer and media playback, mixing, microphone recording, effects, clip and edited-sequence WAV export. | [Components](/audio/element/#play) · [Headless](/audio/headless/#play) · [API](/audio/api/play/) |
+| **play** | Get sound in and out: buffer and media playback, mixing, microphone recording, effects, clip and edited-sequence WAV export. | [Components](/audio/element/#play) · [Headless](/audio/headless/#play) · [API](/audio/api/play/) |
 | **analyze** | Derive facts from a signal: peaks, loudness, tempo and beats, key, onsets, pitch, chromagram, spectrogram, frame features, transcription. | [Components](/audio/element/#analyze) · [Headless](/audio/headless/#analyze) · [API](/audio/api/analyze/) |
 | **view** | Project a signal onto a surface: waveforms, spectrograms, regions and live scrolling views; edit a contiguous asset sequence with transactions/history, selection/drafts and explicit range processing; build custom overviews from the Headless data helpers. | [Components](/audio/element/#view) · [Headless](/audio/headless/#view) · [API](/audio/api/view/) |
+| **io** | Turn files into sound data and back: loading, format detection, decoding and the WAV codec. | [API](/audio/api/io/) |
 | **react** | The same capabilities as React components and hooks. | [API](/audio/api/react/) |
 
 The package root is the model itself — `AudioClip`, `Region`, `BeatGrid`,
@@ -29,8 +30,10 @@ use an AudioContext supplied by the caller. See
 the [package subpath table](/audio/api/#package-subpaths) for every published
 entry.
 
-Audio has no `io` capability: decoding is part of **play**, because what a
-decoder produces is exactly what a player consumes.
+Play's Headless classes are grouped by job, each with its own import address:
+[Player](/audio/headless/#player), [Instrument](/audio/headless/#instrument),
+[Effect](/audio/headless/#effect), [Mixer](/audio/headless/#mixer),
+[Recorder](/audio/headless/#recorder) and [Buffer](/audio/headless/#buffer).
 
 ## What Audio is not
 
@@ -58,7 +61,7 @@ npm install @webmusic/audio @webmusic/kernel @webmusic/ui
 - [Time stretching](/audio/api/play/#offline-time-stretching), [pitch shifting](/audio/api/play/#offline-pitch-shifting) and [live stretch playback](/audio/headless/play/audio-clip-player/#live-time-stretching) use built-in processing.
 - The [`@webmusic/audio/analyze`](/audio/api/analyze/) capability uses Kernel for spectrograms, [beat tracking](/audio/api/analyze/#tempo), [streaming tempo](/audio/headless/analyze/realtime-analyzer/#streaming-tempo), [microphone tempo](/audio/headless/analyze/realtime-analyzer/#microphone-tempo), [pitch detection](/audio/api/analyze/#pitch) and [frame features](/audio/api/analyze/#frame-features). It supports optional MIR and transcription peers (`essentia.js`, `aubiojs`, `pitchfinder`, plus `@spotify/basic-pitch`, `@magenta/music`, `@tensorflow/tfjs` behind the `./transcribe` entry).
 
-The package imports each optional engine by its name only when the feature runs, so a bundler includes the ones you installed. Vite leaves out the rest by itself, from the package's `peerDependenciesMeta`, and the feature then reports the missing engine or falls back. With another bundler, mark the optional peers you have not installed as external; `@webmusic/audio/package.json` lists them.
+[Optional libraries](/optional-libraries/) compares the engines, with their licenses. The package imports each optional engine by its name only when the feature runs, so a bundler includes the ones you installed. Vite leaves out the rest by itself, from the package's `peerDependenciesMeta`, and the feature then reports the missing engine or falls back. With another bundler, mark the optional peers you have not installed as external; `@webmusic/audio/package.json` lists them.
 
 ## Drop-in Components
 
@@ -197,7 +200,7 @@ Use the [Arabesque No. 1 WAV](/wav/Arabesque%20No.1.wav) from the demos or your 
 
 ```ts
 import { loadClipFromUrl } from "@webmusic/audio/io";
-import { AudioClipPlayer } from "@webmusic/audio/play/headless";
+import { AudioClipPlayer } from "@webmusic/audio/play/headless/player";
 
 export function mountAudioButtons(host: HTMLElement, src: string) {
   const play = host.querySelector<HTMLButtonElement>("[data-play]")!;
@@ -288,7 +291,7 @@ the player's state and return a cleanup that releases only the presentation
 resources. The application still owns and eventually disposes the player.
 
 ```ts
-import type { AudioClipPlayer } from "@webmusic/audio/play/headless";
+import type { AudioClipPlayer } from "@webmusic/audio/play/headless/player";
 import { mountSlider, mountToggle } from "@webmusic/ui/controls";
 
 export function mountAudioTransport(
@@ -390,7 +393,7 @@ view.peaks = computePeaks(clip.channels()!, clip.sampleRate);
 ## Next Steps
 
 - [Components](/audio/element/) for every drop-in tag, its owning page and shared theming.
-- [Headless](/audio/headless/) for the code-only transports, sessions and their export ownership.
+- [Headless](/audio/headless/) for the classes without UI, by capability and job.
 - [Core API](/audio/api/) for the `AudioClip` model, `Region`, `BeatGrid`, `AudioPeaks`, and events.
 - [Play API](/audio/api/play/) for decoding/loading, `AudioClipPlayer`, `AudioMixer`, `AudioRecorder`, effects, and export.
 - [Analyze API](/audio/api/analyze/) for peaks, loudness, tempo, key, onsets, pitch, and the incremental analysis session.

@@ -1,9 +1,90 @@
 ---
 title: '@webmusic/kernel/modulation'
-description: 'TODO'
+description: 'What moves a parameter over time: LFO, envelope, envelope follower, macros, and the depth and matrix of modulations.'
 ---
 
-TODO prose
+A modulation moves a parameter over time and leaves its base value as it is.
+This entry has the generators that make the moving signal, `ControlLFO`,
+`ControlEnvelope` and `EnvelopeFollower`, and the bus that adds the signal to
+the parameter. It also has `ParamMacro`, which sets several parameters from one
+value, and the modules that show the depth of a modulation.
+
+Import it to move a parameter of an instrument, an effect or a processor, in
+Score or in Audio. The parameter itself, a `ParamHandle`, is in
+[`/parameter`](/kernel/api/parameter/).
+
+## Entry map
+
+One of Kernel's entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it, and [`@webmusic/kernel/module`](/kernel/api/module/) exports it whole. Each address gives the same classes.
+
+## Sweep a filter
+
+`connectModulation` adds the signal of the LFO to the parameter. `depth` is how
+far it goes to each side, in the unit of the parameter.
+
+```ts
+import {filterEffect, type InsertChain} from '@webmusic/kernel/effect';
+import {ControlLFO} from '@webmusic/kernel/modulation';
+
+// The `insertChain` of an AudioClipPlayer, the `inserts` of a prepared ScorePlayer, or a chain of your own.
+declare const chain: InsertChain;
+
+chain.setSlot({id: 'tone', recipe: filterEffect({type: 'lowpass', frequency: 1200})});
+const cutoff = chain.instances.find((instance) => instance.slotId === 'tone')!.params.get('frequency')!;
+
+const lfo = new ControlLFO(chain.context, {frequency: 0.5});
+const sweep = cutoff.connectModulation(lfo.signal, {depth: 800}); // 400 to 2000 Hz, once in two seconds
+sweep.setDepth(300);
+
+// Later, to end it: first the connection, then the oscillator.
+sweep.release();
+lfo.dispose();
+```
+
+## Which LFO
+
+Two of these are Kernel's and serve Score and Audio alike. Audio has no LFO
+class of its own, so use one of them for an effect of an audio player. Score has
+two more.
+
+| Class | What it moves | What keeps its time | Choose it when |
+| --- | --- | --- | --- |
+| `ControlLFO` | A `ParamHandle` that takes modulation | The clock of the audio context. It runs from when it is made until `dispose()`, whether or not music plays. | The movement does not depend on the position in the music |
+| [`SessionLFO`](/kernel/api/session/#session-automation-and-phase) | A `ParamHandle` that takes modulation | The Session. It pauses, seeks and loops with it, and is at the same point at the same place in the music. With `run: 'free'` or `'note'` it uses the audio context's clock. | The movement belongs to the music, or you need a drawn waveform or a start with each note |
+| [`ParamLfoController`](/score/headless/play/sound/#shared-parameter-controllers) | One `ParamHandle` that takes audio-rate modulation, such as the cutoff of a Score synth | The clock of the audio context, from when it is set running | Several controls show and change one LFO, as the attached LFO of `<score-synth-panel>` does |
+| [`LfoController`](/score/headless/play/sound/#synth-backends) | Anything: it calls your `apply(value)` | A timer on the page, about every 16 ms | The target is not a `ParamHandle`, and small steps are acceptable |
+
+Import `ControlLFO` from `@webmusic/kernel/modulation`, `SessionLFO` from
+`@webmusic/kernel/session`, and the two of Score from
+`@webmusic/score/play/headless/modulation`.
+
+The first three make their signal on the audio thread. `LfoController` does not,
+so a busy page makes its steps uneven.
+
+`SessionLFO` counts its cycles in seconds of the Session, not in beats. For one
+cycle in each beat of a constant tempo, set `frequency` to the tempo in beats
+per minute divided by 60.
+
+```ts
+import type {ParamHandle} from '@webmusic/kernel/parameter';
+import {SessionLFO, type ModuleSession} from '@webmusic/kernel/session';
+
+declare const context: AudioContext;
+declare const session: ModuleSession; // the Session the player has joined
+declare const cutoff: ParamHandle;
+
+const lfo = new SessionLFO(context, session.scheduling, {frequency: 0.5});
+const sweep = cutoff.connectModulation(lfo.signal, {depth: 800});
+```
+
+## More about modulation
+
+- [Native control signals and automation](/kernel/api/module/#native-control-signals-and-automation): depth, polarity, and which signal a parameter takes.
+- [Control generators](/kernel/api/module/#control-generators): the options and members of the LFO, the envelope and the follower.
+- [Macros](/kernel/api/module/#macros): one value for several parameters.
+- [ParamHandle](/kernel/headless/param-handle/): the parameter and its modulations.
+- [Session automation](/kernel/api/session/#session-automation-and-phase): a curve of points along the music.
+- [Graph modules](/kernel/api/module/#graph-modules-and-restore-registrations): the options and ports of `ModulationDepth`, `ModulationMatrix` and `ModulationEdit`.
 
 ## API Reference
 

@@ -1,0 +1,112 @@
+---
+title: Find by task
+description: 'Find the WebMusic class or function for a task, such as play, add an effect, record, send MIDI, render or analyse, with its import address and what it needs.'
+sidebar:
+  label: Find by task
+  order: 3
+---
+
+Find your task in the table and copy the import address. The name links to the
+page with its options, commands and an example. Most entries are Headless
+classes: they do the work of a Component and draw nothing. Some are API
+functions. If a finished interface fits your page, look at the Components of [Score](/score/element/) and
+[Audio](/audio/element/) first.
+
+## I want to
+
+| I want to | Use | Import | Needs |
+| --- | --- | --- | --- |
+| Play a score | [`ScorePlayer`](/score/headless/play/score-player/) | `@webmusic/score/play/headless/player` | Web Audio |
+| Play a recording | [`AudioPlayer`](/audio/headless/play/audio-player/) | `@webmusic/audio/play/headless/player` | Web Audio |
+| Play recordings one after another | [`AudioPlaylist`](/audio/headless/play/audio-playlist/) | `@webmusic/audio/play/headless/player` | Web Audio |
+| Play notes from live keys, on the screen or a keyboard | [`NoteInputController`](/score/headless/play/score-player/#live-note-occurrences) | `@webmusic/score/play/headless/player` | A player that is ready |
+| Choose the sound of the notes | [`Sound`](/score/headless/play/sound/) | `@webmusic/score/play/headless/instrument` | Web Audio |
+| Play the notes with a Tone.js instrument | [`Sound.tone()`](/optional-libraries/#tonejs) | `@webmusic/score/play/headless/instrument` | `tone` |
+| Play the notes with a SoundFont | [`Sound.soundfont2()`](/optional-libraries/#soundfonts) | `@webmusic/score/play/headless/instrument` | `spessasynth_lib` |
+| Add a delay, a reverb or a filter to a score | [`Effect.delay()`, `Effect.reverb()`, `Effect.filter()`](/score/headless/play/effect/) | `@webmusic/score/play/headless/effect` | Web Audio |
+| Add a delay, a reverb or a filter to a recording | [`delay()`, `reverb()`, `filter()`](/audio/headless/play/effects/) | `@webmusic/audio/play/headless/effect` | Web Audio |
+| Mix several scores or recordings | [`Rack`](/score/headless/play/rack/) <br /> [`AudioMixer`](/audio/headless/play/audio-mixer/) | `@webmusic/score/play/headless/mixer` <br /> `@webmusic/audio/play/headless/mixer` | Web Audio |
+| Move a parameter with an LFO | [`ParamLfoController`](/score/headless/play/sound/#shared-parameter-controllers) | `@webmusic/score/play/headless/modulation` | Web Audio |
+| Record the microphone | [`AudioRecorder`](/audio/headless/play/audio-recorder/) | `@webmusic/audio/play/headless/recorder` | Microphone permission |
+| Use the live microphone as a sound source | [`MicrophoneInput`](/audio/api/play/#shared-buffers-and-buffer-modules) | `@webmusic/audio/play/headless/recorder` | Microphone permission, a `ModuleContext` |
+| Record a performance as a score | [`ScoreRecorderSession`](/score/headless/play/interactive-player/#scorerecordersession) | `@webmusic/score/play/headless/recorder` | Your note events |
+| Send a score to a MIDI device | [`Sound.midiOut()`](/score/headless/play/sound/#options-and-supporting-types) | `@webmusic/score/play/headless/instrument` | Web MIDI |
+| Read a MIDI keyboard | [`MidiNoteSource`](/score/headless/play/score-player/#note-sources-and-sinks) | `@webmusic/score/play/headless/midi` | Web MIDI |
+| Render a score to a WAV file | [`renderScoreToWav()`](/score/api/play/#export--render-to-audio-offline) | `@webmusic/score/play` | `OfflineAudioContext` |
+| Render a recording through an effect | [`renderClipWithEffect()`](/audio/api/play/#export--render-offline-with-effects) | `@webmusic/audio/play` | `OfflineAudioContext` |
+| Render several players or a graph of modules | [`renderModuleGraph()`](/kernel/api/module/#racks-provider-scopes-and-sinks) | `@webmusic/kernel/module` | `OfflineAudioContext` |
+| Analyse a score or a recording | [`detectScoreKey()` and others](/score/api/analyze/) <br /> [`detectTempo()` and others](/audio/api/analyze/) | `@webmusic/score/analyze` <br /> `@webmusic/audio/analyze` | Nothing |
+| Draw your own view of a score or a recording | [`createScoreView()`](/score/headless/view/score-view/) <br /> [`createAudioView()`](/audio/headless/view/view-models/) | `@webmusic/score/view/headless` <br /> `@webmusic/audio/view/headless` | Your own drawing |
+| Edit a score or a recording, with undo | [`ScoreEditor`](/score/headless/view/score-editor/) <br /> [`AudioClipEditor`](/audio/headless/view/audio-clip-editor/) | `@webmusic/score/view/headless` <br /> `@webmusic/audio/view/headless` | Nothing |
+| Keep a score and a recording in time | [`createScoreAudioSession()`](/bridge/headless/score-audio-session/) | `@webmusic/bridge` | Web Audio |
+| Keep any players in time | [`SessionTransport`](/kernel/headless/session-transport/) | `@webmusic/kernel/session` | A shared clock |
+| Save a graph of modules and open it again | [`ModuleProjectRuntime`](/kernel/headless/module-project-runtime/) | `@webmusic/kernel/project` | A plugin for each module type |
+
+Where the table says Web Audio, the browser makes sound only after the user
+presses something.
+
+A few choices need one more sentence:
+
+- **Live keys.** The player's instrument has to let single notes go. A SoundFont
+  and a Tone.js `Sampler` cannot, and are refused.
+- **Files.** A player plays a score or a clip that is already loaded. Load one
+  with `loadScoreFromUrl()` from [`@webmusic/score/io`](/score/api/io/) or
+  `loadClipFromUrl()` from [`@webmusic/audio/io`](/audio/api/io/). These entries
+  also read and write MIDI, MusicXML and WAV files.
+- **Effects.** Score and Audio use the same effect recipes from
+  [Kernel](/kernel/api/effect/), so a delay sounds the same in both. The class
+  `Delay` in `@webmusic/kernel/message` is something else: it delays messages.
+- **LFOs.** `ParamLfoController` moves one parameter, for example one of a
+  `Sound`. For a recording, use `ControlLFO` from
+  [`@webmusic/kernel/modulation`](/kernel/api/modulation/). To repeat with the
+  music, use `SessionLFO` from `@webmusic/kernel/session`.
+  [Which LFO](/kernel/api/modulation/#which-lfo) compares them.
+- **Libraries.** [Optional libraries](/optional-libraries/) says how to install
+  `tone`, `spessasynth_lib` and the others, and what happens without them.
+
+## Every group
+
+Play's Headless classes are divided by what they do. Each group has its own
+import address. The link opens the complete list of the group.
+
+### Score Play
+
+| Import | For | Main names |
+| --- | --- | --- |
+| [`@webmusic/score/play/headless/player`](/score/headless/#player) | Play a score, and set its pace | `ScorePlayer`, `InteractivePlayer`, `Metronome`, `TempoController`, `PlayerController`, `NoteInputController` |
+| [`@webmusic/score/play/headless/instrument`](/score/headless/#instrument) | Make the sound of a note | `Sound`, `SoundModule`, `OscillatorSynth`, `SoundfontSynth`, `RangeSampler`, `PitchVoices` |
+| [`@webmusic/score/play/headless/effect`](/score/headless/#effect) | Change the sound after the instrument | `Effect`, `EqController`, `SynthPanelAudioGraph` |
+| [`@webmusic/score/play/headless/mixer`](/score/headless/#mixer) | Play several parts together | `Rack`, `RackTransportController`, `LevelMeterController` |
+| [`@webmusic/score/play/headless/modulation`](/score/headless/#modulation) | Move a parameter over time | `ParamLfoController`, `ParameterMacroController`, `LfoController` |
+| [`@webmusic/score/play/headless/midi`](/score/headless/#midi) | Use MIDI devices | `MidiNoteSource`, `MidiNoteSink`, `MidiControlSource`, `MidiClockSource`, `MidiClockSink`, `MpeZone`, `bindMidiInput` |
+| [`@webmusic/score/play/headless/recorder`](/score/headless/#recorder) | Record what is played | `ScoreRecorderSession`, `recordNoteOutput` |
+
+### Audio Play
+
+| Import | For | Main names |
+| --- | --- | --- |
+| [`@webmusic/audio/play/headless/player`](/audio/headless/#player) | Play recordings | `AudioPlayer`, `AudioClipPlayer`, `AudioPlaylist`, `BufferEngine`, `MediaEngine` |
+| [`@webmusic/audio/play/headless/instrument`](/audio/headless/#instrument) | Compute a voice sample by sample | `AdditiveVoice`, `StringVoice` |
+| [`@webmusic/audio/play/headless/effect`](/audio/headless/#effect) | Change the sound of a player | `delay`, `reverb`, `filter`, `compressor`, `limiter`, `chorus`, `chainEffects`, `customEffect` |
+| [`@webmusic/audio/play/headless/mixer`](/audio/headless/#mixer) | Play several clips or players together | `AudioMixer` |
+| [`@webmusic/audio/play/headless/recorder`](/audio/headless/#recorder) | Take live sound in | `AudioRecorder`, `MicrophoneInput` |
+| [`@webmusic/audio/play/headless/buffer`](/audio/headless/#buffer) | Share samples by name, and play or record them | `SharedBuffers`, `BufferModule`, `BufferPlayer`, `BufferRecorder` |
+
+`@webmusic/score/play/headless` and `@webmusic/audio/play/headless` export all
+the groups of their package. The classes are the same ones.
+
+### Analyze, View, Kernel and Bridge
+
+These entries are not divided by function.
+
+| Import | For | Complete list |
+| --- | --- | --- |
+| `@webmusic/score/analyze/headless` | Keep an analysis current while a score is edited or played, and name live chords and keys | [Score Analyze](/score/headless/#analyze) |
+| `@webmusic/audio/analyze/headless` | Keep an analysis of a clip current, and measure level, pitch and tempo while sound plays | [Audio Analyze](/audio/headless/#analyze) |
+| `@webmusic/score/view/headless` | Know which notes a view shows, and edit a score with undo | [Score View](/score/headless/#view) |
+| `@webmusic/audio/view/headless` | Prepare waveforms and spectrograms for drawing, and edit a clip with undo | [Audio View](/audio/headless/#view) |
+| `@webmusic/kernel/session`, `/effect`, `/module`, `/message` and others | Time, effect chains, modules and messages, with no score or recording in them | [Kernel Headless](/kernel/headless/) |
+| `@webmusic/bridge` | One Session for a score and a recording, and conversions between them | [Bridge Headless](/bridge/headless/) |
+
+[Architecture](/architecture/#read-an-import-address) explains how the addresses
+are built.

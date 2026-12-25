@@ -191,12 +191,15 @@ The worker protocol has its own entry, `@webmusic/audio/io/worker-protocol` — 
 
 ## Optional decoder peers
 
-Compressed decoding loads an **optional peer** via dynamic `import` only when
-no `AudioContext` is supplied — none are installed by default:
+Compressed decoding loads an **optional peer** via dynamic `import` when no
+`AudioContext` is supplied, when the browser cannot decode the file, and in a
+decode worker, which has no context. None are installed by default;
+[Optional libraries](/optional-libraries/#audio-file-decoders) lists their
+licenses and commands:
 
 | Capability | Peer(s) | When |
 | --- | --- | --- |
-| MP3 decode (no context) | `mpg123-decoder` | `decodeAudio` with no `AudioContext` |
+| MP3 decode (no context) | `mpg123-decoder` | `decodeAudio` with no `AudioContext`, or after the browser failed |
 | FLAC decode (no context) | `@wasm-audio-decoders/flac` | same |
 | Ogg Vorbis decode (no context) | `@wasm-audio-decoders/ogg-vorbis` | same |
 | Opus decode (no context) | `ogg-opus-decoder` | same |

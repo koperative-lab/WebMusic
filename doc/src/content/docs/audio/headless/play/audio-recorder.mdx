@@ -19,7 +19,7 @@ emitted through `stop` belongs to the caller and survives disposal.
 ## Import
 
 ```ts
-import {AudioRecorder} from '@webmusic/audio/play/headless';
+import {AudioRecorder} from '@webmusic/audio/play/headless/recorder';
 
 const recorder = new AudioRecorder({echoCancellation: false});
 recorder.on('level', (rms) => paintMeter(rms));

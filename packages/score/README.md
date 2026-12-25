@@ -24,7 +24,7 @@ Start playback:
 
 ```ts
 import {loadScoreFromUrl} from '@webmusic/score/io';
-import {playScore} from '@webmusic/score/play/headless';
+import {playScore} from '@webmusic/score/play/headless/player';
 
 const score = await loadScoreFromUrl('/mxl/Arabesque%20No.1.mxl'); // MIDI/MusicXML/MXL/ABC
 const player = await playScore(score);                 // create and start playback
@@ -62,7 +62,7 @@ Use the owning public reference and exported types to establish implemented beha
 
 ## Which entry do I import?
 
-Subpaths follow a two-level grammar. The **first level is a capability** —
+Subpaths name a capability, then a form. The **first level is a capability** —
 `io`, `view`, `play`, `analyze`, `react`; the package root is the core model.
 The **second level is a form** of that capability: **`headless`** is stateful
 code with no UI DOM (operations still have entry-specific environment and
@@ -72,7 +72,8 @@ browser input to a player; **`auto`** registers all elements as an import
 side effect; **`global`** is the CDN IIFE bundle; and **`worker`** /
 **`worker-client`** / **`worker-protocol`** are the Worker trio — the
 self-registering Worker runtime, the main-thread client, and the pure wire
-types. Each capability's *root* is its supported code API. They provide stateless
+types. Only `play/headless` has a third level, the job of the class, because Play
+does several jobs. Each capability's *root* is its supported code API. They provide stateless
 functions; persistent owners such as `ScoreEditor` live in `/headless`. All
 these API entries are DOM-free.
 
@@ -92,7 +93,14 @@ these API entries are DOM-free.
 | `@webmusic/score/view/auto` | Import for side effect: registers every view element. |
 | `@webmusic/score/view/global` | Browser IIFE bundle (`window.WebMusicScoreView`). |
 | `@webmusic/score/play` | Stateless playback API: SFZ data, offline render, recording to a Score, and the helpers the engines compute with — tap tempo, LFO waves, EQ scales, MIDI bytes, zone choice. |
-| `@webmusic/score/play/headless` | Players, synths, `Sound`, `Effect`, `Rack`, `LfoController` and the other controllers; no DOM. |
+| `@webmusic/score/play/headless` | Every Headless class of Play; no DOM. The seven entries below are its parts and give the same classes. |
+| `@webmusic/score/play/headless/player` | Play a score: `ScorePlayer`, `InteractivePlayer`, `PlayerController`, `Metronome`, `TempoController`. |
+| `@webmusic/score/play/headless/instrument` | Make the sound of each note: `Sound`, the synths, `SoundModule`, `PitchVoices`. |
+| `@webmusic/score/play/headless/effect` | Change the sound: `Effect`, `EqController`, `createReverbNode`. |
+| `@webmusic/score/play/headless/mixer` | Several parts together: `Rack`, `RackTransportController`, `ScoreRackModule`, `LevelMeterController`. |
+| `@webmusic/score/play/headless/modulation` | Move a parameter: `ParamLfoController`, `ParameterMacroController`, `LfoController`. |
+| `@webmusic/score/play/headless/midi` | MIDI devices, in and out: `bindMidiInput`, `MidiNoteSource`, `MidiNoteSink`, `MidiClockSource`, `MpeZone`. |
+| `@webmusic/score/play/headless/recorder` | Record what is played: `ScoreRecorderSession`, `recordNoteOutput`. |
 | `@webmusic/score/play/drivers` | Pointer / scroll / orientation / value transport adapters — Kernel's, shared with Audio. |
 | `@webmusic/score/play/element` | All playback Components (`<score-player>`, …). |
 | `@webmusic/score/play/auto` | Import for side effect: registers every play element. |
@@ -377,7 +385,7 @@ scheduler advances on the AudioContext clock. For concerts, fixed playback,
 audio-synced views:
 
 ```ts
-import {ScorePlayer, playScore, createScorePlayerFromUrl} from '@webmusic/score/play/headless';
+import {ScorePlayer, playScore, createScorePlayerFromUrl} from '@webmusic/score/play/headless/player';
 
 const player = new ScorePlayer(score, {reverb: {wet: 0.25}});
 player.on('cursor', (pos) => updatePlayhead(pos));
@@ -396,7 +404,8 @@ when *you* feed it a signal — a gesture, a metronome, an OSC message, a game
 loop. Built for installations, conducting, and creative coding:
 
 ```ts
-import {InteractivePlayer, Sound} from '@webmusic/score/play/headless';
+import {InteractivePlayer} from '@webmusic/score/play/headless/player';
+import {Sound} from '@webmusic/score/play/headless/instrument';
 
 const player = new InteractivePlayer();
 player.addVoice('piano', Sound.samples({60: 'c4.m4a', 72: 'c5.m4a'}));
@@ -431,13 +440,14 @@ any timbre backend behind one contract, adds a private gain bus (per-voice
 volume / mute / solo), and loads lazily:
 
 ```ts
-import {ScorePlayer, Sound} from '@webmusic/score/play/headless';
+import {ScorePlayer} from '@webmusic/score/play/headless/player';
+import {Sound} from '@webmusic/score/play/headless/instrument';
 
 Sound.oscillator({type: 'triangle'})         // built-in subtractive synth
 Sound.samples({60: 'c4.m4a', 72: 'c5.m4a'})  // one file per exact MIDI note
 Sound.sfz('piano.sfz')                       // key ranges, velocity layers, round-robin
-Sound.soundfont2('strings.sf2')              // .sf2/.sf3 via optional spessasynth_lib
-Sound.from(toneInstrument)                   // adopt a Tone.js instrument
+Sound.soundfont2('strings.sf2', {workletUrl}) // .sf2/.sf3 via optional spessasynth_lib
+Sound.tone(makeInstrument, {kind: 'polyphonic'}) // a Tone.js instrument, made in the given AudioContext
 Sound.custom((ctx) => myHeadlessSynth)       // your own WebAudio graph
 
 const player = new ScorePlayer(score, {synth: Sound.sfz('piano.sfz')});
@@ -460,7 +470,7 @@ once via `Soundfont2Options.workletUrl`:
 ```ts
 // Vite
 import workletUrl from 'spessasynth_lib/dist/spessasynth_processor.min.js?url';
-import {Sound} from '@webmusic/score/play/headless';
+import {Sound} from '@webmusic/score/play/headless/instrument';
 
 const sf2 = Sound.soundfont2('strings.sf2', {workletUrl});
 ```
@@ -491,7 +501,9 @@ recipe.
 output bus and the destination:
 
 ```ts
-import {Effect, ScorePlayer, Sound} from '@webmusic/score/play/headless';
+import {ScorePlayer} from '@webmusic/score/play/headless/player';
+import {Sound} from '@webmusic/score/play/headless/instrument';
+import {Effect} from '@webmusic/score/play/headless/effect';
 
 const room = Effect.chain(
   Effect.filter({type: 'lowpass', frequency: 6000}),
@@ -510,7 +522,9 @@ For an ensemble, give each instrument its own player and group them in a
 `Rack` — one shared AudioContext, one master bus, per-member mix strips:
 
 ```ts
-import {Rack, Effect, Sound} from '@webmusic/score/play/headless';
+import {Sound} from '@webmusic/score/play/headless/instrument';
+import {Effect} from '@webmusic/score/play/headless/effect';
+import {Rack} from '@webmusic/score/play/headless/mixer';
 
 const rack = new Rack({effect: Effect.reverb({wet: 0.25})}); // shared room
 rack.add({score: violinScore, sound: Sound.sfz('violin.sfz')});
@@ -546,7 +560,7 @@ the run scheduler and a borrowed `LfoTarget`. Assigning or replacing the target
 does not apply a value eagerly:
 
 ```ts
-import {LfoController} from '@webmusic/score/play/headless';
+import {LfoController} from '@webmusic/score/play/headless/modulation';
 
 const lfo = new LfoController({
   shape: 'sine',
@@ -578,7 +592,7 @@ satisfies it directly, with `scrub`, `seekFraction`, `setRate`, `progress`,
 and a `timeupdate` event):
 
 ```ts
-import {ScorePlayer} from '@webmusic/score/play/headless';
+import {ScorePlayer} from '@webmusic/score/play/headless/player';
 import {bindPointer, bindScroll, bindOrientation, bindValue} from '@webmusic/score/play/drivers';
 
 const player = new ScorePlayer(score);
@@ -838,7 +852,7 @@ The core install stays lean; each optional peer unlocks one capability:
 | Peer | Version | Unlocks |
 |---|---|---|
 | `spessasynth_lib` | `^4.0.0` | `Sound.soundfont2()` — `.sf2` / `.sf3` SoundFont playback (see the `workletUrl` recipe above). |
-| `tone` | `>=14.0.0` | `Sound.from(toneInstrument)` — play a Tone.js instrument as a synth. |
+| `tone` | `>=14.0.0` | `Sound.tone(instrument, {kind})` — play a Tone.js instrument that your application makes. Score never imports `tone`. |
 | `react` | `>=18` | `@webmusic/score/react` hooks and components. |
 | `@webmusic/ui` | `^0.5.0` | Everything drawn, each of which imports it: `/view/element`, `/play/element`, `/analyze/element`, `/view/auto`, `/play/auto`, `/analyze/auto`, `/view/render`, `/analyze/render` and `/react`. The `/global` bundles carry their own copy. |
 

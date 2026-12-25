@@ -3,8 +3,8 @@
 //
 // The Tone.js instrument adapter that used to live here (`ToneSynth`)
 // duplicated the adapter inside `./sound` and has been removed — use
-// `Sound.from(toneInstrument)` instead, which additionally routes the
-// instrument through Sound's per-voice gain bus.
+// `Sound.tone(instrument, {kind})` instead, which also routes the instrument
+// through the Sound's own gain.
 //
 // `SpessaSynthSynth` remains because it is genuinely unique: it wraps an
 // *existing* spessasynth instance you constructed yourself, whereas

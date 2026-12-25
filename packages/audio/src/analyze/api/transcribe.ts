@@ -51,8 +51,8 @@ export interface TranscriptionResult {
   bpm: number;
 }
 
-const PEER_HINT =
-  'Install the optional peers: `npm i @spotify/basic-pitch @tensorflow/tfjs`.';
+/** What to install for an engine. */
+const peerHint = (engine: string): string => `Install the optional peers: \`npm i ${engine} @tensorflow/tfjs\`.`;
 
 /** Build an Error with a `cause` (without relying on the ES2022 2-arg ctor). */
 function peerError(message: string, cause: unknown): Error {
@@ -120,7 +120,7 @@ async function transcribeWithBasicPitch(
     // tfjs is a transitive peer basic-pitch needs at runtime.
     await import('@tensorflow/tfjs' as string);
   } catch (error) {
-    throw peerError(`transcribeToScore: @spotify/basic-pitch is not installed. ${PEER_HINT}`, error);
+    throw peerError(`transcribeToScore: @spotify/basic-pitch is not installed. ${peerHint('@spotify/basic-pitch')}`, error);
   }
 
   const BasicPitch = bp.BasicPitch ?? bp.default?.BasicPitch ?? bp.default;
@@ -183,7 +183,7 @@ async function transcribeWithMagenta(
     mm = await import('@magenta/music' as string);
     await import('@tensorflow/tfjs' as string);
   } catch (error) {
-    throw peerError(`transcribeToScore: @magenta/music is not installed. ${PEER_HINT}`, error);
+    throw peerError(`transcribeToScore: @magenta/music is not installed. ${peerHint('@magenta/music')}`, error);
   }
   const OnsetsAndFrames = mm.OnsetsAndFrames ?? mm.default?.OnsetsAndFrames;
   if (!OnsetsAndFrames) throw new Error('transcribeToScore: unexpected @magenta/music shape');

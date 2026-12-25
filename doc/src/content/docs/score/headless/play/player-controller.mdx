@@ -19,7 +19,7 @@ application bugs never masquerade as engine failures. It does not install MIDI l
 ## Import
 
 ```ts
-import {PlayerController, ScorePlayer} from '@webmusic/score/play/headless';
+import {PlayerController, ScorePlayer} from '@webmusic/score/play/headless/player';
 
 const player = new ScorePlayer(score);
 const transport = new PlayerController(player, score);
@@ -33,7 +33,7 @@ player.dispose();
 
 The source contract is `PlayerController`, `ControllerEvents`,
 `ControllerEvent` and `PlayerTransportState` at
-`@webmusic/score/play/headless`. The constructor specifically takes a
+`@webmusic/score/play/headless/player`. The constructor specifically takes a
 `ScorePlayer` and its `Score`. It borrows both
 and owns only event subscriptions and controller state. It creates no
 musical clock. All numeric seek/current/duration values below use the

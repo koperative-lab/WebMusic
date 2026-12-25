@@ -21,7 +21,8 @@ context and clip engine.
 ## Import
 
 ```ts
-import {AudioPlayer, AudioPlaylist, AudioMixer} from '@webmusic/audio/play/headless';
+import {AudioPlayer, AudioPlaylist} from '@webmusic/audio/play/headless/player';
+import {AudioMixer} from '@webmusic/audio/play/headless/mixer';
 import {loadClipFromUrl} from '@webmusic/audio/io';
 
 const player = new AudioPlayer();
@@ -166,7 +167,7 @@ replacement or disposal during readiness cancels the superseded preparation.
 
 ```ts
 import {createAudioClipEditor} from '@webmusic/audio/view/headless';
-import {AudioPlayer} from '@webmusic/audio/play/headless';
+import {AudioPlayer} from '@webmusic/audio/play/headless/player';
 import {loadClipFromUrl} from '@webmusic/audio/io';
 
 const clip = await loadClipFromUrl('/wav/Arabesque%20No.1.wav');

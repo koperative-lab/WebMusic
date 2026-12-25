@@ -14,8 +14,25 @@ const hasDist = existsSync(distIndex);
 
 const entry = (relative: string) => import(new URL(`../dist/${relative}`, import.meta.url).href);
 const requireBuilt = createRequire(import.meta.url);
+const load = (name: string, extension: string) => extension === 'js' ? entry(`${name}.js`)
+  : Promise.resolve(requireBuilt(fileURLToPath(new URL(`../dist/${name}.cjs`, import.meta.url))));
 
 describe.skipIf(!hasDist)('@webmusic/score built dist', () => {
+  // Two addresses of one class: a player made through one entry is an instance of the class of the other (DEC-232).
+  it.each(['js', 'cjs'])('Play Headless gives each value of its groups itself (%s)', async (extension) => {
+    const whole = await load('play/headless/index', extension);
+    const grouped: string[] = [];
+    for (const group of ['player', 'instrument', 'effect', 'mixer', 'modulation', 'midi', 'recorder']) {
+      const part = await load(`play/headless/groups/${group}`, extension);
+      const names = Object.keys(part);
+      expect(names.length, group).toBeGreaterThan(0);
+      for (const name of names) expect(part[name], `${group}: ${name}`).toBe(whole[name]);
+      grouped.push(...names);
+    }
+    expect(new Set(grouped).size).toBe(grouped.length);
+    expect(Object.keys(whole).filter((name) => !grouped.includes(name)).sort()).toEqual([]);
+  });
+
   it('root exposes the core model', async () => {
     const root = await entry('index.js');
     expect(typeof root.Score).toBe('function');

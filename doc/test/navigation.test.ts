@@ -1,20 +1,24 @@
 import {globSync, readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {describe, expect, it} from 'vitest';
+import {HEADLESS_GROUPS} from '../shared/headless-groups';
 import {UI_OBJECT_FAMILIES} from '../shared/ui-presenter-catalog';
-import {docId, holds, links, navigationSections, navigationTree, pager, sectionFor, type NavGroup, type NavPage} from '../src/site/navigation';
+import {docId, holds, isCurrent, links, navigationSections, navigationTree, pager, sectionFor, type NavEntry, type NavGroup, type NavPage} from '../src/site/navigation';
 
 const page = (id: string, title: string, sidebar: NavPage['sidebar'] = {}): NavPage => ({id, title, sidebar});
 
-/** One page per listed directory, so every directory group resolves. */
+/** One page per listed directory and per Headless class of Play, so every group resolves. */
 function fixture(extra: NavPage[] = []): NavPage[] {
   const directories = [
     ...['score', 'audio'].flatMap((family) => ['element', 'headless'].flatMap((form) =>
-      ['play', 'analyze', 'view'].map((capability) => `${family}/${form}/${capability}`))),
+      ['play', 'analyze', 'view'].map((capability) => `${family}/${form}/${capability}`)))
+      .filter((directory) => !directory.endsWith('/headless/play')),
     'bridge/headless',
     'kernel/headless',
   ];
-  return [...directories.map((directory) => page(`${directory}/only`, `${directory} only`)), ...extra];
+  const playHeadless = (['score', 'audio'] as const).flatMap((family) => HEADLESS_GROUPS[family].flatMap((entry) =>
+    entry.pages.map((slug) => page(`${family}/headless/play/${slug}`, slug))));
+  return [...directories.map((directory) => page(`${directory}/only`, `${directory} only`)), ...playHeadless, ...extra];
 }
 
 /** The pages of the site itself, as the build reads them. */
@@ -31,7 +35,7 @@ function sitePages(): NavPage[] {
 describe('documentation navigation', () => {
   it('lists every page of the site, and no route without one', () => {
     const pages = sitePages();
-    const listed = links(navigationTree(pages)).map((entry) => docId(entry.href.slice(1, -1) || 'index'));
+    const listed = links(navigationTree(pages)).map((entry) => docId(entry.href.split('#')[0]!.slice(1, -1) || 'index'));
     expect(pages.filter((entry) => !entry.sidebar.hidden && !listed.includes(entry.id)).map((entry) => entry.id)).toEqual([]);
     expect(listed.filter((id) => !pages.some((entry) => entry.id === id))).toEqual([]);
   });
@@ -65,8 +69,33 @@ describe('documentation navigation', () => {
     expect(links(uikit.entries).map((entry) => entry.href)).toContain('/uikit/values/');
   });
 
-  it('fails when a listed directory has no pages', () => {
+  it('divides the Headless classes of Play by function, in the order of the catalog', () => {
+    const tree = navigationTree(fixture([]).map((entry) => entry.id === 'score/headless/play/sound' ? {...entry, title: 'Sound'} : entry));
+    for (const [family, label] of [['score', 'Score'], ['audio', 'Audio']] as const) {
+      const play = [label, 'Headless', 'Play'].reduce<readonly NavEntry[]>((entries, name) =>
+        entries.find((entry): entry is NavGroup => entry.type === 'group' && entry.label === name)!.entries, tree);
+      expect(play.map((entry) => entry.label)).toEqual(HEADLESS_GROUPS[family].map((entry) => entry.label));
+      for (const [index, {slug, label: name, pages}] of HEADLESS_GROUPS[family].entries()) {
+        const entry = play[index]!;
+        // A group without a page of its own leads to its section of the inventory.
+        if (!pages.length) expect(entry).toEqual({type: 'link', label: name, href: `/${family}/headless/#${slug}`});
+        else expect(links([entry]).map((page) => page.href)).toEqual(pages.map((page) => `/${family}/headless/play/${page}/`));
+      }
+    }
+    expect(links(tree).find((entry) => entry.href === '/score/headless/play/sound/')?.label).toBe('Sound');
+  });
+
+  it('marks and pages through whole pages only, never a section of one', () => {
+    const tree = navigationTree(fixture());
+    expect(isCurrent('/score/headless/#midi', '/score/headless/')).toBe(false);
+    expect(isCurrent('/score/headless/', '/score/headless/')).toBe(true);
+    expect(pager(tree, '/score/headless/play/rack/').next?.href).toBe('/score/headless/analyze/only/');
+    expect(pager(tree, '/score/headless/analyze/only/').prev?.href).toBe('/score/headless/play/rack/');
+  });
+
+  it('fails when a listed directory or page does not exist', () => {
     expect(() => navigationTree([])).toThrow(/lists no pages/);
+    expect(() => navigationTree(fixture().filter((entry) => entry.id !== 'score/headless/play/rack'))).toThrow('score/headless/play/rack does not exist');
   });
 
   it('makes one tab per section and finds the section of a route', () => {
@@ -75,19 +104,24 @@ describe('documentation navigation', () => {
     expect(sectionFor(sections, '/audio/element/play/audio-player/').label).toBe('Audio');
     expect(sectionFor(sections, '/agent-toolkit/skills/').label).toBe('Agents');
     expect(sectionFor(sections, '/quick-start/').label).toBe('Start');
+    // The page that finds a class by task is a start page, not a family's Headless inventory.
+    expect(sectionFor(sections, '/headless/').label).toBe('Start');
     expect(sectionFor(sections, '/').label).toBe('Start');
   });
 
   it('pages through every section in reading order', () => {
     const tree = navigationTree(fixture());
     expect(pager(tree, '/')).toEqual({prev: undefined, next: {type: 'link', label: 'Quick Start', href: '/quick-start/'}});
-    expect(pager(tree, '/quick-start').next?.href).toBe('/agent-toolkit/');
+    expect(pager(tree, '/quick-start').next?.href).toBe('/architecture/');
+    expect(pager(tree, '/architecture/').next?.href).toBe('/headless/');
+    expect(pager(tree, '/headless/').next?.href).toBe('/optional-libraries/');
+    expect(pager(tree, '/optional-libraries/').next?.href).toBe('/agent-toolkit/');
     expect(pager(tree, '/agent-toolkit/agents-md/').next?.href).toBe('/score/');
     // Kernel's entry pages close the reading order, the root page first (DEC-174).
     expect(pager(tree, '/kernel/api/').next?.href).toBe('/kernel/api/events/');
     expect(pager(tree, '/kernel/api/react/').next).toBeUndefined();
     expect(pager(tree, '/not-listed/')).toEqual({});
-    expect(links(tree).every((entry) => entry.href.startsWith('/') && entry.href.endsWith('/'))).toBe(true);
+    expect(links(tree).every((entry) => /^\/(?:[^#]*\/)?(?:#[^#/]+)?$/.test(entry.href))).toBe(true);
   });
 
   it('opens a collapsed group that holds the current page', () => {

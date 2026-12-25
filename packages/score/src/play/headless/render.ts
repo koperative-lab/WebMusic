@@ -49,9 +49,9 @@ export interface RenderOptions {
 }
 
 /**
- * Render a score to an `AudioBuffer` offline. Self-routing synths (Tone/Spessa)
- * route to their own destination and won't be captured — use a `Sound` or a
- * `HeadlessSynth` that implements `connect()` (oscillator / soundfont / sfz).
+ * Render a score to an `AudioBuffer` offline. A synth that connects itself to a
+ * destination of its own is not captured: use a `Sound`, or a `HeadlessSynth`
+ * that implements `connect()` (oscillator / soundfont / sfz).
  */
 export async function renderScoreToBuffer(score: Score, options: RenderOptions = {}): Promise<AudioBuffer> {
   const sampleRate = options.sampleRate ?? 44100;

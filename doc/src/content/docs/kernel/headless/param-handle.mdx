@@ -17,7 +17,7 @@ each through its own endpoints, as an ordinary control would.
 ## Import
 
 ```ts
-import {ParamHandle} from '@webmusic/kernel/module';
+import {ParamHandle} from '@webmusic/kernel/parameter';
 
 const cutoff = new ParamHandle({
   id: 'cutoff', unit: 'hertz', range: {min: 20, max: 20000}, defaultValue: 1000,
@@ -26,6 +26,9 @@ const cutoff = new ParamHandle({
 const off = cutoff.subscribe(({baseValue}) => console.log(baseValue));
 cutoff.setBaseValue(2400);
 ```
+
+`ParamSurface` comes from the same entry, and `ParamMacro` from
+[`@webmusic/kernel/modulation`](/kernel/api/modulation/).
 
 ## Ports and composition
 
@@ -85,5 +88,7 @@ its targets through `setBaseValue` and never disposes them.
 
 ## Related
 
+- [`/parameter`](/kernel/api/parameter/) — what else sets a parameter: presets, mappings, bindings and published parameters.
+- [`/modulation`](/kernel/api/modulation/) — what moves one over time, and [which LFO](/kernel/api/modulation/#which-lfo) to take.
 - [Shared parameters](/kernel/api/module/#shared-parameters) — descriptors, units, modulation and automation in the module entry.
 - [GraphModule](/kernel/headless/graph-module/) — modules publish their parameters as handles.

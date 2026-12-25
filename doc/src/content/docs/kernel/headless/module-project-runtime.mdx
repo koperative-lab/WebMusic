@@ -18,7 +18,8 @@ exact ID and version; registering a factory runs nothing.
 ## Import
 
 ```ts
-import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry} from '@webmusic/kernel/module';
+import {ModuleAudioEnvironment} from '@webmusic/kernel/module';
+import {ModuleProjectRuntime, ProjectPluginRegistry} from '@webmusic/kernel/project';
 
 const plugins = new ProjectPluginRegistry();
 const audio = new ModuleAudioEnvironment();
@@ -52,7 +53,7 @@ A host that keeps no document of its own exports the project, edits it and gives
 it back. Here Arabesque No. 1 plays on while an echo is put behind its player:
 
 ```ts
-import type {ModuleProject, ModuleProjectRuntime} from '@webmusic/kernel/module';
+import type {ModuleProject, ModuleProjectRuntime} from '@webmusic/kernel/project';
 
 declare const runtime: ModuleProjectRuntime;
 
@@ -73,7 +74,7 @@ take back what was done by hand. An undo is an edit like any other: `apply` with
 the document of before.
 
 ```ts
-import type {ModuleProject, ModuleProjectRuntime} from '@webmusic/kernel/module';
+import type {ModuleProject, ModuleProjectRuntime} from '@webmusic/kernel/project';
 
 declare const runtime: ModuleProjectRuntime;
 declare let document: ModuleProject; // The one `restore` opened.
@@ -179,6 +180,7 @@ only projects you trust](/bridge/components/#mount-only-projects-you-trust).
 
 ## Related
 
+- [`/project`](/kernel/api/project/) — the entry of this class, with the functions that check and write a project.
 - [Versioned projects](/kernel/api/module/#versioned-projects) — the project document, its validation and diagnostics.
 - [Project runtime](/kernel/api/module/#project-runtime) — every runtime edit and its failure behavior.
 - [Bridge project plugins](/bridge/api/) — the standard factories of both families.

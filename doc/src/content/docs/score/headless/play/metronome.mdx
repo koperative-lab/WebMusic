@@ -13,7 +13,7 @@ import ProgrammaticMetronomeDemo from '../../../../../components/programmatic/Pr
 ## Import
 
 ```ts
-import {Metronome} from '@webmusic/score/play/headless';
+import {Metronome} from '@webmusic/score/play/headless/player';
 
 const clock = new Metronome((secondsPerBeat) => flashBeat(secondsPerBeat), {bpm: 120});
 clock.start();
@@ -22,7 +22,7 @@ clock.stop(); // releases the current tick source; start() can create another
 ```
 
 The source contract is `Metronome` and `ClockOptions` at
-`@webmusic/score/play/headless`. It owns the tick source created by its
+`@webmusic/score/play/headless/player`. It owns the tick source created by its
 factory; the callback and anything that callback drives remain caller-owned.
 There is no audio context, score, UI, event emitter or `dispose()` method.
 
@@ -42,7 +42,7 @@ audio; pair it with an [`InteractivePlayer`](/score/headless/play/interactive-pl
 as its `target` when a press should sound the next beat.
 
 ```ts
-import {TempoController} from '@webmusic/score/play/headless';
+import {TempoController} from '@webmusic/score/play/headless/player';
 
 const tempo = new TempoController({mode: 'tap'});
 const off = tempo.subscribe(() => paint(tempo.snapshot()));

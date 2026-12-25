@@ -1,0 +1,230 @@
+---
+title: Architecture
+description: 'How WebMusic is divided: Components, Headless classes and the parts under them, five packages, what each word of an import address means, how large a piece to take, and where the code runs.'
+sidebar:
+  label: Architecture
+  order: 2
+---
+
+This page explains how the parts of WebMusic fit together. Read it once, and
+you can guess where something is, what it needs and what it leaves to you. If
+you already know what you want to do, go to [Find by task](/headless/).
+
+## Two ways in
+
+Most applications start in one of two ways.
+
+- **Components** are ready-made HTML tags. `<score-player>` loads a score,
+  plays it and shows its controls.
+- **Headless classes** do the same work and draw nothing. `ScorePlayer` plays a
+  score; the buttons and the picture are yours.
+
+Most Components contain a Headless class and draw an interface for it.
+`<score-player>` contains a `ScorePlayer`, so the music, the timing and the sound
+are the same both ways.
+
+```txt
+Component       =  Headless class  +  presenters
+<score-player>     ScorePlayer        buttons, slider, time
+
+Your interface  =  Headless class  +  your own buttons and drawing
+```
+
+With a Component, you import the tag and write it in the page:
+
+```html
+<script type="module">
+  import '@webmusic/score/play/auto';
+</script>
+<score-player src="/midi/Arabesque%20No.1.mid"></score-player>
+```
+
+With a Headless class, you connect it to your own interface:
+
+```ts
+import {createScorePlayerFromUrl} from '@webmusic/score/play/headless/player';
+
+const player = await createScorePlayerFromUrl('/midi/Arabesque%20No.1.mid');
+const button = document.querySelector('button')!;
+button.addEventListener('click', () => void player.play());
+```
+
+| You want | Start with | Reference |
+| --- | --- | --- |
+| A finished interface | Components | [Score](/score/element/) · [Audio](/audio/element/) |
+| Your own interface, or none | Headless classes | [Find by task](/headless/) |
+| One computation or one control, on your own model | API functions and presenters, below | [Score API](/score/api/) · [Audio API](/audio/api/) · [UI Kit](/uikit/) |
+
+You can use both on one page. For example, `<score-player>` can play while a
+readout of your own follows its position through
+[`.playback`](/score/api/#shared-playback-observation).
+
+### The parts under them
+
+Two more parts are public, and you can use them directly. Components are built
+with both. Headless classes are built with functions alone and never draw.
+
+- An **API function** takes data and returns a result. It keeps nothing between
+  two calls. `detectScoreKey(score)` returns the key of a score.
+- A **presenter** from the [UI Kit](/uikit/) draws one control or display, such
+  as a dial or a keyboard. It reads the user's gestures and knows nothing about
+  scores or recordings.
+
+One question separates a function from a Headless class: does it keep something
+between calls, such as a position, a sound or a listener? If it does, it is a
+Headless class. If it does not, it is an API function.
+
+## Five packages
+
+| Package | What it holds | Needs |
+| --- | --- | --- |
+| [`@webmusic/score`](/score/) | Written music: MIDI, MusicXML, MXL and ABC | Kernel |
+| [`@webmusic/audio`](/audio/) | Recorded sound: clips, waveforms, measurements | Kernel |
+| [`@webmusic/bridge`](/bridge/) | What needs a score and a recording together, and the runtime of components and apps | Score, Audio, Kernel |
+| [`@webmusic/ui`](/uikit/) | Presenters | No other WebMusic package |
+| [`@webmusic/kernel`](/kernel/) | What Score and Audio share: time, effects, parameters, modules | No other WebMusic package |
+
+A package imports only the packages below it:
+
+```txt
+              @webmusic/bridge
+               |            |
+   @webmusic/score        @webmusic/audio
+               |            |
+              @webmusic/kernel
+
+   @webmusic/ui   beside them, for the entries that draw
+```
+
+Score and Audio never import each other. Code that needs both belongs in
+Bridge.
+
+The entries of Score, Audio and Bridge that draw also need `@webmusic/ui`:
+Components, renderers and React components. If you use only Headless classes and
+API functions, you can leave it out.
+
+## Read an import address
+
+An address in Score or Audio has up to four parts:
+
+```txt
+@webmusic/score  /  play        /  headless  /  player
+package             capability     form         function
+```
+
+**Capability** is the kind of work:
+
+| Word | Work |
+| --- | --- |
+| `io` | Read and write files |
+| `play` | Make sound, or take it in |
+| `analyze` | Find facts, such as key, chords, tempo and loudness |
+| `view` | Prepare a drawing, draw it, and edit what it shows |
+
+**Form** is the way you use it:
+
+| Word | What you get |
+| --- | --- |
+| none | API functions |
+| `headless` | Headless classes |
+| `element` | Components, which you register yourself |
+| `auto` | The same Components, registered by the import |
+
+`io` has API functions only. A few more words exist for special cases, such as
+`render` for drawing into an element you own and `worker-client` for work on
+another thread. The package maps of [Score](/score/api/#package-subpaths) and
+[Audio](/audio/api/#package-subpaths) list every address.
+
+**Function** exists only after `play/headless`, because Play does several jobs.
+Analyze and View each do one job and have one Headless address. The same word
+means the same job in both packages:
+
+| Word | Job | In Score | In Audio |
+| --- | --- | --- | --- |
+| `player` | Play, pause and seek | [`ScorePlayer`, `InteractivePlayer`, `Metronome`](/score/headless/#player) | [`AudioPlayer`, `AudioClipPlayer`, `AudioPlaylist`](/audio/headless/#player) |
+| `instrument` | Make the sound of a note | [`Sound`, `SoundModule`](/score/headless/#instrument) | [`AdditiveVoice`, `StringVoice`](/audio/headless/#instrument) |
+| `effect` | Change a sound | [`Effect`, `EqController`](/score/headless/#effect) | [`delay`, `reverb`, `filter` and others](/audio/headless/#effect) |
+| `mixer` | Play several parts together | [`Rack`](/score/headless/#mixer) | [`AudioMixer`](/audio/headless/#mixer) |
+| `modulation` | Move a parameter over time | [`ParamLfoController`, `ParameterMacroController`](/score/headless/#modulation) | None; use [Kernel's](/kernel/api/modulation/) |
+| `midi` | Use MIDI devices | [`MidiNoteSource`, `MidiNoteSink`, `MpeZone`](/score/headless/#midi) | None |
+| `recorder` | Record | [`ScoreRecorderSession`](/score/headless/#recorder) | [`AudioRecorder`, `MicrophoneInput`](/audio/headless/#recorder) |
+| `buffer` | Share samples by name | None | [`SharedBuffers`, `BufferPlayer`](/audio/headless/#buffer) |
+
+The shorter address `@webmusic/score/play/headless` exports all of Score's
+groups, and Audio has the same. You get the same classes from either address.
+The longer one tells the reader of your code what you use.
+
+Kernel and Bridge have no capabilities. The word after the package names a
+subject, such as `@webmusic/kernel/session` or `@webmusic/bridge/app`. See the
+maps of [Kernel](/kernel/api/#entry-map) and [Bridge](/bridge/api/#entry-map).
+
+## Choose how large a piece to take
+
+| Piece | What it does for you | Examples |
+| --- | --- | --- |
+| Function | Computes one result | `detectScoreKey`, `renderScoreToWav`, `measureLoudness` |
+| Part of a sound | One instrument, effect or modulator that you connect | `Sound`, `Effect`, `ControlLFO` |
+| Player or mixer | Connects its parts, and plays, pauses and stops them | `ScorePlayer`, `AudioPlayer`, `Rack`, `AudioMixer` |
+| Module | The same kind of work, with named inputs and outputs called ports, so that you can connect it to other modules | `ScorePlayerModule`, `SoundModule`, `BufferPlayer` |
+| Session or project | Keeps several players in time, or builds and saves a graph of modules | `SessionTransport`, `ModuleProjectRuntime` |
+
+Take the largest piece that fits, and take a smaller one where you need more
+control. Most pages need a player and one or two parts. You need modules when
+the user connects things, or when you save such a graph as a project.
+
+## Where the code runs
+
+| Place | What runs there |
+| --- | --- |
+| Any JavaScript, also Node and workers | The score and clip models, reading score files, reading and writing WAV, and the API functions of Analyze |
+| A browser page | Everything that sounds, records or draws |
+| An offline render | `renderScoreToWav`, `renderClipWithEffect` and `renderModuleGraph`. They use the browser's `OfflineAudioContext` and do not wait for real time |
+| A Web Worker | [Score parsing](/score/api/io/#parse-in-a-worker) and [analysis](/score/api/analyze/#analysis-in-a-worker), [audio decoding](/audio/api/io/#decode-worker--off-the-main-thread) and [analysis](/audio/api/analyze/#analysis-in-a-worker) |
+| The audio thread (`AudioWorklet`) | [Processors you write](/kernel/processors/), SoundFonts and live time stretching |
+
+Headless means "without an interface". It does not mean "without a browser".
+You can import every Headless entry on a server, but a class that makes sound
+needs Web Audio when it runs.
+
+Browsers allow sound only after the user presses something. Call `play()` from
+that press.
+
+## Built in, optional, or your own
+
+Some jobs can be done by more than one piece of code. The player stays the same,
+and you choose what does the job.
+
+| Choice | What you do | Examples |
+| --- | --- | --- |
+| Built in | Nothing to install | `Sound.oscillator()`, `Effect.delay()`, reading MIDI, MusicXML and WAV |
+| An optional library | Install it, then name it or hand it over | A Tone.js instrument with `Sound.tone()`, a SoundFont with `Sound.soundfont2()` |
+| Your own code | Give a function or an object of the described shape | `Sound.custom()`, `Effect.custom()`, a [processor](/kernel/processors/) |
+
+[Optional libraries](/optional-libraries/) lists each library, what it adds and
+what happens without it.
+
+## Time and ownership
+
+**One Session keeps the time.** A single player keeps its own position. When
+several must play together, they join one
+[Session](/kernel/headless/session-transport/). The Session starts, pauses,
+seeks and loops all of them. For a score with its recording,
+[`createScoreAudioSession`](/bridge/headless/score-audio-session/) sets this up.
+
+**A view follows a player.** A view or an analysis that you attach to a player
+reads its score, position and notes. It does not load the file again, and it
+has no clock of its own.
+
+**You release what you made.** Call `dispose()` on a player when you no longer
+need it. It releases what it created itself. What you passed in, such as an
+`AudioContext` or an instrument, stays yours, unless you hand it over with an
+option such as `synthOwnership: 'owned'`. Each page says who owns what.
+
+## Where next
+
+- [Quick Start](/quick-start/): a player with notation and a keyboard.
+- [Find by task](/headless/): from what you want to do to the class that does it.
+- [Optional libraries](/optional-libraries/): Tone.js, SoundFonts, decoders and analysis engines.
+- [Score](/score/) and [Audio](/audio/): install, and see what each package can do.
+- [UI Kit](/uikit/): presenters for your own interface.
+- [Kernel](/kernel/): the shared contracts, and how to add your own parts.

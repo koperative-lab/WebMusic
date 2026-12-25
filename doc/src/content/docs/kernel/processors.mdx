@@ -196,7 +196,8 @@ exact sample.
 
 ```ts
 import type {ProcessorDefinition} from '@webmusic/kernel/processor';
-import {ScorePlayer, Sound} from '@webmusic/score/play/headless';
+import {ScorePlayer} from '@webmusic/score/play/headless/player';
+import {Sound} from '@webmusic/score/play/headless/instrument';
 import {loadScoreFromUrl} from '@webmusic/score/io';
 
 declare const polySynth: ProcessorDefinition; // from poly-synth.ts
@@ -222,7 +223,8 @@ A processor with `audioInputs` becomes an `Effect` recipe with
 
 ```ts
 import {prepareProcessor, processorEffect, type ProcessorDefinition} from '@webmusic/kernel/processor';
-import {Effect, ScorePlayer} from '@webmusic/score/play/headless';
+import {ScorePlayer} from '@webmusic/score/play/headless/player';
+import {Effect} from '@webmusic/score/play/headless/effect';
 
 declare const softClip: ProcessorDefinition;   // audioInputs: [{id: 'input', channels: 2}]
 declare const softClipUrl: string;
@@ -269,7 +271,7 @@ parameter of the module it targets:
 
 ```ts
 import type {ProcessorDefinition} from '@webmusic/kernel/processor';
-import {Sound} from '@webmusic/score/play/headless';
+import {Sound} from '@webmusic/score/play/headless/instrument';
 import {defineAllScorePlayElements} from '@webmusic/score/play/element';
 
 declare const polySynth: ProcessorDefinition; // from poly-synth.ts

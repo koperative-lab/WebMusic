@@ -27,7 +27,7 @@ assuming a fixed browser-wide context limit.
 ## Import
 
 ```ts
-import {AudioClipPlayer} from '@webmusic/audio/play/headless';
+import {AudioClipPlayer} from '@webmusic/audio/play/headless/player';
 
 const player = new AudioClipPlayer(clip, {volume: 0.8});
 await player.play();
@@ -77,7 +77,7 @@ update the running processor without replacing its node.
 
 ```ts
 import type {AudioClip} from '@webmusic/audio';
-import {AudioClipPlayer} from '@webmusic/audio/play/headless';
+import {AudioClipPlayer} from '@webmusic/audio/play/headless/player';
 
 export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, bpm: number, semitones = 0) {
   const player = new AudioClipPlayer(clip, {audioContext, engine: 'stretch'});
@@ -268,7 +268,7 @@ into the microphone.
 
 ```ts
 import {createMicrophoneTempoTracker} from '@webmusic/audio/analyze/headless';
-import type {AudioClipPlayer} from '@webmusic/audio/play/headless';
+import type {AudioClipPlayer} from '@webmusic/audio/play/headless/player';
 
 export async function followInput(context: AudioContext, player: AudioClipPlayer) {
   const tracker = createMicrophoneTempoTracker({
@@ -326,7 +326,7 @@ later, after a download or an analysis, call `unlock()` in the press. It asks fo
 the context and the element and starts nothing:
 
 ```ts
-import type {AudioClipPlayer} from '@webmusic/audio/play/headless';
+import type {AudioClipPlayer} from '@webmusic/audio/play/headless/player';
 
 export function startWhenReady(player: AudioClipPlayer, ready: Promise<unknown>) {
   player.unlock();                     // in the click handler
@@ -379,7 +379,7 @@ of its normal engine selection; media still needs its existing
 that is alone in its own Session offers the same gesture and holds that Session
 for it.
 
-An `AudioScratchSession` (type exported from `/play/headless` and `/play`) exposes:
+An `AudioScratchSession` (type exported from `/play/headless/player` and `/play`) exposes:
 
 | Member | Contract |
 | --- | --- |
@@ -620,7 +620,7 @@ when admitting an output to a mixer or adding a side tap.
 | --- | --- | --- |
 | `dispose()` | void | Idempotent; invalidates pending work, stops timers, releases graph/listeners, and closes only its own context. Release failures may throw after cleanup attempts. |
 | `PlayerEngineKind` | type | `'auto'`, `'buffer'`, `'stretch'` or `'media'`. |
-| `PlaybackSchedulingMode` | type | `'independent'`, `'session-native'`, `'session-lookahead'` or `'approximate-media'`. Exported from `/play/headless` and `/play`. |
+| `PlaybackSchedulingMode` | type | `'independent'`, `'session-native'`, `'session-lookahead'` or `'approximate-media'`. Exported from `/play/headless/player` and `/play`. |
 | `PlaybackTimingCapabilities` | type | Readonly `{engine: 'buffer' \| 'media' \| 'stretch' \| 'sequence' \| 'external', sharedSessionClock: boolean, futureStart: boolean, nativeLoop: boolean}`. Buffer declares all three guarantees. Stretch, and `sequence` for a document in `AudioPlayer`, declare shared clock and future start, with `nativeLoop: false` for their software loops. Media and undeclared external transports declare none. Native-loop capability does not imply every mapped loop fits the clip. |
 | `PlayerTimeUpdate` | type | Numeric seconds, duration and progress fields. |
 | `AudioClipPlayerEvents` | type | Payload map listed above. |

@@ -18,7 +18,8 @@ Install `@webmusic/audio` once, then import the root model or a capability entry
 ## Package subpaths
 
 Every published entry of `@webmusic/audio`, grouped by capability. A
-capability root is its API; `/headless` is code-only domain objects;
+capability root is its API; `/headless` is its classes without UI, which Play
+also divides by job;
 `/element` is side-effect-free Component classes and `/auto` registers
 them; `/global` is the browser IIFE. This table is the package map — the
 capability pages below document what is inside each entry.
@@ -31,7 +32,13 @@ capability pages below document what is inside each entry.
 | `@webmusic/audio/io/formats` | code-only sub-entry | Decoding and the WAV codec on their own, as `@webmusic/score/io/formats` holds Score's parsers. |
 | `@webmusic/audio/io/worker-client` · `@webmusic/audio/io/worker-protocol` · `@webmusic/audio/io/worker` | worker triple | Off-main-thread decoding: the client, the wire protocol, and the worker runtime. |
 | `@webmusic/audio/play` | [capability root](/audio/api/play/) | Offline render of clips and edited sequences, transport helpers, and the option and result types of Headless Play. |
-| `@webmusic/audio/play/headless` | [Headless](/audio/headless/#play) | `AudioPlayer`, `AudioClipPlayer`, `AudioMixer`, `AudioRecorder`, the playlist controller, the effect recipes. |
+| `@webmusic/audio/play/headless` | [Headless](/audio/headless/#play) | Everything the six entries below export, and `parameterGroupsOf` with `watchParameterGroups`. |
+| `@webmusic/audio/play/headless/player` | [Headless](/audio/headless/#player) | Play recordings: `AudioPlayer`, `AudioClipPlayer`, `AudioPlaylist`, `BufferEngine`, `MediaEngine`, `playBufferRegion`. |
+| `@webmusic/audio/play/headless/instrument` | [Headless](/audio/headless/#instrument) | Compute sound one sample at a time: `AdditiveVoice`, `StringVoice`. |
+| `@webmusic/audio/play/headless/effect` | [Headless](/audio/headless/#effect) | Change the sound of a player: the eleven effect builders, `customEffect`, `chainEffects`, `insertEffect`. |
+| `@webmusic/audio/play/headless/mixer` | [Headless](/audio/headless/#mixer) | Play several clips or players together: `AudioMixer`. |
+| `@webmusic/audio/play/headless/recorder` | [Headless](/audio/headless/#recorder) | Take live sound in: `AudioRecorder`, `MicrophoneInput`. |
+| `@webmusic/audio/play/headless/buffer` | [Headless](/audio/headless/#buffer) | Share samples by name: `SharedBuffers`, `BufferModule`, `BufferPlayer`, `BufferRecorder`, `createBufferPlugins`. |
 | `@webmusic/audio/play/drivers` | code-only sub-entry | [Browser transport adapters](/audio/api/play/#browser-transport-drivers): scroll, pointer, orientation, arbitrary values — Kernel's, as `@webmusic/score/play/drivers` carries them. |
 | `@webmusic/audio/play/element` | [Components](/audio/element/#play) | `<audio-player>`, `<audio-playlist>`, `<audio-mixer>`, `<audio-recorder>`, `<audio-microphone>`, `<audio-effect>`, `<audio-panel>`. |
 | `@webmusic/audio/play/auto` | registration | Imports the play elements and registers them on evaluation. |

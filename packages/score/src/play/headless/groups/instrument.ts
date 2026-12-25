@@ -17,6 +17,10 @@ export {
   type ProcessorSoundOptions,
   type SampleZone,
   type ToneInstrumentLike,
+  type ToneInstrumentFactory,
+  type ToneInstrumentKind,
+  type ToneInstruments,
+  type ToneSoundOptions,
 } from '../sound';
 export {
   createOscillatorSynth,

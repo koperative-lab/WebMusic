@@ -113,7 +113,7 @@ have this complete four-directory structure.
 | Source layer | Responsibility | Public form |
 |---|---|---|
 | Capability `core/` | Stateless algorithms, contracts and transforms; cannot depend on a higher layer. | Internal implementation, selectively exposed through API. |
-| `headless/` | UI-free engines, sessions, controllers and state machines; may use non-visual resources such as Web Audio. | `/headless` |
+| `headless/` | UI-free engines, sessions, controllers and state machines; may use non-visual resources such as Web Audio. | `/headless`; Play's also by function, e.g. `/play/headless/effect` (DEC-232) |
 | `api/` | Supported functions, options, result types and selected Headless facades. | Capability root, e.g. `/play`; no `/play/api` entry. |
 | `element/` | Browser composition of attributes, events, ownership, Headless and UI presenters. | `/element`; import does not register tags. |
 
@@ -435,12 +435,18 @@ APIs; `/element` is the only element spelling. `/elements` and `/api` are not
 public aliases.
 
 The two families organize their entries by capability and layer (`/play`,
-`/play/headless`, `/play/element` and so on). The platform packages, Kernel
+`/play/headless`, `/play/element` and so on). Play's Headless classes also have
+an address by function (DEC-232): `/play/headless/player`, `/instrument`,
+`/effect`, `/mixer` and `/recorder` in both, `/modulation` and `/midi` in Score,
+`/buffer` in Audio. A name belongs to one of them, `/play/headless` exports them
+all, and [one list](../doc/shared/headless-groups.ts) holds the export maps, the
+inventories and the navigation equal. The platform packages, Kernel
 and Bridge, organize theirs by concern (DEC-174): each entry is one contract a
 family or an application imports alone, and an entry that touches the DOM is
 separate from one that does not. Kernel exports `/events`, `/element`,
-`/worker`, `/audio-context`, `/player`, `/drivers`, `/effect`, `/module`,
-`/meter`, `/transport`, `/tick`, `/session`, `/processor`,
+`/worker`, `/audio-context`, `/player`, `/drivers`, `/effect`, `/port`,
+`/parameter`, `/modulation`, `/project`, `/module`, which exports those four
+whole beside contexts, handles, racks and voices, `/meter`, `/transport`, `/tick`, `/session`, `/processor`,
 `/processor-worklet`, `/sequence`, `/message` and `/react`; its root
 re-exports every entry except `/react`, which needs React. Domain packages have
 no `/session` alias. Bridge exports its Score/Audio coordination from its

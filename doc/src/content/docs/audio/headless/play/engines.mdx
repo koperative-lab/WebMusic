@@ -12,7 +12,7 @@ Audio Play exports two low-level engines for decoded-buffer and streaming playba
 The [real-time stretch engine](/audio/headless/play/audio-clip-player/#live-time-stretching)
 is selected through the player options and has no separate constructor export.
 Monitoring is owned separately by [AudioMeterController](/audio/headless/analyze/audio-meter/)
-in View.
+in Analyze.
 
 Both engines implement `PlaybackEngine`.
 [`AudioClipPlayer`](/audio/headless/play/audio-clip-player/) picks between
@@ -22,7 +22,7 @@ hosting a transport of your own.
 ## Import
 
 ```ts
-import {BufferEngine} from '@webmusic/audio/play/headless';
+import {BufferEngine} from '@webmusic/audio/play/headless/player';
 
 // context is caller-owned; clip already contains decoded PCM.
 const engine = new BufferEngine(context, clip);
@@ -113,8 +113,9 @@ The borrowed AudioContext remains open.
 
 ## Sample voices
 
-Import `AdditiveVoice` and `StringVoice` from `@webmusic/audio/play/headless`
-for per-sample synthesis in a processor or an offline loop. Construct one
+Import `AdditiveVoice` and `StringVoice` from
+`@webmusic/audio/play/headless/instrument` for per-sample synthesis in a
+processor or an offline loop. Construct one
 instance per independent voice or channel before rendering. The host supplies
 the sample clock, routes the output and sets the mix gain. A voice owns only
 numeric state and needs no teardown. It exposes no ports or transport.

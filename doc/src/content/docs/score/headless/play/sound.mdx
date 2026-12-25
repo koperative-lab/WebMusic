@@ -1,6 +1,6 @@
 ---
 title: 'Sound'
-description: 'The timbre namespace — oscillator, FM, wavetable, noise, samplers and the optional SF2 and Tone backends behind one shape.'
+description: 'The timbre namespace — oscillator, FM, wavetable, noise, samplers, SoundFonts and Tone.js instruments behind one shape.'
 sidebar:
   order: 3
 ---
@@ -8,8 +8,8 @@ import ProgrammaticSoundDemo from '../../../../../components/programmatic/Progra
 
 <ProgrammaticSoundDemo />
 
-`Sound` wraps oscillator, FM, wavetable, noise, sample-map, SFZ, SoundFont, MIDI,
-and custom backends behind the `HeadlessSynth` contract. A factory creates a
+`Sound` wraps oscillator, FM, wavetable, noise, sample-map, SFZ, SoundFont, Tone.js,
+MIDI, and custom backends behind the `HeadlessSynth` contract. A factory creates a
 lazy timbre; connecting it creates its private gain bus and backend. Supply it
 as a [`ScorePlayer`](/score/headless/play/score-player/) synth or an
 [`InteractivePlayer`](/score/headless/play/interactive-player/) voice.
@@ -20,7 +20,8 @@ range samplers, modulation, metering and the synth-panel audio graph.
 ## Import
 
 ```ts
-import {ScorePlayer, Sound} from '@webmusic/score/play/headless';
+import {Sound} from '@webmusic/score/play/headless/instrument';
+import {ScorePlayer} from '@webmusic/score/play/headless/player';
 
 const player = new ScorePlayer(score, {
   synth: Sound.oscillator({type: 'triangle'}),
@@ -61,7 +62,9 @@ A player borrows an explicitly supplied synth by default. Use
 `Sound.from()` and `Sound.custom()` do not introduce a separate borrowing
 option: explicit `Sound.dispose()` can call the supplied backend or instrument's
 global `dispose()`, and `disconnect()` can call its global `disconnect()`.
-Use a factory when independent backend instances are needed.
+Use a factory when independent backend instances are needed. `Sound.tone()` differs:
+it disposes an instrument that its factory made, and never one that you passed
+ready-made.
 
 The callback returned by `connect()` releases that route without invoking global
 backend disposal. For a custom backend that returns no route cleanup, a released
@@ -83,8 +86,9 @@ your bundler can resolve the lazy module. The AudioWorklet is a separate asset:
 provide `workletUrl` or `registerWorklet` in every environment, including Vite.
 A file at `workletUrl` that does not load rejects `ready` with Kernel's
 [`ProcessorUnavailableError`](/kernel/api/processor/#prepare-a-processor), whose
-`cause` is the browser's own error. `from()` accepts an already-created
-Tone-style instrument and does not import Tone. `midiOut()` needs an injected
+`cause` is the browser's own error. `tone()` takes a
+[Tone.js instrument](#tonejs-instruments) that your application makes; Score does
+not import Tone.js. `midiOut()` needs an injected
 output or available Web MIDI access; it sends notes to that output rather than
 producing local audio.
 
@@ -106,6 +110,47 @@ its time in the score. A player tells such a backend of a note when it is due, i
 render at the first step at or after that: 25 ms late at most with the default
 `tickSeconds`, and the same in every render. `midiOut()` sends in real time and takes
 no part in a render.
+
+## Tone.js instruments
+
+`Sound.tone(instrumentOrFactory, {kind, gain?, ready?})` plays a Tone.js
+instrument. Pass a function that makes the instrument in the `AudioContext` it
+is given:
+
+```ts
+import * as Tone from 'tone';
+import {Sound} from '@webmusic/score/play/headless/instrument';
+
+const lead = Sound.tone(
+  (context) => new Tone.PolySynth({context: new Tone.Context(context), voice: Tone.FMSynth}),
+  {kind: 'polyphonic'},
+);
+```
+
+| `kind` | Tone.js classes | How notes sound |
+| --- | --- | --- |
+| `'monophonic'` | `Synth`, `AMSynth`, `FMSynth`, `MonoSynth`, `DuoSynth`, `MembraneSynth`, `MetalSynth`, `PluckSynth` | One at a time; the latest note has the voice. Of notes that start together, the first sounds. |
+| `'polyphonic'` | `PolySynth` | Together; each note is let go by itself. |
+| `'sampler'` | `Sampler` | Together; a key sounds until its last note is let go. |
+
+- An instrument of another kind, a `NoiseSynth`, which has no pitch, and an
+  instrument of another `AudioContext` are refused with an error.
+- What the function returns is disposed when the connection ends, so it returns a
+  new instrument each time. An instrument passed ready-made is only connected and
+  disconnected.
+- `ready(instrument)` returns a promise that `ready` and `preload()` wait for, such
+  as `() => Tone.loaded()` for a `Sampler`.
+- Do not call the instrument's `toDestination()` or `sync()`. The player connects
+  it and keeps the time.
+- A note waits in the Sound until 50 ms before its time. If it is let go while it
+  waits, it never sounds.
+- A `'sampler'` Sound does not report `supportsNoteOccurrences`, so live note input
+  refuses it.
+- A `PolySynth` is refused in an offline render.
+
+[Optional libraries](/optional-libraries/#tonejs) has the complete setup: one
+`Tone.Context` for each `AudioContext`, instruments that load something first,
+Tone.js effects, and who disposes what.
 
 ## Shared instrument parameters
 
@@ -200,7 +245,7 @@ for units, scheduled base automation, declared rate and unavailable effective re
 
 ### Construction
 
-The constructor is private. All twelve factories return `Sound`.
+The constructor is private. All thirteen factories return `Sound`.
 
 | Member | Options | Description |
 | --- | --- | --- |
@@ -208,7 +253,8 @@ The constructor is private. All twelve factories return `Sound`.
 | `Sound.samples(map, options?, sound?)` | MIDI-keyed `SoundfontSample` map; remaining `SoundfontSynthOptions`; `SoundOptions` | Exact-note sample map, with the backend's fallback for missing samples. See [sample loading](/score/headless/play/sound/#synth-backends-oscillators-and-exact-note-samples). |
 | `Sound.sfz(url, options?)` | `SfzOptions` | Fetch an SFZ definition and resolve its sample regions into a ranged sampler. |
 | `Sound.soundfont2(source, options?)` | URL string or `ArrayBuffer`; `Soundfont2Options` | Prepare an SF2/SF3 worklet instrument. |
-| `Sound.from(instrument, sound?)` | `HeadlessSynth` or `ToneInstrumentLike`; `SoundOptions` | Wrap an existing instrument, including its global cleanup methods. |
+| `Sound.tone(instrumentOrFactory, options)` | Tone.js instrument or `(context: AudioContext) => instrument`; `ToneSoundOptions` | Play a [Tone.js instrument](#tonejs-instruments). |
+| `Sound.from(instrument, sound?)` | `HeadlessSynth` or `ToneInstrumentLike`; `SoundOptions` | Wrap an existing instrument, including its global cleanup methods. An instrument with `triggerAttack` gets note names; a pitch between two keys plays the nearest key. Use `Sound.tone()` for Tone.js. |
 | `Sound.custom(implementation, sound?)` | `HeadlessSynth` or `(context: AudioContext) => HeadlessSynth`; `SoundOptions` | Supply a backend instance or create one for each connection. |
 | `Sound.layer(...sounds)` | Distinct `Sound` instances | Fan each note into the children. Repeated child identities throw. Global cleanup reaches all children. |
 | `Sound.fm(options?)` | `FmOptions` | Two-operator frequency modulation. |
@@ -228,7 +274,9 @@ The constructor is private. All twelve factories return `Sound`.
 | `Soundfont2Options` | `channel: 0`, `program: 0`, `gain: 1` | MIDI channel 0–15 and program 0–127; optional `workletUrl: string \| URL` or `registerWorklet(context)` callback, and `maxSoundFontBytes` (128 MiB). |
 | `MidiOutOptions` | `channel: 0`, first available output | `output?: MidiOutputLike`; otherwise requests Web MIDI access. Channel is masked to four bits. Inherited bus `gain` does not scale MIDI messages. |
 | `MidiOutputLike` | — | Structural `send(data: number[] \| Uint8Array, timestamp?)` output; the wrapper never closes it. |
-| `ToneInstrumentLike` | — | Optional `triggerAttack`, `triggerRelease`, `connect`, `disconnect`, and `dispose` methods. Attack receives a note name and normalized 0–1 velocity. |
+| `ToneSoundOptions` | `gain: 1` | `kind: ToneInstrumentKind` is required: `'monophonic'`, `'polyphonic'` or `'sampler'`. `ready?(instrument)` returns a promise of when it can sound. |
+| `ToneInstruments` / `ToneInstrumentFactory` | — | The instrument shape of each kind, and the function that makes one in an `AudioContext`. They name the members that WebMusic uses; Score does not import Tone's types. |
+| `ToneInstrumentLike` | — | What `Sound.from()` takes: optional `triggerAttack(note, time, velocity)`, `triggerRelease(note, time)`, `connect`, `disconnect`, and `dispose` methods. `note` is a name such as `'C4'`; velocity is 0–1. |
 | `ProcessorSoundOptions.source` | — | `{module}` or `{register(context)}`: where to load the worklet when it is not yet prepared in the player's context. Readiness waits for it; attacks before then are silent. Without it, connecting throws unless `prepareProcessor` has resolved in that context. |
 | `ProcessorSoundOptions.values` / `config` | definition defaults / none | Initial parameter base values, and a structured-cloneable value for the processor's `create`. |
 | `ProcessorSoundOptions.onLateNotes` / `onError` / `onReport` | — | Notes the processor played after their frame; a processor failure (it is then silent); author-defined reports. |
@@ -276,7 +324,8 @@ release, retime or cancellation replaces it while it is still queued; a
 cancellation before the onset means the note never sounds.
 
 ```ts
-import {ScorePlayer, Sound} from '@webmusic/score/play/headless';
+import {Sound} from '@webmusic/score/play/headless/instrument';
+import {ScorePlayer} from '@webmusic/score/play/headless/player';
 import type {ProcessorDefinition} from '@webmusic/kernel/processor';
 
 declare const voice: ProcessorDefinition; // {..., noteInput: true}, shared with the worklet file
@@ -300,7 +349,7 @@ and control tasks and do not create a transport or UI.
 #### Synth backends Import
 
 ```ts
-import {createOscillatorSynth} from '@webmusic/score/play/headless';
+import {createOscillatorSynth} from '@webmusic/score/play/headless/instrument';
 
 // context is supplied and resumed by the application.
 const synth = createOscillatorSynth(context, {type: 'sawtooth', cutoff: 8000});
@@ -339,7 +388,7 @@ Use the [Kernel parameter modulation runtime](/kernel/api/module/#shared-paramet
 for native audio-rate control of shared parameters and polyphonic voices.
 
 ```ts
-import {createLfoController} from '@webmusic/score/play/headless';
+import {createLfoController} from '@webmusic/score/play/headless/modulation';
 
 const lfo = createLfoController({
   rate: 2,
@@ -360,7 +409,7 @@ animation frame, which keeps the paint rate the UI's decision rather than the
 engine's.
 
 ```ts
-import {createLevelMeterController} from '@webmusic/score/play/headless';
+import {createLevelMeterController} from '@webmusic/score/play/headless/mixer';
 
 const meter = createLevelMeterController({context});
 source.connect(meter.input!);
@@ -397,7 +446,7 @@ It is exported for a caller building an equivalent panel; for a timbre, see
 [`Sound`](/score/headless/play/sound/).
 
 ```ts
-import {SynthPanelAudioGraph} from '@webmusic/score/play/headless';
+import {SynthPanelAudioGraph} from '@webmusic/score/play/headless/effect';
 import {DEFAULT_EQ_BANDS} from '@webmusic/score/play';
 
 const graph = new SynthPanelAudioGraph();

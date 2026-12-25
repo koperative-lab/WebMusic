@@ -17,7 +17,7 @@ one common future start timestamp to all timeline members.
 ## Import
 
 ```ts
-import {Rack} from '@webmusic/score/play/headless';
+import {Rack} from '@webmusic/score/play/headless/mixer';
 
 const rack = new Rack({masterVolume: 0.8});
 rack.add({id: 'melody', score: melody});
@@ -100,7 +100,8 @@ because its disposer may also destroy the active graph. Effect changes during
 graph construction are rejected, including changes from the initial lazy builder.
 
 ```ts
-import {Effect, Rack} from '@webmusic/score/play/headless';
+import {Effect} from '@webmusic/score/play/headless/effect';
+import {Rack} from '@webmusic/score/play/headless/mixer';
 
 const room = Effect.chain(
   Effect.compressor({threshold: -20, ratio: 4}),
@@ -131,7 +132,7 @@ It never disposes the rack or its members. Its longest-member readout is a
 projection of a member's position, not another musical scheduling authority.
 
 ```ts
-import {Rack, createRackTransportController} from '@webmusic/score/play/headless';
+import {Rack, createRackTransportController} from '@webmusic/score/play/headless/mixer';
 
 const rack = new Rack();
 const transport = createRackTransportController(rack);

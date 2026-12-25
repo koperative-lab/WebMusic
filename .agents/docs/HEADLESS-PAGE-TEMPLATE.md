@@ -87,7 +87,8 @@ Opening prose.
 ## Import
 
 ```ts
-import {ScorePlayer, Sound} from '@webmusic/score/play/headless';
+import {Sound} from '@webmusic/score/play/headless/instrument';
+import {ScorePlayer} from '@webmusic/score/play/headless/player';
 
 const player = new ScorePlayer(score, {
   synth: Sound.oscillator(),

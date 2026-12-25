@@ -1,9 +1,65 @@
 ---
 title: '@webmusic/kernel/port'
-description: 'TODO'
+description: 'What passes between two modules and the ports it passes through: audio, notes, parameters, transport, sources and messages.'
 ---
 
-TODO prose
+A port is a named place where a module gives something or takes something. This
+entry has the ports of all six families, the values that pass through them,
+such as `NoteEvent` and `Message`, and the clocks that deliver timed messages.
+
+Import it when you write a module, or connect two modules yourself. Connecting
+returns a `ConnectionLease`; `release()` ends that connection and no other. A
+module handle, and `getModulePort()`, which finds a port by its name, are in
+[`/module`](/kernel/api/module/#ports-and-composition).
+
+## Entry map
+
+One of Kernel's entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it, and [`@webmusic/kernel/module`](/kernel/api/module/) exports it whole. Each address gives the same classes.
+
+## Connect two ports
+
+The output here stands for a key on the screen, and the input for an
+instrument. Releasing the connection cancels the note that is still held.
+
+```ts
+import {NoteInputPort, NoteOutputPort} from '@webmusic/kernel/port';
+
+const keys = new NoteOutputPort({id: 'keys'});
+const instrument = new NoteInputPort({accept: (event) => console.log(event.gate, event.pitch.midi)});
+const connection = instrument.connect(keys);
+
+keys.emit({
+  occurrenceId: 'key-1', sourceId: 'keys', pitch: {midi: 69}, velocity: 0.8, gate: 'on',
+  axis: 'performance-seconds', time: performance.now() / 1000, epoch: 0,
+}); // logs "on 69"
+
+connection.release(); // logs "cancel 69"
+instrument.dispose();
+keys.dispose();
+```
+
+## Port families
+
+| Family | What it carries | Classes and functions |
+| --- | --- | --- |
+| `audio` | Sound, between two nodes of one audio context | `AudioOutputPort`, `AudioInputPort` |
+| `note` | `NoteEvent`: a note that starts, ends or is cancelled | `NoteOutputPort`, `NoteInputPort` |
+| `control` | The parameters of a module, as one `ParamSurface` | `createControlPort` |
+| `transport` | The position and state of a Session and, when lent, its commands | `createTransportPort` |
+| `source` | Data such as a score or an audio clip, with a revision for each change | `SourcePublisher`, `SourceRelay` |
+| `message` | `Message`: a selector and its atoms, with an optional time | `MessageOutputPort`, `MessageInputPort` |
+
+The signal of an LFO or an envelope is not a port of these families. It is a
+`ControlSignal`, which goes to one parameter: see
+[`/modulation`](/kernel/api/modulation/).
+
+## More about ports
+
+- [Port families](/kernel/api/module/#port-families): every member, note times, message clocks and failures.
+- [What one message may set off](/kernel/api/module/#what-one-message-may-set-off): the limits of a graph that feeds back into itself.
+- [Output routing](/kernel/api/module/#output-routing): main routes, sends and taps of an audio output.
+- [`/message`](/kernel/api/message/): timers, counters and other modules that work on messages.
+- [GraphModule](/kernel/headless/graph-module/): the base class of a module with ports.
 
 ## API Reference
 

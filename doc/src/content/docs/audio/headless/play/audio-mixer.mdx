@@ -26,7 +26,7 @@ It has no single clip. The facade borrows it; the caller still disposes the mixe
 ## Import
 
 ```ts
-import {AudioMixer} from '@webmusic/audio/play/headless';
+import {AudioMixer} from '@webmusic/audio/play/headless/mixer';
 
 const mixer = new AudioMixer({masterVolume: 0.9});
 mixer.add({id: 'drums', clip: drums});

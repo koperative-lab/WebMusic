@@ -51,6 +51,17 @@ describe('documentation breadcrumbs', () => {
     }
   });
 
+  it('leads a Headless class of Play to the Play section, whichever function it is grouped under', () => {
+    const nested = [group('Score', [group('Headless', [group('Play', [group('Mixer', [link('Rack', '/score/headless/play/rack/')])])])])];
+    expect(getBreadcrumbs({pathname: '/score/headless/play/rack/', base: '/', title: 'Rack', sidebar: nested})).toEqual([
+      {label: 'WebMusic', href: '/'},
+      {label: 'Score', href: '/score/'},
+      {label: 'Headless', href: '/score/headless/'},
+      {label: 'Play', href: '/score/headless/#play'},
+      {label: 'Rack'},
+    ]);
+  });
+
   it('keeps hidden inventories discoverable without a sidebar entry', () => {
     for (const [path, label] of [['element', 'Components'], ['headless', 'Headless']]) {
       expect(getBreadcrumbs({pathname: `/score/${path}/`, base: '/', title: `Score ${label}`, sidebar: sidebar()})).toEqual([

@@ -466,7 +466,7 @@ This is presentation scheduling, not a promised frame rate or audio timing API.
 
 ```ts
 import {renderWaveformVisualizer, bindPlayerToWaveform} from '@webmusic/audio/view/render';
-import {createAudioClipPlayer} from '@webmusic/audio/play/headless';
+import {createAudioClipPlayer} from '@webmusic/audio/play/headless/player';
 
 const container = document.querySelector<HTMLElement>('#wave')!;
 const rendered = renderWaveformVisualizer(container, peaks);

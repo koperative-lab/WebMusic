@@ -7,7 +7,7 @@ The `@webmusic/score` root is the **foundation** of Score: the immutable `Score`
 
 It is intentionally thin. Functional APIs live in capability subpaths of the same package:
 
-- **Playback utilities** (SFZ, recorded-note conversion, offline rendering) live in [`@webmusic/score/play`](/score/api/play/). Stateful engines and effects use `@webmusic/score/play/headless`; browser transport adapters use `/play/drivers`.
+- **Playback utilities** (SFZ, recorded-note conversion, offline rendering) live in [`@webmusic/score/play`](/score/api/play/). Engines, instruments and effects are Headless classes in `@webmusic/score/play/headless`; browser transport adapters use `/play/drivers`.
 - **Analysis** (`summarizeScore`, `chordTimeline`, key/chord/roman/motif/voice-leading) lives in [`@webmusic/score/analyze`](/score/api/analyze/).
 - **File loading** (MIDI, MusicXML, MXL, ABC) lives in [`@webmusic/score/io`](/score/api/io/).
 - **Layout, projections and document editing** live in [`@webmusic/score/view`](/score/api/view/); the persistent `ScoreEditor` with its history lives in `@webmusic/score/view/headless`. Play, Analyze and View supply `/element` entries; [`@webmusic/score/react`](/score/api/react/) supplies their React adapters.
@@ -17,7 +17,8 @@ Install `@webmusic/score` once, then import the root model or a capability entry
 ## Package subpaths
 
 Every published entry of `@webmusic/score`, grouped by capability. A
-capability root is its API; `/headless` is code-only domain objects;
+capability root is its API; `/headless` is Headless classes, and Play divides
+them by job;
 `/element` is side-effect-free Component classes and `/auto` registers
 them; `/global` is the browser IIFE. This table is the package map — the
 capability pages below document what is inside each entry.
@@ -30,7 +31,14 @@ capability pages below document what is inside each entry.
 | `@webmusic/score/io/formats` | code-only sub-entry | Per-format parsers and serializers (MIDI, MusicXML, MXL, ABC). |
 | `@webmusic/score/io/worker-client` · `@webmusic/score/io/worker-protocol` · `@webmusic/score/io/worker` | worker triple | Off-main-thread parsing: the client, the wire protocol, and the worker runtime. |
 | `@webmusic/score/play` | [capability root](/score/api/play/) | Stateless playback: SFZ parsing, offline WAV render, recording → `Score`, and the helpers the engines compute with (tap tempo, LFO waves, EQ scales, MIDI bytes, zone choice). |
-| `@webmusic/score/play/headless` | [Headless](/score/headless/#play) | `ScorePlayer`, `InteractivePlayer`, `Rack`, `Sound`, `Effect`, `LfoController`, `PlayerController`. |
+| `@webmusic/score/play/headless` | [Headless](/score/headless/#play) | Every Headless class of Play. The seven entries below are its parts and give the same classes. |
+| `@webmusic/score/play/headless/player` | [Headless](/score/headless/#player) | Play a score: `ScorePlayer`, `InteractivePlayer`, `PlayerController`, `Metronome`, `TempoController`. |
+| `@webmusic/score/play/headless/instrument` | [Headless](/score/headless/#instrument) | Make the sound of each note: `Sound`, the synths, `SoundModule`, `PitchVoices`. |
+| `@webmusic/score/play/headless/effect` | [Headless](/score/headless/#effect) | Change the sound: `Effect`, `EqController`, `createReverbNode`. |
+| `@webmusic/score/play/headless/mixer` | [Headless](/score/headless/#mixer) | Several parts together: `Rack`, `RackTransportController`, `ScoreRackModule`, `LevelMeterController`. |
+| `@webmusic/score/play/headless/modulation` | [Headless](/score/headless/#modulation) | Move a parameter: `ParamLfoController`, `ParameterMacroController`, `LfoController`. |
+| `@webmusic/score/play/headless/midi` | [Headless](/score/headless/#midi) | MIDI devices, in and out: `bindMidiInput`, `MidiNoteSource`, `MidiNoteSink`, `MidiClockSource`, `MpeZone`. |
+| `@webmusic/score/play/headless/recorder` | [Headless](/score/headless/#recorder) | Record what is played: `ScoreRecorderSession`, `recordNoteOutput`. |
 | `@webmusic/score/play/drivers` | code-only sub-entry | Browser transport adapters: scroll, pointer, orientation, arbitrary values — Kernel's, as `@webmusic/audio/play/drivers` carries them. |
 | `@webmusic/score/play/element` | [Components](/score/element/#play) | `<score-player>`, `<score-rack-control>`, `<score-rack-part>`, `<score-note-input>`, `<score-recorder>`, `<score-synth-panel>`, `<score-effect>`, `<score-metronome>`. |
 | `@webmusic/score/play/auto` | registration | Imports the play elements and registers them on evaluation. |
@@ -613,7 +621,7 @@ scoped to the source/revision; it is not a globally unique project identifier.
 
 ```ts
 import {observeScorePlayback} from '@webmusic/score';
-import {ScorePlayer} from '@webmusic/score/play/headless';
+import {ScorePlayer} from '@webmusic/score/play/headless/player';
 import {ScoreBuilder} from '@webmusic/score';
 const observedPlayer = new ScorePlayer(new ScoreBuilder().build());
 const detach = observeScorePlayback(observedPlayer.playback, (state) => {

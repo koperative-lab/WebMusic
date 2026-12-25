@@ -32,8 +32,17 @@ private implementation classes.
 Use the [Headless inventory](https://koperative-lab.github.io/WebMusic/score/headless/)
 to select an engine or controller. `@webmusic/score/play/headless` owns the
 player and sound APIs; `/view/headless` and `/analyze/headless` supply stateful
-following behavior without UI DOM. Audio operations still require their
-documented Web Audio environment and resources.
+following behavior without UI DOM.
+
+Releases after `0.4.0` also divide Play's Headless entry by job:
+`@webmusic/score/play/headless/` followed by `player`, `instrument`, `effect`,
+`mixer`, `modulation`, `midi` or `recorder`, and `@webmusic/audio/play/headless/`
+followed by `player`, `instrument`, `effect`, `mixer`, `recorder` or `buffer`.
+They give the same classes as the shorter entry. Look in the `exports` of the
+installed `package.json` first: `0.4.0` has only the shorter entry.
+
+Audio operations still require their documented Web Audio environment and
+resources.
 
 For React, consult the [React entry](https://koperative-lab.github.io/WebMusic/score/api/react/)
 when its provider/hooks/components fit the request; custom controls may instead

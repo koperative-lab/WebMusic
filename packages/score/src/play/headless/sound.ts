@@ -33,6 +33,10 @@ import {RangeSampler} from './sounds/range-sampler';
 import {SpessaSoundBackend} from './sounds/spessa';
 import {FmBackend, NoiseBackend, WavetableBackend} from './sounds/synthesis';
 import {
+  ToneSoundBackend, assertToneInstrument, assertToneKind,
+  type ToneInstrumentFactory, type ToneInstrumentKind, type ToneInstruments, type ToneSoundOptions,
+} from './sounds/tone';
+import {
   cancelBinaryResponseBody,
   positiveSafeIntegerOption,
   readBoundedResponse,
@@ -58,6 +62,7 @@ type OrderedTeardownBackend = SoundBackend & {
 
 export {RangeSampler} from './sounds/range-sampler';
 export type {ProcessorSoundOptions} from './sounds/processor';
+export type {ToneInstrumentFactory, ToneInstrumentKind, ToneInstruments, ToneSoundOptions} from './sounds/tone';
 export type {
   FmOptions,
   MidiOutOptions,
@@ -176,7 +181,13 @@ export class Sound implements HeadlessSynth {
     );
   }
 
-  /** Adopt a Tone.js-style instrument or an existing HeadlessSynth. */
+  /**
+   * Adopt an existing HeadlessSynth, or an instrument that takes note names:
+   * `triggerAttack(note, time, velocity)` and `triggerRelease(note, time)`. A
+   * pitch between two keys plays the nearest key, as a note name has no
+   * fraction. The instruments of Tone.js differ in how they let a note go: play
+   * them through {@link Sound.tone}.
+   */
   static from(
     instrument: HeadlessSynth | ToneInstrumentLike,
     sound: SoundOptions = {},
@@ -185,6 +196,32 @@ export class Sound implements HeadlessSynth {
       return new Sound(() => instrument as SoundBackend, sound);
     }
     return new Sound(() => toneAdapter(instrument), sound);
+  }
+
+  /**
+   * Play a Tone.js instrument. Pass a function that makes it in the AudioContext
+   * it is given, and what it makes is disposed with the connection; or pass an
+   * instrument of the player's own AudioContext, which is only connected and
+   * disconnected. `options.kind` says how it takes notes:
+   *
+   * - `monophonic`: one voice. The latest note has it, and of notes struck
+   *   together the first.
+   * - `polyphonic`: a PolySynth, each note let go by itself. It cannot be
+   *   rendered offline.
+   * - `sampler`: a Sampler. A key sounds until its last note is let go.
+   *
+   * Notes wait here until 50 ms before their time, and one let go before that
+   * never sounds. Do not call the instrument's `toDestination()` or `sync()`:
+   * the player connects it, and its Session keeps the time.
+   */
+  static tone<K extends ToneInstrumentKind, I extends ToneInstruments[K]>(
+    instrument: I | ToneInstrumentFactory<K, I>,
+    options: ToneSoundOptions<K, I>,
+  ): Sound {
+    const made = typeof instrument === 'function';
+    assertToneKind(options?.kind);
+    if (!made) assertToneInstrument(instrument, options.kind);
+    return new Sound((context) => new ToneSoundBackend(context, instrument, options), options, undefined, made);
   }
 
   /** Use a backend instance or a context-aware backend factory. */

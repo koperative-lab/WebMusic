@@ -8,7 +8,14 @@ This entry exposes explicit nonvisual relationships. DOM lookup lives in
 
 ## Entry map
 
-One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+One of Kernel's entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+This entry exports four others whole: [`@webmusic/kernel/port`](/kernel/api/port/),
+[`@webmusic/kernel/parameter`](/kernel/api/parameter/),
+[`@webmusic/kernel/modulation`](/kernel/api/modulation/) and
+[`@webmusic/kernel/project`](/kernel/api/project/). Either address gives the same
+classes. This page explains how all of them work together; the pages of the four
+list their names.
 
 ## Exports at a glance
 
@@ -363,7 +370,8 @@ minutes, choose as large a `tickSeconds` as the graph allows.
 ```ts
 import {renderModuleGraph} from '@webmusic/kernel/module';
 import {loadScoreFromUrl} from '@webmusic/score/io';
-import {ScorePlayerModule, ScoreRackModule} from '@webmusic/score/play/headless';
+import {ScorePlayerModule} from '@webmusic/score/play/headless/player';
+import {ScoreRackModule} from '@webmusic/score/play/headless/mixer';
 
 const score = await loadScoreFromUrl('/midi/Arabesque%20No.1.mid');
 const buffer = await renderModuleGraph({
@@ -1232,7 +1240,7 @@ cords. Presentation subscriptions never own the graph.
 
 ## API Reference
 
-Every value and type `@webmusic/kernel/module` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
+Every value and type `@webmusic/kernel/module` adds to the four entries it exports whole, with the first sentence of its documentation. The rows of those four are on their own pages: [`/port`](/kernel/api/port/#api-reference), [`/parameter`](/kernel/api/parameter/#api-reference), [`/modulation`](/kernel/api/modulation/#api-reference) and [`/project`](/kernel/api/project/#api-reference). A class with a Headless page links to it.
 
 ### Values
 

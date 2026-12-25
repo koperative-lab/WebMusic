@@ -17,10 +17,11 @@ The player, mixer, recorder, effects and offline renderers use Audio and Kernel.
 
 `AudioPlayer`, `AudioClipPlayer`, `AudioPlaylist`, `AudioMixer`, `AudioRecorder`, the exported
 buffer and media engines and the effect builders live on `@webmusic/audio/play/headless` and
-are documented one page each under
-[Headless › Play](/audio/headless/#play). This page documents the stateless
+are documented under [Headless › Play](/audio/headless/#play), which gives the
+import address of each job: `/player`, `/instrument`, `/effect`, `/mixer`,
+`/recorder` and `/buffer`. This page documents the stateless
 half, including offline export. [Sample voices](/audio/headless/play/engines/#sample-voices)
-on the same Headless entry let a processor render one sample at a time.
+on the `/instrument` address let a processor render one sample at a time.
 
 ## Editable document playback
 
@@ -82,7 +83,7 @@ Element reports `not-ready`.
 ```ts
 import { renderClipWithEffect } from '@webmusic/audio/play';
 import { clipToWav } from '@webmusic/audio/io';
-import { delay } from '@webmusic/audio/play/headless';
+import { delay } from '@webmusic/audio/play/headless/effect';
 
 // Print an effect into the samples (reverb/delay tails kept via tailSeconds).
 const wet = await renderClipWithEffect(clip, delay({ delaySeconds: 0.3, feedback: 0.4 }), { tailSeconds: 1.5 });
@@ -339,7 +340,7 @@ Kernel's (`@webmusic/kernel/drivers`) and the same in both families: a
 satisfies directly.
 
 ```ts
-import {createAudioPlayerFromUrl} from '@webmusic/audio/play/headless';
+import {createAudioPlayerFromUrl} from '@webmusic/audio/play/headless/player';
 import {bindPointer, bindValue} from '@webmusic/audio/play/drivers';
 
 const player = await createAudioPlayerFromUrl('/mp3/Arabesque%20No.1.mp3');
@@ -400,8 +401,9 @@ declares — a take whose document is no longer mounted. Either way what the tak
 covered is there again. `forget` leaves a declared buffer to its module and
 returns whether the samples went.
 
-Four Headless classes (from `@webmusic/audio/play/headless`, DEC-097) hold,
-play and fill a named buffer. Each extends Kernel's
+Four Headless classes (DEC-097) hold, play and fill a named buffer. Import
+`MicrophoneInput` from `@webmusic/audio/play/headless/recorder` and the others from
+`@webmusic/audio/play/headless/buffer`. Each extends Kernel's
 [`GraphModule`](/kernel/api/module/#graph-modules-and-restore-registrations), takes a
 borrowed `context` and is used through its members or its ports:
 
@@ -413,7 +415,7 @@ borrowed `context` and is used through its members or its ports:
 | `MicrophoneInput` | `webmusic.microphone` | audio `output` | Closed until `connect()`, which asks for the microphone, shared per AudioContext, and may be called again after a refusal; `open`. Never on the default route |
 
 ```ts
-import {BufferModule, BufferPlayer} from '@webmusic/audio/play/headless';
+import {BufferModule, BufferPlayer} from '@webmusic/audio/play/headless/buffer';
 import type {AudioClip} from '@webmusic/audio';
 import type {ModuleContext} from '@webmusic/kernel/module';
 
@@ -448,7 +450,8 @@ and a refusal then leaves the module unresolved with the reason. Without the
 option the module is left unresolved, and the reason says so.
 
 ```ts
-import {createBufferPlugins, type MicrophoneInput} from '@webmusic/audio/play/headless';
+import {createBufferPlugins} from '@webmusic/audio/play/headless/buffer';
+import type {MicrophoneInput} from '@webmusic/audio/play/headless/recorder';
 
 const closed: MicrophoneInput[] = [];
 const plugins = createBufferPlugins({}, {microphone: input => { closed.push(input); }});
@@ -468,7 +471,7 @@ A buffer becomes a clip through I/O's `clipFromAudioBuffer`, the synchronous
 form of `loadClip(buffer)` (DEC-173):
 
 ```ts
-import {sharedBuffersFor} from '@webmusic/audio/play/headless';
+import {sharedBuffersFor} from '@webmusic/audio/play/headless/buffer';
 import {renderAudioDocument} from '@webmusic/audio/play';
 import {clipFromAudioBuffer} from '@webmusic/audio/io';
 import {createAudioClipEditor} from '@webmusic/audio/view/headless';
@@ -495,7 +498,8 @@ made are its own, and the context, buffer and destination are borrowed.
 
 `<audio-panel>` (DEC-108) draws the parameters of a module and of each insert on
 its chain; `@webmusic/audio/play/headless` gives the same groups to code. Kernel
-owns these functions since DEC-160 — `@webmusic/kernel/module` exports them, and
+owns these functions since DEC-160 —
+[`@webmusic/kernel/parameter`](/kernel/api/parameter/) exports them, and
 this entry re-exports them — so Score's Synth Panel groups its effects the same
 way.
 `parameterGroupsOf(module, fallbackLabel = 'Track')` returns the module's own

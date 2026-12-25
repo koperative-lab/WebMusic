@@ -98,7 +98,7 @@ async function walkFiles(directory, prefix = '') {
 
 async function publicPages(root, extension) {
   return (await walkFiles(path.join(root, docsDirectory))).filter((relative) =>
-    /\.(md|mdx)$/.test(relative) && (/^(?:index\.mdx?|quick-start\.mdx?|(?:agent-toolkit|score|uikit|kernel)\/)/.test(relative) || extension?.pageRoots.some((prefix) => relative.startsWith(`${prefix}/`))));
+    /\.(md|mdx)$/.test(relative) && (/^(?:(?:index|quick-start|architecture|headless|optional-libraries)\.mdx?|(?:agent-toolkit|score|uikit|kernel)\/)/.test(relative) || extension?.pageRoots.some((prefix) => relative.startsWith(`${prefix}/`))));
 }
 
 function pageRoute(relative) {

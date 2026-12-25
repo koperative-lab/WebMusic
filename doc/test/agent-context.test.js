@@ -134,14 +134,14 @@ describe('agent context MDX extraction', () => {
 describe('agent context release and output contracts', () => {
   it('declares only explicitly public routes without requiring private notes', async () => {
     const directory = await temp();
-    for (const relative of ['index.mdx', 'quick-start.mdx', 'score/api/index.mdx', 'agent-toolkit/index.mdx', 'audio/api.mdx', 'bridge/index.mdx', '.private/secrets.mdx']) {
+    for (const relative of ['index.mdx', 'quick-start.mdx', 'architecture.mdx', 'headless.mdx', 'optional-libraries.mdx', 'unlisted.mdx', 'score/api/index.mdx', 'agent-toolkit/index.mdx', 'audio/api.mdx', 'bridge/index.mdx', '.private/secrets.mdx']) {
       await write(directory, `doc/src/content/docs/${relative}`, document('Public content'));
     }
     await write(directory, 'doc/shared/ui-presenter-catalog.ts', 'export const UI_PRESENTER_CATALOG = [];\nexport const UI_OBJECT_FAMILIES = [];');
     await write(directory, 'doc/shared/ui-catalog.ts', 'export const UI_COMPOSITION_CATALOG = [];');
     const routes = await declaredAgentContextPaths({root: directory});
-    expect([...routes]).toEqual(expect.arrayContaining(['/llms.txt', '/llms-full.txt', '/llms-components.txt', '/llms-patterns.txt', '/agent-context/manifest.json', '/agent-context/catalog.json', '/agent-context/agent-toolkit/index.md', '/agent-context/index.md', '/agent-context/quick-start.md', '/agent-context/score/api/index.md']));
-    expect([...routes].some((route) => /audio|bridge|private/.test(route))).toBe(false);
+    expect([...routes]).toEqual(expect.arrayContaining(['/llms.txt', '/llms-full.txt', '/llms-components.txt', '/llms-patterns.txt', '/agent-context/manifest.json', '/agent-context/catalog.json', '/agent-context/agent-toolkit/index.md', '/agent-context/index.md', '/agent-context/quick-start.md', '/agent-context/architecture.md', '/agent-context/headless.md', '/agent-context/optional-libraries.md', '/agent-context/score/api/index.md']));
+    expect([...routes].some((route) => /audio|bridge|private|unlisted/.test(route))).toBe(false);
     const development = await declaredAgentContextPaths({root: directory, extension: audioBridgeContext});
     expect([...development]).toEqual(expect.arrayContaining(['/agent-context/audio/api.md', '/agent-context/bridge/index.md']));
     expect([...development].some((route) => /private/.test(route))).toBe(false);

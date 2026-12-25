@@ -1,0 +1,421 @@
+---
+title: 'Optional libraries'
+description: 'Every library you may install beside WebMusic: what it adds, how you choose it, what happens without it, and its license.'
+sidebar:
+  label: 'Optional libraries'
+  order: 4
+---
+
+With Headless classes and API functions, playback, analysis and WAV files need no
+library from this page. Components need [`@webmusic/ui`](#react-and-the-ui-kit).
+Install one of the others when you want its instruments, its file format or its
+algorithm. WebMusic
+declares these libraries as optional peer dependencies, so npm does not install
+them for you.
+
+You choose a library in one of two ways:
+
+- **You hand it over.** You make an object with the library and pass it to
+  WebMusic. Tone.js works this way.
+- **You name it in an option, or a file needs it.** WebMusic then loads the
+  library with a dynamic `import()`, at that moment and not before. All the
+  others work this way, except the [libraries for user interfaces](#react-and-the-ui-kit).
+
+| Library | Versions | What it adds | Without it | License |
+| --- | --- | --- | --- | --- |
+| [`tone`](#tonejs) | `>=14.0.0` | Tone.js instruments and effects | Nothing changes | MIT |
+| [`spessasynth_lib`](#soundfonts) | `^4.0.0` | SF2 and SF3 SoundFonts | The Sound's `ready` rejects | Apache-2.0 |
+| [`mpg123-decoder`](#audio-file-decoders) | `>=1` | MP3 decoding | Decoding rejects if the browser does not do it | MIT |
+| [`@wasm-audio-decoders/flac`](#audio-file-decoders) | `>=0.2` | FLAC decoding | The same | MIT |
+| [`@wasm-audio-decoders/ogg-vorbis`](#audio-file-decoders) | `>=0.1` | Ogg Vorbis decoding | The same | MIT |
+| [`ogg-opus-decoder`](#audio-file-decoders) | `>=1` | Ogg Opus decoding | The same | MIT |
+| [`music-metadata`](#title-artist-and-album) | `>=11` | Title, artist and album of a file | The clip has no tags | MIT |
+| [`pitchfinder`](#pitch-and-tempo) | `>=2` | Another pitch detector | A warning, then the built-in one | GPL-3.0 |
+| [`aubiojs`](#pitch-and-tempo) | `>=0.2` | Another pitch detector | A warning, then the built-in one | GPL-3.0 |
+| [`essentia.js`](#pitch-and-tempo) | `>=0.1` | Another tempo detector | A warning, then the built-in one | AGPL-3.0 |
+| [`@magenta/music`](#notes-from-a-recording) | `>=1` | Notes from a piano recording | `transcribe()` rejects | Apache-2.0 |
+| [`@spotify/basic-pitch`](#notes-from-a-recording) | `>=1` | Notes from a recording; [does not work at present](#notes-from-a-recording) | `transcribe()` rejects | Apache-2.0 |
+| [`@tensorflow/tfjs`](#notes-from-a-recording) | `>=4` | Nothing by itself; `transcribe()` looks for it | `transcribe()` rejects | Apache-2.0 |
+| [`@webmusic/ui`](#react-and-the-ui-kit) | `^0.5.0` | Everything that is drawn | The entries that draw cannot be imported | Apache-2.0 |
+| [`react`](#react-and-the-ui-kit) | `>=18` | Hooks and React components | The `/react` entries cannot be imported | MIT |
+
+The licenses are those of the versions on npm when this page was written. The
+GPL and the AGPL set conditions on an application that ships such a library.
+Read them first; the built-in detectors have no such condition. `aubiojs` names
+no license in its package manifest, but its type declarations carry the GPL
+notice.
+
+WebMusic's own tests do not run the published decoders, detectors or
+transcription engines. Try them with your own files before you rely on them.
+
+## Tone.js
+
+[`Sound.tone()`](/score/headless/play/sound/#tonejs-instruments) makes a Tone.js
+instrument the sound of a player. WebMusic never imports Tone.js. You make the
+instrument, and the player sends it the notes.
+
+```bash
+npm install tone
+```
+
+WebMusic is checked with Tone.js 15.1. Version 14 is inside the range but is not
+tested.
+
+### Play a score with a Tone.js instrument
+
+Pass a function. The player calls it with its own `AudioContext`, and the
+instrument has to be made in that one. Tone.js wants an `AudioContext` wrapped
+in a `Tone.Context`, so make one wrapper for each and keep it.
+
+```ts
+import * as Tone from 'tone';
+import {Sound} from '@webmusic/score/play/headless/instrument';
+import {createScorePlayerFromUrl} from '@webmusic/score/play/headless/player';
+
+const toneContexts = new WeakMap<BaseAudioContext, Tone.Context>();
+
+/** The one Tone.Context of an AudioContext. */
+function toneContextOf(context: BaseAudioContext): Tone.Context {
+  let wrapped = toneContexts.get(context);
+  if (!wrapped) {
+    wrapped = new Tone.Context(context as AudioContext);
+    toneContexts.set(context, wrapped);
+  }
+  return wrapped;
+}
+
+const player = await createScorePlayerFromUrl('/midi/Arabesque%20No.1.mid', {
+  synth: Sound.tone(
+    (context) => new Tone.PolySynth({context: toneContextOf(context), voice: Tone.FMSynth}),
+    {kind: 'polyphonic', gain: 0.5},
+  ),
+  synthOwnership: 'owned',
+});
+await player.play(); // Call this from a click, so that the browser allows sound.
+
+// When the player is removed:
+const dispose = () => player.dispose();
+```
+
+Four rules keep the two libraries apart:
+
+- Do not call `toDestination()`. The player connects the instrument. A second
+  connection would go past the player's volume and effects.
+- Always give the instrument its `context`. Without one, Tone.js uses a default
+  `AudioContext` of its own, and `Sound.tone()` refuses the instrument.
+- Do not call `Tone.setContext()`. It changes the default for the whole page,
+  and a page can have more than one player.
+- Do not start Tone's Transport, and do not call the instrument's `sync()`. The
+  player, or its Session, keeps the time.
+
+### Choose the kind
+
+Tone.js instruments differ in how they take notes and let them go. `kind` is
+required. `Sound.tone()` throws an error that names the right kind if the
+instrument is of another one.
+
+| `kind` | Tone.js classes | How notes sound |
+| --- | --- | --- |
+| `'monophonic'` | `Synth`, `AMSynth`, `FMSynth`, `MonoSynth`, `DuoSynth`, `MembraneSynth`, `MetalSynth`, `PluckSynth` | One at a time. The latest note has the voice. Of notes that start together, only the first sounds. |
+| `'polyphonic'` | `PolySynth` | Together. Each note is let go by itself. |
+| `'sampler'` | `Sampler` | Together. A key sounds until its last note is let go. |
+
+Use `'polyphonic'` or `'sampler'` for a score with chords, such as Arabesque
+No. 1. A `Sampler` plays a score but not live keys:
+[live note input](/score/headless/play/score-player/#live-note-occurrences)
+refuses it, because it cannot let one of two equal notes go. `NoiseSynth` is refused because it has no pitch; use
+[`Sound.noise()`](/score/headless/play/sound/#construction) instead.
+
+`gain` is the starting level of the Sound, as for every other `Sound`. The
+default is `1`.
+
+### Wait until the instrument can sound
+
+Some instruments have to load something first. Give `ready` a function that
+returns a promise. It receives the instrument. The Sound's `ready` and the
+player's `preload()` wait for that promise, and `play()` waits for it too.
+
+A `Sampler` loads its samples. `Tone.loaded()` waits for them:
+
+```ts
+import * as Tone from 'tone';
+import {Sound} from '@webmusic/score/play/headless/instrument';
+
+// samples: your own map of note names to files. toneContextOf: the function above.
+const piano = Sound.tone(
+  (context) => new Tone.Sampler({context: toneContextOf(context), urls: samples}),
+  {kind: 'sampler', ready: () => Tone.loaded()},
+);
+```
+
+A `PluckSynth` runs in an audio worklet, which `Tone.loaded()` does not wait
+for. Without `ready` its first notes are silent. Tone's typings hide
+`workletsAreReady()`, so TypeScript needs the cast and the brackets:
+
+```ts
+import * as Tone from 'tone';
+import {Sound} from '@webmusic/score/play/headless/instrument';
+
+const pluck = Sound.tone(
+  (context) => new Tone.PluckSynth({context: toneContextOf(context)}),
+  {kind: 'monophonic', ready: (instrument) => (instrument.context as Tone.Context)['workletsAreReady']()},
+);
+```
+
+An audio worklet needs a secure page: `https:` or `localhost`.
+
+### Use a Tone.js effect
+
+[`Effect.custom()`](/score/headless/play/effect/#recipe-factories) takes a
+function that builds an effect. The effect needs an ordinary Web Audio node at
+each end, because WebMusic cannot connect its own nodes to a Tone.js node. Two
+`GainNode`s do that:
+
+```ts
+import * as Tone from 'tone';
+import {Effect} from '@webmusic/score/play/headless/effect';
+
+// toneContextOf: the function above.
+const pingPong = Effect.custom((context) => {
+  const input = context.createGain();
+  const output = context.createGain();
+  const delay = new Tone.PingPongDelay({
+    context: toneContextOf(context),
+    delayTime: 0.25,
+    feedback: 0.3,
+    wet: 0.4,
+  });
+  Tone.connect(input, delay);
+  delay.connect(output);
+  return {
+    input,
+    output,
+    dispose: () => {
+      input.disconnect();
+      delay.dispose();
+      output.disconnect();
+    },
+  };
+});
+```
+
+Pass it as a player's `effect`. For a recording, give the same function to
+[`customEffect()`](/audio/headless/play/effects/) from
+`@webmusic/audio/play/headless/effect`.
+
+- Make the Tone.js effect inside the function. WebMusic calls it once for each
+  place that uses the effect, and disposes what it returned.
+- Tone's own values, such as `wet`, are not Web Audio parameters. WebMusic's
+  panels and modulation do not see them. Keep a reference to the effect if you
+  want to change them.
+- `Chorus`, `AutoFilter`, `AutoPanner` and `Tremolo` are still until you call
+  their `start()`.
+- `Freeverb`, `JCReverb` and `BitCrusher` run in an audio worklet, and `Reverb`
+  prepares its room first. Until that is done their processed sound is silent.
+  `wet` is `1` by default, so you hear nothing through them; with a lower `wet`
+  you hear only the unprocessed part. An effect has no `ready` option: call
+  the player's `preload()`, which builds the effect, some time before `play()`.
+
+### Who disposes what
+
+| You pass | WebMusic | You |
+| --- | --- | --- |
+| A function | Calls it for each connection, and disposes the instrument when the connection ends | Return a new instrument each time |
+| An instrument | Connects and disconnects it, and never disposes it | Dispose it when nothing plays it any more |
+
+An instrument that you already made has to belong to the player's
+`AudioContext`. Create the `AudioContext` yourself, pass it to the player as
+`audioContext`, and make the instrument in its `Tone.Context`.
+
+`Tone.Context.dispose()` and `close()` also close the `AudioContext` inside.
+Call them only when no player uses that `AudioContext` any more.
+
+### Render to a file
+
+`Sound.tone()` refuses a `PolySynth` in an offline render, such as
+[`renderScoreToBuffer()`](/score/api/play/#export--render-to-audio-offline).
+`PolySynth` starts its notes by a clock that does not run there. Use a built-in
+`Sound`, a SoundFont or a `Sampler` when you export a score with chords. The
+other instruments, except `PluckSynth`, were rendered in Chromium; Firefox,
+Safari and Tone.js effects were not tried.
+
+### Other instruments with note names
+
+[`Sound.from()`](/score/headless/play/sound/#construction) takes any object with
+`triggerAttack(note, time, velocity)` and `triggerRelease(note, time)`, where
+`note` is a name such as `'C4'`. Do not use it for Tone.js: a `Synth` takes only
+a time in `triggerRelease`, so its notes do not end.
+
+`@tonejs/midi`, which reads and writes MIDI files, is another library. It comes
+with `@webmusic/score`.
+
+## SoundFonts
+
+`spessasynth_lib` plays SF2 and SF3 files through
+[`Sound.soundfont2()`](/score/headless/play/sound/#time-and-environment).
+
+```bash
+npm install spessasynth_lib@^4
+```
+
+```ts
+import {Sound} from '@webmusic/score/play/headless/instrument';
+
+// soundFontUrl: your SoundFont. workletUrl: the library's worklet file, served by your application.
+const strings = Sound.soundfont2(soundFontUrl, {workletUrl, program: 48});
+```
+
+The library is loaded when the Sound connects to a player. Its audio worklet is
+a separate file, `spessasynth_lib/dist/spessasynth_processor.min.js`. Give its
+URL as `workletUrl`, or load it yourself in `registerWorklet`. The page has to
+be secure: `https:` or `localhost`.
+
+If the library or the worklet file is missing, the Sound's `ready` and the
+player's `preload()` reject with an error that says what to install or to set.
+SoundFonts also play in an offline render. They do not play live keys:
+[live note input](/score/headless/play/score-player/#live-note-occurrences)
+refuses them.
+
+## Audio file decoders
+
+`decodeAudio()` and `loadClip()` from
+[`@webmusic/audio/io`](/audio/api/io/#optional-decoder-peers) read WAV files by
+themselves. For other formats they first ask the `AudioContext` that you pass as
+`context`. A decoder below is loaded only in these cases:
+
+- You passed no `AudioContext`, for example in Node.
+- The browser cannot decode the file.
+- A [decode worker](/audio/api/io/#decode-worker--off-the-main-thread) decodes
+  the file. A worker has no `AudioContext`, so it always needs the decoder.
+
+| Format | Install |
+| --- | --- |
+| MP3 | `npm install mpg123-decoder` |
+| FLAC | `npm install @wasm-audio-decoders/flac` |
+| Ogg Vorbis | `npm install @wasm-audio-decoders/ogg-vorbis` |
+| Ogg Opus | `npm install ogg-opus-decoder` |
+
+There is no option to set. WebMusic recognizes the format from the file. If the
+decoder is missing, decoding rejects with an error that names the package.
+AIFF, M4A and WebM have no optional decoder; only the browser can decode them.
+
+## Title, artist and album
+
+`music-metadata` reads the tags of a file when you ask for them:
+
+```bash
+npm install music-metadata
+```
+
+```ts
+import {loadClipFromUrl} from '@webmusic/audio/io/load';
+
+const clip = await loadClipFromUrl('/mp3/Arabesque%20No.1.mp3', {context, metadata: true});
+console.log(clip.metadata?.title, clip.metadata?.artist, clip.metadata?.album);
+```
+
+If the library is missing or cannot read the file, the clip loads without tags
+and there is no error.
+
+## Pitch and tempo
+
+[`trackPitch()`](/audio/api/analyze/#pitch) and
+[`detectTempo()`](/audio/api/analyze/#tempo) have built-in detectors, which are
+the default. Name another one in `engine`:
+
+```ts
+import {detectTempo, trackPitch} from '@webmusic/audio/analyze';
+
+// channels: the samples of a clip, one Float32Array for each channel.
+const pitch = await trackPitch(channels[0], sampleRate, {engine: 'pitchfinder'});
+const tempo = await detectTempo(channels, sampleRate, {engine: 'essentia'});
+```
+
+| Function | `engine` | Install |
+| --- | --- | --- |
+| `trackPitch()` | `'pitchfinder'`, its YIN detector | `npm install pitchfinder` |
+| `trackPitch()` | `'aubio'` | `npm install aubiojs` |
+| `detectTempo()` | `'essentia'` | `npm install essentia.js` |
+
+If the library is missing or fails, WebMusic writes a warning to the console and
+the built-in detector answers.
+
+- `pitchfinder` and `aubiojs` 0.2 give no confidence. A frame with a pitch gets
+  `1`, and one without gets `0`.
+- Essentia's beat tracker expects audio at 44 100 Hz. WebMusic does not resample
+  for it.
+- `detectTempo()` also accepts `'aubio'`, but it does not work with `aubiojs`
+  0.2.1. The function asks for the time of each beat, which that version does
+  not give, so the built-in detector answers.
+
+## Notes from a recording
+
+[`transcribe()`](/audio/api/analyze/#audio--score-transcription) from
+`@webmusic/audio/analyze/transcribe` finds the notes in a recording. It has no
+built-in engine. It knows two:
+
+| `engine` | Library | State |
+| --- | --- | --- |
+| `'magenta-oaf'` | `@magenta/music` | For solo piano. Each call fetches its model from `storage.googleapis.com`, so it needs a network connection. |
+| `'basic-pitch'`, the default | `@spotify/basic-pitch` | Does not work with version 1.0.1. That version needs a model, and `transcribe()` does not pass one, so the call rejects. |
+
+```bash
+npm install @magenta/music @tensorflow/tfjs
+```
+
+```ts
+import {transcribe} from '@webmusic/audio/analyze/transcribe';
+
+const {notes} = await transcribe(clip, {engine: 'magenta-oaf'});
+```
+
+`transcribe()` rejects if the engine or `@tensorflow/tfjs` is missing. The
+message always names the engine; the error's `cause` names the package that was
+not found. `transcribe()` only checks that `@tensorflow/tfjs` is there. Each
+engine brings an older version of its own and uses that one.
+
+For one melody at a time you need no library: take
+[`trackPitch()`](/audio/api/analyze/#pitch) and turn its result into
+[notes](/audio/api/analyze/#notes).
+
+## React and the UI Kit
+
+These two are needed by some entries, which import them directly. The other
+entries do not need them.
+
+| Library | Needed by | Install |
+| --- | --- | --- |
+| `@webmusic/ui` | In Score and Audio: every `/element`, `/auto` and `/render` entry, and `/react`. In Bridge: `/component/element` and `/app`. | `npm install @webmusic/ui` |
+| `react` | `@webmusic/kernel/react`, `@webmusic/score/react` and `@webmusic/audio/react` | `npm install react react-dom` |
+
+## What has no optional library
+
+These parts are always the packages' own, or come with them. There is nothing to
+choose:
+
+- playback, mixing, time stretching, effects and meters
+- MIDI, MusicXML and ABC files
+- staff notation
+
+`@webmusic/score` depends on `@tonejs/midi`, `fast-xml-parser`, `fflate` and
+`vexflow`, and `@webmusic/ui` on `vexflow`. npm installs them with the package.
+
+## Bring your own
+
+You can also replace a part with your own code.
+
+| You have | Pass it to | Read |
+| --- | --- | --- |
+| A synthesizer made of Web Audio nodes | `Sound.custom()` | [Sound](/score/headless/play/sound/#construction) |
+| DSP code for an audio worklet | `Sound.processor()` for an instrument, `processorEffect()` for an effect, `ProcessorModule` for a graph | [Write a processor](/kernel/processors/) |
+| An effect made of Web Audio nodes | `Effect.custom()` in Score, `customEffect()` in Audio | [Score effects](/score/headless/play/effect/#recipe-factories), [Audio effects](/audio/headless/play/effects/) |
+| A Web Audio Modules 2.0 plugin | `wamPlugin()` in a project | [Web Audio Modules](/kernel/api/module/#watchpoints-and-web-audio-modules) |
+| Another FFT | The `backend` option of `computeSpectrogram()` | [Custom FFT backend](/audio/api/analyze/#custom-fft-backend) |
+| Another way to stream a file | The `mediaAdapterFactory` option of a player, or `adapterFactory` of a `MediaEngine` | [Playback engines](/audio/headless/play/engines/#what-a-streaming-adapter-tells) |
+| A worker that your bundler makes | `createParserWorker()`, `createDecoderWorker()`, or `createAnalysisWorker()` | [Score files](/score/api/io/#parse-in-a-worker), [audio files](/audio/api/io/#decode-worker--off-the-main-thread), [Score analysis](/score/headless/analyze/analysis-session/#analysis-worker), [audio analysis](/audio/api/analyze/#analysis-in-a-worker) |
+
+## Bundlers
+
+Your bundler puts an installed library into the build. Vite leaves out one that
+is not installed, with no setting. With another bundler, mark the libraries that
+you did not install as external.

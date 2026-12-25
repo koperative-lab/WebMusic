@@ -20,7 +20,8 @@ the load. Keep the returned player so you can pause, seek and eventually
 ## Import
 
 ```ts
-import {ScorePlayer, Sound} from '@webmusic/score/play/headless';
+import {ScorePlayer} from '@webmusic/score/play/headless/player';
+import {Sound} from '@webmusic/score/play/headless/instrument';
 
 const player = new ScorePlayer(score, {
   synth: Sound.oscillator(),
@@ -37,7 +38,7 @@ player.dispose();
 `PlayerOptions` and `PlayerEvents` alias `ScorePlayerOptions` and
 `ScorePlayerEvents`. The source contract is the
 `ScorePlayer` class and these exported types in
-`@webmusic/score/play/headless`; see the [Play API](/score/api/play/) for the
+`@webmusic/score/play/headless/player`; see the [Play API](/score/api/play/) for the
 capability's other entry points.
 
 ## Ports and composition
@@ -63,7 +64,7 @@ never creates one.
 ```ts
 import {createProviderScope} from '@webmusic/kernel/module';
 import {loadScoreFromUrl} from '@webmusic/score/io';
-import {ScorePlayerModule} from '@webmusic/score/play/headless';
+import {ScorePlayerModule} from '@webmusic/score/play/headless/player';
 
 const score = await loadScoreFromUrl('/midi/Arabesque%20No.1.mid', {format: 'midi'});
 const scope = createProviderScope({id: 'arabesque', parent: undefined});
@@ -106,7 +107,8 @@ oscillator does), otherwise `callback`.
 
 ### Live pitch and MPE
 
-Import `PitchVoices` and `MpeZone` from `@webmusic/score/play/headless`.
+Import `PitchVoices` from `@webmusic/score/play/headless/instrument` and
+`MpeZone` from `@webmusic/score/play/headless/midi`.
 Both accept updates as they happen on a single caller-owned seconds axis.
 Neither installs handlers, runs a clock or owns an oscillator. Read the
 instantaneous frequency to drive each voice, keeping oscillator phase
@@ -200,7 +202,8 @@ value channel` (−8192…8191) and `program number channel`. `dispose()` restor
 the input's previous handler.
 
 ```ts
-import {MidiNoteSource, type MidiInputLike, type ScorePlayerModule} from '@webmusic/score/play/headless';
+import {MidiNoteSource, type MidiInputLike} from '@webmusic/score/play/headless/midi';
+import type {ScorePlayerModule} from '@webmusic/score/play/headless/player';
 
 declare const input: MidiInputLike; // a Web MIDI input from requestMIDIAccess()
 declare const module: ScorePlayerModule; // already in a ModuleContext
@@ -226,9 +229,11 @@ borrowed by default, so `dispose()` invokes only a route cleanup returned by
 `connect()` and never its global `disconnect()` / `dispose()` unless you choose
 `synthOwnership: 'owned'`.
 
-An application that already owns a Tone.js instrument plays it through
-`Sound.from(toneInstrument)`; the Session, not Tone's Transport, owns transport
-time (DEC-068).
+Play a Tone.js instrument through
+[`Sound.tone(instrument, {kind})`](/score/headless/play/sound/). Pass a function
+that makes the instrument in the player's `AudioContext`, or an instrument you
+already made in that context. The player or its Session keeps the time, not
+Tone's Transport (DEC-068).
 
 ## Borrow data and playback state
 
@@ -252,7 +257,7 @@ keep their identities across successful revisions.
 
 ```ts
 import {createScoreEditor} from '@webmusic/score/view/headless';
-import {ScorePlayer} from '@webmusic/score/play/headless';
+import {ScorePlayer} from '@webmusic/score/play/headless/player';
 
 const editor = createScoreEditor(score);
 const player = new ScorePlayer(editor.score);
@@ -481,16 +486,17 @@ call subscription cleanups when a view detaches before the player does.
 
 ### Offline rendering helpers
 
-These stateless helpers are exported by `@webmusic/score/play`, the API, and
-no longer by `@webmusic/score/play/headless` (DEC-172). They use an `OfflineAudioContext`, not the
+These stateless helpers are exported by the API, `@webmusic/score/play`, and
+not by `@webmusic/score/play/headless` (DEC-172). They use an `OfflineAudioContext`, not the
 live player's clock, and await sample preparation before rendering. A synth
 must route into the renderer's destination through `connect()` to be
-captured. Self-routing Tone/Spessa backends do not meet that requirement;
-use a context-adaptable `Sound` or compatible backend.
+captured. `SpessaSynthSynth` has no `connect()`, so it is not captured; use
+`Sound.soundfont2()` instead. `Sound.tone()` refuses a PolySynth in an offline
+context.
 
 ```ts
 import {renderScoreToWav} from '@webmusic/score/play';
-import {Sound} from '@webmusic/score/play/headless';
+import {Sound} from '@webmusic/score/play/headless/instrument';
 
 const wav = await renderScoreToWav(score, {
   synth: Sound.oscillator(),

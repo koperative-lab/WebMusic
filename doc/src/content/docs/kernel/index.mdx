@@ -1,6 +1,6 @@
 ---
 title: Kernel
-description: Domain-neutral contracts and runtime for Score, Audio, Bridge and custom integrations, in seventeen entries organized by concern.
+description: Domain-neutral contracts and runtime for Score, Audio, Bridge and custom integrations, in entries organized by concern.
 ---
 
 `@webmusic/kernel` holds what every WebMusic family shares and no family owns:
@@ -22,7 +22,7 @@ CommonJS use the same import paths. Every entry imports safely in Node,
 workers and SSR; browser operations need the relevant Web APIs only when they
 run.
 
-## Seventeen entries by concern
+## Entries by concern
 
 Kernel organizes its entries by concern (DEC-174): each is one contract an
 application imports alone, and the root re-exports all of them except
@@ -32,11 +32,11 @@ application imports alone, and the root re-exports all of them except
 | --- | --- |
 | Time and playback | [`/transport`](/kernel/api/transport/) — affine clocks, tempo grids and time formatting · [`/session`](/kernel/api/session/) — the Session conductor · [`/tick`](/kernel/api/tick/) — scheduler ticks · [`/player`](/kernel/api/player/) — the `PlayerLike` contract · [`/drivers`](/kernel/api/drivers/) — browser input onto a transport |
 | Sound | [`/audio-context`](/kernel/api/audio-context/) — SSR-safe context construction · [`/effect`](/kernel/api/effect/) — insert chains and the eleven shared recipes · [`/meter`](/kernel/api/meter/) — the analyser meter |
-| Graphs | [`/module`](/kernel/api/module/) — contexts, ports, parameters, projects and their runtime · [`/message`](/kernel/api/message/) — message functions and modules · [`/sequence`](/kernel/api/sequence/) — timed events on tracks |
+| Graphs | [`/module`](/kernel/api/module/) — contexts, racks and voices, with the next four entries whole · [`/port`](/kernel/api/port/) — what passes between modules · [`/parameter`](/kernel/api/parameter/) — parameters and what sets them · [`/modulation`](/kernel/api/modulation/) — what moves a parameter over time · [`/project`](/kernel/api/project/) — saved graphs and their runtime · [`/message`](/kernel/api/message/) — message functions and modules · [`/sequence`](/kernel/api/sequence/) — timed events on tracks |
 | Authored DSP | [`/processor`](/kernel/api/processor/) — definitions, preparation, modules and plugins · [`/processor-worklet`](/kernel/api/processor-worklet/) — the audio-thread kit |
 | Pages and platforms | [`/element`](/kernel/api/element/) — the Element base and module-context discovery · [`/events`](/kernel/api/events/) — the typed emitter · [`/worker`](/kernel/api/worker/) — worker plumbing · [`/react`](/kernel/api/react/) — React readings of a Session and a module |
 
-The objects these entries export — `SessionTransport`, `InsertChain`,
+The classes these entries export — `SessionTransport`, `InsertChain`,
 `ModuleProjectRuntime`, `ParamHandle` and the rest — each have a
 [Headless page](/kernel/headless/) with their construction, ownership and
 members.

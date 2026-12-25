@@ -21,7 +21,7 @@ Start playback:
 
 ```ts
 import {loadClipFromUrl} from '@webmusic/audio/io';
-import {AudioClipPlayer} from '@webmusic/audio/play/headless';
+import {AudioClipPlayer} from '@webmusic/audio/play/headless/player';
 
 const clip = await loadClipFromUrl('/song.wav');
 const player = new AudioClipPlayer(clip);
@@ -68,8 +68,8 @@ Current work is tracked in [STATUS.md](../../.agents/STATUS.md).
 
 ## Which entry do I import?
 
-Subpaths follow a two-level grammar. The **first level is a capability** —
-`play`, `view`, `analyze`, `react`; the package root is the core model. The
+Most subpaths have two levels. The **first level is a capability** —
+`io`, `play`, `view`, `analyze`, `react`; the package root is the core model. The
 **second level is a form** of that capability: **`headless`** is stateful
 code with no UI DOM (operations still have entry-specific environment and
 resource requirements); **`element`** is
@@ -77,7 +77,9 @@ Components; **`render`** is imperative browser renderers; **`auto`**
 registers all elements as an import side effect; **`global`** is the CDN
 IIFE bundle; and **`worker`** / **`worker-client`** / **`worker-protocol`**
 are the Worker trio — the self-registering Worker runtime, the main-thread
-client, and the pure wire types. Each capability's *root*
+client, and the pure wire types. Play does several jobs, so its `headless`
+takes a **third level, the job**: `player`, `instrument`, `effect`, `mixer`,
+`recorder` or `buffer`. Each capability's *root*
 (`@webmusic/audio/play`, `…/view`, `…/analyze`) is its supported API.
 Data helpers and explicit controller factories remain free of UI DOM. Document
 editing is part of View, and sequence rendering/WAV export part of Play.
@@ -92,7 +94,13 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 | `@webmusic/audio/io/worker-protocol` | The decode-worker wire types, engine-free. |
 | `@webmusic/audio/io/worker` | The self-registering decode Worker runtime. |
 | `@webmusic/audio/play` | Offline render of clips, edited sequences and documents (`renderClipWithEffect`, `exportAudioSequenceWav`, `renderAudioDocument`) and transport helpers. |
-| `@webmusic/audio/play/headless` | `AudioPlayer`, `AudioClipPlayer`, `AudioPlaylist`, `AudioMixer`, `AudioRecorder`, effects, playback engines and sample synthesis with `AdditiveVoice` and `StringVoice`. |
+| `@webmusic/audio/play/headless` | Every Headless class of Play: all that the six entries below export, and `parameterGroupsOf` with `watchParameterGroups`. |
+| `@webmusic/audio/play/headless/player` | Play recordings: `AudioPlayer`, `AudioClipPlayer`, `AudioPlaylist`, the playback engines and `playBufferRegion`. |
+| `@webmusic/audio/play/headless/instrument` | Compute sound one sample at a time with `AdditiveVoice` and `StringVoice`. |
+| `@webmusic/audio/play/headless/effect` | Change the sound of a player: the effect builders, `customEffect`, `chainEffects` and `insertEffect`. |
+| `@webmusic/audio/play/headless/mixer` | Play several clips or players together with `AudioMixer`. |
+| `@webmusic/audio/play/headless/recorder` | Take live sound in with `AudioRecorder` and `MicrophoneInput`. |
+| `@webmusic/audio/play/headless/buffer` | Share samples by name in one AudioContext: `SharedBuffers`, `BufferModule`, `BufferPlayer`, `BufferRecorder` and `createBufferPlugins`. |
 | `@webmusic/audio/play/drivers` | Pointer / scroll / orientation / value transport adapters — Kernel's, shared with Score. |
 | `@webmusic/audio/play/element` | `<audio-player>`, `<audio-playlist>`, `<audio-mixer>`, `<audio-recorder>`, `<audio-microphone>`, `<audio-effect>`, `<audio-panel>`. |
 | `@webmusic/audio/play/auto` | Import for side effect: registers every play element. |
@@ -236,10 +244,10 @@ analyzers still work.
 |---|---|
 | `@webmusic/ui` | Everything drawn, each of which imports it: `/view/element`, `/play/element`, `/analyze/element`, `/view/auto`, `/play/auto`, `/analyze/auto`, `/view/render`, `/analyze/render` and `/react`. Package roots and `/headless` entries never reach it, and the `/global` bundles carry their own copy. |
 | `react` | `/react` |
-| `mpg123-decoder`, `ogg-opus-decoder`, `@wasm-audio-decoders/flac`, `@wasm-audio-decoders/ogg-vorbis` | MP3, Opus, FLAC and Ogg Vorbis files read where no AudioContext decodes them |
+| `mpg123-decoder`, `ogg-opus-decoder`, `@wasm-audio-decoders/flac`, `@wasm-audio-decoders/ogg-vorbis` | MP3, Opus, FLAC and Ogg Vorbis files read where no AudioContext decodes them, as in a decode worker |
 | `music-metadata` | Reading a file's tags, with the loader's `metadata` option |
-| `essentia.js`, `aubiojs`, `pitchfinder` | The tempo and pitch engines of those names; the built-in ones need none |
-| `@spotify/basic-pitch`, `@magenta/music`, each with `@tensorflow/tfjs` | `/analyze/transcribe` |
+| `essentia.js`, `aubiojs`, `pitchfinder` | The tempo and pitch engines of those names; the built-in ones need none. `aubiojs` 0.2.1 gives pitch only |
+| `@spotify/basic-pitch`, `@magenta/music`, each with `@tensorflow/tfjs` | `/analyze/transcribe`, with `engine: 'magenta-oaf'` for `@magenta/music`; the default engine does not work with `@spotify/basic-pitch` 1.0.1 |
 
 ## Workers
 

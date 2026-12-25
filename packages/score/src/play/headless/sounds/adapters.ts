@@ -10,7 +10,7 @@ export function isHeadlessSynth(value: unknown): value is HeadlessSynth {
     typeof candidate.triggerAttack !== 'function';
 }
 
-/** Wrap a Tone.js instrument as a HeadlessSynth routed through the Sound bus. */
+/** Wrap an instrument that takes note names as a HeadlessSynth routed through the Sound bus. */
 export function toneAdapter(instrument: ToneInstrumentLike): SoundBackend {
   return {
     connect: (destination) => {
@@ -31,6 +31,8 @@ export function toneAdapter(instrument: ToneInstrumentLike): SoundBackend {
   };
 }
 
+/** The name of the nearest key. */
 export function midiToNoteName(midi: number): string {
-  return `${NOTE_NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
+  const key = Math.round(midi);
+  return `${NOTE_NAMES[((key % 12) + 12) % 12]}${Math.floor(key / 12) - 1}`;
 }

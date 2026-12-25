@@ -73,7 +73,7 @@ Common mechanisms do not make distinct domain policies interchangeable.
 ## Module map
 
 Each entry has its own [reference page](../../doc/src/content/docs/kernel/api/index.mdx), and
-its main objects have [Headless pages](../../doc/src/content/docs/kernel/headless/index.mdx)
+its main classes have [Headless pages](../../doc/src/content/docs/kernel/headless/index.mdx)
 (DEC-174).
 
 | Entry | Contract |
@@ -86,7 +86,11 @@ its main objects have [Headless pages](../../doc/src/content/docs/kernel/headles
 | `@webmusic/kernel/player` | `PlayerLike` playback control contract, capability tiers + guards |
 | `@webmusic/kernel/drivers` | Browser scroll, pointer, orientation and value drivers over a structural `PlaybackTransport`; Score's and Audio's `/play/drivers` carry them |
 | `@webmusic/kernel/effect` | `Effect`/`EffectNodes`, stable modular InsertChain and effect instances, and the eleven effect recipes with `effectFromAttributes` |
-| `@webmusic/kernel/module` | Module handles, context/environment, route/CV leases, parameters and versioned project/runtime/editor contracts |
+| `@webmusic/kernel/module` | Module contexts and handles, racks, sinks, voices, musical time, offline graph rendering and the conformance kit; it also exports the next four entries whole |
+| `@webmusic/kernel/port` | The ports of the six families, `NoteEvent`, `Message` and their clocks, and the lease that ends a connection |
+| `@webmusic/kernel/parameter` | `ParamHandle`, `ParamSurface`, presets, published parameters, control mappings and bindings, and the modules behind drawn controls |
+| `@webmusic/kernel/modulation` | `ControlLFO`, `ControlEnvelope`, `EnvelopeFollower`, `ParamAudioBus`, `ParamMacro`, and the depth and matrix of modulations; `SessionLFO` is `/session`'s |
+| `@webmusic/kernel/project` | Versioned project JSON, `ProjectPluginRegistry`, `ModuleProjectRuntime`, the editor binding, automation access and `MessageDebugger` |
 | `@webmusic/kernel/meter` | `AnalyserMeter` tap, RMS/peak with peak hold, `aggregateSpectrumBars` |
 | `@webmusic/kernel/transport` | `TransportClock` affine anchor math, `TimelineMapping`, constant-tempo `TempoGrid` helpers and the read-only `TempoClock` |
 | `@webmusic/kernel/tick` | Throttling-resistant tick delivery for lookahead schedulers |
@@ -99,8 +103,10 @@ its main objects have [Headless pages](../../doc/src/content/docs/kernel/headles
 
 Pure time math remains in `/transport` and wakeups in `/tick`. The modular
 entries build the one composition model (DEC-068) on those foundations:
-`/module` defines module handles, the six port families (audio, note, control,
-transport, source and, under DEC-075, message) with message clocks, Racks, provider scopes, sinks and the conformance kit;
+`/module` defines module handles, Racks, provider scopes, sinks and the conformance kit;
+`/port` the six port families (audio, note, control, transport, source and,
+under DEC-075, message) with message clocks; `/parameter` and `/modulation` what
+sets a parameter and what moves it; `/project` the saved graph and its runtime;
 `/effect` manages effect instances; `/session` owns the single timeline every
 participant joins; and `/element` adds browser discovery and explicit `input`
 resolution. Consumers may implement the structural

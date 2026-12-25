@@ -16,7 +16,8 @@ the graph that realizes it; the recipe itself has no running clock or disposal.
 ## Import
 
 ```ts
-import {Effect, ScorePlayer} from '@webmusic/score/play/headless';
+import {Effect} from '@webmusic/score/play/headless/effect';
+import {ScorePlayer} from '@webmusic/score/play/headless/player';
 
 const effect = Effect.chain(
   Effect.filter({frequency: 4000}),
@@ -85,7 +86,7 @@ construction leaves the previous graph and state usable. A successful
 manual caller must reconnect its external route.
 
 ```ts
-import {createEqController} from '@webmusic/score/play/headless';
+import {createEqController} from '@webmusic/score/play/headless/effect';
 import {DEFAULT_EQ_BANDS, eqFrequencyToX} from '@webmusic/score/play';
 
 const eq = createEqController({bands: DEFAULT_EQ_BANDS});
@@ -128,7 +129,7 @@ inserts. See [Kernel effect ownership](/kernel/api/effect/).
 ### Recipe factories
 
 The constructor is private. Every factory returns `Effect`; all options are
-optional. The option types are exported from the same Headless entry.
+optional. The option types are exported from the same entry.
 
 | Member | Defaults and units | Realized `params` |
 | --- | --- | --- |

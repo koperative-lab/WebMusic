@@ -19,7 +19,7 @@ For a working player with notation and a keyboard, start with
 
 | Capability | What it covers | Forms |
 | --- | --- | --- |
-| **play** | Turn a `Score` into sound: push and pull engines, timbres, effect chains, racks, offline WAV render, capture of performed note events into a `Score`. | [Components](/score/element/#play) · [Headless](/score/headless/#play) · [API](/score/api/play/) |
+| **play** | Turn a `Score` into sound: push and pull engines, timbres, effect chains, racks, offline WAV render, capture of performed note events into a `Score`. | [Components](/score/element/#play) · [Headless](/score/headless/#play): [player](/score/headless/#player), [instrument](/score/headless/#instrument), [effect](/score/headless/#effect), [mixer](/score/headless/#mixer), [modulation](/score/headless/#modulation), [MIDI](/score/headless/#midi), [recorder](/score/headless/#recorder) · [API](/score/api/play/) |
 | **analyze** | Ask a `Score` questions: key, chords, roman numerals, motifs, rhythm figures, voice-leading issues, distributions and summaries. | [Components](/score/element/#analyze) · [Headless](/score/headless/#analyze) · [API](/score/api/analyze/) |
 | **view** | Draw a `Score`: piano roll, staff, waterfall, engraved notation, whole-piece map data and static thumbnails; own an editable document with note commands, undo/redo, checkpoints and interaction drafts. | [Components](/score/element/#view) · [Headless](/score/headless/#view) · [API](/score/api/view/) |
 | **io** | Format detection and MIDI, MusicXML, MXL and ABC parsing/serialization, with worker-backed parsing. | [API](/score/api/io/) |
@@ -90,9 +90,12 @@ you use; importing a visual Element requires `@webmusic/ui`.
 | Peer | When it is needed |
 | --- | --- |
 | `@webmusic/ui` | Score Components (`/element` and `/auto`), the renderers `/view/render` and `/analyze/render`, and `/react`. |
-| `tone` | An application-supplied Tone.js transport or instrument. |
+| `tone` | A Tone.js instrument that your application makes and plays through [`Sound.tone()`](/score/headless/play/sound/). |
 | `spessasynth_lib` | `.sf2` / `.sf3` SoundFont playback. |
 | `react` | The `/react` components and hooks. |
+
+[Optional libraries](/optional-libraries/) says how to use `tone` and
+`spessasynth_lib`, and what happens without them.
 
 The built-in oscillator needs no SoundFont peer. SoundFont playback also needs
 a served AudioWorklet. Resource preparation, worklet URLs and ownership details
@@ -162,7 +165,7 @@ three-component [Quick Start](/quick-start/).
 Use [ScorePlayer](/score/headless/play/score-player/) when your application owns
 the controls. The same Headless engine powers the player Element and exposes
 commands, state and lifecycle hooks. The [Headless inventory](/score/headless/)
-routes to playback, analysis and view objects; their owning pages contain the
+routes to the classes for playback, analysis and views; their owning pages contain the
 examples and complete contracts.
 
 ## API + UI

@@ -104,7 +104,8 @@ Add the boolean `keyboard` attribute on **any** layout — Piano, Grid, or Chord
 
 
 ```ts
-import { InteractivePlayer, Sound } from '@webmusic/score/play/headless';
+import { InteractivePlayer } from '@webmusic/score/play/headless/player';
+import { Sound } from '@webmusic/score/play/headless/instrument';
 import type { NoteInputElement } from '@webmusic/score/play/element';
 
 const player = new InteractivePlayer();

@@ -143,8 +143,8 @@ duration in `performed.onsetSec` / `durationSec`; velocity is converted to
 integer MIDI units. Pitches are rounded and out-of-range results are dropped.
 This preserves supplied timing alongside notation but cannot recover material
 the transcriber did not represent. Note that
-`transcribe` itself needs its optional peers installed
-(`@spotify/basic-pitch`, `@tensorflow/tfjs`); `scoreFromTranscription` is
+`transcribe` itself needs
+[an optional library](/optional-libraries/#notes-from-a-recording); `scoreFromTranscription` is
 pure and always available. `DEFAULT_MAX_TRANSCRIPTION_MEASURES` and
 `DEFAULT_MAX_TRANSCRIPTION_NOTES` bound what one call will assemble.
 

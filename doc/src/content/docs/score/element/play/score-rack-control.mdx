@@ -152,7 +152,8 @@ instead. Either assign one — adopted, and never disposed
 here — or let the element create its own and reach it through `.rack`:
 
 ```ts
-import { Rack, Sound } from '@webmusic/score/play/headless';
+import { Sound } from '@webmusic/score/play/headless/instrument';
+import { Rack } from '@webmusic/score/play/headless/mixer';
 import type { RackControlElement } from '@webmusic/score/play/element';
 
 const rack = new Rack();

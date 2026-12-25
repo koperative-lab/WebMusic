@@ -16,6 +16,10 @@ Score is one npm package containing five **capabilities** — `io`, `view`,
 capability has a source boundary and public subpaths. The concrete
 `play`, `view` and `analyze` capabilities have the four-layer stack
 (`@webmusic/score/play`, `/play/headless`, `/play/element`, …).
+Play does several jobs, so `/play/headless` is also divided by job into
+`/player`, `/instrument`, `/effect`, `/mixer`, `/modulation`, `/midi` and
+`/recorder`. Each is a file in `src/play/headless/groups/`, and
+`/play/headless` exports them all. A new export goes into one group.
 `io` and `react` do not duplicate that stack.
 Nothing in the package depends on `@webmusic/audio`. Its workspace edges are the
 required `@webmusic/kernel` peer and the optional `@webmusic/ui` peer, reachable
@@ -423,7 +427,7 @@ picked for its dependency:
 |---|---|
 | `@webmusic/ui`, `react` | Statically imported, but only from the enumerated opt-in entries (`*/element/index.ts`, `*/element/auto.ts`, `view/render/index.ts`, `analyze/render/index.ts`, `react/index.tsx`). Importing `/headless` never reaches them. |
 | `spessasynth_lib` | A literal dynamic import loads the optional 4.x peer only when a SoundFont route connects. Consumer bundlers can resolve it into a lazy module; applications separately supply the AudioWorklet URL or registration callback. |
-| `tone` | Not imported at all. `Sound.from()` takes the Tone instrument — the caller who already has Tone hands it over. Injection, not loading. |
+| `tone` | Not imported at all. `Sound.tone()` takes a Tone.js instrument, or a function that makes one, from the application, which imports Tone.js itself. |
 
 The model, I/O and Headless paths do not require opt-in visual, React or external
 synth peers merely to import them. Actual bundle contents still depend on chosen

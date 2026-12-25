@@ -7,7 +7,9 @@ import ApiSandbox from '../../../../components/ApiSandbox.astro';
 import ProgrammaticTransportDriverDemo from '../../../../components/programmatic/ProgrammaticTransportDriverDemo.astro';
 
 export const scorePlayerCode = `import { loadScoreFromUrl } from '@webmusic/score/io';
-import { ScorePlayer, Sound, Effect } from '@webmusic/score/play/headless';
+import { ScorePlayer } from '@webmusic/score/play/headless/player';
+import { Sound } from '@webmusic/score/play/headless/instrument';
+import { Effect } from '@webmusic/score/play/headless/effect';
 
 const score = await loadScoreFromUrl('/mxl/Arabesque%20No.1.mxl');
 
@@ -30,7 +32,9 @@ play.onclick = async () => {
 document.body.append(play);`;
 
 export const interactiveCode = `import { loadScoreFromUrl } from '@webmusic/score/io';
-import { InteractivePlayer, Sound, Effect } from '@webmusic/score/play/headless';
+import { InteractivePlayer } from '@webmusic/score/play/headless/player';
+import { Sound } from '@webmusic/score/play/headless/instrument';
+import { Effect } from '@webmusic/score/play/headless/effect';
 
 const score = await loadScoreFromUrl('/mxl/Arabesque%20No.1.mxl');
 
@@ -60,7 +64,9 @@ tap.onclick = async () => {
 };
 document.body.append(tap);`;
 
-export const liveInputCode = `import { InteractivePlayer, Metronome, Sound, bindMidiInput } from '@webmusic/score/play/headless';
+export const liveInputCode = `import { InteractivePlayer, Metronome } from '@webmusic/score/play/headless/player';
+import { Sound } from '@webmusic/score/play/headless/instrument';
+import { bindMidiInput } from '@webmusic/score/play/headless/midi';
 
 const player = new InteractivePlayer();
 player.addVoice('lead', Sound.oscillator({ type: 'triangle' }));
@@ -81,7 +87,8 @@ const stopMidi = bindMidiInput(player, { mode: 'note' });
 // later: clock.stop(); stopMidi();
 console.log('live inputs wired');`;
 
-export const recordCode = `import { InteractivePlayer, Sound } from '@webmusic/score/play/headless';
+export const recordCode = `import { InteractivePlayer } from '@webmusic/score/play/headless/player';
+import { Sound } from '@webmusic/score/play/headless/instrument';
 import { serializeMIDI } from '@webmusic/score/io';
 
 const player = new InteractivePlayer();
@@ -96,7 +103,7 @@ const captured = player.stopRecording({ bpm: 110, quantizeGrid: 0.25 });
 const midiBytes = serializeMIDI(captured); // export the improvisation as MIDI
 console.log('recorded', captured.notes.length, 'notes →', midiBytes.length, 'bytes');`;
 
-export const soundCode = `import { Sound } from '@webmusic/score/play/headless';
+export const soundCode = `import { Sound } from '@webmusic/score/play/headless/instrument';
 
 // Every factory returns a HeadlessSynth you hand to any player.
 const osc = Sound.oscillator({ type: 'sawtooth', gain: 0.2 }); // built-in synth
@@ -105,9 +112,8 @@ const wt = Sound.wavetable({ real: [0, 1, 0.5, 0.25] }); // harmonic partials
 const drum = Sound.noise({ pitched: true });     // filtered noise (percussion)
 const sampled = Sound.samples({ 60: '/c4.mp3', 72: '/c5.mp3' }); // one file per MIDI note
 const sfz = Sound.sfz('/piano.sfz');            // key ranges + pitch-shift + round-robin
-const sf2 = Sound.soundfont2('/strings.sf2');   // .sf2/.sf3 (needs spessasynth_lib)
-// Outside Vite, provide the URL your bundler or app serves for the worklet:
-const portableSf2 = Sound.soundfont2('/strings.sf2', {
+// .sf2/.sf3 need spessasynth_lib and the URL of its worklet file:
+const sf2 = Sound.soundfont2('/strings.sf2', {
   workletUrl: '/assets/spessasynth_processor.min.js',
 });
 
@@ -135,7 +141,7 @@ const custom = Sound.custom((ctx) => {
 // new ScorePlayer(score, { synth: sfz });
 console.log('timbres ready', { osc, sampled, sfz, sf2, custom });`;
 
-export const effectCode = `import { Effect } from '@webmusic/score/play/headless';
+export const effectCode = `import { Effect } from '@webmusic/score/play/headless/effect';
 
 // A chain is built lazily and inserted between the player's output and the speakers.
 const room = Effect.chain(
@@ -157,7 +163,9 @@ const tap = Effect.analyser({ fftSize: 1024, onReady: (node) => (scope = node) }
 console.log('effects ready', { room, tap });`;
 
 export const rackCode = `import { loadScoreFromUrl } from '@webmusic/score/io';
-import { Rack, Sound, Effect } from '@webmusic/score/play/headless';
+import { Sound } from '@webmusic/score/play/headless/instrument';
+import { Effect } from '@webmusic/score/play/headless/effect';
+import { Rack } from '@webmusic/score/play/headless/mixer';
 
 const score = await loadScoreFromUrl('/mxl/Arabesque%20No.1.mxl');
 
@@ -176,7 +184,8 @@ document.body.append(play, mute);`;
 
 export const renderCode = `import { loadScoreFromUrl } from '@webmusic/score/io';
 import { renderScoreToBuffer, bufferToWav } from '@webmusic/score/play';
-import { Sound, Effect } from '@webmusic/score/play/headless';
+import { Sound } from '@webmusic/score/play/headless/instrument';
+import { Effect } from '@webmusic/score/play/headless/effect';
 
 const score = await loadScoreFromUrl('https://koperative-lab.github.io/WebMusic/mxl/Arabesque%20No.1.mxl');
 
@@ -196,7 +205,7 @@ btn.onclick = async () => {
 };
 document.body.append(btn);`;
 
-export const transportCode = `import { ScorePlayer } from '@webmusic/score/play/headless';
+export const transportCode = `import { ScorePlayer } from '@webmusic/score/play/headless/player';
 import { bindPointer, bindScroll, bindValue, bindOrientation } from '@webmusic/score/play/drivers';
 
 // ScorePlayer IS the transport — rate, progress, fractional seeks, scrubbing
@@ -213,7 +222,7 @@ import { bindPointer, bindScroll, bindValue, bindOrientation } from '@webmusic/s
 console.log('transport + drivers');`;
 
 export const ioCode = `import { detectFormat, loadScore, loadScoreFromUrl } from '@webmusic/score/io';
-import { createScorePlayerFromUrl } from '@webmusic/score/play/headless';
+import { createScorePlayerFromUrl } from '@webmusic/score/play/headless/player';
 
 // Players take a Score, not a file. Parse once, reuse everywhere.
 // const a = await loadScore(bytes);                 // auto-detect midi/musicxml/mxl/abc
@@ -236,11 +245,11 @@ It does not render notation, piano rolls, analysis, or framework views — those
 `npm install @webmusic/score` — use an available published version or the local workspace; [Install](/score/#install) has the full setup.
 
 The root model, I/O, and playback capabilities ship in that one package. `tone` and
-`spessasynth_lib` are **optional** peers used by `Sound.from(toneInstrument)` and SF2 playback.
+`spessasynth_lib` are **optional** peers used by `Sound.tone(instrument, {kind})` and SF2 playback.
 
 The `@webmusic/score/play` root is the **stateless playback API**. The stateful, DOM-free **Headless classes** — engines, `Sound`, `Rack`, synths and `Effect` — live on `/headless`; browser transport adapters live on `/drivers`; styled custom elements live on `/element`. The root therefore tree-shakes free of both engine and DOM code.
 
-`@webmusic/score/play/headless` is also the stable public boundary for audio playback. Internally, `ScorePlayer` is a thin API and audio-graph coordinator over a lazy immutable score timeline and a rolling clock scheduler. `InteractivePlayer` coordinates an immutable beat-source index, a lazy per-voice mixer, and an independent performance recorder. `Sound` is likewise a lifecycle facade over isolated oscillator, FM, wavetable, noise, Web MIDI, SFZ sampler, exact-MIDI sampler, Tone adapter, and optional SF2 modules. Consumers keep one unchanged import path while those responsibilities remain independently testable.
+`@webmusic/score/play/headless` is also the stable public boundary for audio playback. Internally, `ScorePlayer` is a thin API and audio-graph coordinator over a lazy immutable score timeline and a rolling clock scheduler. `InteractivePlayer` coordinates an immutable beat-source index, a lazy per-voice mixer, and an independent performance recorder. `Sound` is likewise a lifecycle facade over isolated oscillator, FM, wavetable, noise, Web MIDI, SFZ sampler, exact-MIDI sampler, Tone adapter, and optional SF2 modules. Those parts are private: import the classes from this entry or from the entry of their job, such as `@webmusic/score/play/headless/player`. The [Headless inventory](/score/headless/#play) names the seven addresses.
 
 ---
 
@@ -268,8 +277,9 @@ For many instruments, give each its own player and group them in a **`Rack`**. T
 
 ## The engines and controllers
 
-Every stateful object this capability publishes lives on
-`@webmusic/score/play/headless` and is documented with its primary workflow under
+Every Headless class this capability publishes is exported by
+`@webmusic/score/play/headless` and by the address of its job, such as
+`@webmusic/score/play/headless/effect`. Each is documented with its primary workflow under
 [Headless › Play](/score/headless/#play): the
 [push](/score/headless/play/score-player/) and
 [pull](/score/headless/play/interactive-player/) engines,
@@ -395,7 +405,7 @@ preview is disabled by default.
 | `sampleRate` / `channels` | `44100` / `2` | Output format. |
 | `tailSeconds` | `1.5` w/ effect, else `0.15` | Extra silence for effect tails. |
 
-> Self-routing synths (Tone / Spessa) route to their own destination and aren't captured — use a `Sound` or a `HeadlessSynth` with `connect()` (oscillator / soundfont / sfz).
+> A synth without `connect()`, such as `SpessaSynthSynth`, sends its sound to its own destination, so the render does not contain it. Use a `Sound`, or a `HeadlessSynth` with `connect()` (oscillator / soundfont / sfz). A Tone.js PolySynth cannot be rendered offline: `Sound.tone()` refuses it.
 
 A SoundFont of [`Sound.soundfont2()`](/score/headless/play/sound/#time-and-environment)
 plays in an audio worklet. It gets every note with its time and starts it at the
@@ -526,13 +536,13 @@ implicitly acquire document editing.
 | `InteractivePlayer` / `createInteractivePlayer` | Engine | Event-driven pull engine: voices, sources, mixing, live score swap. |
 | `Rack` / `createRack` | Ensemble | Compose single-instrument players into a synced, individually-mixed group; `.effect` / `setEffect()` replace the summed master-bus chain. |
 | `LfoController` / `createLfoController` | Modulation | DOM-free LFO state, scheduling and borrowed-target modulation. |
-| `NoteInputController`, `SCORE_NOTE_INPUT`, `NoteInputTarget`, `NoteInputOccurrence` | Class / key / types (`@webmusic/score/play/headless`) | [Occurrence-safe live note input](/score/headless/play/score-player/#live-note-occurrences) with source-owned cleanup and explicit target preparation. |
-| `ParamLfoController`, `getParamLfoController`, `ParameterMacroController`, `getParameterMacroController` | Classes / shared-controller accessors (`@webmusic/score/play/headless`) | [Native LFO and macros over shared parameter handles](/score/headless/play/sound/#shared-parameter-controllers). `ParamLfoConfig`, `ParamLfoState`, `ParameterMacroTarget`, `ParameterMacroConfig` and `ParameterMacroState` describe their inputs/readback. |
-| `SynthPanelAudioGraph`, `SynthPanelAudioOptions`, `SynthPanelSection` | Headless class / types (`@webmusic/score/play/headless`) | [Effects/EQ graph with stable same-context ports](/score/headless/play/sound/#synth-backends-synthpanelaudiograph); separate from the stateless Play entry. |
-| `Sound` | Timbre | Uniform wrapper: `oscillator` / `samples` / `sfz` / `soundfont2` / `from` / `custom`. |
+| `NoteInputController`, `SCORE_NOTE_INPUT`, `NoteInputTarget`, `NoteInputOccurrence` | Class / key / types (`@webmusic/score/play/headless/player`) | [Occurrence-safe live note input](/score/headless/play/score-player/#live-note-occurrences) with source-owned cleanup and explicit target preparation. |
+| `ParamLfoController`, `getParamLfoController`, `ParameterMacroController`, `getParameterMacroController` | Classes / shared-controller accessors (`@webmusic/score/play/headless/modulation`) | [Native LFO and macros over shared parameter handles](/score/headless/play/sound/#shared-parameter-controllers). `ParamLfoConfig`, `ParamLfoState`, `ParameterMacroTarget`, `ParameterMacroConfig` and `ParameterMacroState` describe their inputs/readback. |
+| `SynthPanelAudioGraph`, `SynthPanelAudioOptions`, `SynthPanelSection` | Headless class / types (`@webmusic/score/play/headless/effect`) | [Effects/EQ graph with stable same-context ports](/score/headless/play/sound/#synth-backends-synthpanelaudiograph); separate from the stateless Play entry. |
+| `Sound` | Timbre | Uniform wrapper: `oscillator` / `samples` / `sfz` / `soundfont2` / `tone` / `from` / `custom`. |
 | `OscillatorSynth`, `SoundfontSynth`, `RangeSampler` | Synth | Oscillator, per-note sampler, pitch-shifting range sampler. |
 | `SpessaSynthSynth` | Synth adapter | Adopt an existing spessasynth instance as a `HeadlessSynth`. |
-| `createReverbNode` | Audio helper (`@webmusic/score/play/headless`) | A convolution reverb node. |
+| `createReverbNode` | Audio helper (`@webmusic/score/play/headless/effect`) | A convolution reverb node. |
 | `chooseZone`, `playbackRateFor`, `parseSfz` | Stateless helpers | Zone selection, pitch math, `.sfz` parsing — with tap tempo, LFO waves, EQ scales, MIDI bytes and recording, see [Stateless helpers](#stateless-helpers). |
 | `renderScoreToBuffer`, `renderScoreToWav`, `bufferToWav` | Export | Render a score offline to an `AudioBuffer` / downloadable WAV. |
 | `InteractivePlayer.record` / `.stopRecording`, `notesToScore`, `recordedNotesToScore` | Record | Capture a live performance back into a `Score`. |
@@ -600,7 +610,7 @@ starts to send once its graph is the one that plays, so a device follows one
 clock through an edit of a running project.
 
 ```ts
-import {MidiAccessSource, createMidiPlugins} from '@webmusic/score/play/headless';
+import {MidiAccessSource, createMidiPlugins} from '@webmusic/score/play/headless/midi';
 import {ProjectPluginRegistry} from '@webmusic/kernel/module';
 
 const midi = new MidiAccessSource();
@@ -633,7 +643,7 @@ allocated before it or the first note. `params` is the Sound's surface, and
 unless `soundOwnership` is `owned`.
 
 ```ts
-import {Sound, SoundModule} from '@webmusic/score/play/headless';
+import {Sound, SoundModule} from '@webmusic/score/play/headless/instrument';
 import type {ModuleContext, NoteOutputPort} from '@webmusic/kernel/module';
 
 declare const context: ModuleContext;

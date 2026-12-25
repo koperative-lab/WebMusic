@@ -24,7 +24,8 @@ helpers are documented below with the engine they drive.
 ## Import
 
 ```ts
-import {InteractivePlayer, Sound} from '@webmusic/score/play/headless';
+import {InteractivePlayer} from '@webmusic/score/play/headless/player';
+import {Sound} from '@webmusic/score/play/headless/instrument';
 
 const player = new InteractivePlayer();
 player.addVoice('piano', Sound.oscillator(), {synthOwnership: 'owned'});
@@ -39,7 +40,7 @@ player.dispose();
 The source contract is `InteractivePlayer`, `InteractivePlayerOptions`,
 `AddVoiceOptions`, `AddSourceOptions`, `AdvanceOptions`, `BeatNote`,
 `NoteInput`, `VoiceResolver`, `SourceRoute` and `InteractivePlayerEvents` at
-`@webmusic/score/play/headless`. The [Play API](/score/api/play/) covers
+`@webmusic/score/play/headless/player`. The [Play API](/score/api/play/) covers
 stateless recording and score conversion.
 
 ## Ports and composition
@@ -195,7 +196,7 @@ gets a separate part, including an unnamed voice alongside a voice named
 `part`; fallback identifiers cannot merge those voices.
 
 ```ts
-import {ScoreRecorderSession} from '@webmusic/score/play/headless';
+import {ScoreRecorderSession} from '@webmusic/score/play/headless/recorder';
 import {recordedNotesToScore} from '@webmusic/score/play';
 
 const session = new ScoreRecorderSession();
@@ -239,7 +240,8 @@ A `Metronome` advances an `InteractivePlayer` one written beat at a time. The ca
 #### Clock input Import
 
 ```ts
-import {InteractivePlayer, Metronome, Sound} from '@webmusic/score/play/headless';
+import {InteractivePlayer, Metronome} from '@webmusic/score/play/headless/player';
+import {Sound} from '@webmusic/score/play/headless/instrument';
 
 const player = new InteractivePlayer();
 player.addVoice('main', Sound.oscillator(), {synthOwnership: 'owned'});
@@ -274,7 +276,9 @@ messages, or send MIDI output. For output timbres, use
 #### MIDI input Import
 
 ```ts
-import {bindMidiInput, InteractivePlayer, Sound} from '@webmusic/score/play/headless';
+import {InteractivePlayer} from '@webmusic/score/play/headless/player';
+import {Sound} from '@webmusic/score/play/headless/instrument';
+import {bindMidiInput} from '@webmusic/score/play/headless/midi';
 
 const player = new InteractivePlayer();
 player.addVoice('main', Sound.oscillator(), {synthOwnership: 'owned'});
@@ -290,7 +294,7 @@ player.dispose();
 ```
 
 The source contract is `bindMidiInput`, `MidiInputOptions` and
-`MidiInputLike` at `@webmusic/score/play/headless`. The helper borrows both
+`MidiInputLike` at `@webmusic/score/play/headless/midi`. The helper borrows both
 the player and device. It owns no clock; incoming messages drive beats.
 Prepare the player's audio separately, from a user gesture, before allowing
 input. Automatic device lookup has no readiness/error event; request access

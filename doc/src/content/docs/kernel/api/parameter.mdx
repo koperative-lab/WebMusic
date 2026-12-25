@@ -1,9 +1,49 @@
 ---
 title: '@webmusic/kernel/parameter'
-description: 'TODO'
+description: 'Parameters as shared handles, and what sets them: controls, presets, published parameters, device mappings and bindings.'
 ---
 
-TODO prose
+A `ParamHandle` is one parameter: its range, its unit and its value. Every
+control that shows the parameter shares that handle. This entry has the handle,
+and what sets it: presets, mappings from a MIDI controller or a key, bindings,
+the published parameters of a component, and the modules behind a dial, a pad
+or a drawn curve.
+
+Import it when you make a parameter of your own, or when you build an interface
+for the parameters of a module. What moves a parameter over time, such as an
+LFO, is in [`/modulation`](/kernel/api/modulation/).
+
+## Entry map
+
+One of Kernel's entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it, and [`@webmusic/kernel/module`](/kernel/api/module/) exports it whole. Each address gives the same classes.
+
+## Store and recall settings
+
+`captureParameters` reads the parameters of the modules you name, and
+`applyParameters` sets them again.
+
+```ts
+import type {ModuleHandle} from '@webmusic/kernel/module';
+import {PresetBank, applyParameters, captureParameters} from '@webmusic/kernel/parameter';
+
+// A module that has parameters, on its `params`.
+declare const module: ModuleHandle;
+
+const presets = new PresetBank();
+presets.store(1, captureParameters([module]));
+// The listener turns some controls.
+presets.store(2, captureParameters([module]));
+
+applyParameters([module], presets.recall(1)!);           // as it was at first
+applyParameters([module], presets.between(1, 2, 0.5));   // halfway between the two
+```
+
+## More about parameters
+
+- [ParamHandle](/kernel/headless/param-handle/): how to make one, its members and what it owns.
+- [Shared parameters](/kernel/api/module/#shared-parameters): descriptors, types, ranges, and the groups a panel shows.
+- [Graph modules](/kernel/api/module/#graph-modules-and-restore-registrations): the options and ports of `ParameterControl`, `ParameterPad`, `PresetModule` and the other modules here.
+- [Versioned projects](/kernel/api/module/#versioned-projects): how a project saves mappings and bindings. Their record types, such as `ProjectMappingRecord`, are in [`/project`](/kernel/api/project/).
 
 ## API Reference
 

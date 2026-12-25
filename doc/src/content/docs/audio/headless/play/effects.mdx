@@ -27,7 +27,8 @@ helper that does build — returns the disposer to whoever called it.
 ## Import
 
 ```ts
-import {AudioClipPlayer, chainEffects, delay, filter, gain} from '@webmusic/audio/play/headless';
+import {chainEffects, delay, filter, gain} from '@webmusic/audio/play/headless/effect';
+import {AudioClipPlayer} from '@webmusic/audio/play/headless/player';
 
 const player = new AudioClipPlayer(clip, {
   effect: chainEffects(

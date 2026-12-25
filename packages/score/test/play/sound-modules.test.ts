@@ -29,4 +29,12 @@ describe('Sound module boundaries', () => {
     expect(triggerRelease).toHaveBeenCalledWith('A4', 1.75);
     expect(dispose).toHaveBeenCalledTimes(1);
   });
+
+  it('names the nearest key of a pitch between two, for its attack and its release', () => {
+    const triggerAttack = vi.fn(), triggerRelease = vi.fn(), adapter = toneAdapter({triggerAttack, triggerRelease});
+    adapter.noteOn(60.4, 127, 0, 1);
+    adapter.noteOff?.(60.4, 1);
+    expect([triggerAttack.mock.calls, triggerRelease.mock.calls]).toEqual([[['C4', 0, 1]], [['C4', 1]]]);
+    expect([60.5, 59.7, -0.6].map(midiToNoteName)).toEqual(['C#4', 'C4', 'B-2']);
+  });
 });

@@ -6,8 +6,8 @@ sidebar:
   order: 0
 ---
 
-Kernel has no `/headless` subpath: its Headless classes are exported by the
-entry whose contract they carry, such as `InsertChain` from `@webmusic/kernel/effect` and
+Kernel has no `/headless` subpath: each Headless class is exported by the
+entry for its subject, such as `InsertChain` from `@webmusic/kernel/effect` and
 `SessionTransport` from `@webmusic/kernel/session`. This section documents the
 Headless instances you construct, hold and release, rather than a function you
 call. They
@@ -16,22 +16,35 @@ and what `dispose()` releases. A page shows a demo where the instance can be
 heard or seen at work; a clock, a document or a registry is explained without
 one.
 
-## Objects documented here
+## Classes documented here
 
-| Object | Entry | Page |
+| Class | Import | Page |
 | --- | --- | --- |
-| `WebMusicElement`, `HTMLElementBase` | [`/element`](/kernel/api/element/) | [WebMusicElement](/kernel/headless/web-music-element/) |
-| `EventEmitter` | [`/events`](/kernel/api/events/) | [EventEmitter](/kernel/headless/event-emitter/) |
-| `InsertChain`, `TransitionInsertChain` | [`/effect`](/kernel/api/effect/) | [InsertChain](/kernel/headless/insert-chain/) |
-| `AnalyserMeter` | [`/meter`](/kernel/api/meter/) | [AnalyserMeter](/kernel/headless/analyser-meter/) |
-| `TransportClock`, `TempoClock` | [`/transport`](/kernel/api/transport/) | [TransportClock](/kernel/headless/transport-clock/) |
-| `SessionTransport`, `SessionLFO` | [`/session`](/kernel/api/session/) | [SessionTransport](/kernel/headless/session-transport/) |
-| `ModuleContext`, `ModuleAudioEnvironment`, `ModuleRegistry` | [`/module`](/kernel/api/module/) | [ModuleContext](/kernel/headless/module-context/) |
-| `GraphModule`, `FunctionModule` | [`/module`](/kernel/api/module/), [`/message`](/kernel/api/message/) | [GraphModule](/kernel/headless/graph-module/) |
-| `ParamHandle`, `ParamSurface`, `ParamMacro` | [`/module`](/kernel/api/module/) | [ParamHandle](/kernel/headless/param-handle/) |
-| `ModuleProjectRuntime`, `ProjectPluginRegistry` | [`/module`](/kernel/api/module/) | [ModuleProjectRuntime](/kernel/headless/module-project-runtime/) |
-| `ProcessorModule`, `ProcessorInstrument` | [`/processor`](/kernel/api/processor/) | [ProcessorModule](/kernel/headless/processor-module/) |
-| `SequenceDocument`, `SequencePlayer`, `Sequencer` | [`/sequence`](/kernel/api/sequence/) | [SequencePlayer](/kernel/headless/sequence-player/) |
+| `WebMusicElement`, `HTMLElementBase` | [`@webmusic/kernel/element`](/kernel/api/element/) | [WebMusicElement](/kernel/headless/web-music-element/) |
+| `EventEmitter` | [`@webmusic/kernel/events`](/kernel/api/events/) | [EventEmitter](/kernel/headless/event-emitter/) |
+| `InsertChain`, `TransitionInsertChain` | [`@webmusic/kernel/effect`](/kernel/api/effect/) | [InsertChain](/kernel/headless/insert-chain/) |
+| `AnalyserMeter` | [`@webmusic/kernel/meter`](/kernel/api/meter/) | [AnalyserMeter](/kernel/headless/analyser-meter/) |
+| `TransportClock`, `TempoClock` | [`@webmusic/kernel/transport`](/kernel/api/transport/) | [TransportClock](/kernel/headless/transport-clock/) |
+| `SessionTransport`, `SessionLFO` | [`@webmusic/kernel/session`](/kernel/api/session/) | [SessionTransport](/kernel/headless/session-transport/) |
+| `ModuleContext`, `ModuleAudioEnvironment`, `ModuleRegistry` | [`@webmusic/kernel/module`](/kernel/api/module/) | [ModuleContext](/kernel/headless/module-context/) |
+| `GraphModule`, `FunctionModule` | [`@webmusic/kernel/module`](/kernel/api/module/), [`@webmusic/kernel/message`](/kernel/api/message/) | [GraphModule](/kernel/headless/graph-module/) |
+| `ParamHandle`, `ParamSurface` | [`@webmusic/kernel/parameter`](/kernel/api/parameter/) | [ParamHandle](/kernel/headless/param-handle/) |
+| `ParamMacro` | [`@webmusic/kernel/modulation`](/kernel/api/modulation/) | [ParamHandle](/kernel/headless/param-handle/) |
+| `ModuleProjectRuntime`, `ProjectPluginRegistry` | [`@webmusic/kernel/project`](/kernel/api/project/) | [ModuleProjectRuntime](/kernel/headless/module-project-runtime/) |
+| `ProcessorModule`, `ProcessorInstrument` | [`@webmusic/kernel/processor`](/kernel/api/processor/) | [ProcessorModule](/kernel/headless/processor-module/) |
+| `SequenceDocument`, `SequencePlayer`, `Sequencer` | [`@webmusic/kernel/sequence`](/kernel/api/sequence/) | [SequencePlayer](/kernel/headless/sequence-player/) |
+
+[`/module`](/kernel/api/module/) also exports the classes of `/port`,
+`/parameter`, `/modulation` and `/project`.
+
+These classes have no page of their own; the page of the entry explains them.
+
+| Class | Import | Explained at |
+| --- | --- | --- |
+| `NoteOutputPort`, `NoteInputPort`, `MessageOutputPort`, `MessageInputPort`, `AudioOutputPort`, `AudioInputPort`, `SourcePublisher` | [`@webmusic/kernel/port`](/kernel/api/port/) | [Port families](/kernel/api/port/#port-families) |
+| `PresetBank`, `ControlMappings`, `ParameterBindings` | [`@webmusic/kernel/parameter`](/kernel/api/parameter/) | [`/parameter`](/kernel/api/parameter/) |
+| `ControlLFO`, `ControlEnvelope`, `EnvelopeFollower` | [`@webmusic/kernel/modulation`](/kernel/api/modulation/) | [Which LFO](/kernel/api/modulation/#which-lfo), [Control generators](/kernel/api/module/#control-generators) |
+| `RackModule`, `DeviceSink`, `CaptureSink`, `PolyComponent` | [`@webmusic/kernel/module`](/kernel/api/module/) | [Racks and sinks](/kernel/api/module/#racks-provider-scopes-and-sinks), [Graph modules](/kernel/api/module/#graph-modules-and-restore-registrations) |
 
 ## The rules they share
 

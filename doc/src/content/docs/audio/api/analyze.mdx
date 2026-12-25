@@ -14,13 +14,13 @@ The APIs are headless and have no DOM dependency, so they run in Node, workers, 
 The root model and this capability ship in the same package. Kernel supplies the FFT and windows for spectrograms, tempo, pitch and frame features. These analyses run in TypeScript with no additional engine to install. The following alternatives and transcription engines are optional peers.
 
 ```txt
-essentia.js / aubiojs                          advanced tempo engines
+essentia.js                                      advanced tempo engine
 pitchfinder / aubiojs                            advanced pitch engines
-@spotify/basic-pitch + @tensorflow/tfjs          default transcription engine
 @magenta/music + @tensorflow/tfjs                Onsets & Frames transcription
+@spotify/basic-pitch + @tensorflow/tfjs          default transcription engine; 1.0.1 does not work
 ```
 
-When an advanced engine's peer is missing the analyzer falls back to its bundled default with a `console.warn`; the AGPL/GPL-licensed peers are dynamic-import only and are never bundled.
+[Optional libraries](/optional-libraries/#pitch-and-tempo) says how to install and choose them. When an advanced engine's peer is missing the analyzer falls back to its bundled default with a `console.warn`; the AGPL/GPL-licensed peers are dynamic-import only and are never bundled.
 
 The analysis capability has several entry points — the [package subpath table](/audio/api/#package-subpaths) lists them with every other `@webmusic/audio` entry:
 
@@ -787,7 +787,8 @@ outside 2 to 12 and an unknown `engine` reject with `RangeError`.
 
 The optional `'essentia'` and `'aubio'` engines use their own mono timing and
 confidence. If the peer is unavailable or fails, the native engine runs on the
-original channels. The legacy `'realtime'` selector also analyses the whole
+original channels. With `aubiojs` 0.2.1 the `'aubio'` engine always falls back:
+that version does not tell the time of a beat. The legacy `'realtime'` selector also analyses the whole
 buffer with the native engine. Analysis runs on the calling thread. Use
 [a Worker](#analysis-in-a-worker) for long recordings.
 
@@ -1421,11 +1422,11 @@ The client is stateful, so it is Headless — `@webmusic/audio/analyze/headless`
 import {transcribe} from '@webmusic/audio/analyze/transcribe';
 import {scoreFromTranscription} from '@webmusic/bridge';
 
-const {notes, confidence, bpm} = await transcribe(clip, {quantize: true});
+const {notes, confidence, bpm} = await transcribe(clip, {engine: 'magenta-oaf', quantize: true});
 const score = scoreFromTranscription(notes, {bpm});
 ```
 
-The default engine is `'basic-pitch'` (`@spotify/basic-pitch` + `@tensorflow/tfjs`, a CNN audio→MIDI model resampled to 22.05 kHz mono); `'magenta-oaf'` selects `@magenta/music`'s Onsets & Frames (narrow: solo piano). When `quantize` is on, note times snap to a sixteenth-note grid of the clip's `beatGrid` (or one you supply).
+The default engine, `'basic-pitch'` (`@spotify/basic-pitch` + `@tensorflow/tfjs`, a CNN audio→MIDI model resampled to 22.05 kHz mono), does not work with `@spotify/basic-pitch` 1.0.1: that version needs a model, and `transcribe` passes none. Pass `engine: 'magenta-oaf'`, which selects `@magenta/music`'s Onsets & Frames (narrow: solo piano). [Optional libraries](/optional-libraries/#notes-from-a-recording) compares them. When `quantize` is on, note times snap to a sixteenth-note grid of the clip's `beatGrid` (or one you supply).
 
 | Option | Default | Description |
 | --- | --- | --- |
@@ -1441,7 +1442,7 @@ The `TranscriptionResult` carries `notes` — an array of `TranscribedNote` (`st
 Install the optional engine peers to use transcription, and add the bridge when you want to assemble a `Score`:
 
 ```bash
-npm i @spotify/basic-pitch @tensorflow/tfjs @webmusic/bridge
+npm i @magenta/music @tensorflow/tfjs @webmusic/bridge
 ```
 
 ## Shared result types

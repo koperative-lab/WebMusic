@@ -7,10 +7,11 @@ sidebar:
 ---
 
 WebMusic is a toolkit for music software, interactive demos, and web-based
-musical installations. Use ready-made **Components**, drive **Headless
-instances** with your own interface, or compose **APIs and UI presenters**
-directly. These choices share data and runtime contracts so a prototype can
-grow without replacing every layer.
+musical installations. Use ready-made **Components**, or drive **Headless
+instances** with your own interface. Under them are public **API functions**
+and, for what is drawn, **UI presenters**. You can use both directly. These
+choices share data and runtime contracts, so a prototype can grow without
+replacing every layer. [Architecture](/architecture/) compares them.
 
 Online music workstations and expressive installations are long-term
 application goals. The packages keep a project of modules and the document of an
@@ -48,7 +49,11 @@ Rendering chooses a sound realization, while transcription estimates notes:
 conversion does not imply a lossless round trip.
 
 Start with **[Quick Start](/quick-start/)**: a Score player with synchronized notation and keyboard, plus a compact Audio
-example. [Score](/score/) owns setup and registration; [Audio](/audio/) includes
+example. Then read [Architecture](/architecture/), which explains how the packages
+and their import addresses are divided. If you already know what you want to do,
+[Find by task](/headless/) names the class or function for it, and
+[Optional libraries](/optional-libraries/) lists what you can add, such as
+Tone.js or a SoundFont player. [Score](/score/) owns setup and registration; [Audio](/audio/) includes
 its setup and walkthrough. [Agent Toolkit](/agent-toolkit/) supplies coding-agent
 references, skills and project instructions.
 

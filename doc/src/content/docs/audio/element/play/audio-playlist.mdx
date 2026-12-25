@@ -168,7 +168,7 @@ continuously retry failed entries in the background.
 
 **What prefetch covers.** It fetches and decodes the next entry's clip — the dominant cost — while the current one plays. The per-entry audio graph is still built when that entry starts. A prefetch failure is not fatal: the entry is marked, and retried when it actually becomes current. `webaudio:error` tells it only then.
 
-For the queue without a custom element, use `createAudioPlaylist(options)` from [`@webmusic/audio/play/headless`](/audio/api/play/). The element is that controller plus attribute plumbing and a queue built from UI Kit objects — and it is the element that supplies the controller's `loadEntry`, since the headless layer may not reach the loading API itself.
+For the queue without a custom element, use `createAudioPlaylist(options)` from [`@webmusic/audio/play/headless/player`](/audio/headless/#player). The element is that controller plus attribute plumbing and a queue built from UI Kit objects — and it is the element that supplies the controller's `loadEntry`, since the headless layer may not reach the loading API itself.
 
 </details>
 

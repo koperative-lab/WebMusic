@@ -16,6 +16,21 @@ const load = (name: string, extension: string) => extension === 'js'
   : Promise.resolve(requireBuilt(fileURLToPath(new URL(`../dist/${name}.cjs`, import.meta.url))));
 
 describe.skipIf(!hasDist)('@webmusic/audio built dist', () => {
+  // Two addresses of one class: a player made through one entry is an instance of the class of the other (DEC-232).
+  it.each(['js', 'cjs'])('Play Headless gives each value of its groups itself (%s)', async (extension) => {
+    const whole = await load('play/headless/index', extension);
+    const grouped: string[] = [];
+    for (const group of ['player', 'instrument', 'effect', 'mixer', 'recorder', 'buffer']) {
+      const entry = await load(`play/headless/groups/${group}`, extension);
+      const names = Object.keys(entry);
+      expect(names.length, group).toBeGreaterThan(0);
+      for (const name of names) expect(entry[name], `${group}: ${name}`).toBe(whole[name]);
+      grouped.push(...names);
+    }
+    expect(new Set(grouped).size).toBe(grouped.length);
+    expect(Object.keys(whole).filter((name) => !grouped.includes(name)).sort()).toEqual(['parameterGroupsOf', 'watchParameterGroups']);
+  });
+
   it.each(['js', 'cjs'])('Analyze Headless keeps session, meter, worker and live tracker exports (%s)', async (extension) => {
     const entry = await load('analyze/headless/index', extension);
     expect(Object.keys(entry).sort()).toEqual([

@@ -11,7 +11,7 @@ import type {MidiOutputLike} from '../../core/midi-bytes';
 export type SoundBackend = HeadlessSynth & {preload?: (...args: any[]) => Promise<void> | void};
 export type SoundBackendFactory = (context: AudioContext) => SoundBackend;
 
-/** Minimal Tone.js-style instrument shape supported by `Sound.from()`. */
+/** An instrument that takes note names, as `Sound.from()` plays it. `Sound.tone()` plays those of Tone.js. */
 export interface ToneInstrumentLike {
   triggerAttack?: (note: string, time?: number, velocity?: number) => unknown;
   triggerRelease?: (note: string, time?: number) => unknown;

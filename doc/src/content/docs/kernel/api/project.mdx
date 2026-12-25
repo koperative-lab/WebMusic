@@ -1,9 +1,60 @@
 ---
 title: '@webmusic/kernel/project'
-description: 'TODO'
+description: 'A graph of modules as versioned JSON: check it, save it, restore it with plugins, and edit it while it runs.'
 ---
 
-TODO prose
+A project is a graph of modules written as JSON: the modules, their options and
+parameters, the connections, and the state of the Session. This entry checks and
+writes that JSON, finds the plugin that makes each module, runs the project, and
+edits, automates and observes it while it runs.
+
+Import it when your application saves what a user has built and opens it again.
+A page that builds its players in code does not need it.
+
+## Entry map
+
+One of Kernel's entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it, and [`@webmusic/kernel/module`](/kernel/api/module/) exports it whole. Each address gives the same classes.
+
+## Open and save a project
+
+The plugins say how each type of module is made. Bridge has the standard set for
+Score and Audio.
+
+```ts
+import {createWebMusicProjectPlugins} from '@webmusic/bridge';
+import {ModuleAudioEnvironment} from '@webmusic/kernel/module';
+import {ModuleProjectRuntime, ProjectPluginRegistry, parseModuleProject, serializeModuleProject} from '@webmusic/kernel/project';
+
+// The text of a project that your application saved.
+declare const saved: string;
+
+const audio = new ModuleAudioEnvironment();
+const plugins = new ProjectPluginRegistry();
+for (const plugin of createWebMusicProjectPlugins()) plugins.register(plugin);
+
+const runtime = new ModuleProjectRuntime({audio, plugins});
+await runtime.restore(parseModuleProject(saved)); // throws when the text is not a valid project
+const text = serializeModuleProject(runtime.exportProject());
+
+// On teardown: the runtime first, then the environment it borrowed.
+runtime.dispose();
+audio.dispose();
+```
+
+A project that names files needs `resolveAsset` in the options of the runtime:
+the runtime loads nothing by itself. A project can also hold code, so [restore
+only projects you trust](/bridge/components/#mount-only-projects-you-trust).
+
+## More about projects
+
+- [ModuleProjectRuntime](/kernel/headless/module-project-runtime/): how to edit a running project, its members and what it owns.
+- [Versioned projects](/kernel/api/module/#versioned-projects): what the JSON may hold, and its limits.
+- [Project runtime](/kernel/api/module/#project-runtime): each edit, and what happens when it fails.
+- [Automation](/kernel/api/module/#the-projects-automation-lent-to-its-modules): how modules read and change the automation of the project.
+- [Restore registrations](/kernel/api/module/#graph-modules-and-restore-registrations): `modulePlugin`, for a module type of your own.
+- [Watchpoints](/kernel/api/module/#watchpoints-and-web-audio-modules): stop at a message with `MessageDebugger`.
+- [Project editor binding](/kernel/api/module/#project-editor-binding): the state an editor draws.
+- [Bridge project factories](/bridge/api/#project-module-factories): the module types of the standard set.
 
 ## API Reference
 

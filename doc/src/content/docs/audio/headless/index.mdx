@@ -3,13 +3,14 @@ title: Audio Headless
 description: UI-free Audio transports, analysis sessions, projections and helpers — the purpose of each /headless entry, the reference page that owns every exported value, and explicit resource and time roles.
 ---
 
-Headless classes are the code-only domain objects behind the elements:
-editors, engines, sessions and projection models imported from
-`@webmusic/audio/<capability>/headless`. They never touch the DOM.
+Headless classes do the work behind the Components: they play, analyze and edit
+audio, and compute what a view draws. They never touch the DOM. Import them from
+`@webmusic/audio/<capability>/headless`; each job of Play also has an address of
+its own.
 
 | Capability | Contents |
 | --- | --- |
-| [Play](#play) | `AudioPlayer`, clip/queue/mix backends, `AudioRecorder` and engines. |
+| [Play](#play) | [Player](#player), [Instrument](#instrument), [Effect](#effect), [Mixer](#mixer), [Recorder](#recorder) and [Buffer](#buffer). |
 | [Analyze](#analyze) | Cached analysis sessions, a main-thread realtime sampler and a streaming transient detector; worker clients use their own entry. |
 | [View](#view) | Timeline/view models, pure projection helpers and the `AudioClipEditor` document owner with its URL loader; renderers use the separate /render entry. |
 
@@ -22,7 +23,9 @@ label. Each owning page states its contract and related public types.
 
 Under [modular composition](/bridge/modular-composition/) (DEC-068) the module
 surfaces are `AudioPlayer.module`, `AudioMixer.module` and `AudioRecorder.module`,
-each lending an audio output port. Engines, analysers, view models and editors
+each lending an audio output port. `MicrophoneInput` and the three
+[buffer modules](/audio/api/play/#shared-buffers-and-buffer-modules) are modules
+themselves. Engines, analysers, view models and editors
 are not modules. A player Element or Bridge's `registerAudioParticipant`
 registers an engine with the Session; every leaf page's Ports and composition
 section states the details.
@@ -37,56 +40,58 @@ are complete. Those require source review. Browser renderers belong to
 
 ## Play
 
-`@webmusic/audio/play/headless` is everything that makes or captures sound
-without drawing any of it: the transports, the buffer, media and stretch engines, the
-recorder, sample voices and effect builders.
+Play's Headless classes play recordings, change and mix their sound, compute
+sound and record it. They draw nothing. The Components that use them are under
+[Components › Play](/audio/element/#play). Loading, decoding and writing WAV are
+[`@webmusic/audio/io`](/audio/api/io/)'s (DEC-172).
 
-No DOM, no styles. Import from `@webmusic/audio/play/headless`; the elements
-that wrap these objects are under
-[Components › Play](/audio/element/#play), and the loaders and decoders
-that produce a clip in the first place are on
-[`@webmusic/audio/io`](/audio/api/io/) (DEC-172).
+Play does several jobs, so each job has an import address of its own. The
+shorter `@webmusic/audio/play/headless` exports everything below, and both
+addresses give the same classes. Score uses
+[the same words](/score/headless/#play) for the same jobs. [Find by
+task](/headless/) goes from what you want to do to the class.
+
+| Job | Import from |
+| --- | --- |
+| [Player](#player) — play recordings | `@webmusic/audio/play/headless/player` |
+| [Instrument](#instrument) — compute sound one sample at a time | `@webmusic/audio/play/headless/instrument` |
+| [Effect](#effect) — change the sound of a player | `@webmusic/audio/play/headless/effect` |
+| [Mixer](#mixer) — play several clips or players together | `@webmusic/audio/play/headless/mixer` |
+| [Recorder](#recorder) — take live sound in | `@webmusic/audio/play/headless/recorder` |
+| [Buffer](#buffer) — share samples by name in one AudioContext | `@webmusic/audio/play/headless/buffer` |
+
+LFOs, envelopes and the modulation matrix are in Kernel, for both families: see
+[`@webmusic/kernel/modulation`](/kernel/api/modulation/).
+`parameterGroupsOf`, `watchParameterGroups` and the type `ParameterGroup`
+belong to no job: import them from the shorter address. See
+[Parameter groups](/audio/api/play/#parameter-groups).
+
+### Player
+
+Play a recording: one clip, several in order, or a region of a buffer.
+Import from `@webmusic/audio/play/headless/player`.
 
 | Export | Kind | Page |
 | --- | --- | --- |
 | `AudioPlayer` · `createAudioPlayer` · `createAudioPlayerFromUrl` | class · factories | [AudioPlayer](/audio/headless/play/audio-player/) |
 | `AudioClipPlayer` · `createAudioClipPlayer` | class · factory | [AudioClipPlayer](/audio/headless/play/audio-clip-player/) |
 | `AudioPlaylist` · `createAudioPlaylist` | class · factory | [AudioPlaylist](/audio/headless/play/audio-playlist/) |
-| `AudioMixer` · `createAudioMixer` | class · factory | [AudioMixer](/audio/headless/play/audio-mixer/) |
-| `AudioRecorder` · `createAudioRecorder` | class · factory | [AudioRecorder](/audio/headless/play/audio-recorder/) |
 | `BufferEngine` · `MediaEngine` | classes | [Engines](/audio/headless/play/engines/) |
-| `AdditiveVoice` · `StringVoice` | classes | [Sample voices](/audio/headless/play/engines/#sample-voices) |
-| `SharedBuffers` · `sharedBuffersFor` · `BufferModule` · `BufferPlayer` · `BufferRecorder` · `MicrophoneInput` · `createBufferPlugins` | class · lookup · classes · project plugins | [Shared buffers and buffer modules](/audio/api/play/#shared-buffers-and-buffer-modules) |
 | `playBufferRegion` | function | [Buffer regions](/audio/api/play/#buffer-regions): a region of a recording at a clock time, for an arrangement |
-| `parameterGroupsOf` · `watchParameterGroups` | functions | [Parameter groups](/audio/api/play/#parameter-groups): the parameters of a module and of each of its inserts, as `<audio-panel>` shows them |
-| `gain` · `panner` · `filter` · `delay` · `reverb` · `compressor` · `limiter` · `tremolo` · `chorus` · `distortion` · `bitcrusher` · `customEffect` · `chainEffects` · `insertEffect` | effect builders — Kernel's eleven effects, as Score's — and graph helpers | [Effects](/audio/headless/play/effects/) |
-
-**Type ownership**
 
 | Exported types | Explanation owner |
 | --- | --- |
 | `AudioPlayerOptions`, `AudioPlayerFromUrlOptions`, `AudioPlayerPreparation`, `AudioPlayerTransport`, `AudioPlayerEvents`, `AudioPlayerSourceDetail` | [AudioPlayer](/audio/headless/play/audio-player/) |
 | `AudioClipPlayerOptions`, `BeatSyncTarget`, `AudioClipPlayerEvents`, `AudioScratchSession`, `PlayerTimeUpdate`, `PlayerEngineKind`, `PlayerLike`, `PlaybackTimingCapabilities`, `PlaybackSchedulingMode` | [AudioClipPlayer](/audio/headless/play/audio-clip-player/) |
 | `AudioPlaylistOptions`, `AudioPlaylistEvents`, `AudioPlaylistEntry`, `AudioPlaylistEntryStatus` | [AudioPlaylist](/audio/headless/play/audio-playlist/) |
-| `AudioMixerOptions`, `AudioMixerEvents`, `MixerMemberInit`, `AudioMixerSnapshot`, `AudioMixerMemberSnapshot` | [AudioMixer](/audio/headless/play/audio-mixer/) |
-| `AudioRecorderOptions`, `AudioRecorderEvents` | [AudioRecorder](/audio/headless/play/audio-recorder/) |
-| `PlaybackEngine`, `BufferEngineOptions`, `MediaEngineOptions`, `MediaPlaybackAdapter`, `MediaPlaybackAdapterFactory` | [Engines and metering](/audio/headless/play/engines/) |
-| `AdditiveVoiceOptions`, `StringVoiceOptions` | [Sample voices](/audio/headless/play/engines/#sample-voices) |
-| `Effect`, `EffectNodes`, `GainOptions`, `FilterOptions`, `DelayOptions`, `CompressorOptions`, `ReverbOptions`, `LimiterOptions`, `TremoloOptions`, `ChorusOptions`, `DistortionOptions`, `BitcrusherOptions` | [Effect](/audio/headless/play/effects/) |
-| `BufferModuleOptions`, `BufferUserOptions` | [Shared buffers and buffer modules](/audio/api/play/#shared-buffers-and-buffer-modules) |
+| `PlaybackEngine`, `BufferEngineOptions`, `MediaEngineOptions`, `MediaPlaybackAdapter`, `MediaPlaybackAdapterFactory` | [Engines](/audio/headless/play/engines/) |
 | `BufferRegionPlay` | [Buffer regions](/audio/api/play/#buffer-regions) |
-| `ParameterGroup` | [Parameter groups](/audio/api/play/#parameter-groups) |
 
-The source barrel is `packages/audio/src/play/headless/index.ts`. Stateful
-transports own commands and lifetimes; lazy effect recipes and PCM helpers do not
-acquire an event emitter or dispose method merely by sharing this entry.
+#### One clip, N at once, N in sequence
 
-### One clip, N at once, N in sequence
+Choose a player by what you have:
 
-The three transports are the three cardinalities, and choosing between them is
-usually the first decision:
-
-| You have | Reach for |
+| You have | Use |
 | --- | --- |
 | one editable sequence | [`AudioPlayer.setDocumentSource`](/audio/headless/play/audio-player/), borrowing its editor |
 | one clip | [`AudioClipPlayer`](/audio/headless/play/audio-clip-player/) |
@@ -95,14 +100,83 @@ usually the first decision:
 
 Contexts can be created or explicitly borrowed. Created mixer/playlist members
 reuse their owner's reference context, but independent players retain their own
-clocks. Borrowed arbitrary PlayerLike objects require compatible time and resource
-contracts; there is no fixed browser context-count promise.
+clocks. A borrowed `PlayerLike` requires a compatible time and resource
+contract; there is no fixed browser context-count promise.
+
+### Instrument
+
+Compute a voice one sample at a time, in a processor or an offline loop.
+Import from `@webmusic/audio/play/headless/instrument`.
+
+| Export | Kind | Page |
+| --- | --- | --- |
+| `AdditiveVoice` · `StringVoice` | classes | [Sample voices](/audio/headless/play/engines/#sample-voices) |
+
+| Exported types | Explanation owner |
+| --- | --- |
+| `AdditiveVoiceOptions`, `StringVoiceOptions` | [Sample voices](/audio/headless/play/engines/#sample-voices) |
+
+### Effect
+
+Describe what changes the sound of a player or a mixer, and connect several
+effects in a chain. Import from `@webmusic/audio/play/headless/effect`.
+
+| Export | Kind | Page |
+| --- | --- | --- |
+| `gain` · `panner` · `filter` · `delay` · `reverb` · `compressor` · `limiter` · `tremolo` · `chorus` · `distortion` · `bitcrusher` | effect builders: Kernel's eleven effects, as Score's | [Effect](/audio/headless/play/effects/) |
+| `customEffect` · `chainEffects` · `insertEffect` | builder · graph helpers | [Effect](/audio/headless/play/effects/) |
+
+| Exported types | Explanation owner |
+| --- | --- |
+| `Effect`, `EffectNodes`, `GainOptions`, `FilterOptions`, `DelayOptions`, `CompressorOptions`, `ReverbOptions`, `LimiterOptions`, `TremoloOptions`, `ChorusOptions`, `DistortionOptions`, `BitcrusherOptions` | [Effect](/audio/headless/play/effects/) |
+
+### Mixer
+
+Play several clips or players together, with volume, mute and solo for each.
+Import from `@webmusic/audio/play/headless/mixer`.
+
+| Export | Kind | Page |
+| --- | --- | --- |
+| `AudioMixer` · `createAudioMixer` | class · factory | [AudioMixer](/audio/headless/play/audio-mixer/) |
+
+| Exported types | Explanation owner |
+| --- | --- |
+| `AudioMixerOptions`, `AudioMixerEvents`, `MixerMemberInit`, `AudioMixerSnapshot`, `AudioMixerMemberSnapshot` | [AudioMixer](/audio/headless/play/audio-mixer/) |
+
+### Recorder
+
+Record a microphone to a clip, or use it as a source in a graph.
+Import from `@webmusic/audio/play/headless/recorder`.
+
+| Export | Kind | Page |
+| --- | --- | --- |
+| `AudioRecorder` · `createAudioRecorder` | class · factory | [AudioRecorder](/audio/headless/play/audio-recorder/) |
+| `MicrophoneInput` | class | [Shared buffers and buffer modules](/audio/api/play/#shared-buffers-and-buffer-modules) |
+
+| Exported types | Explanation owner |
+| --- | --- |
+| `AudioRecorderOptions`, `AudioRecorderEvents` | [AudioRecorder](/audio/headless/play/audio-recorder/) |
+
+### Buffer
+
+Keep samples under a name in one AudioContext, and play or record them there.
+Import from `@webmusic/audio/play/headless/buffer`.
+
+| Export | Kind | Page |
+| --- | --- | --- |
+| `SharedBuffers` · `sharedBuffersFor` | class · lookup | [Shared buffers and buffer modules](/audio/api/play/#shared-buffers-and-buffer-modules) |
+| `BufferModule` · `BufferPlayer` · `BufferRecorder` | classes | [Shared buffers and buffer modules](/audio/api/play/#shared-buffers-and-buffer-modules) |
+| `createBufferPlugins` | project plugins, also for `MicrophoneInput` | [Shared buffers and buffer modules](/audio/api/play/#shared-buffers-and-buffer-modules) |
+
+| Exported types | Explanation owner |
+| --- | --- |
+| `BufferModuleOptions`, `BufferUserOptions`, `BufferPluginOptions` | [Shared buffers and buffer modules](/audio/api/play/#shared-buffers-and-buffer-modules) |
 
 ## Analyze
 
 `@webmusic/audio/analyze/headless` is the **stateful** half of audio analysis.
 The capability root measures a clip once and returns the numbers; these
-objects keep something between calls — a cache of frames that survives an
+classes keep something between calls — a cache of frames that survives an
 edit, a poll loop over a live signal, the history of incoming beats, successive
 attack observations or the ballistics and holds of `<audio-meter>`'s displays.
 
@@ -151,8 +225,7 @@ detector retains preceding FFT/RMS evidence and provides `reset()`, but owns no
 timer or graph. None of those three exposes a generic dispose method; the
 meter controller does, and its display reduction is cleared with `clear()`.
 The meter's controller, display and helpers moved here from View with
-`<audio-meter>` (DEC-167); `@webmusic/audio/view/headless` still exports the
-same values.
+`<audio-meter>` (DEC-167).
 The PCM tempo tracker accepts consecutive blocks. The
 microphone tracker owns its AudioWorklet tap until `stop()` or input failure.
 

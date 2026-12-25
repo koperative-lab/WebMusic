@@ -12,6 +12,8 @@ say what a host upgrading from `0.4.0` has to know.
 
 **Added:**
 
+- Three pages of the documentation: the architecture, a way from a task to a
+  class and its import, and every optional library.
 - A style contract for every part a package draws: its name, the states it can
   be styled in, its tokens and the properties a rule may set. Each Element has
   it as a static `styleContract`.
@@ -63,6 +65,8 @@ say what a host upgrading from `0.4.0` has to know.
 
 **Added:**
 
+- The entries `/port`, `/parameter`, `/modulation` and `/project`, four parts of
+  `/module`, which still exports them.
 - The entries `/drivers` (`bindValue`, `bindPointer`, `bindScroll`,
   `bindOrientation`) and `/react` (`useSessionSnapshot`, `useModulePorts`, with
   React as an optional peer).
@@ -395,6 +399,12 @@ say what a host upgrading from `0.4.0` has to know.
 
 **Added:**
 
+- An import address for each function of the Headless classes of Play:
+  `/play/headless/player`, `/instrument`, `/effect`, `/mixer`, `/modulation`,
+  `/midi` and `/recorder`. `/play/headless` still exports them all.
+- `Sound.tone(instrument, {kind})` plays a Tone.js instrument, or one that a
+  function makes in the player's `AudioContext`. `Sound.from` never fitted the
+  monophonic instruments of Tone.js: their notes did not end.
 - `<score-live>` draws the notes being played as a piano roll or a waterfall,
   over the last `window-seconds`; `createLiveNoteView`, `paintLiveNotes` and
   `liveNotesRange` do it without a tag.
@@ -544,6 +554,9 @@ say what a host upgrading from `0.4.0` has to know.
 
 **Added:**
 
+- An import address for each function of the Headless classes of Play:
+  `/play/headless/player`, `/instrument`, `/effect`, `/mixer`, `/recorder` and
+  `/buffer`. `/play/headless` still exports them all.
 - `timeStretch` and `pitchShift` for a clip; `engine="stretch"`, which plays one
   at another tempo or pitch. `AudioClipPlayer` and `AudioPlayer` have
   `pitchSemitones`, `preservesFormants`, `formantSemitones` and `setTempo`.

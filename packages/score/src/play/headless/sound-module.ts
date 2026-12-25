@@ -32,7 +32,7 @@ export interface SoundModuleOptions {
 const RELEASE_AFTER_ONSET_SECONDS = 0.01;
 
 interface Occurrence {
-  /** What releases this very note; undefined where the Sound releases by pitch, as a SoundFont or a Tone.js instrument does. */
+  /** What releases this very note; undefined where the Sound releases by pitch, as a SoundFont or a Tone.js Sampler does. */
   handle: unknown;
   pitch: number;
   onset: number;

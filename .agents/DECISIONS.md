@@ -13525,3 +13525,100 @@ modules](../doc/src/content/docs/kernel/api/module.mdx).
 
 **Verification.** Kernel, Audio and Score tests load a module that is refused.
 A page with a strict policy is run in Chromium, Firefox and WebKit.
+
+## DEC-232 — Play's Headless classes, and the parts of Kernel's module entry, have an address by function
+
+**Date / status:** 2026-12-25, implemented on the owner's request for review.
+The owner asked that "the second layer, Headless" be well classified in the
+documentation and in the npm import addresses. The names of the groups are the
+implementer's and stand until the owner changes them.
+
+**Problem.** `/play/headless` holds 58 values of Score and 39 of Audio in one
+list: players beside effects, desks, MIDI devices and recorders. Kernel's
+`/module` holds about 240 names, its parameters, modulation, ports and projects
+among them. A reader could not tell from an address, from the inventory or from
+the navigation what a class is for.
+
+**Decision.**
+
+1. An import address of a family reads package, capability, form, function.
+   Play's Headless takes the function, because Play does several jobs. Analyze
+   and View each do one, and keep one Headless address.
+2. Score has `/play/headless/player`, `/instrument`, `/effect`, `/mixer`,
+   `/modulation`, `/midi` and `/recorder`; Audio has `/player`, `/instrument`,
+   `/effect`, `/mixer`, `/recorder` and `/buffer`. One word means the same job in
+   both. A family has no empty group.
+3. A name belongs to one group. `/play/headless` exports every group whole, so
+   both addresses give the same class. `parameterGroupsOf`,
+   `watchParameterGroups` and `ParameterGroup`, which Audio repeats from Kernel,
+   stay on the shorter address alone.
+4. Kernel organizes its entries by concern (DEC-174) and has four more: `/port`,
+   `/parameter`, `/modulation` and `/project`. `/module` exports them whole
+   beside what it keeps.
+5. `doc/shared/headless-groups.ts` is the one list of the groups. The navigation
+   reads it, and `check:docs` compares it with the export maps, the shorter
+   entry, the sections of each inventory and the Import section of each class's
+   page.
+6. The addresses of the documentation's pages stay as they are.
+
+**Alternatives considered.** Merging the API into Headless would undo DEC-172:
+a function that keeps nothing and an object that has to be released are used
+differently. Groups in Analyze and View would add addresses and tell nothing
+new. A Kernel `/offline` or `/headless` entry would name one function, or a
+layer that Kernel does not have. Moving the documentation's pages under the
+groups would break links and give nothing that the navigation does not. Taking
+the shorter address away would break every host for a better name.
+
+**Consequences.** Seventeen entries are new, and no entry and no name is gone.
+A new Headless class of Play has to be given a group, or the check fails. The
+source files stay where they are; a group is a file of exports under
+`headless/groups/`, and no source of the packages imports from one. The longer
+address says what a page uses. It is not a promise of a smaller bundle.
+
+**Owners.** [Architecture](ARCHITECTURE.md#public-entries-and-build-contracts),
+[package policy](../scripts/package-policy.mjs), the [groups'
+check](../scripts/headless-groups-policy.mjs), [How WebMusic is
+built](../doc/src/content/docs/architecture.mdx).
+
+**Verification.** The type checker finds the same names with the same
+declarations in Kernel's root and `/module` and in both `/play/headless` entries
+as before. Tests compare the built entries: each value of a group is the one the
+shorter entry gives, as an ES module and as CommonJS. The architecture check
+holds the groups free of the DOM, and `/port`, `/parameter` and `/modulation`
+away from the project runtime.
+
+## DEC-233 — Tone.js instruments enter through `Sound.tone`, and optional libraries have one page
+
+**Date / status:** 2026-12-25, implemented on the owner's request for review.
+
+**Problem.** The documentation said that a Tone.js instrument fits `Sound.from`.
+It does not: `Sound.from` calls `triggerRelease(note, time)`, while a
+monophonic Tone instrument takes the time first, so a note's name arrived as a
+time and the note did not end. The libraries a host may install were each named
+where they are used, and nowhere together.
+
+**Decision.** `Sound.tone(instrumentOrFactory, {kind, gain, ready})` plays a
+Tone.js instrument. The host says its `kind`, `monophonic`, `polyphonic` or
+`sampler`, because each has calls of its own. A factory gets the player's
+`AudioContext`, and the player disposes what it returns; an instrument passed
+ready-made stays the host's. Score never imports Tone.js; it stays an
+optional peer, whose range says which versions fit. `Sound.from` keeps its contract for any object with the simple
+shape. Tone's Transport is not used: the Session keeps the time (DEC-068).
+
+The documentation has one page of every optional library, with what it is for,
+how it is chosen, what happens without it and its licence.
+
+**Alternatives considered.** Reading the kind from the instrument depends on
+fields that Tone does not document. Changing the call of `Sound.from` would
+break adapters written for it. An entry of its own for Tone.js would hold one
+function that imports nothing of it.
+
+**Consequences.** Tone's `NoiseSynth` has no pitch and is refused. An instrument
+whose DSP is a worklet has to give `ready`. An instrument of another context is
+refused, which a page meets when it makes one before it has the player's.
+
+**Owners.** [Sound](../doc/src/content/docs/score/headless/play/sound.mdx),
+[Optional libraries](../doc/src/content/docs/optional-libraries.mdx).
+
+**Verification.** Score's `sound-tone` suite drives the classes of Tone.js 15.
+Sound in a browser belongs to the manual acceptance.
