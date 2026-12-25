@@ -120,6 +120,9 @@ class Tooltips {
   private readonly descriptionNode: HTMLElement;
   private readonly style: HTMLStyleElement;
   private readonly lifetime = new AbortController();
+  /** The shadow trees the focus is in, which alone hear it move inside them, and what stops listening there. */
+  private readonly trees = new Map<ShadowRoot, AbortController>();
+  private readonly told = new WeakSet<Event>();
   private shown?: Shown;
   /** Pressed: no box for it until the pointer leaves it. */
   private quiet?: HTMLElement;
@@ -153,7 +156,8 @@ class Tooltips {
     listen(document, 'pointerout', (event) => { if (!(event as PointerEvent).relatedTarget) this.leave(); });
     listen(document, 'pointerdown', () => { if (this.shown) { this.quiet = this.shown.element; this.hide(); } });
     listen(document, 'focusin', (event) => this.focus(event));
-    listen(document, 'focusout', () => { if (this.shown && !this.shown.byPointer) this.hide(); });
+    // The document hears that the focus leaves the outermost tree, and with it all those inside.
+    listen(document, 'focusout', () => { this.blur(); this.leaveTrees(); });
     listen(document, 'keydown', (event) => { if ((event as KeyboardEvent).key === 'Escape') this.hide(); });
     listen(document, 'scroll', () => { if (this.shown?.byPointer) this.hide(); });
     const view = document.defaultView;
@@ -193,16 +197,39 @@ class Tooltips {
     if (this.shown?.byPointer) this.hide();
   }
 
-  private focus(event: Event): void {
+  private readonly blur = (): void => { if (this.shown && !this.shown.byPointer) this.hide(); };
+
+  /** Listen in the shadow trees on the way to the focus: the document is not told of a move from one control to the next in them. */
+  private enterTrees(path: readonly EventTarget[]): void {
+    for (const node of path) {
+      const root = node as ShadowRoot;
+      if (root.nodeType !== 11 || !root.host || this.trees.has(root)) continue;
+      const left = new AbortController(), options = {capture: true, passive: true, signal: left.signal};
+      root.addEventListener('focusin', (event) => this.focus(event), options);
+      root.addEventListener('focusout', this.blur, options);
+      this.trees.set(root, left);
+    }
+  }
+
+  private leaveTrees(): void {
+    for (const left of this.trees.values()) left.abort();
+    this.trees.clear();
+  }
+
+  private readonly focus = (event: Event): void => {
+    // Every tree on the way tells of the same move.
+    if (this.told.has(event)) return;
+    this.told.add(event);
     const path = event.composedPath();
+    this.enterTrees(path);
     const target = path.find(isHtml);
     let visible: boolean;
     try { visible = !!target?.matches(':focus-visible'); } catch { visible = false; }
     if (!visible) return;
     const found = this.resolve(path);
     if (found && found.element === target) this.show(found.element, found.content, false);
-    else if (this.shown && !this.shown.byPointer) this.hide();
-  }
+    else this.blur();
+  };
 
   private show(element: HTMLElement, content: TooltipContent, byPointer: boolean): void {
     this.hide();
@@ -308,6 +335,7 @@ class Tooltips {
   destroy(): void {
     this.hide();
     this.lifetime.abort();
+    this.leaveTrees();
     this.box.remove();
     this.style.remove();
     delete this.document.documentElement.dataset.wmHelp;

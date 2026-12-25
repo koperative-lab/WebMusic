@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {mountTooltips, tooltipContent, type TooltipHandle} from '../src/controls';
 
 let handles: TooltipHandle[] = [];
@@ -135,6 +135,30 @@ describe('mountTooltips', () => {
     shadow.append(button);
     hover(button);
     expect(shownName()).toBe('Record');
+  });
+
+  it('follows the keyboard from control to control inside a shadow tree and the trees in it', () => {
+    // A page of the tests has no keyboard: every focus is one of the keyboard's.
+    const matches = Element.prototype.matches;
+    const spy = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) { return selector === ':focus-visible' ? this.getRootNode() instanceof ShadowRoot || this === document.activeElement : matches.call(this, selector); });
+    mount();
+    const tree = (into: ParentNode & Node) => into.appendChild(document.createElement('div')).attachShadow({mode: 'open'});
+    const outer = tree(document.body), first = iconButton('First'), second = iconButton('Second');
+    outer.append(first, second);
+    const inner = tree(outer), third = iconButton('Third'), fourth = iconButton('Fourth'), words = document.createElement('button');
+    words.textContent = 'Words';
+    inner.append(third, fourth, words);
+    const outside = iconButton('Outside');
+    const seen: (string | null | undefined)[] = [];
+    for (const button of [first, second, third, fourth, words, third, first, outside, second]) { button.focus(); seen.push(shownName()); }
+    expect(seen).toEqual(['First', 'Second', 'Third', 'Fourth', undefined, 'Third', 'First', 'Outside', 'Second']);
+    second.blur();
+    expect(shownName()).toBeUndefined();
+    first.focus();
+    handles.pop()!.dispose();
+    second.focus();
+    expect(box()).toBeNull();
+    spy.mockRestore();
   });
 
   it('hides on press until the pointer leaves the control, and ignores touch', () => {
