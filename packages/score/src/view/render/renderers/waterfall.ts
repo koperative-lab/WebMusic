@@ -11,6 +11,7 @@ import {
   hideScrollbar,
   makeClipped,
   makeScrollable,
+  readLeftToRight,
   scheduleFrame,
   setExplicitSize,
   type RectPosition,
@@ -316,6 +317,7 @@ export class WaterfallSVGVisualizer extends BaseSVGVisualizer {
     this.parentElement = document.createElement('div');
     this.parentElement.classList.add('waterfall-notes-container');
     this.parentElement.dataset.direction = this.direction;
+    readLeftToRight(container);
     this.parentElement.style.boxSizing = 'border-box';
     this.parentElement.style.overflowX = this.horizontal ? 'auto' : 'hidden';
     this.parentElement.style.overflowY = this.horizontal ? 'hidden' : 'auto';

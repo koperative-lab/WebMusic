@@ -84,19 +84,21 @@ interface RoleSpec {
   readonly property: string;
   readonly via: readonly string[];
   readonly fallback: string;
+  /** The system colour the role takes in forced colours. */
+  readonly forced: string;
   /** The light default, used where the DOM resolves no colour. */
   readonly rgb: DisplayRGB;
 }
 
 const ROLES: Readonly<Record<DisplayRole, RoleSpec>> = {
-  foreground: {token: (tag) => `--wm-${tag}-foreground`, property: 'color', via: ['--wm-foreground'], fallback: 'light-dark(#111,#eee)', rgb: [17, 17, 17]},
-  muted: {token: (tag) => `--wm-${tag}-muted`, property: 'caret-color', via: ['--wm-foreground-muted'], fallback: 'light-dark(#777,#aaa)', rgb: [119, 119, 119]},
-  line: {token: (tag) => `--wm-${tag}-line`, property: 'border-top-color', via: ['--wm-border'], fallback: 'light-dark(#d8d8d8,#333)', rgb: [216, 216, 216]},
-  active: {token: (tag) => `--wm-${tag}-active`, property: 'column-rule-color', via: ['--wm-accent', '--wm-foreground'], fallback: 'light-dark(#111,#eee)', rgb: [17, 17, 17]},
-  raised: {token: (tag) => `--wm-${tag}-raised`, property: 'text-decoration-color', via: ['--wm-surface-muted'], fallback: 'light-dark(#f3f3f3,#1c1c1c)', rgb: [243, 243, 243]},
-  playhead: {token: (tag) => `--wm-${tag}-playhead`, property: 'outline-color', via: ['--wm-playhead'], fallback: '#c0392b', rgb: [192, 57, 43]},
-  warning: {token: (tag) => `--wm-${tag}-warning`, property: 'border-bottom-color', via: ['--wm-warning'], fallback: '#dea028', rgb: [222, 160, 40]},
-  danger: {token: (tag) => `--wm-${tag}-danger`, property: 'border-left-color', via: ['--wm-danger'], fallback: '#e0445b', rgb: [224, 68, 91]},
+  foreground: {token: (tag) => `--wm-${tag}-foreground`, property: 'color', via: ['--wm-foreground'], fallback: 'light-dark(#111,#eee)', forced: 'CanvasText', rgb: [17, 17, 17]},
+  muted: {token: (tag) => `--wm-${tag}-muted`, property: 'caret-color', via: ['--wm-foreground-muted'], fallback: 'light-dark(#777,#aaa)', forced: 'CanvasText', rgb: [119, 119, 119]},
+  line: {token: (tag) => `--wm-${tag}-line`, property: 'border-top-color', via: ['--wm-border'], fallback: 'light-dark(#d8d8d8,#333)', forced: 'GrayText', rgb: [216, 216, 216]},
+  active: {token: (tag) => `--wm-${tag}-active`, property: 'column-rule-color', via: ['--wm-accent', '--wm-foreground'], fallback: 'light-dark(#111,#eee)', forced: 'Highlight', rgb: [17, 17, 17]},
+  raised: {token: (tag) => `--wm-${tag}-raised`, property: 'text-decoration-color', via: ['--wm-surface-muted'], fallback: 'light-dark(#f3f3f3,#1c1c1c)', forced: 'ButtonFace', rgb: [243, 243, 243]},
+  playhead: {token: (tag) => `--wm-${tag}-playhead`, property: 'outline-color', via: ['--wm-playhead'], fallback: '#c0392b', forced: 'Highlight', rgb: [192, 57, 43]},
+  warning: {token: (tag) => `--wm-${tag}-warning`, property: 'border-bottom-color', via: ['--wm-warning'], fallback: '#dea028', forced: 'CanvasText', rgb: [222, 160, 40]},
+  danger: {token: (tag) => `--wm-${tag}-danger`, property: 'border-left-color', via: ['--wm-danger'], fallback: '#e0445b', forced: 'CanvasText', rgb: [224, 68, 91]},
 };
 
 /** The frame's own tokens after the tag's, and the value in effect when none is set. */
@@ -128,7 +130,8 @@ export function displayFrameStyle(options: DisplayFrameOptions): string {
   };
   return ':host{display:block;box-sizing:border-box;max-width:100%;min-width:0}' +
     ':host([hidden]){display:none}' +
-    ':where(.frame){box-sizing:border-box;position:relative;width:100%;min-width:0;overflow:hidden;' +
+    // A display reads from left to right on every page: a canvas takes its text's direction from here, and with the other one writes a sharp before its letter.
+    ':where(.frame){direction:ltr;box-sizing:border-box;position:relative;width:100%;min-width:0;overflow:hidden;' +
     'aspect-ratio:var(--wui-display-aspect,3);' +
     // The stage fills the one cell. In a block, Safari takes its height of 100% from the aspect ratio alone, past the cap and the padding.
     'display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);' +
@@ -151,7 +154,11 @@ export function displayFrameStyle(options: DisplayFrameOptions): string {
     // advance differ by a fraction of a line.
     'font-family:var(--wm-font-mono,ui-monospace,monospace);font-size:100px;line-height:normal;white-space:nowrap}' +
     ':where(.palette)::before,:where(.palette)::after{content:"Hamburgefonstiv 0123456789"}' +
-    ':where(.palette)::after{font-family:var(--wm-font-family,system-ui,sans-serif)}';
+    ':where(.palette)::after{font-family:var(--wm-font-family,system-ui,sans-serif)}' +
+    // Forced colours give some of the probe's properties the colour of the text and leave others as they are, and not the
+    // same ones in every browser. The canvas is drawn in the system's pairs instead.
+    '@media (forced-colors:active){:where(.palette){forced-color-adjust:none;background-color:Canvas;' +
+    DISPLAY_ROLES.map((role) => `${ROLES[role].property}:${ROLES[role].forced};`).join('') + '}}';
 }
 
 /** What a display frame's style contract adds to the tag's own parts, states and attributes. */

@@ -28,7 +28,7 @@ export const colorWatch = (...properties: readonly string[]): string => `transit
 /**
  * Run `changed` whenever a colour of `element` does that its rule names with
  * {@link colorWatch}, whatever changed it: a token, a style sheet, or the
- * system's light and dark. A canvas keeps the colours it was drawn with, so
+ * system's light and dark or forced colours. A canvas keeps the colours it was drawn with, so
  * one that reads them from an element is drawn again then: once for all that
  * change together, in the frame that shows them. Returns the release. Call it
  * when the element leaves the page: the page tells of the system's scheme, and
@@ -46,11 +46,11 @@ export function onColorChange(element: Element, changed: () => void): () => void
   };
   element.addEventListener('transitionrun', heard);
   // Firefox starts no transition where a script has asked for a style since the system changed.
-  const scheme = view?.matchMedia?.('(prefers-color-scheme: dark)');
-  scheme?.addEventListener?.('change', heard);
+  const system = ['(prefers-color-scheme: dark)', '(forced-colors: active)'].map((query) => view?.matchMedia?.(query));
+  for (const query of system) query?.addEventListener?.('change', heard);
   return () => {
     element.removeEventListener('transitionrun', heard);
-    scheme?.removeEventListener?.('change', heard);
+    for (const query of system) query?.removeEventListener?.('change', heard);
     if (asked) view?.cancelAnimationFrame?.(frame);
     asked = false;
   };

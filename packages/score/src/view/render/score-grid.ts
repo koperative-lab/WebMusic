@@ -133,8 +133,9 @@ const GRID_STYLE = `
   display: flex; flex-wrap: nowrap; align-items: stretch; min-width: 0; height: var(--sg-control);
   overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; border-bottom: var(--wm-line-width, 1px) solid var(--sg-line);
 }
+/* Time runs from left to right on every page, and a scroll is counted from the left. */
 :where([data-score-grid] [part~="viewport"]) {
-  overflow: auto; max-height: var(--wm-score-grid-max-height, 32rem); min-width: 0; flex: 1 1 auto; scrollbar-width: none;
+  direction: ltr; overflow: auto; max-height: var(--wm-score-grid-max-height, 32rem); min-width: 0; flex: 1 1 auto; scrollbar-width: none;
 }
 /* In a host of fixed height the grid is as tall as the host, so its toolbar stays in place and the viewport scrolls under the sticky ruler. */
 :where([height] > [data-score-grid]) { box-sizing: border-box; height: 100%; }

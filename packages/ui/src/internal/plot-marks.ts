@@ -69,6 +69,8 @@ export function stylePlayhead(element: HTMLElement, color: string, halo?: string
     marginLeft: `${-(PLOT_HEAD - 1) / 2}px`,
     background: `${paint} 50% 0 / 1px 100% no-repeat, ${paint} 50% 0 / ${PLOT_HEAD}px ${PLOT_HEAD}px no-repeat${round}`,
     pointerEvents: 'none',
+    // Forced colours would take the ground away, and with it the whole mark.
+    forcedColorAdjust: 'none',
   });
 }
 

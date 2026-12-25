@@ -111,6 +111,14 @@ on either ground, such as a playhead's red, is one value. The shared roles
 are also data: [`THEME_TOKENS`](/uikit/api/#shared-exports) lists each with
 its kind and fallback, for a theme editor or an inspector.
 
+In the system's forced colours (Windows contrast themes) no token has a say: what is chosen and how
+far a value runs take `Highlight`, marks and handles `CanvasText`, and a display's canvas is drawn
+in the same colours. A skin of your own needs a `@media (forced-colors: active)` rule for each ground
+that carries a meaning.
+
+On a page with `dir="rtl"`, toolbars, tabs and lists follow the page. What runs in time or in pitch, such as
+a keyboard, a staff, a multislider, a plot or a timeline, stays from left to right.
+
 ## Control geometry
 
 Shared control tokens establish the default size and radius of the controls that

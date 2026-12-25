@@ -190,8 +190,9 @@ const SHEET_STYLE = `
   display: flex; align-items: center; flex: 0 1 auto; min-width: 0; padding: 0 .5rem; overflow: hidden; white-space: nowrap;
   text-overflow: ellipsis; color: var(--ss-muted); font: .6875rem/1 var(--ss-mono); text-transform: uppercase; letter-spacing: .06em;
 }
+/* A line of music runs from left to right on every page, and a scroll is counted from the left. */
 :where([data-score-sheet] [part~="viewport"]) {
-  position: relative; flex: 1 1 auto; min-width: 0; overflow: auto; scrollbar-width: none;
+  position: relative; direction: ltr; flex: 1 1 auto; min-width: 0; overflow: auto; scrollbar-width: none;
   max-height: var(--wm-score-sheet-max-height, 40rem); background: var(--ss-desk); outline: none;
 }
 :where([data-score-sheet][data-layout="flow"] [part~="viewport"]) { background: var(--ss-paper); }

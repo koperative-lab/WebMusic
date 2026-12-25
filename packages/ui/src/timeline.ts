@@ -382,11 +382,10 @@ ${componentSurfaceCss('timeline', {padding: '0'})}
     outline-offset: -2px;
   }
 
-  .wui-timeline__region,
-  .wui-timeline__selection,
-  .wui-timeline__loop,
-  .wui-timeline__playhead {
-    forced-color-adjust: auto;
+  /* A playhead is all ground, which forced colours take away unless it is a colour of the system. */
+  .wui-timeline__playhead,
+  .wui-timeline__playhead::before {
+    background: Highlight;
   }
 }
 `);

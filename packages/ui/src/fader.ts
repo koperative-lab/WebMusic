@@ -187,6 +187,12 @@ export const faderStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 :where(.wui-fader[data-skinned='true'])::before { content: none; }
 :where(.wui-fader[data-skin-size='true']) { width: var(--wm-fader-width, var(--wui-skin-width)); height: var(--wm-fader-height, var(--wui-skin-height)); }
 :where(.wui-fader--horizontal[data-skin-size='true']) { width: var(--wm-fader-length, var(--wui-skin-width)); height: var(--wm-fader-thickness, var(--wui-skin-height)); }
+/* Forced colours take away every ground an author gives, and the whole fader is drawn with them. */
+@media (forced-colors: active) {
+  :where(.wui-fader)::before { background: GrayText; }
+  :where(.wui-fader__fill) { background: Highlight; }
+  :where(.wui-fader__thumb, .wui-fader__modulation, .wui-fader__modulated) { background: CanvasText; }
+}
 `);
 
 /**

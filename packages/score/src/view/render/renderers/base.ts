@@ -107,6 +107,15 @@ export function hideScrollbar(element: HTMLElement): void {
   scope.append(style);
 }
 
+/**
+ * Have an element read from left to right on every page. Time and pitch run
+ * that way in a score, a renderer counts a scroll from the left, and a page
+ * written from right to left would open each view at the end of the piece.
+ */
+export function readLeftToRight(element: HTMLElement): void {
+  element.style.setProperty('direction', 'ltr');
+}
+
 export function makeScrollable(element: HTMLElement, axis: 'x' | 'y' | 'both' = 'both'): void {
   if (axis === 'x' || axis === 'both') {
     element.style.setProperty('overflow-x', 'auto', 'important');
@@ -160,6 +169,7 @@ export function ensureScrollViewport<T extends HTMLElement | SVGElement>(
     created = true;
   }
 
+  readLeftToRight(viewport);
   viewport.style.setProperty('display', 'block');
   viewport.style.setProperty('width', '100%');
   viewport.style.setProperty('max-width', '100%');

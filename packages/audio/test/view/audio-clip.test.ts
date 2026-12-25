@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {declaredStyle} from '../../../../test/declared-style';
+import {resolvedStyle} from '../../../../test/style-contract';
 import {createAudioClip, readAudioSequenceRange, type AudioDocumentPlaybackBinding} from '../../src/core';
 import {createAudioClipEditor, type AudioClipEditor} from '../../src/view/headless';
 import {createAudioViewEditing, type AudioViewEditing} from '../../src/view/headless/audio-editing';
@@ -46,6 +47,14 @@ function pcm(editor: AudioClipEditor): Float32Array {
 }
 
 describe('mountAudioClip', () => {
+  it('runs from left to right on every page, under a toolbar that follows the page', () => {
+    document.body.style.direction = 'rtl';
+    const {host} = mount();
+    expect(resolvedStyle(viewport(host), 'direction')).toBe('ltr');
+    expect(resolvedStyle(host.querySelector('[part~="toolbar"]')!, 'direction')).toBe('rtl');
+    document.body.style.direction = '';
+  });
+
   it('draws a decoded clip read-only without toolbar or focus entry, and releases it', () => {
     const host = document.createElement('div'); document.body.append(host);
     const handle = mountAudioClip(host, {clip: clip()}, {pixelsPerSecond: 1000});

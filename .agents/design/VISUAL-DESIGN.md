@@ -337,6 +337,15 @@ strip; a family of read-outs follows Arabesque No. 1 on a visual clock.
   `onPixelRatioChange`. An Element listens while it is connected and lets go
   when it leaves: the page keeps what listens to the system's scheme or its
   pixel ratio, with the player and the audio behind it.
+- Forced colours replace every ground an author gives, and take a gradient
+  away. A ground that says something — a cell that is on, how far a bar runs,
+  a handle, a playhead — is written again under `@media (forced-colors: active)`
+  in the system's colours: `Highlight` with `HighlightText` for what is chosen,
+  and `Highlight`, `CanvasText` or `GrayText` for a mark.
+- What runs in time or in pitch runs from left to right on every page: the
+  surface that draws or scrolls it says `direction: ltr`, since a scroll is
+  counted from the left and a canvas writes its text the way of the page.
+  Toolbars, lists and tabs follow the page.
 - A presenter's own stylesheet, or a scoped one injected by a renderer, keeps
   rules at zero specificity with `:where()` so application CSS wins. In the
   UI Kit a stylesheet is written with ordinary selectors and passed through
@@ -366,6 +375,8 @@ inversion.
 - [ ] Toolbars are one icon row with names in `aria-label` and `title`; on the
       site each name shows at once in the ink tooltip.
 - [ ] Pressed and selected states invert ink; focus outlines are visible.
+- [ ] In forced colours every state, value and playhead can still be seen, and on a
+      page with `dir="rtl"` music and sound still run from left to right.
 - [ ] Adjustments open as an in-component card over a scrim, with modal focus.
 - [ ] All of the component shows at its natural size and in a small box:
       nothing scrolls outside a declared scrolling surface, nothing is cut

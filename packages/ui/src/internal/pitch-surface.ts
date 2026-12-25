@@ -177,6 +177,8 @@ export const pitchDensity: Record<HarmonyDensity, Declarations> = {
 const pitchViewport: Declarations = {
   ...componentSurfaceDeclarations('pitch', {padding: '0', background: 'var(--wm-surface, transparent)'}),
   display: 'block', 'min-width': '0', 'max-width': '100%',
+  // Pitch and time run from left to right on every page, and a scroll is counted from the left.
+  direction: 'ltr',
   position: 'relative', 'overflow-x': 'auto', 'overscroll-behavior-x': 'contain',
   // Visual design → Scrolling surfaces: scrollable, without a visible bar.
   'scrollbar-width': 'none',
@@ -420,6 +422,20 @@ export const pitchStyle = /* @__PURE__ */ zeroSpecificity([
   harmonyRule('.wui-pitch-fretboard__dot[data-phase="release"]', {opacity: '0'}),
   // The viewport records carry `scrollbar-width`; WebKit needs its pseudo-element.
   hiddenScrollbarCss(PITCH_ROOTS.join(', ')).trimEnd(),
+
+  // Forced colours take away every ground an author gives: the black keys and what sounds are drawn with colours of the system.
+  [
+    '@media (forced-colors: active) {',
+    indent(harmonyRule(`${KEY}--black`, {'forced-color-adjust': 'none', 'background-color': 'CanvasText', 'border-color': 'CanvasText'})),
+    indent(harmonyRule(`${KEY}--black > .wui-pitch-keyboard__mark, ${KEY}--black > .wui-pitch-keyboard__label`, {color: 'Canvas'})),
+    indent(harmonyRule(`${KEY}[data-active="true"], ${KEY}[data-held="true"]`, {
+      'forced-color-adjust': 'none', opacity: '1', 'background-color': 'Highlight', 'background-image': 'none', 'border-color': 'CanvasText',
+    })),
+    indent(harmonyRule(['mark', 'label'].flatMap((part) => ['active', 'held'].map((state) => `${KEY}[data-${state}="true"] > .wui-pitch-keyboard__${part}`)).join(', '), {color: 'HighlightText'})),
+    indent(harmonyRule(`.wui-pitch-keyboard:focus-visible ${KEY}--black[data-focus="true"]`, {'outline-color': 'Canvas'})),
+    indent(harmonyRule(['active', 'held'].map((state) => `.wui-pitch-keyboard:focus-visible ${KEY}[data-${state}="true"][data-focus="true"]`).join(', '), {'outline-color': 'HighlightText'})),
+    '}',
+  ].join('\n'),
 
   // The escape a `cssText` string cannot carry, and the reason it is here as
   // well as in `resolveMotion`: a page whose shell never declared `data-motion`

@@ -45,7 +45,7 @@ describe('createFader', () => {
     expect(faderStyle).toContain(':where(.wui-fader__fill) { position: absolute;');
     expect(faderStyle).toContain('border: var(--wm-line-width, 1px) solid var(--wm-fader-track-border, transparent);');
     expect(faderStyle).not.toMatch(/border:[^;]*#111/);
-    const selectors = faderStyle.replace(/\{[^}]*\}/g, '\n').split('\n').map((line) => line.trim()).filter(Boolean);
+    const selectors = faderStyle.replace(/@media [^{]*\{ | \}$/gm, '').replace(/\{[^}]*\}/g, '\n').split('\n').map((line) => line.trim()).filter(Boolean);
     expect(selectors.every((selector) => selector.startsWith(':where('))).toBe(true);
 
     fader.destroy();
