@@ -569,6 +569,44 @@ describe('single-value controls', () => {
     expect(handle.element.isConnected).toBe(false);
   });
 
+  it('list brings its current row into view once it has a size, wherever it stands on the page, and leaves a scrolled one alone', () => {
+    const observed: {tell(): void; stopped: boolean}[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      private readonly seen: {tell(): void; stopped: boolean};
+      constructor(tell: () => void) { this.seen = {tell, stopped: false}; observed.push(this.seen); }
+      observe() {}
+      disconnect() { this.seen.stopped = true; }
+    });
+    let index = 9, height = 0;
+    const handle = mountList(host(), {snapshot: () => ({items: Array.from({length: 10}, (_, row) => `Row ${row}`), index}), select: () => undefined});
+    const list = handle.element;
+    Object.defineProperty(list, 'clientHeight', {get: () => height});
+    // Rows of 32 px in a list 200 px down the page, which is what they are placed in.
+    list.querySelectorAll('[role="option"]').forEach((row, at) => Object.defineProperties(row, {offsetTop: {value: 200 + at * 32}, offsetHeight: {value: 32}}));
+    handle.update();
+    expect([list.scrollTop, observed.length]).toEqual([0, 1]);
+    height = 96;
+    observed[0]!.tell();
+    expect([list.scrollTop, observed[0]!.stopped]).toEqual([224, true]);
+    list.scrollTop = 10;
+    observed[0]!.tell();
+    handle.update();
+    expect(list.scrollTop).toBe(10);
+    index = 0;
+    handle.update();
+    expect(list.scrollTop).toBe(0);
+    index = 4;
+    handle.update();
+    expect([list.scrollTop, observed.length]).toEqual([64, 1]);
+    // One that goes before it ever had a size stops waiting.
+    height = 0;
+    index = 9;
+    handle.update();
+    handle.destroy();
+    expect(observed.map(({stopped}) => stopped)).toEqual([true, true]);
+    vi.unstubAllGlobals();
+  });
+
   it('list rows can be numbered, carry a detail and a mark, and leave choosing to a press (DEC-118)', () => {
     const state = store<{items: ({label: string; detail?: string; mark?: 'loading' | 'error'})[]; index: number}>({
       items: [{label: 'Intro', detail: '1:00'}, {label: 'Verse', mark: 'loading'}, {label: 'Coda', mark: 'error'}], index: 0,

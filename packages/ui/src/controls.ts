@@ -1476,6 +1476,9 @@ export function mountList(host: HTMLElement | ShadowRoot, binding: ListBinding, 
     let rows: ListRow[] = [];
     let shown = '';
     let current = -2;
+    /** The current row is still to be brought into view: a list without a size, as in a host that is hidden, has none. */
+    let unseen = false;
+    let sized: ResizeObserver | undefined;
     /** The row the keyboard is on, when it is not the current one. */
     let focus = -1;
     const choose = (index: number) => command(report, () => binding.select(index));
@@ -1490,6 +1493,23 @@ export function mountList(host: HTMLElement | ShadowRoot, binding: ListBinding, 
       rows.forEach(({row}, index) => {
         row.tabIndex = index === active || (active < 0 && index === 0) ? 0 : -1;
       });
+    };
+    const reveal = () => {
+      if (root.clientHeight <= 0) {
+        const Observer = document.defaultView?.ResizeObserver;
+        if (Observer && !sized) { sized = new Observer(() => { if (unseen) reveal(); }); sized.observe(root); }
+        return;
+      }
+      // Once: a list that a hand has scrolled since stays where it is.
+      unseen = false;
+      sized?.disconnect();
+      sized = undefined;
+      const row = rows[current]?.row;
+      if (!row) return;
+      // From the first row: a row's own place counts from whatever is positioned round the list.
+      const top = row.offsetTop - rows[0]!.row.offsetTop, bottom = top + row.offsetHeight;
+      if (top < root.scrollTop) root.scrollTop = top;
+      else if (bottom > root.scrollTop + root.clientHeight) root.scrollTop = bottom - root.clientHeight;
     };
     const paint = () => {
       const state = binding.snapshot();
@@ -1567,12 +1587,9 @@ export function mountList(host: HTMLElement | ShadowRoot, binding: ListBinding, 
       // Keep a newly current row in view, inside the list only: never scroll the page.
       if (state.index !== current) {
         current = state.index;
-        const row = rows[state.index]?.row;
-        if (row && root.clientHeight > 0) {
-          if (row.offsetTop < root.scrollTop) root.scrollTop = row.offsetTop;
-          else if (row.offsetTop + row.offsetHeight > root.scrollTop + root.clientHeight) root.scrollTop = row.offsetTop + row.offsetHeight - root.clientHeight;
-        }
+        unseen = true;
       }
+      if (unseen) reveal();
     };
     // Leaving the list hands its tab stop back to the current row.
     const leave = (event: Event) => {
@@ -1582,7 +1599,7 @@ export function mountList(host: HTMLElement | ShadowRoot, binding: ListBinding, 
       try { roving(binding.snapshot()); } catch (error) { report(error); }
     };
     root.addEventListener('focusout', leave);
-    return {paint, destroy: () => root.removeEventListener('focusout', leave)};
+    return {paint, destroy: () => { root.removeEventListener('focusout', leave); sized?.disconnect(); }};
   });
 }
 

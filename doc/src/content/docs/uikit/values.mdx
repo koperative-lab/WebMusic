@@ -133,7 +133,8 @@ has no `setDepth`, or that is disabled, is not turned.
 each, the current one inverted. It is a declared scrolling surface: past
 `--wm-list-height`, or past its host's height when mounted with `fill`, the
 rows scroll with no bar, and a newly current row is scrolled into view inside
-the list, never the page. A Kernel `Choice` or `ParameterControl` whose
+the list, never the page. A list mounted where it has no size, such as in a
+closed card, brings its current row into view once it has one. A Kernel `Choice` or `ParameterControl` whose
 `control` is `list` is drawn with it in a component.
 
 A row can say more than its text (DEC-118). An item may be a `ListItem`,
