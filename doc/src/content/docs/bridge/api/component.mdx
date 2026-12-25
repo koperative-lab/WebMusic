@@ -102,7 +102,8 @@ and a `mode` setting applies again once a source is cabled.
 `track` hands them that track's Element through `player`: the playlist's queue
 becomes the track's transport and one participant of the graph's Session, and
 a take is auditioned through the track. Without a cord they are linked to no
-player and wait. The playlist's entries are its box's asset roles `entry1`,
+player and wait: `take` records, exports and writes its buffer, and its play
+button stays disabled. The playlist's entries are its box's asset roles `entry1`,
 `entry2`, …, loaded as clips and named by their files, and its queue plays
 into its own `output`. A buffer name is used as the component's manifest says:
 `clip` edits the buffer, `wave` shows it read-only, and `take` writes each
