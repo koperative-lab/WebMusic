@@ -134,8 +134,9 @@ project context; an editor that shows one voice keeps the others in step
 A Web Audio connection already carries several channels. `multichannelPlugin(inner)`
 registers `mc.<id>` (for `webmusic.effect`, `webmusic.mc.effect`):
 `config.channels` instances of `inner`, each given `config.config`, between a
-channel splitter and merger. The first instance's parameters are the module's;
-setting one sets it on every channel. `mc.pack` (N single-channel inlets → one
+channel splitter and merger. The first instance's parameters are the module's:
+its one bus drives the native parameters of every instance, so a value, an
+automation and a modulation reach each channel alike. `mc.pack` (N single-channel inlets → one
 N-channel outlet) and `mc.unpack` (the reverse) never follow the default route.
 At most 32 channels.
 

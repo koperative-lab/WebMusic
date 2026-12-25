@@ -28,7 +28,8 @@ function channelCount(value: unknown): number {
  * Wrap an audio plugin with one `input` and one `output` as `mc.<id>`: the
  * record's `config.channels` instances, each given `config.config`, process
  * one channel each between a splitter and a merger. The first instance's
- * parameters are the module's; setting one sets it on every channel.
+ * parameters are the module's: a value, an automation and a modulation of one
+ * reach every channel.
  */
 export function multichannelPlugin(inner: ProjectPluginFactory, id = `${inner.id.replace(/^(.*\.)?/, '$1mc.')}`): ProjectPluginFactory {
   return Object.freeze({
@@ -76,8 +77,10 @@ export function multichannelPlugin(inner: ProjectPluginFactory, id = `${inner.id
             const input = instance.getInput?.('input');
             if (input) { splitter.connect(input, channel, 0); leases.push(createConnectionLease(() => { try { splitter.disconnect(input); } catch { /* Gone. */ } })); }
           });
-          // One parameter, every channel.
+          // One parameter, every channel: what moves the first instance's on the audio thread moves the others' through its one
+          // bus, and its base value is written to them too, for a parameter that has no native target.
           for (const handle of first.params ?? []) {
+            for (const instance of instances.slice(1)) instance.module.params?.get(handle.descriptor.id)?.follow(handle);
             leases.push(createConnectionLease(handle.subscribe(snapshot => {
               if (mirroring || snapshot.disposed) return;
               mirroring = true;

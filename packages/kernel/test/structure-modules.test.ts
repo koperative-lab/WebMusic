@@ -1,13 +1,13 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {
-  MUSICAL_TIME, ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, NoteInputPort, NoteOutputPort, ProjectPluginRegistry,
+  MUSICAL_TIME, ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, NoteInputPort, NoteOutputPort, ParamHandle, ParamSurface, ProjectPluginRegistry,
   formatMessage, multichannelPlugin, parseMessage, parseModuleProject,
   type Message, type NoteEvent, type ProjectPluginFactory,
 } from '../src/module';
 import {toOsc} from '../src/message';
 import {moduleRecord, portOf} from '../../../test/module-text';
 import {createKernelPlugins} from './kernel-plugins';
-import {FakeContext, FakeNode} from './processor-fakes';
+import {FakeContext, FakeNode, FakeParam} from './processor-fakes';
 
 class MusicContext extends FakeContext {
   createChannelSplitter(channels: number) { return Object.assign(new FakeNode(this, `split${channels}`), {numberOfOutputs: channels}); }
@@ -145,6 +145,38 @@ describe('multichannel', () => {
       modules: [{id: 'g', contextId: 'root', plugin: {id: 'test.mc.gain', version: '1'}, config: {channels: 3, config: {}}}]}));
     expect(created).toEqual(['g.0', 'g.1', 'g.2']);
     expect(runtime.snapshot().modules[0]!.ports.map(port => port.id)).toEqual(['input', 'output']);
+  });
+});
+
+describe('the parameters of a multichannel module', () => {
+  it('reach every channel with their value, automation and modulation', async () => {
+    const drives = new Map<object, object[]>();
+    const source = (context: FakeContext) => {
+      const node = Object.assign(new FakeNode(context, 'source'), {offset: Object.assign(new FakeParam(0, 'a-rate'), {minValue: -1e9, maxValue: 1e9}), start() {}, stop() {}});
+      const connect = node.connect.bind(node);
+      node.connect = (target, output, input) => { drives.set(target, [...drives.get(target) ?? [], node]); return connect(target, output, input); };
+      return node;
+    };
+    const gains: FakeParam[] = [];
+    const gain: ProjectPluginFactory = {id: 'test.gain', version: '1', create: ({record, context}) => {
+      const audio = context.audio.prepare(), node = audio.createGain();
+      const handle = new ParamHandle({id: 'gain', unit: 'gain', range: {min: 0, max: 4}, defaultValue: 1, updateTiming: 'scheduled', modulation: 'audio-rate'});
+      gains.push(node.gain as unknown as FakeParam);
+      handle.bindAudioParam(audio, node.gain, {lazy: true});
+      return {module: {id: record.id, params: new ParamSurface([handle])}, ports: [], getInput: () => node, dispose: () => handle.dispose()};
+    }};
+    const {audio, runtime} = setup([multichannelPlugin(gain)]);
+    Object.assign(audio, {createConstantSource: () => source(audio)});
+    await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'mc', contexts: [{id: 'root'}],
+      modules: [{id: 'g', contextId: 'root', plugin: {id: 'test.mc.gain', version: '1'}, config: {channels: 3, config: {}}}]}));
+    const handle = runtime.getModule('g')!.params!.get('gain')!;
+    handle.setBaseValue(0.5);
+    expect(gains.map(param => param.value)).toEqual([0.5, 0.5, 0.5]);
+    handle.connectModulation({output: audio.createGain() as unknown as AudioNode, rate: 'a-rate', range: {min: -1, max: 1}}, {depth: 0.4});
+    // One source carries the base with all that moves it, and drives each channel.
+    const [first] = drives.get(gains[0]!)!;
+    expect(gains.map(param => [param.value, drives.get(param)])).toEqual(gains.map(() => [0, [first]]));
+    expect((first as {offset: FakeParam}).offset.value).toBe(0.5);
   });
 });
 

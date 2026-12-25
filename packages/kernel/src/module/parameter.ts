@@ -132,6 +132,8 @@ export class ParamHandle {
   private releasingAudio = false;
   private preparingAudio = false;
   private bindingAudio = false;
+  /** The parameter that drives the native targets bound to this one, once it follows one. */
+  private leader?: ParamHandle;
   private readonly audioTargets = new Set<{param: AudioParam; lease: ConnectionLease; binding?: ConnectionLease}>();
   private readonly listeners = new Set<{listener: (snapshot: ParamSnapshot) => void}>();
 
@@ -183,6 +185,7 @@ export class ParamHandle {
   /** Lazily prepares one context's full-value CV bus. */
   audio(context: BaseAudioContext): ParamAudioBus {
     this.assertAudio(context);
+    if (this.leader) return this.leader.audio(context);
     if (this.bus?.active) return this.bus;
     const previousContext = this.audioContext;
     let bus: ParamAudioBus | undefined;
@@ -204,9 +207,32 @@ export class ParamHandle {
     } finally { this.preparingAudio = false; }
   }
 
+  /**
+   * @internal Have `leader`, a parameter like this one, drive every native
+   * target bound to this one now and later: its base, its automation and its
+   * modulations reach them through its one bus, as they reach its own. What
+   * this parameter is set to reaches its backend alone.
+   */
+  follow(leader: ParamHandle): void {
+    if (leader === this || this.leader || this.value.disposed) return;
+    this.leader = leader;
+    for (const target of this.audioTargets) {
+      target.binding?.release();
+      if (nativeOwners.get(target.param) === this) nativeOwners.delete(target.param);
+      target.binding = leader.bindAudioParam(this.audioContext!, target.param, {lazy: true});
+    }
+  }
+
   /** Borrow a native target; lazy bindings need no nodes until modulation starts. */
   bindAudioParam(context: BaseAudioContext, param: AudioParam, options: {lazy?: boolean} = {}): ConnectionLease {
     this.assertAudio(context);
+    if (this.leader) {
+      const binding = this.leader.bindAudioParam(context, param, options);
+      const target = {param, binding, lease: createConnectionLease(() => { this.audioTargets.delete(target); binding.release(); })};
+      this.audioContext = context;
+      this.audioTargets.add(target);
+      return target.lease;
+    }
     const owner = nativeOwners.get(param);
     if (owner && owner !== this) throw new Error('AudioParam already belongs to another parameter handle.');
     const rate = this.descriptor.modulation === 'control-rate' ? 'k-rate' : 'a-rate';
@@ -315,7 +341,7 @@ export class ParamHandle {
       }
       if (this.value.disposed) throw new Error('Parameter was disposed during its backend write.');
       if (this.bus?.active) this.bus.setBaseValue(value);
-      else for (const target of this.audioTargets) target.param.value = value;
+      else if (!this.leader) for (const target of this.audioTargets) target.param.value = value;
       if (this.value.disposed) throw new Error('Parameter was disposed during its backend write.');
       this.value = Object.freeze({...this.value, baseValue: value, revision: this.value.revision + 1,
         baseRevision: this.value.baseRevision + 1});

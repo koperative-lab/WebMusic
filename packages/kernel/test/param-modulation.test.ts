@@ -76,6 +76,28 @@ describe('native shared parameter CV', () => {
     expect(param.snapshot.effectiveReadback).toEqual({status: 'unavailable'});
   });
 
+  it('drives the targets of a parameter it leads, those bound before and after, with its base, automation and modulation', () => {
+    const context = new Context(), lead = handle(), other = handle(), before = new Parameter(), after = new Parameter();
+    const lease = other.bindAudioParam(context.native, native(before), {lazy: true});
+    other.follow(lead);
+    lead.setBaseValue(0.5);
+    expect(before.value).toBe(0.5);
+    other.bindAudioParam(context.native, native(after), {lazy: true});
+    lead.connectModulation(signal(context), {depth: 0.4});
+    const base = context.nodes.find(node => node.edges.has(before))!;
+    expect([base.offset.value, base.edges]).toEqual([0.5, new Set([before, after])]);
+    lead.scheduleAutomation(context.native, [{type: 'linear', value: 2, time: 1}]);
+    expect(base.offset.events.at(-1)).toEqual(['linear', 2, 1]);
+    // Its own base reaches a backend alone; the native targets stay the leader's.
+    other.setBaseValue(3);
+    expect(before.value).toBe(0);
+    lease.release();
+    expect(base.edges).toEqual(new Set([after]));
+    other.dispose();
+    expect(base.edges).toEqual(new Set());
+    lead.dispose();
+  });
+
   it('rejects recursive preparation without leaking an orphaned running bus', () => {
     const context = new Context(), param = handle();
     const create = context.createConstantSource.getMockImplementation()!;
