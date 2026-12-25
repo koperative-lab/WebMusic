@@ -96,12 +96,13 @@ where the browser has not granted sound the Session
 It [follows a stream](/kernel/api/session/#streams), also in a queue or a mix: it
 waits while the stream has no data. For a stream of its own it goes by the
 stream's own end, whatever length it told. A borrowed
-queue takes part as its selected entry, and the Session ends with that entry;
-link the queue to an `<audio-player>` to play the whole list in a Session. A
+queue takes part as its selected entry. A Session that plays nothing else ends with
+that entry, and starts next with the one the queue has gone on to; link the queue to
+an `<audio-player>` to play the whole list in a Session. A
 player of your own may leave out `durationSeconds`, `waiting`, `ended`,
-`startLatencySeconds`, `unlock` and `peekAudioContext`; a stream that says nothing
-of itself is then sampled, its length of 0 counts as unknown, and no start waits
-for its context.
+`startLatencySeconds`, `unlock`, `clip`, `transport` and `peekAudioContext`; a stream
+that says nothing of itself is then sampled, its length of 0 counts as unknown, and no
+start waits for its context.
 
 </details>
 

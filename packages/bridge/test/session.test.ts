@@ -1,10 +1,10 @@
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createAudioClip} from '@webmusic/audio';
 import {AudioMixer, AudioPlayer, AudioPlaylist} from '@webmusic/audio/play/headless';
 import {Duration, MeasureId, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
 import {createScoreAudioSession, registerAudioParticipant} from '../src';
-import {SessionTransport} from '@webmusic/kernel/session';
-import {FakeAudioContext} from '../../../test/web-audio';
+import {SessionTransport, type SessionTransportOptions} from '@webmusic/kernel/session';
+import {FakeAudioContext, FakeAudioNode} from '../../../test/web-audio';
 
 function score() {
   const builder = new ScoreBuilder();
@@ -113,6 +113,127 @@ describe('a player that the Session commands, where the browser refuses sound', 
     session.dispose();
     player.dispose();
     mixer.dispose();
+  });
+});
+
+describe('a queue in a Session', () => {
+  const RATE = 48_000;
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  /** A player over a queue of two entries, each of so many seconds and with a stroke before them if it is a stream, on a clock that the test moves. A stream is over `early` seconds before the length that it tells; the second has the data of its first `data` seconds. */
+  const world = ({first = '1', second = '1', early = 0, data = Infinity, session: made}: {first?: string; second?: string; early?: number; data?: number; session?: SessionTransportOptions}) => {
+    const context = new FakeAudioContext(), told: string[] = [], over = new Set<() => boolean>(), streams: {currentTime: number; data: number}[] = [];
+    context.createBufferSource.mockImplementation(() => {
+      const node = Object.assign(new FakeAudioNode(context), {buffer: null as {duration: number} | null, onended: null as (() => void) | null, stopped: false});
+      node.start.mockImplementation((when = 0, from = 0) => {
+        const end = Math.max(when, context.currentTime) + node.buffer!.duration - from;
+        over.add(() => node.stopped || context.currentTime >= end && (node.onended?.(), true));
+      });
+      node.stop.mockImplementation(() => { node.stopped = true; });
+      return node as never;
+    });
+    const stream = (_: BaseAudioContext, url: string) => {
+      const duration = Number(url.slice(1)), end = duration - early, adapter = {
+        duration, paused: true, playbackRate: 1, loop: false, onended: null as (() => void) | null, from: 0, since: 0, data: streams.length === 1 ? data : Infinity,
+        get waiting() { return !adapter.paused && !adapter.ended && adapter.currentTime >= adapter.data; },
+        get currentTime() { return adapter.paused ? adapter.from : Math.min(end, adapter.data, adapter.from + context.currentTime - adapter.since); },
+        set currentTime(place: number) { adapter.from = place; adapter.since = context.currentTime; },
+        get ended() { return adapter.currentTime >= end; },
+        async play() {
+          if (adapter.ended) adapter.from = 0;
+          adapter.paused = false; adapter.since = context.currentTime;
+          over.add(() => adapter.paused || adapter.ended && (adapter.pause(), adapter.onended?.(), true));
+        },
+        pause() { adapter.from = adapter.currentTime; adapter.paused = true; }, connect() {},
+      };
+      streams.push(adapter);
+      return adapter;
+    };
+    const clip = (entry: string) => createAudioClip(entry.startsWith('/') ? {sampleRate: RATE, length: 0, numberOfChannels: 1, sourceUrl: entry} : {sampleRate: RATE, channelData: [new Float32Array(Number(entry) * RATE)]});
+    const queue = new AudioPlaylist({audioContext: context.native, entries: [{id: 'first', clip: clip(first)}, {id: 'second', clip: clip(second)}], mediaAdapterFactory: stream});
+    queue.on('trackend', ({id}) => told.push(id));
+    const player = new AudioPlayer(undefined, {audioContext: context.native});
+    player.setTransport(queue);
+    const session = new SessionTransport(() => context.currentTime, made);
+    registerAudioParticipant(session, player, {prepare: () => player.preload()});
+    const advance = async (seconds: number) => {
+      for (const until = context.currentTime + seconds; context.currentTime < until - 1e-9;) {
+        context.currentTime += .005;
+        for (const ended of [...over]) if (ended()) over.delete(ended);
+        await vi.advanceTimersByTimeAsync(5);
+      }
+    };
+    const play = async () => { const started = session.play(); await advance(.1); await started; };
+    return {session, queue, streams, told, advance, play, dispose: () => { session.dispose(); player.dispose(); queue.dispose(); }};
+  };
+
+  it.each([
+    ['a shorter one', {second: '.5'}], ['a longer one', {second: '3'}], ['a shorter stream', {first: '/1', second: '/.5'}], ['a longer stream', {first: '/1', second: '/3'}],
+    ['a longer stream a moment before the end', {first: '/1', second: '/3', early: .1}], ['a stream a moment before the end that has no data', {first: '/1', second: '/1', early: .1, data: 0}],
+    ['a decoded one a moment before the end', {first: '/1', second: '3', early: .1, session: {driftCheckIntervalMs: 5}}],
+  ])('ends it with the entry that took part, though it goes on to %s', async (_, options) => {
+    const {session, queue, streams, told, play, advance, dispose} = world(options);
+    await play();
+    await advance(.8);
+    expect([session.snapshot.ended, told]).toEqual([false, []]);
+    await advance(.3);
+    expect(session.snapshot).toMatchObject({paused: true, waiting: false, ended: true});
+    expect(session.position).toBeCloseTo(1, 5);
+    expect([queue.playing, queue.waiting, queue.index, told]).toEqual([false, false, 1, ['first']]);
+    // The next start is that of the entry which is selected now.
+    for (const stream of streams.slice(1)) Object.assign(stream, {data: Infinity});
+    await play();
+    await advance(.2);
+    expect(session.snapshot).toMatchObject({paused: false, ended: false});
+    expect(session.position).toBeCloseTo(queue.seconds, 1);
+    expect([queue.playing, queue.index, queue.seconds < .4]).toEqual([true, 1, true]);
+    dispose();
+  });
+
+  it('ends it so also where a stream had to wait for the last of its data', async () => {
+    const {session, queue, streams, told, play, advance, dispose} = world({first: '/1', second: '/3'});
+    await play();
+    streams[0]!.data = .99;
+    await advance(1.5);
+    expect(session.snapshot).toMatchObject({paused: true, waiting: true, ended: false});
+    Object.assign(streams[0]!, {currentTime: .99, data: Infinity});
+    await advance(.2);
+    expect(session.snapshot).toMatchObject({paused: true, waiting: false, ended: true});
+    expect([queue.playing, queue.index, told]).toEqual([false, 1, ['first']]);
+    dispose();
+  });
+
+  it.each<[string, SessionTransportOptions, (session: SessionTransport) => void]>([
+    ['beside another that is not over', {}, (session) => {
+      session.register({play() {}, pause() {}, stop() {}, seek() {}, position: 0}, {axis: 'other-seconds', durationSeconds: 60, endPolicy: 'position', attachScheduling: () => ({active: true, release() {}})});
+    }],
+    ['in a Session with a range', {range: {startSeconds: 0, endSeconds: 60}}, () => {}],
+    ['in a Session with a loop', {}, (session) => { void session.setLoop({startSeconds: .5, endSeconds: 60}); }],
+    ['in a Session that waits for a source', {}, (session) => { session.holdPendingSource(); }],
+  ])('goes on with it to the next entry %s', async (_, options, set) => {
+    const {session, queue, play, advance, dispose} = world({second: '3', session: options});
+    await play();
+    set(session);
+    await advance(1.4);
+    expect(session.snapshot).toMatchObject({paused: false, ended: false});
+    expect([queue.playing, queue.index]).toEqual([true, 1]);
+    expect(queue.seconds).toBeCloseTo(session.position, 1);
+    dispose();
+  });
+
+  it.each<[string, string, number, (session: SessionTransport) => void]>([
+    ['however short this one is', '.2', 0, () => {}],
+    ['also right after a seek away from the end', '1', .82, (session) => { void session.seek(.2); }],
+  ])('goes on with another entry that is selected before the end, %s', async (_, first, played, act) => {
+    const {session, queue, play, advance, dispose} = world({first, second: '3'});
+    await play();
+    await advance(played);
+    act(session);
+    void queue.next();
+    await advance(.5);
+    expect(session.snapshot).toMatchObject({paused: false, ended: false});
+    expect([queue.playing, queue.index]).toEqual([true, 1]);
+    dispose();
   });
 });
 

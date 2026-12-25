@@ -83,7 +83,8 @@ anchored before the context it is heard in runs: until the browser allows that, 
 Session waits. The Session follows a media stream, also in a queue or a mix: it waits
 while the stream has no data. It ends with a stream of its own
 ([waiting, streams and ends](SHARED-CLOCK-INJECTION.md#waiting-streams-and-ends)); a
-borrowed queue takes part as its selected entry, and ends with that.
+borrowed queue takes part as its selected entry, and a Session that plays nothing else
+ends with that entry, wherever the queue has gone on to by itself.
 The player's `unlock` is called inside every play, while the browser still knows
 the user's press. `prepare` loads and routes the player before the Session anchors
 a start.
