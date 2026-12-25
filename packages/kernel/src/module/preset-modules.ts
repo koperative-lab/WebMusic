@@ -84,17 +84,17 @@ export class PresetModule extends ControlModule {
     this.#current = slot;
     this.changed();
   }
-  /** Apply a stored slot and report it. With a `time` ahead on the module's clock, parameters are set then; controls send their values at once, carrying it. */
+  /** Apply a stored slot now and report it; `time` is carried by what is sent. */
   recall(slot: number, time?: number): void {
     const values = this.bank.recall(slot);
     if (!values) return;
     this.#current = slot;
-    this.#apply(values, time);
+    this.#apply(values);
     this.changed();
     this.outputs.slot.send(message('int', [intAtom(slot)], time));
   }
-  /** Apply a blend of stored slots, at `time` as `recall` does. */
-  blend(values: PresetValues, time?: number): void { this.#apply(values, time); this.#current = 0; this.changed(); }
+  /** Apply a blend of stored slots. */
+  blend(values: PresetValues): void { this.#apply(values); this.#current = 0; this.changed(); }
 
   snapshot(): JsonValue { return {count: this.count, stored: [...this.bank.slots], current: this.#current}; }
   exportOptions(): ModuleOptionsJson { return {count: this.count, slots: this.bank.toJSON() as ProjectJson}; }
@@ -109,10 +109,10 @@ export class PresetModule extends ControlModule {
       case 'interp': {
         const [from, to, fraction] = numbers;
         if (from === undefined || to === undefined || fraction === undefined) return false;
-        this.blend(this.bank.between(Math.trunc(from), Math.trunc(to), fraction), value.time);
+        this.blend(this.bank.between(Math.trunc(from), Math.trunc(to), fraction));
         return;
       }
-      case 'weights': this.blend(this.bank.interpolate(Object.fromEntries(numbers.map((weight, index) => [index + 1, weight]))), value.time); return;
+      case 'weights': this.blend(this.bank.interpolate(Object.fromEntries(numbers.map((weight, index) => [index + 1, weight])))); return;
       default: return false;
     }
   }
@@ -127,13 +127,13 @@ export class PresetModule extends ControlModule {
     }
     return values;
   }
-  #apply(values: PresetValues, time?: number): void {
-    const set = () => { applyParameters(this.#others(), values); };
-    if (!this.later(time, set)) set();
-    for (const module of this.#others()) {
+  #apply(values: PresetValues): void {
+    const modules = this.#others();
+    applyParameters(modules, values);
+    for (const module of modules) {
       const value = values[`${module.id}#value`];
       const held = value === undefined ? undefined : controlValue(module);
-      if (held) module.capabilities?.get(MODULE_CONTROL)?.interact({...held.restore(value!), ...(time !== undefined ? {time} : {})});
+      if (held) module.capabilities?.get(MODULE_CONTROL)?.interact(held.restore(value!));
     }
   }
 }

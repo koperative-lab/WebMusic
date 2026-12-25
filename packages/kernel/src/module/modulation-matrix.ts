@@ -22,7 +22,6 @@ import {floatAtom, intAtom, isNumberAtom, message, atomsOf, type JsonValue, type
 import {MODULATION_ROUTES} from './modulation-routes';
 import {ControlModule} from './module-control';
 import type {ParamMapping} from './param-audio';
-import {ParameterAhead} from './parameter-ahead';
 import {followParameter, type ParameterFollower} from './parameter-follow';
 import type {ParamHandle} from './parameter';
 import type {ProjectJson} from './project-types';
@@ -103,8 +102,6 @@ export class ModulationMatrix extends ControlModule {
   #present: boolean[];
   /** The depths last seen, by column then row: undefined where nothing is connected. */
   readonly #depths: (number | undefined)[][];
-  /** The depths that wait for their time, by column then row. */
-  readonly #ahead: readonly (readonly ParameterAhead[])[];
   readonly #releaseRegistry?: () => void;
   #silent = false;
   #time?: number;
@@ -126,7 +123,6 @@ export class ModulationMatrix extends ControlModule {
     this.sources = this.#rows;
     this.targets = Object.freeze(columns.map(column => Object.freeze({...column})));
     this.#depths = columns.map(() => this.#rows.map(() => undefined));
-    this.#ahead = columns.map(() => this.#rows.map(() => new ParameterAhead((time, action) => this.later(time, action))));
     this.#present = this.#rows.map(() => false);
     this.#columns = Object.freeze(columns.map((column): Column => ({...column})));
     // Followed once every column is held: a parameter that is there already is told of at once.
@@ -155,22 +151,18 @@ export class ModulationMatrix extends ControlModule {
 
   /**
    * Set the depth in one cell, moved into its column's span either way, and
-   * send it; `silent` sets it without sending. With a `time` ahead on the
-   * module's clock it is set then, and sent at once with that time. A cell
-   * nothing is connected in is connected when the depth is not zero and the
-   * context lends the making of modulations. Returns false for a cell outside
-   * the grid, whose source or parameter is not there, whose parameter takes no
-   * modulation, or that could not be connected.
+   * send it; `silent` sets it without sending, and `time` is carried by what
+   * is sent. A cell nothing is connected in is connected when the depth is
+   * not zero and the context lends the making of modulations. Returns false
+   * for a cell outside the grid, whose source or parameter is not there,
+   * whose parameter takes no modulation, or that could not be connected.
    */
   set(column: number, row: number, depth: number, options: {silent?: boolean; time?: number} = {}): boolean {
     const target = this.#columns[column], source = this.#rows[row];
     const handle = target ? this.#live(target) : undefined;
     if (!target || !source || !handle || !Number.isFinite(depth) || !takes(handle)) return false;
     const span = this.#span(target, handle);
-    const next = Math.min(span, Math.max(-span, depth)), now = this.#mapping(handle, source)?.depth;
-    // What cannot be connected is refused now, as it is for a depth of this moment.
-    if ((now !== undefined || this.#present[row]) && this.#ahead[column]![row]!.set(options.time, [now ?? 0], [next],
-      () => { this.set(column, row, next, {silent: true}); }, options.silent ? undefined : () => this.#send(column, row, next, options.time))) return true;
+    const next = Math.min(span, Math.max(-span, depth));
     this.#silent = options.silent === true;
     this.#time = options.time;
     try {

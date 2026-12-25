@@ -14,7 +14,6 @@ import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from './gr
 import {floatMessage, numberOf, type Message} from './message';
 import {followParameter, type ParameterEndpoint, type ParameterFollower} from './parameter-follow';
 import {ParamHandle, ParamSurface, assertParamDescriptor, type ParamDescriptor, type ParamSnapshot, type ParamType} from './parameter';
-import {ParameterAhead} from './parameter-ahead';
 import type {ProjectJson, ProjectModuleRecord} from './project-types';
 
 /** One published parameter, as options: what a project saves and a host reads. */
@@ -228,7 +227,6 @@ export class PublishedParameter extends GraphModule {
   #applying = false;
   /** While the targets are written: the first of them to write once more, for a value that came meanwhile; none so far. */
   #writing?: {again: number};
-  readonly #ahead = new ParameterAhead((time, action) => this.later(time, action));
   /** True while it reads its first target back, so that is not written to the targets again. */
   #reflecting = false;
   #watched?: {handle: ParamHandle; release: () => void};
@@ -287,16 +285,10 @@ export class PublishedParameter extends GraphModule {
   get params(): ParamSurface | undefined { return this.#surface; }
   get value(): number { return this.handle.snapshot.baseValue; }
 
-  /**
-   * Set the parameter, moved into its range; `silent` sets it without
-   * sending. With a `time` ahead on the module's clock the parameter and its
-   * targets take the value then, and the value is sent at once and carries
-   * the time. Returns false when the write is refused.
-   */
+  /** Set the parameter, moved into its range; `silent` sets it without sending. Returns false when the write is refused. */
   set(value: number, options: {silent?: boolean; time?: number} = {}): boolean {
     if (this.disposed || this.handle.snapshot.disposed || !Number.isFinite(value)) return false;
     const {min, max} = this.handle.descriptor.range;
-    if (this.#ahead.number(this.handle.descriptor, this.value, value, options, next => { this.set(next, {silent: true}); }, next => this.outputs.value.send(floatMessage(next, options.time)))) return true;
     this.#silent = options.silent === true;
     this.#time = options.time;
     try { this.handle.setBaseValue(Math.min(max, Math.max(min, value))); return true; }

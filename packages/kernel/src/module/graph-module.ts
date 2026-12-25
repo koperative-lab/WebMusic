@@ -12,7 +12,7 @@ import type {ModuleCapabilities} from './capability';
 import {FAILURE, asOne, countWork, inCascade, refuseEvent, reportingTo, stackWasFull} from './cascade';
 import type {ModuleContext} from './context';
 import {
-  MAX_WAITING_MESSAGES, MessageInputPort, MessageOutputPort, MessageStackOverflowError, atAudioTime, messageClockFor,
+  MAX_WAITING_MESSAGES, MessageInputPort, MessageOutputPort, MessageStackOverflowError, messageClockFor,
   type Message, type MessageClock,
 } from './message';
 import {MUSICAL_TIME, type MusicalTimeSource} from './musical-time';
@@ -193,21 +193,6 @@ export abstract class GraphModule implements ModuleHandle {
 
   /** The time of a message, or now for an untimed one. */
   protected timeOf(value: Message): number { return value.time ?? this.clock.now(); }
-
-  /**
-   * Have `action` done when a message's time comes and not ahead of it, for what takes effect rather than being sent on:
-   * a parameter that is written. False when that time is not ahead, or there is no clock to wait on: do it now.
-   */
-  protected later(time: number | undefined, action: () => void): boolean {
-    if (time === undefined || this.#disposed || !(this.#options.clock || this.#options.context)) return false;
-    const {clock} = this, {context} = clock;
-    const run = () => { this.#scheduled.delete(stop); if (!this.#disposed) this.guard(action); };
-    // A clock of another kind than the audio's calls at the time itself.
-    const cancel = context ? atAudioTime(context, time, run) : time > clock.now() ? clock.schedule(time, run) : undefined;
-    const stop = () => { cancel?.(); this.#scheduled.delete(stop); };
-    if (cancel) this.#scheduled.add(stop);
-    return cancel !== undefined;
-  }
 
   /** A note as code that knows the audio clock alone reads it: on that clock, or as it came when its axis cannot be placed there. */
   protected noteOnClock(event: NoteEvent): NoteEvent {

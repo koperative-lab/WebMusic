@@ -110,8 +110,8 @@ toggle, a number, slider or dial, a range slider, a menu, tabs or list, a row
 of sliders, a drawn curve and a matrix. Recalling a control makes it output, as
 in Max, a matrix every cell. What a plot draws, a text field or a message box
 says, a buffer holds and where an interpolation pad stands is data or a source
-of blends, not a setting, and is left alone. A timed recall or blend sets the
-parameters at its time; the controls send at once, with that time. It takes a slot number to recall, `store n`, `clear n`, `interp a b f`
+of blends, not a setting, and is left alone. A recall or a blend takes effect
+when its message arrives. It takes a slot number to recall, `store n`, `clear n`, `interp a b f`
 and `weights …`, and saves its slots in its state. `nodes` places nodes on a
 unit square; moving its cursor outputs one weight per node, which `weights`
 turns into a blend.

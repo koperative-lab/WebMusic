@@ -1,5 +1,5 @@
 import type {NoteInputPort, NoteOutputPort} from './note-port';
-import {atAudioTime, connectMessageToParameter, currentMessageDepth, type MessageInputPort, type MessageOutputPort} from './message';
+import {connectMessageToParameter, currentMessageDepth, type MessageInputPort, type MessageOutputPort} from './message';
 import type {ProbeEvent, SignalProbe} from './observe';
 import {attachSessionAutomation, SessionTransport, type SessionAutomationLease} from '../session';
 import type {TransportCommit} from '../sync';
@@ -1303,7 +1303,6 @@ export class ModuleProjectRuntime {
           const module = graph.instances.get(endpoint.moduleId)?.module;
           return module ? getModulePort(module, endpoint.port, 'message', 'output') as MessageOutputPort | undefined : undefined;
         },
-        later: (time, action) => atAudioTime(graph.gate.context, time, action),
         onError: error => this.#report(error),
       }, project.bindings ?? []);
       graph.boundBindings = JSON.stringify(project.bindings ?? []);

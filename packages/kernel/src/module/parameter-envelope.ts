@@ -14,7 +14,6 @@
 import type {GraphModuleOptions, ModuleOptionsJson} from './graph-module';
 import {floatAtom, message, numberOf, type JsonValue, type Message} from './message';
 import {ControlModule} from './module-control';
-import {ParameterAhead} from './parameter-ahead';
 import {followParameter, type ParameterFollower} from './parameter-follow';
 import type {ParamHandle, ParamSnapshot} from './parameter';
 
@@ -53,7 +52,6 @@ export class ParameterEnvelope extends ControlModule {
   readonly #targets: Record<EnvelopeStage, ParameterFollower>;
   readonly #revisions: Record<EnvelopeStage, number> = {attack: -1, decay: -1, sustain: -1, release: -1};
   readonly #releases: Partial<Record<EnvelopeStage, () => void>> = {};
-  readonly #ahead = new ParameterAhead((time, action) => this.later(time, action));
   /** Above zero while several stages are written as one: what is sent is sent once, when they all are. */
   #writing = 0;
   #pending = false;
@@ -87,20 +85,13 @@ export class ParameterEnvelope extends ControlModule {
 
   /**
    * Set the stages named, each moved into its parameter's legal range, and
-   * send the envelope once; `silent` sets them without sending. With a `time`
-   * ahead on the module's clock the parameters take them then, and the envelope
-   * is sent at once and carries the time. Returns false when the target is not
-   * there or a parameter refuses its write; the stages written before it stay.
+   * send the envelope once; `silent` sets them without sending, and `time`
+   * is carried by what is sent. Returns false when the target is not there
+   * or a parameter refuses its write; the stages written before it stay.
    */
   set(envelope: Partial<Readonly<Record<EnvelopeStage, number>>>, options: {silent?: boolean; time?: number} = {}): boolean {
     const handles = this.#handles();
     if (!handles) return false;
-    const now = ENVELOPE_STAGES.map(stage => handles[stage].snapshot.baseValue), expected = this.#ahead.expected(now);
-    const next = ENVELOPE_STAGES.map((stage, index) => {
-      const value = envelope[stage], {min, max} = handles[stage].descriptor.range;
-      return value !== undefined && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : expected[index]!;
-    });
-    if (this.#ahead.set(options.time, now, next, () => { this.set(envelope, {silent: true}); }, options.silent ? undefined : () => this.#sendStages(next, options.time))) return true;
     this.#silent = options.silent === true;
     this.#time = options.time;
     this.#writing += 1;
@@ -201,9 +192,8 @@ export class ParameterEnvelope extends ControlModule {
 
   #send(time?: number): void {
     const envelope = this.envelope;
-    if (envelope) this.#sendStages(ENVELOPE_STAGES.map(stage => envelope[stage]), time);
+    if (envelope) this.outputs.value.send(message('list', ENVELOPE_STAGES.map(stage => floatAtom(envelope[stage])), time));
   }
-  #sendStages(values: readonly number[], time?: number): void { this.outputs.value.send(message('list', values.map(value => floatAtom(value)), time)); }
 
   #observed(stage: EnvelopeStage, handle: ParamHandle, snapshot: ParamSnapshot): void {
     if (this.disposed || handle !== this.#targets[stage].handle || snapshot.disposed) return;
