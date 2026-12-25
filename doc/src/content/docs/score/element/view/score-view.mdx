@@ -396,8 +396,8 @@ attribute. Assigning `undefined` detaches it without disposing it. When you
 replace a document, assign the new editor before disposing the previous one. An
 editor alongside independent `.score` or `src` is `source-conflict`: object
 setters reject it before replacement, and adding a `src` attribute later shows
-an error until corrected. No view creates an editor implicitly. All three types
-can follow an editor.
+an error until corrected. No view creates an editor implicitly. Every type can
+follow an editor.
 
 An optional player contributes time only when its applied document ID and
 revision exactly match, its binding is ready, and `documentCoordinates` is true.
@@ -445,11 +445,11 @@ Type-specific attributes stay on the element when another type is selected and d
 
 `ScoreViewElement`, `ScoreViewElementType`, `ScoreViewDirection`, `ScoreViewRenderOptions`, `ScoreViewType`, `parseColorAttr` and `defineScoreViewElement(tag?)` are exported from `@webmusic/score/view/element`. `ScoreViewElementType` is an alias of `ScoreViewType`: `piano-roll | staff | waterfall | tab`. Registration is idempotent and SSR-safe.
 
-`ScoreViewConfiguration` and `ScoreViewOptionsByType` describe the three full
+`ScoreViewConfiguration` and `ScoreViewOptionsByType` describe the four full
 renderer modes and are exported from both `@webmusic/score/view` and
 `@webmusic/score/view/element`. `configure()` validates mode/option keys before
 committing; it preserves the current source and playback position. Legacy
-`.type` and `.options` assignments remain supported for all three types.
+`.type` and `.options` assignments remain supported for every type.
 
 ```ts
 import {ScoreViewElement} from '@webmusic/score/view/element';
@@ -486,7 +486,7 @@ The stage frame accepts `--wm-component-background`, `--wm-component-border` (a 
 
 For staff, piano-roll and waterfall, `--wm-score-view-background` overrides the stage viewport background. Otherwise it follows `--wm-stage-background`, `--wm-stage-surface-background`, `--wm-component-background`, then `--wm-surface`, with neutral `#fff` / `#111` defaults for light / dark schemes.
 
-All three types use live CSS paint expressions: changing a class, ancestor token or inline custom property updates the existing drawing without reloading the score or moving its cursor. These are light-DOM nodes: target `[part~="root"]` / `[part~="surface"]` on the presenter, and `[part~="drawing"]` on the note views, using ordinary selectors rather than shadow-DOM `::part()`.
+Every type uses live CSS paint expressions: changing a class, ancestor token or inline custom property updates the existing drawing without reloading the score or moving its cursor. These are light-DOM nodes: target `[part~="root"]` / `[part~="surface"]` on the presenter, and `[part~="drawing"]` on the note views, using ordinary selectors rather than shadow-DOM `::part()`.
 
 ```css
 score-view {

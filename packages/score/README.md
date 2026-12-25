@@ -296,7 +296,7 @@ for complete commands, failures and ownership.
 
 ## Views (`@webmusic/score/view`)
 
-Three views — **staff**, **piano roll**, **waterfall** — at four altitudes:
+Four views — **staff**, **piano roll**, **waterfall** and guitar **tab** — at four altitudes:
 
 ```ts
 // 1. Pure layout data (no DOM) — feed your own renderer

@@ -78,7 +78,7 @@ const stopMidi = bindMidiInput(player, { mode: 'note' });
 // Send MIDI OUT to external hardware instead of making sound:
 // player.addVoice('hardware', Sound.midiOut({ channel: 1 }));
 
-// later: stopClock(); stopMidi();
+// later: clock.stop(); stopMidi();
 console.log('live inputs wired');`;
 
 export const recordCode = `import { InteractivePlayer, Sound } from '@webmusic/score/play/headless';
