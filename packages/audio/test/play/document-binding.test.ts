@@ -14,7 +14,7 @@ function context() {
   const ctx = {
     state: 'running', currentTime: 0, destination: node(),
     close: vi.fn(async () => {}), resume: vi.fn(async () => {}),
-    createGain: vi.fn(() => ({...node(), gain: {value: 1}})),
+    createGain: vi.fn(() => ({...node(), gain: {value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), cancelScheduledValues: vi.fn()}})),
     createStereoPanner: vi.fn(() => ({...node(), pan: {value: 0}})),
     createAnalyser: vi.fn(() => ({...node(), fftSize: 0, smoothingTimeConstant: 0})),
     createBuffer: vi.fn((numberOfChannels: number, length: number, sampleRate: number) => {

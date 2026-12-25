@@ -103,8 +103,9 @@ Score lookahead uses those intervals to identify each note occurrence/pass and
 submit absolute audio times. Audio buffers can use native source looping where
 the mapped loop fits the clip, and segmented scheduling for other supported
 windows. Invalidating an anchor stops obsolete scheduled sources/voices before
-re-entry. Backend release behavior and retained effects remain separate from
-this time mapping.
+re-entry. An edited document lets what it has laid out go on up to the anchor that
+follows, and fades from the one into the other there. Backend release behavior and
+retained effects remain separate from this time mapping.
 
 The decoded stretch player finishes asynchronous preparation before attachment.
 Its AudioWorklet reads the mapped Session anchor at absolute audio frames and

@@ -17,8 +17,11 @@ import {SAME_PLACE} from './engines/session-pass';
 const SEQUENCE_TIMING_CAPABILITIES: PlaybackTimingCapabilities = Object.freeze({
   engine: 'sequence', sharedSessionClock: true, futureStart: true, nativeLoop: false,
 });
-/** How long ahead a start for no named time is laid out: a source given for this very moment comes some 10 ms late in a browser, and the next piece would cut that off. */
-const START_SECONDS = 0.03;
+/**
+ * How far ahead a start for no named time is laid out, and a change of what plays, which goes on until then: Firefox begins a source that is
+ * given for this very moment some 10 ms late, and the next piece, which is in time, would cut it off.
+ */
+const LEAD_SECONDS = 0.03;
 /**
  * How many frames a piece goes on into what follows it: it fades out over them while the next piece fades in on the same ones.
  * A browser that resamples does it for each source alone, so an edge between two of them is heard: Firefox cuts off what its filter
@@ -29,9 +32,11 @@ const JOINT_FRAMES = 64;
 const REST_FRAMES = 8;
 type Loop = boolean | {start: number; end: number};
 interface Chunk {buffer: AudioBuffer; bytes: number; pins: number; used: number}
-interface Voice {source: AudioBufferSourceNode; chunk: Chunk; end: number}
-/** What plays from an anchor on: `position` at `time`, and with a loop its passes after that. */
-interface Course {readonly time: number; readonly position: number; readonly rate: number; readonly loop?: {readonly start: number; readonly end: number}}
+interface Voice {source: AudioBufferSourceNode; chunk: Chunk; time: number; end: number}
+/** What is to play from a moment on: `position` at `time`, and with a loop its passes after that. */
+interface Anchor {readonly time: number; readonly position: number; readonly rate: number; readonly loop?: {readonly start: number; readonly end: number}}
+/** An anchor in sound: it is heard `from` a moment on, `until` it has given way to another one, through one level for all of its sources. */
+interface Course extends Anchor {readonly from: number; until: number; readonly level: GainNode; readonly voices: Set<Voice>}
 /**
  * The part of one pass that is not laid out yet: from `frame`, which sounds at `time`, up to `end`. `joins` where it follows on
  * from what is laid out already; `back` is the frame that is heard after the end, none where that is silence.
@@ -55,12 +60,13 @@ export class AudioSequenceEngine {
   private effectDispose?: () => void;
   private readonly transport = new TransportClock(() => this.context?.currentTime ?? 0);
   private readonly chunks = new Map<string, Chunk>();
-  private readonly voices = new Set<Voice>();
   private bytes = 0;
   private chunkGeneration = 0;
   private used = 0;
   private ticks?: TickSource;
   private course?: Course;
+  /** Courses that give way to another one, until they have faded out. */
+  private readonly leaving = new Set<Course>();
   private next?: Pass;
   /** When the document has played out; never while a loop brings it back. */
   private endsAt = Infinity;
@@ -108,11 +114,12 @@ export class AudioSequenceEngine {
   get duration(): number { return this.content ? this.content.length / this.content.sampleRate : 0; }
   /** The length as a Session reads it: a document of no length is over as it begins, and before one is adopted there is none to tell. */
   get durationSeconds(): number | null { return this.content ? this.duration : null; }
-  get seconds(): number {
-    const {paused, position} = this.transport, {duration} = this, binding = this.session?.binding;
+  get seconds(): number { return this.secondsAt(this.now()); }
+  private secondsAt(time: number): number {
+    const {transport, duration} = this, position = transport.positionAt(time), binding = this.session?.binding;
     // An ended document stands at its end, whatever loop is set since.
-    if (!binding && paused && position >= duration) return duration;
-    const seconds = binding ? Math.min(duration, binding.positionAt(this.now())) : this.wrap(position), sampleRate = this.content?.sampleRate ?? 1;
+    if (!binding && transport.paused && position >= duration) return duration;
+    const seconds = binding ? Math.min(duration, binding.positionAt(time)) : this.wrap(position), sampleRate = this.content?.sampleRate ?? 1;
     return atClipEnd(seconds, {duration, sampleRate}, binding ? !!binding.snapshot.loop : !!this.loop) ? duration : Math.max(0, seconds);
   }
   get playing(): boolean {
@@ -187,9 +194,9 @@ export class AudioSequenceEngine {
     this.ensureGraph();
     if (this.disposed || generation !== this.generation) return;
     const position = this.wrap(goesOn ? this.transport.position : this.seconds >= this.duration ? 0 : this.seconds), now = this.now();
-    const time = Math.max(when ?? now + (isOfflineModuleContext(this.context) ? 0 : START_SECONDS), now);
+    const time = Math.max(when ?? now + this.lead, now);
     this.transport.startAt(time, position);
-    this.run({time, position, rate: this.transport.rate, loop: this.loop ? this.bounds() : undefined});
+    this.run({time, position, rate: this.transport.rate, loop: this.boundsOf(this.loop)}, time, goesOn ? now + this.lead : time);
     if (!this.disposed && generation === this.generation) this.notify();
   }
   pause(): void {
@@ -204,23 +211,24 @@ export class AudioSequenceEngine {
   private halt(): void {
     this.generation++;
     if (!this.session) this.settle();
-    this.course = this.next = undefined;
     this.endsAt = Infinity;
     this.ticks?.stop();
-    for (const voice of [...this.voices]) this.releaseVoice(voice, true);
+    for (const course of [...this.leaving, this.course]) if (course) this.silence(course);
+    this.course = this.next = undefined;
   }
-  /** The own clock stands where the document is. */
-  private settle(): void { const {seconds} = this; this.transport.pause(this.now()); this.transport.seekTo(seconds, this.now()); }
+  /** The own clock stands where the document is, or will be at a time ahead. */
+  private settle(at = this.now()): void { const seconds = this.secondsAt(at); this.transport.pause(this.now()); this.transport.seekTo(seconds, this.now()); }
   stop(): void { this.pause(); this.transport.seekTo(0, this.now()); this.notify(); }
   seek(seconds: number): void {
     this.assertLocalAuthority();
     if (!Number.isFinite(seconds)) throw new RangeError('Seek position must be finite');
-    const wasPlaying = this.playing, when = this.interrupt();
-    const frameRate = this.content?.sampleRate ?? 1;
+    const wasPlaying = this.playing, frameRate = this.content?.sampleRate ?? 1;
     const target = Math.round(Math.max(0, Math.min(this.duration, this.wrap(seconds))) * frameRate) / frameRate;
-    this.transport.seekTo(target, this.now());
     // Like a clip, a seek to the unlooped end settles there; only a later play() rewinds.
     const ended = wasPlaying && !this.loop && target >= this.duration;
+    if (ended) this.halt();
+    const when = this.interrupt();
+    this.transport.seekTo(target, this.now());
     const generation = this.generation;
     if (wasPlaying && !ended) this.resume(when);
     this.notify();
@@ -230,7 +238,7 @@ export class AudioSequenceEngine {
     this.assertLocalAuthority();
     if (!Number.isFinite(rate) || rate <= 0) throw new RangeError('Rate must be positive and finite');
     this.checkLoopDensity(this.loop, this.content, rate);
-    const playing = this.playing, when = this.interrupt();
+    const playing = this.playing, when = this.interrupt({rate});
     this.transport.setRate(rate, this.now());
     if (playing) this.resume(when);
   }
@@ -241,15 +249,34 @@ export class AudioSequenceEngine {
     this.assertLocalAuthority();
     const accepted = this.normalizeLoop(loop, this.content);
     this.checkLoopDensity(accepted, this.content, this.transport.rate);
-    const playing = this.playing, when = this.interrupt();
+    const playing = this.playing, when = this.interrupt({loop: accepted});
     this.loop = accepted;
     if (playing) this.resume(when);
   }
-  /** Stop what plays for a change of place, rate or loop, and say when to go on. At rest a start that waits for its context stays, and takes the change along. */
-  private interrupt(): number {
-    const {holding, state} = this.transport, when = holding ? Math.max(this.now(), state.originTime) : this.now();
-    if (this.playing) this.halt(); else this.settle();
+  /**
+   * Hold the own clock where a change of place, or to another `rate` or `loop`, will find the document, and say when that is: what sounds
+   * goes on until then. A start that still waits keeps its moment, or stays where it waits for its context, and takes the change along.
+   */
+  private interrupt({rate = this.transport.rate, loop = this.loop}: {rate?: number; loop?: Loop} = {}): number {
+    const now = this.now(), {originTime} = this.transport.state;
+    if (!this.playing) { this.settle(); return now; }
+    const waits = originTime > now && !this.leaving.size;
+    const when = waits ? originTime : this.soon({time: Math.max(now, originTime), position: this.seconds, rate, loop: this.boundsOf(loop)});
+    // While the browser holds its context up nothing sounds that could go on.
+    if (this.context!.state !== 'running') this.halt(); else this.settle(when);
     return when;
+  }
+  /** How far ahead what is asked for now is laid out: not at all in a render, which waits for it. */
+  private get lead(): number { return isOfflineModuleContext(this.context) ? 0 : LEAD_SECONDS; }
+  /**
+   * When a change that comes now is heard: a short lead ahead, but in time for its fade before the document ends, or a loop returns that is
+   * set or taken away. So nothing is missed there, and nothing is heard that was not to come.
+   */
+  private soon({time, position, rate, loop}: Anchor): number {
+    const {course, duration} = this, now = this.now(), before = course?.loop, stays = before && loop && before.start === loop.start && before.end === loop.end;
+    const ends = stays ? [] : [before, loop].map((one) => one?.end ?? duration).filter((end) => end >= position);
+    const left = (Math.min(...ends) - position) / Math.max(rate, course?.rate ?? 0) - (JOINT_FRAMES + 1) / this.content!.sampleRate / rate;
+    return Math.max(now, Math.min(now + this.lead, time + left));
   }
   /** Go on from exactly where a seek, rate or loop change interrupted playback. */
   private resume(when: number): void {
@@ -263,7 +290,7 @@ export class AudioSequenceEngine {
     this.ensureGraph();
     if (this.disposed || generation !== this.generation) return;
     const {seconds, duration} = this;
-    this.chunk(this.passOf({time: 0, position: seconds >= duration ? 0 : seconds, rate: 1, loop: this.loop && !this.session ? this.bounds() : undefined}, 0));
+    this.chunk(this.passOf({time: 0, position: seconds >= duration ? 0 : seconds, rate: 1, loop: this.session ? undefined : this.boundsOf(this.loop)}, 0));
   }
   /** Ask for the context inside the user's press, for a start that comes later. */
   unlock(): void {
@@ -301,30 +328,37 @@ export class AudioSequenceEngine {
   }
   /** The Session takes its last anchor back, gives a new one or lets go. */
   private follow({type}: SessionSchedulingEvent): void {
+    // Its clock goes on from the last anchor up to the next one, and so does what is heard.
+    if (type === 'invalidate') return;
+    // It may have played out since the last tick.
     if (this.playedOut) this.reportEnd();
-    this.halt();
     if (type === 'dispose') this.session!.lease.release();
-    else if (type === 'anchor') { try { this.join(); } finally { this.notify(); } }
+    else { try { this.join(); } finally { this.notify(); } }
   }
   /** Lay out what the Session has left of the document from here on, once or in every pass of its loop. */
   private join(): void {
     const {binding} = this.session!, {phase, paused, holding, originTime, rate, loop} = binding.snapshot, {content, duration} = this;
-    const sounded = this.sounding, generation = this.generation;
+    const sounded = this.sounding, generation = ++this.generation;
     this.sounding = false;
-    if (phase !== 'ready' || paused || this.stale || !content?.length) return;
+    if (phase !== 'ready' || paused || this.stale || !content?.length) { this.halt(); return; }
     this.context ??= this.getContext();
     this.ensureGraph();
     if (this.disposed || generation !== this.generation) return;
-    const time = holding ? Math.max(this.now(), originTime) : this.now(), position = binding.positionAt(time);
+    const now = this.now(), time = holding ? Math.max(now, originTime) : now, position = binding.positionAt(time);
     // A loop before or behind the document is silence.
     const inside = loop && (Math.min(duration, loop.endSeconds) - Math.max(0, loop.startSeconds)) * content.sampleRate >= 1;
     if (!inside && (loop && loop.endSeconds <= 0 || atClipEnd(position, {duration, sampleRate: content.sampleRate}))) {
       // Moved behind its end it is over.
+      this.halt();
       if (sounded) this.reportEnd();
       return;
     }
     this.sounding = true;
-    this.run({time, position, rate, loop: inside ? {start: loop.startSeconds, end: loop.endSeconds} : undefined});
+    // Of places that are sought quickly one after the other only the last one sounds, as with a clip.
+    if (time > now) this.retract(now);
+    const anchor = {time, position, rate, loop: inside ? {start: loop.startSeconds, end: loop.endSeconds} : undefined};
+    // What the document comes in with while the Session is under way begins at once.
+    if (time > now) this.run(anchor, time); else this.run(anchor, this.course ? this.soon(anchor) : now, now + this.lead);
   }
   /** The end came between two ticks: it is told behind the command that found it. */
   private reportEnd(): void {
@@ -391,6 +425,9 @@ export class AudioSequenceEngine {
     const limit = unstoppableRenderEnd(this.context!) === undefined ? this.preparedBytesLimit : Infinity;
     while (this.bytes + bytes > limit) {
       const victim = [...this.chunks.entries()].filter(([, value]) => value.pins === 0).sort((a, b) => a[1].used - b[1].used)[0];
+      const [fading] = this.leaving;
+      // What is to play needs the room more than what is on its way out.
+      if (!victim && fading) { this.silence(fading); continue; }
       if (!victim) throw new RangeError('Sequence playback exceeds preparedBytesLimit');
       this.chunks.delete(victim[0]); this.bytes -= victim[1].bytes;
     }
@@ -418,29 +455,62 @@ export class AudioSequenceEngine {
     } catch (error) { if (chunkGeneration === this.chunkGeneration) this.bytes -= bytes; throw error; }
     finally { readLease?.release(); }
   }
-  /** Begin a course, and keep ahead of the clock until something else is asked for. */
-  private run(course: Course): void {
-    const generation = this.generation;
+  /**
+   * Let an anchor be heard `from` a moment on, up to which goes on what sounds, and keep ahead of the clock until something else is asked for.
+   * A browser may be late with what it is given for a sooner moment than `ready`: there the anchor goes over to itself, and is in time.
+   */
+  private run(anchor: Anchor, from: number, ready = from): void {
+    const generation = this.generation, frame = 1 / this.content!.sampleRate / anchor.rate;
     /** Fall silent after a failure; false when something else was asked for meanwhile. */
     const failed = () => {
       if (this.disposed || generation !== this.generation) return false;
       this.sounding = false; this.halt();
       return true;
     };
-    this.course = course;
-    this.next = this.passOf(course, 0);
-    this.endsAt = course.loop ? Infinity : course.time + (this.duration - course.position) / course.rate;
+    this.endsAt = anchor.loop ? Infinity : anchor.time + (this.duration - anchor.position) / anchor.rate;
     try {
+      const next = this.passAt(anchor, from), begins = Math.min(next.time, from + frame);
+      this.retract(from);
+      if (this.course) this.leave(this.course, begins, begins + JOINT_FRAMES * frame);
+      const level = this.context!.createGain();
+      level.connect(this.gain!);
+      if (this.disposed || generation !== this.generation) { level.disconnect(); return; }
+      this.course = {...anchor, from, until: Infinity, level, voices: new Set()};
+      // It adds up to one level with what fades out there. After silence it begins in full.
+      const sounds = ({until, voices}: Course) => until > begins && [...voices].some(({time, end}) => time < begins && end > begins);
+      this.next = {...next, joins: next.time === begins && [...this.leaving].some(sounds)};
       this.schedule();
       if (this.disposed || generation !== this.generation || unstoppableRenderEnd(this.context!) !== undefined) return;
       this.ticks ??= this.options.createTickSource?.(25) ?? createTickSource({intervalMs: 25, context: this.context});
       this.ticks.start(() => {
         try { this.schedule(); } catch (error) { if (failed()) for (const notify of this.errors) notify(asError(error)); }
       });
-    } catch (error) { if (failed()) throw error; }
+    } catch (error) { if (failed()) throw error; return; }
+    // Two fades at once would not add up, and one that begins so little sooner is in time by itself.
+    if (ready > from + JOINT_FRAMES * frame) this.run(anchor, ready);
   }
-  /** One pass of a course from its beginning: the first from the anchor on, every other from the start of the loop. */
-  private passOf({time, position, rate, loop}: Course, index: number): Pass {
+  /** Take back what is to begin at a moment or behind it: what was to give way to that goes on. */
+  private retract(from: number): void {
+    while (this.course && this.course.from >= from) { this.silence(this.course); this.course = [...this.leaving].pop(); }
+  }
+  /** Let a course sound until another one begins, and give way to it over the frames on which that one fades in. */
+  private leave(course: Course, begins: number, until: number): void {
+    const {gain} = course.level;
+    this.leaving.add(course);
+    course.until = until;
+    // It may have been told to give way to one that is taken back.
+    gain.cancelScheduledValues(0);
+    gain.setValueAtTime(1, begins);
+    gain.linearRampToValueAtTime(0, until);
+  }
+  /** Nothing of a course is heard any more. */
+  private silence(course: Course): void {
+    this.leaving.delete(course);
+    for (const voice of [...course.voices]) this.releaseVoice(course, voice, true);
+    try { course.level.disconnect(); } catch { /* already disconnected */ }
+  }
+  /** One pass from its beginning: the first from the anchor on, every other from the start of the loop. */
+  private passOf({time, position, rate, loop}: Anchor, index: number): Pass {
     const {length, sampleRate} = this.content!, from = index ? loop!.start : position;
     // Reckoned from the anchor every time, so that nothing adds up over the passes.
     const began = index ? time + (loop!.end - position + (index - 1) * (loop!.end - loop!.start)) / rate : time;
@@ -449,18 +519,19 @@ export class AudioSequenceEngine {
     return {index, frame, time: began + (frame / sampleRate - from) / rate, joins: false, end: Math.min(length, end),
       back: loop && loop.start >= 0 && end <= length ? firstFrame(loop.start, sampleRate) : undefined};
   }
-  /** The pass that `now` falls into, from there on. */
-  private passAt(course: Course, now: number): Pass {
-    const {time, position, rate, loop} = course, {sampleRate} = this.content!, beyond = loop ? position + (now - time) * rate - loop.end : -1;
-    const pass = this.passOf(course, beyond < 0 ? 0 : 1 + Math.floor(beyond / (loop!.end - loop!.start)));
-    const missed = Math.max(0, firstFrame((now - pass.time) * rate, sampleRate));
+  /** The pass that a moment falls into, from there on. */
+  private passAt(anchor: Anchor, moment: number): Pass {
+    const {time, position, rate, loop} = anchor, {sampleRate} = this.content!, beyond = loop ? position + (moment - time) * rate - loop.end : -1;
+    const pass = this.passOf(anchor, beyond < 0 ? 0 : 1 + Math.floor(beyond / (loop!.end - loop!.start)));
+    const missed = Math.max(0, firstFrame((moment - pass.time) * rate, sampleRate));
     return {...pass, frame: Math.min(pass.end, pass.frame + missed), time: pass.time + missed / sampleRate / rate};
   }
   private schedule(): void {
     const {course, content, context} = this;
     if (this.disposed || !course || !content || !context) return;
     const generation = this.generation, now = this.now(), {rate} = course, sr = content.sampleRate;
-    for (const voice of [...this.voices]) if (voice.end <= now) this.releaseVoice(voice, false);
+    for (const one of [...this.leaving]) if (one.until <= now) this.silence(one);
+    for (const voice of [...course.voices]) if (voice.end <= now) this.releaseVoice(course, voice, false);
     if (this.playedOut) {
       this.halt(); this.sounding = false;
       if (!this.session) this.transport.seekTo(this.duration, now);
@@ -468,13 +539,13 @@ export class AudioSequenceEngine {
       for (const notify of [...this.ends]) notify();
       return;
     }
-    // A throttled host must skip missed output instead of accumulating late sources.
-    if (this.next!.time < now) this.next = this.passAt(course, now);
+    // A throttled host must skip missed output instead of accumulating late sources. The noise of a division is no lateness.
+    if (this.next!.time < now - 0.5 / sr / rate) this.next = this.passAt(course, now);
     // A render that cannot be stopped for a tick is given all of the document now, whatever a lookahead may hold.
     const renderEnd = unstoppableRenderEnd(context), most = renderEnd === undefined ? 512 : Infinity;
     const horizon = renderEnd ?? Math.max(now + 0.2, course.time + 0.05);
     for (let pieces = 1; this.next!.time < horizon; pieces++) {
-      if (pieces > most || this.voices.size >= most) throw new RangeError('Sequence playback exceeds 512 scheduled voices');
+      if (pieces > most || course.voices.size >= most) throw new RangeError('Sequence playback exceeds 512 scheduled voices');
       const over = this.next!;
       if (over.frame >= over.end) {
         if (!course.loop) return;
@@ -484,22 +555,22 @@ export class AudioSequenceEngine {
       if (this.disposed || generation !== this.generation) return;
       const source = context.createBufferSource();
       if (this.disposed || generation !== this.generation) { try {source.disconnect();} catch { /* release stale source */ } return; }
-      const voice: Voice = {source, chunk, end: pass.time + chunk.buffer.length / sr / rate};
-      chunk.pins++; this.voices.add(voice);
+      const voice: Voice = {source, chunk, time: pass.time, end: pass.time + chunk.buffer.length / sr / rate};
+      chunk.pins++; course.voices.add(voice);
       try {
-        source.buffer = chunk.buffer; source.playbackRate.value = rate; source.connect(this.gain!);
-        if (this.disposed || generation !== this.generation) { this.releaseVoice(voice, true); return; }
-        source.onended = () => this.releaseVoice(voice, false);
+        source.buffer = chunk.buffer; source.playbackRate.value = rate; source.connect(course.level);
+        if (this.disposed || generation !== this.generation) { this.releaseVoice(course, voice, true); return; }
+        source.onended = () => this.releaseVoice(course, voice, false);
         source.start(pass.time);
         // It ends there by itself, but one that was to sound at once and comes late would go on into the next one.
         source.stop(voice.end);
-        if (this.disposed || generation !== this.generation) { try {source.stop();} catch { /* stale start */ } this.releaseVoice(voice, true); return; }
-      } catch (error) { this.releaseVoice(voice, true); throw error; }
+        if (this.disposed || generation !== this.generation) { try {source.stop();} catch { /* stale start */ } this.releaseVoice(course, voice, true); return; }
+      } catch (error) { this.releaseVoice(course, voice, true); throw error; }
       pass.time += (to - pass.frame) / sr / rate; pass.frame = to; pass.joins = true;
     }
   }
-  private releaseVoice(voice: Voice, stop: boolean): void {
-    if (!this.voices.delete(voice)) return;
+  private releaseVoice({voices}: Course, voice: Voice, stop: boolean): void {
+    if (!voices.delete(voice)) return;
     voice.source.onended = null;
     if (stop) { try { voice.source.stop(); } catch { /* already stopped */ } }
     try { voice.source.disconnect(); } catch { /* already disconnected */ }
@@ -525,13 +596,12 @@ export class AudioSequenceEngine {
     if (end <= start) throw new RangeError('Sequence loop must span at least one output frame after rounding');
     return {start: start / content.sampleRate, end: end / content.sampleRate};
   }
-  private bounds(): {start: number; end: number} {
-    return typeof this.loop === 'object' ? {start: this.loop.start, end: Math.min(this.duration, this.loop.end)} : {start: 0, end: this.duration};
+  private boundsOf(loop: Loop): Anchor['loop'] {
+    return loop ? typeof loop === 'object' ? {start: loop.start, end: Math.min(this.duration, loop.end)} : {start: 0, end: this.duration} : undefined;
   }
   private wrap(seconds: number): number {
-    if (!this.loop || this.duration === 0) return seconds;
-    const {start, end} = this.bounds();
-    return seconds >= end && end > start ? start + (seconds - start) % (end - start) : seconds;
+    const loop = this.boundsOf(this.loop);
+    return loop && seconds >= loop.end && loop.end > loop.start ? loop.start + (seconds - loop.start) % (loop.end - loop.start) : seconds;
   }
   private clearChunks(): void { this.chunkGeneration++; this.chunks.clear(); this.bytes = 0; }
   private report(error: unknown): void {

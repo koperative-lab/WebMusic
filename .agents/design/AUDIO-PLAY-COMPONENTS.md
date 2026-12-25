@@ -275,7 +275,16 @@ ends at nothing has no edge. By itself a document begins
 30 ms after `play()`, because its pieces are laid out from one moment: browsers
 start a source that is given for this very moment up to some 16 ms late, and the
 second piece would then cut the first one off. A named time is kept, and a
-Session has its own lead-in. Very short loops reject
+Session has its own lead-in. While a document plays, another place, rate or loop
+is laid out as far ahead. All pieces of what sounds share one level: they go on up
+to that moment and fade out over the 64 frames on which the new ones fade in. The
+change comes sooner where the document ends within the 30 ms, or a loop returns
+that is set or taken away, so that nothing is left out there and nothing is heard
+that was not to come. A start that still waits keeps its moment, and a render,
+which waits for what it is given, needs no time ahead. What comes into a playing
+Session has nothing to go over from: it begins at once, and goes over to itself
+30 ms later, where it is in time. A pause, a stop and an edit are silent at once.
+Very short loops reject
 explicitly. So does tuning that only a clip's engine gives: a player that was
 asked to keep the pitch, transpose or control formants refuses the document
 instead of playing it without, and its getters tell the tuning of what plays.

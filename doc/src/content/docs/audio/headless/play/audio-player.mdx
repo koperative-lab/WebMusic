@@ -236,7 +236,20 @@ through the same Core range reader as explicit WAV rendering. Each chunk goes on
 64 frames into what follows it, over a loop's return as well, and fades out there while
 the next one fades in on the same frames. So a joint is not heard, also where the
 browser resamples each chunk by itself: at another sample rate than the context's, and
-at any playback rate. The default chunk is 16,384 frames, and it holds 72 more for that;
+at any playback rate. One case is left: Chromium ends a source early whose sample rate is
+above the context's and that plays below rate 1. A hole stays at each joint there, of 45 ms
+at 48 kHz in a context of 44.1 kHz at rate 0.5; an `AudioContext` at the document's sample
+rate avoids it.
+
+A change of place, rate or loop while a document plays is not heard as a click either.
+What sounds goes on until the browser has the new chunks ready, and fades out while they
+fade in: 30 ms after the command, or where the Session starts again after a seek in it. By
+itself the player tells the new place at once and stands there until then. A new revision,
+or a document that is added, enters a playing Session at once; where the browser is late
+with it, it is in time from 30 ms later on. A pause, a stop and an edit silence the
+document at once.
+
+The default chunk is 16,384 frames, and it holds 72 more for the joint;
 `preparedBytesLimit` defaults to 64 MiB across active and inactive PCM chunks. Inactive
 chunks are evicted in least-recently-used order before allocation; active chunks remain
 pinned. A chunk larger than the budget fails document application. A running allocation that cannot fit fails playback and stops voices.
