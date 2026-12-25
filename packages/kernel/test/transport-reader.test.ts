@@ -258,16 +258,19 @@ describe('a grid read ahead of time', () => {
     expect(heard.slice(3)).toEqual(['1.3@20.6']);
   });
 
-  it('gives again after a pause what was given ahead of it and had not come', async () => {
-    const {at, session, time} = world(), {heard, read} = reading(time, () => at.now, 0.05);
-    await session.play();
-    until(at, 10.46, read);
-    // The second beat is on its way when playback stops 40 ms short of it: it sounds when playback comes to it.
-    await session.pause();
-    at.now = 20;
-    await session.play();
-    until(at, 20.1, read);
-    expect(heard).toEqual(['1.1@10', '1.2@10.5', '1.2@20.04']);
+  it('gives again after a pause what was given ahead of it only where that is taken back', async () => {
+    for (const back of [false, true]) {
+      const {at, session, time} = world(), {heard, reader, read} = reading(time, () => at.now, 0.05);
+      await session.play();
+      until(at, 10.46, read);
+      // The second beat is on its way when playback stops 40 ms short of it. A sound is silenced, and sounds when playback comes to it; a message has been sent.
+      await session.pause();
+      if (back) reader.back();
+      at.now = 20;
+      await session.play();
+      until(at, 20.6, read);
+      expect(heard).toEqual(['1.1@10', '1.2@10.5', ...back ? ['1.2@20.04'] : [], '1.3@20.54']);
+    }
   });
 
   it('goes on from now when it wakes long after its time, with no backlog', async () => {

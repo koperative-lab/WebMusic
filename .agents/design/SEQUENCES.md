@@ -140,6 +140,13 @@ application. A document owns no clock, player or view.
   moment before that time. What was to begin in between, as a chord does that
   was played around the bar line, is taken back before it sounds, and is handed
   out when playback goes on, as far before that place as it lies.
+- **A message just before a pause.** It was sent up to 0.05 s ahead of its time
+  and is not sent again when playback comes to it, or what counts messages would
+  stay a step ahead. So it is with the lines of a grid and the end of a sequence.
+  `NoteMaker` keeps the note that such a message asked for, and plays it then.
+  Both begin anew after a seek or a stop, at another tempo set in the pause, and
+  where a loop set in it leads past a jump another way: there the message is sent
+  again and the kept note let go of.
 - **The time of a change.** The time source says what changed and when,
   `(change, at)`. A message brings a command a moment ahead of its time, and a
   clock may call late, so `at` can lie on either side of now. Up to it the
