@@ -3,7 +3,7 @@
 // classes for timers, counters, values with a control, control sources,
 // scripts and device, network and Session sources. The message port family
 // itself — `Message`, the ports, the clocks and the text codec — is in
-// `@webmusic/kernel/module`.
+// `@webmusic/kernel/port`.
 export {
   FunctionModule, MESSAGE_FUNCTIONS, atomOf, expr, functionModule, numberMessage, pack, print, random, route, scale, seededRandom, select, trigger, unpack,
   type ExprOptions, type FunctionBinding, type FunctionHost, type FunctionInstance, type FunctionModuleOptions, type FunctionPortSpec,

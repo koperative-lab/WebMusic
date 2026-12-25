@@ -1,0 +1,50 @@
+---
+title: '@webmusic/kernel/modulation'
+description: 'TODO'
+---
+
+TODO prose
+
+## API Reference
+
+Every value and type `@webmusic/kernel/modulation` exports, with the first sentence of its documentation. [`/module`](/kernel/api/module/) exports them too.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `ControlEnvelope` | class | Global retriggerable ADSR control generator, independent of instrument voices. |
+| `ControlLFO` | class | Native audio-thread oscillator. |
+| `EnvelopeFollower` | class | Audio-rate absolute-value envelope follower, normalized/clipped to [0, 1]. |
+| `MAX_MODULATION_MATRIX_SOURCES` | constant | The most rows a matrix holds: the modules that make its control signals. |
+| `MAX_MODULATION_MATRIX_TARGETS` | constant | The most columns a matrix holds: the parameters it modulates. |
+| `MODULATION_ROUTES` | constant | The capability key under which a context lends its modules the making of modulations. |
+| `ModulationDepth` | class | A control that shows and sets the depth of one modulation of a parameter in the same context. |
+| `ModulationEdit` | class | A switch that chooses a modulation source (DEC-104). |
+| `modulationEditOf` | function | The choice shared by the modules of `context`'s registry; undefined without a context. |
+| `ModulationMatrix` | class | A grid that shows and sets how far each of several control signals carries each of several parameters. |
+| `ParamAudioBus` | class | One full-value CV bus: base lives here and every target has intrinsic zero. |
+| `ParamMacro` | class | A normalized controller writing the same shared base handles as ordinary UI. [Headless page](/kernel/headless/param-handle/) |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `ControlEnvelopeOptions` | type | Options of `ControlEnvelope`: attack, decay and release in seconds, and the sustain level from 0 to 1. |
+| `ControlLFOOptions` | type | Options of `ControlLFO`: its frequency in hertz, 1 by default, and its waveform, a sine by default. |
+| `ControlSignal` | type | A normalized, domain-neutral control output. |
+| `EnvelopeFollowerOptions` | type | Options of `EnvelopeFollower`: the low-pass corner in hertz that sets how fast it follows. |
+| `ModulationDepthKind` | type | The control that shows a `ModulationDepth`: a dial, a slider or a number. |
+| `ModulationDepthOptions` | type | Options of `ModulationDepth`: the module and parameter whose modulation depth it shows, the modulation, its span, and the control that shows it. |
+| `ModulationEditOptions` | type | Options of `ModulationEdit`: the module whose modulations are set while it is on. |
+| `ModulationEditState` | type | Which modulation source the controls of one context are setting the depth of, if any. |
+| `ModulationMatrixOptions` | type | Options of `ModulationMatrix`: its sources as rows and the parameters they modulate as columns. |
+| `ModulationMatrixSource` | type | One row: a module that makes a control signal. |
+| `ModulationMatrixTarget` | type | One column: a parameter of a module. |
+| `ModulationRoute` | type | One modulation to connect: a module's control outlet, a parameter of a module, and how far it is carried. |
+| `ModulationRoutes` | type | The modulations of a running project, kept with it: connect one more, or take one away, as an edit of the project. |
+| `ParamAutomationEvent` | type | One automation event on a parameter: set, or ramp linearly or exponentially, to a value at a time on the AudioContext's clock. |
+| `ParamMacroTarget` | type | One parameter a macro moves: the parameter, and the ends of its range in the parameter's own unit. |
+| `ParamMapping` | type | A connected modulation of a parameter: its name, the module whose signal drives it, its depth and polarity; release it to disconnect. |
+| `ParamMappingOptions` | type | Additive depth is expressed in the destination parameter's native unit. |
+| `ParamMeter` | type | A reading of the value a parameter has with its modulation (DEC-104), for something that shows it. |

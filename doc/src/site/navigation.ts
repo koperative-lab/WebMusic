@@ -1,3 +1,4 @@
+import {HEADLESS_GROUPS} from '../../shared/headless-groups';
 import {UI_OBJECT_FAMILIES, uiObjectFamilyHref} from '../../shared/ui-presenter-catalog';
 import type {BreadcrumbSidebarEntry} from './breadcrumbs';
 
@@ -53,6 +54,7 @@ export interface NavSection {
 
 type Spec =
   | {link: string; label: string}
+  | {page: string}
   | {directory: string}
   | {group: string; items: readonly Spec[]; collapsed?: boolean};
 
@@ -62,6 +64,14 @@ const directory = (path: string): Spec => ({directory: path});
 
 const capability = (family: string, form: 'element' | 'headless', name: 'play' | 'analyze' | 'view') =>
   group({play: 'Play', analyze: 'Analyze', view: 'View'}[name], [directory(`${family}/${form}/${name}`)], form === 'element');
+
+/**
+ * Play's Headless classes by function, in the words their import addresses
+ * use. A group without a page of its own links its section of the inventory.
+ */
+const playHeadless = (family: 'score' | 'audio') => group('Play', HEADLESS_GROUPS[family].map(({slug, label, pages}) => pages.length
+  ? group(label, pages.map((page) => ({page: `${family}/headless/play/${page}`})))
+  : link(label, `/${family}/headless/#${slug}`)));
 
 const domain = (family: 'score' | 'audio', label: string, entries: readonly string[]): Spec => group(label, [
   link('Overview', `/${family}/`),
@@ -73,7 +83,7 @@ const domain = (family: 'score' | 'audio', label: string, entries: readonly stri
   ]),
   group('Headless', [
     link('Overview', `/${family}/headless/`),
-    capability(family, 'headless', 'play'),
+    playHeadless(family),
     capability(family, 'headless', 'analyze'),
     capability(family, 'headless', 'view'),
   ]),
@@ -81,7 +91,7 @@ const domain = (family: 'score' | 'audio', label: string, entries: readonly stri
 ]);
 
 /** Kernel's entries by concern, as its package map lists them; '' is the root. */
-const KERNEL_ENTRIES = ['', 'events', 'element', 'worker', 'audio-context', 'player', 'drivers', 'effect', 'module', 'meter',
+const KERNEL_ENTRIES = ['', 'events', 'element', 'worker', 'audio-context', 'player', 'drivers', 'effect', 'module', 'port', 'parameter', 'modulation', 'project', 'meter',
   'transport', 'tick', 'session', 'processor', 'processor-worklet', 'message', 'sequence', 'react'] as const;
 
 /** The Bridge's entries by concern; '' is the root. */
@@ -91,6 +101,9 @@ const BRIDGE_ENTRIES = ['', 'component', 'component/element', 'app', 'component/
 export const SITE_NAVIGATION: readonly Spec[] = [
   link('Introduction', '/'),
   link('Quick Start', '/quick-start/'),
+  link('Architecture', '/architecture/'),
+  link('Find by task', '/headless/'),
+  link('Optional libraries', '/optional-libraries/'),
   group('Agent Toolkit', [
     link('Overview', '/agent-toolkit/'),
     link('llms.txt', '/agent-toolkit/llms-txt/'),
@@ -143,6 +156,11 @@ function directoryLinks(path: string, pages: readonly NavPage[]): NavLink[] {
 function resolve(specs: readonly Spec[], pages: readonly NavPage[]): NavEntry[] {
   return specs.flatMap((spec): NavEntry[] => {
     if ('link' in spec) return [{type: 'link', label: spec.label, href: spec.link}];
+    if ('page' in spec) {
+      const found = pages.find((page) => page.id === spec.page);
+      if (!found) throw new Error(`Navigation page ${spec.page} does not exist.`);
+      return [{type: 'link', label: found.sidebar.label ?? found.title, href: route(found.id)}];
+    }
     if ('directory' in spec) {
       const links = directoryLinks(spec.directory, pages);
       if (!links.length) throw new Error(`Navigation directory ${spec.directory} lists no pages.`);
@@ -183,8 +201,8 @@ export function sectionFor(sections: readonly NavSection[], path: string): NavSe
   return sections.find((section) => section.slug && section.slug === segment) ?? sections[0]!;
 }
 
-/** True when the link names the route (fragments and trailing slashes aside). */
-export const isCurrent = (href: string, path: string): boolean => normalize(href) === normalize(path);
+/** True when the link names the route, trailing slashes aside. A link to a section of a page never is the page. */
+export const isCurrent = (href: string, path: string): boolean => !href.includes('#') && normalize(href) === normalize(path);
 
 /** True when a group holds the current route. */
 export const holds = (entry: NavEntry, path: string): boolean => entry.type === 'link'

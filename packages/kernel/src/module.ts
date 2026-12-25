@@ -1,58 +1,32 @@
-export * from './module/lease';
+// @webmusic/kernel/module
+//
+// What a module is and where it lives: its context and registry, the base
+// class, modules inside modules, voices, channels, racks, sinks, musical time
+// and offline render. Four subjects have an address of their own, and this
+// entry exports them too, so that either address gives the same classes.
+export * from './port';
+export * from './parameter';
+export * from './modulation';
+export * from './project';
+
 export * from './module/capability';
 export * from './module/registry';
 export * from './module/context';
-export * from './module/port';
-export * from './module/audio-port';
-export * from './module/note-port';
-export * from './module/message';
-export * from './module/preset';
-export * from './module/mapping';
-export * from './module/binding';
+export * from './module/provider-scope';
+export * from './module/graph-module';
+export * from './module/module-control';
+export * from './module/conformance';
+export * from './module/nested';
+export * from './module/multichannel';
+export * from './module/voices';
+export * from './module/note-maker';
 export * from './module/musical-time';
 export {
   GridReader, nextPlace, nextTempoPlace, passTimeAt, transportPasses,
   type GridLine, type GridReaderOptions, type GridTime, type NextPlaceOptions, type PlaceAhead, type TransportTime,
 } from './module/transport-reader';
-export * from './module/project-automation';
-export * from './module/voices';
-export * from './module/observe';
-export * from './module/wam';
-export * from './module/osc';
-export * from './module/multichannel';
-export * from './module/graph-module';
-export * from './module/module-plugin';
-export * from './module/module-control';
-export * from './module/note-maker';
-export * from './module/nested';
-export * from './module/preset-modules';
-export * from './module/parameter-control';
-export * from './module/parameter-groups';
-export * from './module/parameter-envelope';
-export * from './module/parameter-pad';
-export * from './module/parameter-wavetable';
-export * from './module/curve';
-export * from './module/modulation-depth';
-export * from './module/modulation-edit';
-export * from './module/modulation-routes';
-export * from './module/modulation-matrix';
-export * from './module/published-parameter';
-export * from './module/structure-plugins';
-export * from './module/source-port';
-export * from './module/source-relay';
-export * from './module/control-port';
-export * from './module/transport-port';
-export * from './module/conformance';
-export * from './module/parameter';
-export * from './module/param-audio';
-export * from './module/control';
-export * from './module/param-macro';
-export * from './module/project-types';
-export {copyProjectJson, parseModuleProject, serializeModuleProject} from './module/project-schema';
-export * from './module/project-registry';
-export * from './module/project-runtime';
-export * from './module/project-editor';
 export * from './module/rack';
-export * from './module/provider-scope';
 export * from './module/sinks';
 export * from './module/offline-render';
+export * from './module/osc';
+export * from './module/wam';

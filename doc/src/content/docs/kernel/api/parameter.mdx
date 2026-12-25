@@ -1,0 +1,97 @@
+---
+title: '@webmusic/kernel/parameter'
+description: 'TODO'
+---
+
+TODO prose
+
+## API Reference
+
+Every value and type `@webmusic/kernel/parameter` exports, with the first sentence of its documentation. [`/module`](/kernel/api/module/) exports them too.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `applyParameters` | function | Set every parameter of `modules` that `values` names, clamped to its range. |
+| `assertParamDescriptor` | function | Check a descriptor as `ParamHandle` does when it is made: its ID, unit, range, step, scale, display range and default, and what its type asks of them. |
+| `bindingValue` | function | The value a binding gives its target for the number `value` from its source, moved into the target's legal range. |
+| `captureParameters` | function | The base values of every parameter of `modules`, keyed `moduleId.parameterId`. |
+| `controlFraction` | function | The 0–1 position of an event, or undefined for one that sets nothing (a key release). |
+| `ControlMappings` | class | Applies control events to parameters through a list of mappings, and learns new ones. |
+| `controlSource` | function | The mapping source an event comes from. |
+| `curveBend` | function | How far along a bent segment the level has come at `part` of its length, both 0 to 1. |
+| `curveFromList` | function | A curve from such a list. |
+| `curveToList` | function | A curve as the numbers a message carries and a project saves: `x y bend` for each point, in order. |
+| `curveValueAt` | function | The level of a normalized curve at `x`, 0 to 1. |
+| `DEFAULT_CURVE` | constant | The curve a control starts with: up to the top at the middle and down again. |
+| `describeSource` | function | A short name for a source: `CC 7 ch 1`, `Bend`, `Program`, `Key A`. |
+| `ENVELOPE_STAGES` | constant | The stages of the envelope, in the order a list names them. |
+| `formatPanelValue` | function | A value as a panel's control speaks and shows it (DEC-160): a choice's name, or the number to a fixed number of places — never a negative zero — with the unit a reader needs (`1000 Hz`, `-24.0 dB`, `0.003 s`, `0.30`). |
+| `isWholeParameter` | function | True for a parameter whose value is a whole number: every type but `number`. |
+| `MAX_CURVE_POINTS` | constant | The most points a curve holds. |
+| `MAX_WAVETABLE_FRAMES` | constant | The most frames in one table. |
+| `MAX_WAVETABLE_SAMPLES` | constant | The most samples in one frame. |
+| `MAX_WAVETABLE_TABLES` | constant | The most tables a wavetable control holds. |
+| `NodesModule` | class | An interpolation pad: a cursor among nodes, sent as one weight per node. |
+| `nodeWeights` | function | Each node's weight: how far the cursor reaches inside it, normalized to sum to 1. |
+| `normalizeCurve` | function | A curve as it is kept: every point inside the unit square, in order of `x` (points given at one `x` keep the order they came in, which is a step), the first at 0 and the last at 1, at most `MAX_CURVE_POINTS` of them. |
+| `PAD_RESPONSES` | constant | The filter responses a pad can be told it shows. |
+| `panelParameterOf` | function | Read one parameter as a panel's control shows it, from its handle now. |
+| `ParameterBindings` | class | Applies a project's bindings. |
+| `ParameterControl` | class | A dial, slider or number box that shows and sets one parameter of a module in the same context. |
+| `ParameterEnvelope` | class | An envelope curve that shows and sets the attack, decay, sustain and release parameters of a module in the same context. |
+| `parameterGroupsOf` | function | The groups of a module: its own parameters first, captioned with its label (`fallbackLabel` without one), then each instance on its `InsertChain`, in chain order, captioned with its recipe's label (`Insert 1`, … without one). |
+| `ParameterPad` | class | One point on a surface that shows and sets two parameters of a module in the same context. |
+| `ParameterWavetable` | class | A wave that shows and sets the table position of a module in the same context. |
+| `ParamHandle` | class | One authoritative numeric parameter, shared by any number of controls. [Headless page](/kernel/headless/param-handle/) |
+| `ParamSurface` | class | A borrowed enumeration; creating a surface never transfers handle ownership. [Headless page](/kernel/headless/param-handle/) |
+| `PresetBank` | class | Slots of stored values, recalled whole or interpolated. |
+| `PresetModule` | class | Stores and recalls the values of the modules beside it. |
+| `PUBLISHED_PARAMETERS` | constant | The capability a component lends its child context: the handle of each parameter it publishes, by name (DEC-100). |
+| `PublishedParameter` | class | Inside a component: one parameter the component publishes. |
+| `publishedParameterDescriptor` | function | The parameter descriptor a spec stands for. |
+| `publishedParameterDescriptors` | function | Read a list of specs from options; throws on one that is not a list, is malformed or repeats a name. |
+| `publishedParametersOf` | function | The parameters a set of module records publishes, in document order: the options of each `webmusic.parameter` record, the first of a name winning. |
+| `publishedParameterSpec` | function | The spec a descriptor made by `publishedParameterDescriptor` stands for, as plain options. |
+| `publishedTargetValue` | function | The value a target takes for a published value: the published position mapped onto the target's ends, or the value itself. |
+| `publishedValueOf` | function | The published value a target's value stands for: the inverse of `publishedTargetValue`, moved into the published parameter's range. |
+| `rangePosition` | function | Where `value` sits between `min` and `max`, 0 to 1; by ratio when `logarithmic` and both ends are above zero. |
+| `rangeValue` | function | The value at `position`, 0 to 1, between `min` and `max`; by ratio when `logarithmic` and both ends are above zero. |
+| `sampleCurve` | function | `count` levels of a normalized curve, evenly spaced: with `cycle`, the samples of one cycle, from 0 up to but not at 1, as a wave that repeats is read; without it, from 0 to 1 with both ends. |
+| `sourceMatches` | function | Whether `source` listens to `event`; a source without a channel listens to every channel. |
+| `watchParameterGroups` | function | Watch what changes the groups of a module: the module itself, its chain and every handle in them. |
+| `wavetableAt` | function | The wave at `position` of a table, 0 at its first frame and 1 at its last: the two frames beside it, mixed by how far between them it is. |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `ControlEvent` | type | One control gesture from an input device. |
+| `ControlMappingOptions` | type | Options of `ControlMappings`: how a mapping finds its live parameter, and the callback after learning or removing one. |
+| `CurvePoint` | type | One point of a curve: its place on the unit square, and how the segment that leaves it is bent. |
+| `EnvelopeStage` | type | One of `ENVELOPE_STAGES`: `attack`, `decay`, `sustain` or `release`. |
+| `MappableParameter` | type | What a mapping writes: a `ParamHandle`, or anything shaped like one, such as an adapter over an interface object's value. |
+| `NodesModuleOptions` | type | Options of `NodesModule`: how many nodes, where they are, and where the cursor starts. |
+| `PadNode` | type | One node of an interpolation pad, in the unit square. |
+| `PadResponse` | type | One of `PAD_RESPONSES`: the filter response a pad draws, `lowpass`, `bandpass`, `highpass` or `notch`. |
+| `PanelParameter` | type | One parameter as a panel's control shows it (DEC-160). |
+| `PanelValueFormat` | type | What `formatPanelValue` reads of a parameter: its choices, its unit, its step and the range a control sweeps. |
+| `ParamDescriptor` | type | Metadata for one numeric base value; modulation mappings are separate. |
+| `ParameterBindingHost` | type | What `ParameterBindings` reads from its host: the live parameter, message output and message input of an endpoint, while they are there. |
+| `ParameterBindingState` | type | Whether a binding is applied now. |
+| `ParameterControlKind` | type | The control that shows a `ParameterControl`: a number, slider, dial, toggle, menu, tabs, list or button. |
+| `ParameterControlOptions` | type | Options of `ParameterControl`: the module and parameter it shows, and the control that shows it. |
+| `ParameterEnvelopeOptions` | type | Options of `ParameterEnvelope`: the module whose envelope it shows, and the parameter of each stage. |
+| `ParameterGroup` | type | One group: what it is captioned, and the handles under it. |
+| `ParameterPadOptions` | type | Options of `ParameterPad`: the module and the two parameters the pad moves, and the response it draws. |
+| `ParameterWavetableOptions` | type | Options of `ParameterWavetable`: the module, and the parameter of the table position it shows. |
+| `ParamHandleOptions` | type | Options of `ParamHandle`: the base value it starts at, and the synchronous write to its backend. |
+| `ParamSnapshot` | type | A parameter's state: its base value, its revisions, whether it is disposed, and its live value. |
+| `ParamType` | type | What a parameter's number means (DEC-100). |
+| `PresetModuleOptions` | type | Options of `PresetModule`: how many slots, and the stored slots by number. |
+| `PresetValues` | type | A preset's values by key; an array blends element by element. |
+| `PublishedParameterLender` | type | What a component lends its child context: the handle of each parameter it declares, by name. |
+| `PublishedParameterOptions` | type | Options of `PublishedParameter`: the parameter it publishes, and the parameters of the modules beside it that follow it. |
+| `PublishedParameterSpec` | type | One published parameter, as options: what a project saves and a host reads. |
+| `PublishedParameterTarget` | type | An inner parameter a published one sets. |

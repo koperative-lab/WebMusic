@@ -162,6 +162,76 @@
         "default": "./dist/play/headless/index.cjs"
       }
     },
+    "./play/headless/player": {
+      "import": {
+        "types": "./dist/play/headless/groups/player.d.ts",
+        "default": "./dist/play/headless/groups/player.js"
+      },
+      "require": {
+        "types": "./dist/play/headless/groups/player.d.cts",
+        "default": "./dist/play/headless/groups/player.cjs"
+      }
+    },
+    "./play/headless/instrument": {
+      "import": {
+        "types": "./dist/play/headless/groups/instrument.d.ts",
+        "default": "./dist/play/headless/groups/instrument.js"
+      },
+      "require": {
+        "types": "./dist/play/headless/groups/instrument.d.cts",
+        "default": "./dist/play/headless/groups/instrument.cjs"
+      }
+    },
+    "./play/headless/effect": {
+      "import": {
+        "types": "./dist/play/headless/groups/effect.d.ts",
+        "default": "./dist/play/headless/groups/effect.js"
+      },
+      "require": {
+        "types": "./dist/play/headless/groups/effect.d.cts",
+        "default": "./dist/play/headless/groups/effect.cjs"
+      }
+    },
+    "./play/headless/mixer": {
+      "import": {
+        "types": "./dist/play/headless/groups/mixer.d.ts",
+        "default": "./dist/play/headless/groups/mixer.js"
+      },
+      "require": {
+        "types": "./dist/play/headless/groups/mixer.d.cts",
+        "default": "./dist/play/headless/groups/mixer.cjs"
+      }
+    },
+    "./play/headless/modulation": {
+      "import": {
+        "types": "./dist/play/headless/groups/modulation.d.ts",
+        "default": "./dist/play/headless/groups/modulation.js"
+      },
+      "require": {
+        "types": "./dist/play/headless/groups/modulation.d.cts",
+        "default": "./dist/play/headless/groups/modulation.cjs"
+      }
+    },
+    "./play/headless/midi": {
+      "import": {
+        "types": "./dist/play/headless/groups/midi.d.ts",
+        "default": "./dist/play/headless/groups/midi.js"
+      },
+      "require": {
+        "types": "./dist/play/headless/groups/midi.d.cts",
+        "default": "./dist/play/headless/groups/midi.cjs"
+      }
+    },
+    "./play/headless/recorder": {
+      "import": {
+        "types": "./dist/play/headless/groups/recorder.d.ts",
+        "default": "./dist/play/headless/groups/recorder.js"
+      },
+      "require": {
+        "types": "./dist/play/headless/groups/recorder.d.cts",
+        "default": "./dist/play/headless/groups/recorder.cjs"
+      }
+    },
     "./play/drivers": {
       "import": {
         "types": "./dist/play/drivers.d.ts",

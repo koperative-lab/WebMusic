@@ -22,6 +22,7 @@ import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
 import {join, relative, dirname} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {headlessDocProblems} from './headless-docs-policy.mjs';
+import {headlessGroupProblems} from './headless-groups-policy.mjs';
 import {elementDocProblems, headlessShapeProblems} from './element-docs-policy.mjs';
 import {capabilityAliases, packageDirectories, requiredFeatureLayers} from './package-policy.mjs';
 import {declaredAgentContextPaths} from '../doc/scripts/agent-context.mjs';
@@ -436,7 +437,10 @@ function checkEntryPages(dir, packageJson, packageName) {
     const types = typeof exports === 'string' ? exports : exports.import?.types ?? exports.types;
     const barrel = typesSource(packageJson, types);
     if (!barrel) { fail('plan', `${relative(DOCS, file)}: cannot find the source of ${packageName}/${page}`); continue; }
-    checkReferenceNames(file, barrel, `${packageName}/${page}`);
+    const stars = new Set([...read(barrel).matchAll(/^export \* from '\.\/([^']+)';/gm)].map((match) => match[1]));
+    const parts = entries.filter((entry) => entry !== page && stars.has(entry))
+      .map((entry) => ({entry: `${packageName}/${entry}`, barrel: `${dirname(barrel)}/${entry}.ts`}));
+    checkReferenceNames(file, barrel, `${packageName}/${page}`, parts);
   }
 }
 
@@ -444,9 +448,9 @@ function checkEntryPages(dir, packageJson, packageName) {
  * A page's `## API Reference` names every value and every type `barrel`
  * exports, in the first column of its tables (DEC-174, DEC-175). Given
  * several pages, between them: an entry the UI Kit documents across two
- * family pages (DEC-176).
+ * family pages (DEC-176). `parts` are the entries this one exports whole.
  */
-function checkReferenceNames(files, barrel, entry) {
+function checkReferenceNames(files, barrel, entry, parts = []) {
   const list = [files].flat();
   const where = list.map((file) => relative(DOCS, file)).join(' and ');
   const named = new Set();
@@ -458,11 +462,19 @@ function checkReferenceNames(files, barrel, entry) {
       for (const name of row[1].matchAll(/`([A-Za-z_$][\w$]*)/g)) named.add(name[1]);
     }
   }
+  // An entry that exports other entries whole names them, not their names:
+  // each name has one row, on the page of the entry it belongs to (DEC-232).
+  for (const part of parts) {
+    const owned = new Set([...valueExports(part.barrel), ...typeExports(part.barrel)]);
+    for (const name of named) if (owned.has(name)) fail('plan', `${where}: the API Reference repeats ${name}, whose row is on the page of ${part.entry}`);
+    if (!list.some((file) => read(file).includes(`\`${part.entry}\``))) fail('plan', `${where}: does not name ${part.entry}, which ${entry} exports whole`);
+  }
+  const elsewhere = new Set(parts.flatMap((part) => [...valueExports(part.barrel), ...typeExports(part.barrel)]));
   for (const name of valueExports(barrel)) {
-    if (!named.has(name)) fail('plan', `${where}: the API Reference does not name ${name}, which ${entry} exports`);
+    if (!named.has(name) && !elsewhere.has(name)) fail('plan', `${where}: the API Reference does not name ${name}, which ${entry} exports`);
   }
   for (const name of new Set(typeExports(barrel))) {
-    if (!named.has(name)) fail('plan', `${where}: the API Reference does not name the type ${name}, which ${entry} exports`);
+    if (!named.has(name) && !elsewhere.has(name)) fail('plan', `${where}: the API Reference does not name the type ${name}, which ${entry} exports`);
   }
 }
 
@@ -562,7 +574,7 @@ function valueExports(file, seen = new Set()) {
     }
   }
   // `export const|function|class X` — declarations made directly in the file.
-  for (const decl of source.matchAll(/export\s+(?:declare\s+)?(?:const|function|class)\s+([A-Za-z0-9_$]+)/g)) {
+  for (const decl of source.matchAll(/export\s+(?:declare\s+)?(?:async\s+|abstract\s+)?(?:const|function\*?|class)\s+([A-Za-z0-9_$]+)/g)) {
     names.push(decl[1]);
   }
   // `export * from './x'` — everything that file exports, on the same terms.
@@ -972,6 +984,24 @@ for (const [packageName, capabilities] of Object.entries(requiredFeatureLayers))
     if (!layers.headless) continue;
     checkHeadlessExports(family, capability);
   }
+}
+// Play's Headless classes are grouped by function in one way: the import
+// address, the inventory and the navigation (DEC-232).
+const {HEADLESS_GROUPS} = await load('doc/shared/headless-groups.ts');
+for (const [family, groups] of Object.entries(HEADLESS_GROUPS)) {
+  const play = `${DOCS}/${family}/headless/play`;
+  const source = `packages/${family}/src/play/headless`;
+  for (const message of headlessGroupProblems({
+    family, groups,
+    entries: entryNames(`packages/${family}/package.json`),
+    barrel: read(`${source}/index.ts`),
+    values: Object.fromEntries(groups.filter(({slug}) => existsSync(abs(`${source}/groups/${slug}.ts`)))
+      .map(({slug}) => [slug, valueExports(`${source}/groups/${slug}.ts`)])),
+    types: Object.fromEntries(groups.filter(({slug}) => existsSync(abs(`${source}/groups/${slug}.ts`)))
+      .map(({slug}) => [slug, typeExports(`${source}/groups/${slug}.ts`)])),
+    inventory: read(`${DOCS}/${family}/headless/index.mdx`),
+    pages: Object.fromEntries(readdirSync(abs(play)).filter((name) => name.endsWith('.mdx')).map((name) => [name.slice(0, -4), read(`${play}/${name}`)])),
+  })) fail('headless-groups', message);
 }
 checkDocsCssNamespace();
 checkDocumentedCssVariables(files);

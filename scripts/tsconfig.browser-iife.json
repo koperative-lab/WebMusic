@@ -9,8 +9,10 @@
       "@webmusic/ui": ["packages/ui/src/index.ts"],
       "@webmusic/ui/*": ["packages/ui/src/*"],
       "@webmusic/score": ["packages/score/src/index.ts"],
+      "@webmusic/score/play/headless/*": ["packages/score/src/play/headless/groups/*"],
       "@webmusic/score/*": ["packages/score/src/*"],
       "@webmusic/audio": ["packages/audio/src/index.ts"],
+      "@webmusic/audio/play/headless/*": ["packages/audio/src/play/headless/groups/*"],
       "@webmusic/audio/*": ["packages/audio/src/*"]
     }
   }

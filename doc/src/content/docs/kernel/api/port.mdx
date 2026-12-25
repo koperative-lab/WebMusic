@@ -1,0 +1,96 @@
+---
+title: '@webmusic/kernel/port'
+description: 'TODO'
+---
+
+TODO prose
+
+## API Reference
+
+Every value and type `@webmusic/kernel/port` exports, with the first sentence of its documentation. [`/module`](/kernel/api/module/) exports them too.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `assertNoteEvent` | function | Reject malformed events before any consumer sees them. |
+| `assertPortInfo` | function | Validate the common declaration fields; family-specific checks belong to each port type. |
+| `atomsOf` | function | The atoms a message carries, as a list would: a number, symbol or list message gives its atoms; any other message gives its selector as a leading symbol, then its atoms; a bang gives none. |
+| `AudioInputPort` | class | A typed audio input over a borrowed node. |
+| `AudioMessageClock` | class | A clock on an AudioContext's `currentTime`, polled while events are pending. |
+| `AudioOutputPort` | class | Stable output with one normal route, one replacement claimant and independent taps/sends. |
+| `bang` | function | A `bang` message, at `time` on the message clock when given. |
+| `connectMessageToParameter` | function | Set a parameter's base value from each message's first number, clamped to its legal range, at the message's time: an untimed message applies at once, a timed one when it falls due, also in a hidden page. |
+| `createConnectionLease` | function | Mark inactive before cleanup, including when cleanup re-enters or throws. |
+| `createControlPort` | function | Expose a module's parameters as its control port. |
+| `createTransportPort` | function | Project a borrowed Session into a transport port. |
+| `currentMessageDepth` | function | How deep the message being delivered now is: 0 outside delivery, 1 for a first send. |
+| `floatAtom` | function | A `float` atom. |
+| `floatMessage` | function | A `float` message of one atom, at `time` when given. |
+| `formatMessage` | function | Message-box text for a message; `parseMessage(formatMessage(m))` gives an equal message for int, float and symbol atoms. |
+| `intAtom` | function | An `int` atom: the value truncated toward zero. |
+| `intMessage` | function | An `int` message of one atom, at `time` when given. |
+| `isNumberAtom` | function | True for an int or float atom. |
+| `ManualMessageClock` | class | A clock advanced by hand, for tests and offline rendering. |
+| `MAX_MESSAGE_DELIVERIES` | constant | How many deliveries one message from outside may set off, all levels together. |
+| `MAX_MESSAGE_DEPTH` | constant | Nesting limit for synchronous deliveries, shared by every message port. |
+| `MAX_WAITING_MESSAGES` | constant | How many messages may wait for their time in one module, or in one graph that feeds back into itself, and between the page and one script, drawing or processor. |
+| `message` | function | A message with an explicit selector. |
+| `messageClockFor` | function | The one shared message clock of an AudioContext. |
+| `offlineMessageSteps` | function | Let an offline render move its context's message clocks: the returned function delivers what is due, is called at each rendered step, and says when the next message that waits is due, `Infinity` when none does. |
+| `messageFromAtoms` | function | The message a list of atoms makes, as Max forms it: nothing is a bang, one number is an int or float, a leading number makes a list, and a leading symbol becomes the selector — alone, it is a message with no atoms. |
+| `MessageInputPort` | class | Consumer side of the message family. |
+| `MessageOutputPort` | class | Producer side of the message family. |
+| `MessageStackOverflowError` | error class | Raised when a message sets off more than the graph may deliver: `limit` says which of the limits it passed. |
+| `NoteInputPort` | class | Consumer side of the note family. |
+| `NoteOutputPort` | class | Producer side of the note family. |
+| `numberOf` | function | The first number a message carries, or undefined. |
+| `parseAtom` | function | Parse one word of message-box text into an atom. |
+| `parseMessage` | function | Parse message-box text: space-separated atoms; a double-quoted word keeps its spaces. |
+| `PORT_FAMILIES` | constant | The six port families, in the order a host lists them: audio, note, control, transport, source and message. |
+| `PortListeners` | class | Ordered, reentrancy-safe listener set shared by the port families. |
+| `SOURCE_SCHEMAS` | constant | Registered source payload schemas. |
+| `sourceOrigin` | function | The module a source finally comes from: through every relay it crosses, to the first module that is not one. |
+| `SourcePublisher` | class | Owner side of a source port. |
+| `SourceRelay` | class | What a source cord carries across a boundary (DEC-089): a module that stands for whichever module is cabled into it. |
+| `staysScheduled` | function | Whether an instrument keeps what it has scheduled of a note when the Session invalidates its schedule, for the `cause` that its scheduling event names. |
+| `symbolAtom` | function | A `symbol` atom. |
+| `symbolMessage` | function | A `symbol` message of one atom, at `time` when given. |
+| `withTime` | function | A copy of `value` at `time` (or untimed when `time` is undefined). |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `Atom` | type | One element of a message. |
+| `AudioConnectionMode` | type | How a producer reaches an input: as its main route, or as an extra branch. |
+| `AudioInputPortOptions` | type | Options of `AudioInputPort`: its ID, whether it sums producers or takes one, and its declared latency in seconds. |
+| `AudioMessageClockOptions` | type | Options of `AudioMessageClock`: how early timed messages are delivered, the polling period, and where errors go. |
+| `AudioOutputPortOptions` | type | Options of `AudioOutputPort`: its ID, the destination it plays to while nothing is connected, and where cleanup errors go. |
+| `ConnectionLease` | type | A precise, revocable resource relationship. |
+| `ControlPort` | type | The control family as a port: a borrowed parameter surface and its handles. |
+| `JsonValue` | type | A value JSON holds: null, a boolean, a number, a string, or an array or object of them. |
+| `Message` | type | A graph message: its selector, its atoms and, for a timed event, its logical time in AudioContext seconds. |
+| `MessageClock` | type | Schedules timed message events on an AudioContext-seconds axis. |
+| `MessageInputPortOptions` | type | Options of `MessageInputPort`: its ID, and how many producers it accepts. |
+| `MessageLimit` | type | What a cascade ran out of: `depth`, how far one delivery may nest in another; `deliveries`, how many one message may set off; `waiting`, how many may wait; `time`, how long the page may be held. |
+| `MessageOutputPortOptions` | type | Options of `MessageOutputPort`: its ID, and where a listener's failure goes. |
+| `ModulePortInfo` | type | Fields every port declares, whatever its family. |
+| `NoteEvent` | type | One gate change of one note occurrence. |
+| `NoteInputHandler` | type | What an instrument or note sink does with admitted events. |
+| `NoteInputPortOptions` | type | Options of `NoteInputPort`: its ID, and how many producers it accepts. |
+| `NoteOutputPortOptions` | type | Options of `NoteOutputPort`: its ID, and where a listener's failure goes. |
+| `NotePitch` | type | MIDI note number plus an optional detune; no other pitch unit is implied. |
+| `PortDirection` | type | Which way a port faces: `input` or `output`. |
+| `PortFamily` | type | The signal families a module port can carry (DEC-068; `message` from DEC-075). |
+| `PortMultiplicity` | type | `single` accepts one producer (or, for an output, one main route); `sum` accepts several. |
+| `PortReadiness` | type | Observable resolution state. |
+| `SourcePort` | type | Read side of the source family, as companions see it. |
+| `SourcePublisherOptions` | type | Options of `SourcePublisher`: its ID, the schema version it publishes, and where a listener's failure goes. |
+| `SourceReadiness` | type | Whether a source has its data: `empty`, `loading`, `ready` or `error`. |
+| `SourceSnapshot` | type | One coherent observation. |
+| `TransportCommands` | type | Commands a provider chose to lend. |
+| `TransportPort` | type | Read side, plus optional lent commands, of one Session. |
+| `TransportPortOptions` | type | Options of `createTransportPort`: its ID, and whether it lends play, pause, seek, rate and loop commands to its consumers. |
+| `TransportPortOutcome` | type | A command result. |
+| `TransportPortSnapshot` | type | A transport observation in the port's named axis. |

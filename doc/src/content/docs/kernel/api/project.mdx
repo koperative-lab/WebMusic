@@ -1,0 +1,100 @@
+---
+title: '@webmusic/kernel/project'
+description: 'TODO'
+---
+
+TODO prose
+
+## API Reference
+
+Every value and type `@webmusic/kernel/project` exports, with the first sentence of its documentation. [`/module`](/kernel/api/module/) exports them too.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `assertStructuredOptions` | function | Refuse a record saved in the earlier form (DEC-097): object argument text is Studio's, and a module's options are saved by name. |
+| `copyProjectJson` | function | Copy only bounded plain JSON data. |
+| `createProjectEditorBinding` | function | Structural presenter adapter. |
+| `createStructurePlugins` | function | Project plugins for the note maker, nested and poly components, their inlets, outlets and voices, presets, nodes, the channel pair, the parameter control, the parameter envelope, the modulation depth, the modulation switch, the modulation matrix and the published parameter. |
+| `isProjectModuleUnavailable` | function | True for `ProjectModuleUnavailableError`, also across duplicate package copies. |
+| `keepProjectSessionPreloaded` | function | Preload a runtime's Session as members join it, and the Session that replaces it after a rebuild (DEC-069, DEC-094). |
+| `MessageDebugger` | class | Watchpoints over a runtime's cords. |
+| `MODULE_PLUGIN_VERSION` | constant | Version of the module types the packages register. |
+| `moduleBaseOptions` | function | The base options a registration gives the class it constructs. |
+| `modulePlugin` | function | The project plugin of one module type. |
+| `ModuleProjectRuntime` | class | Owns one active graph and at most one muted candidate. [Headless page](/kernel/headless/module-project-runtime/) |
+| `parseModuleProject` | function | Validate schema/version, exact references and topology before creating any runtime resources. |
+| `PROJECT_AUTOMATION` | constant | The capability a project runtime lends its automation under. |
+| `ProjectModuleUnavailableError` | error class | Thrown by a plugin factory when its module cannot exist in this environment (a capability, preparation or resource it needs is unavailable). |
+| `ProjectPluginRegistry` | class | Exact plugin/version dispatch. [Headless page](/kernel/headless/module-project-runtime/) |
+| `serializeModuleProject` | function | Canonical validated data only; no runtime objects are visited or serialized. |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `AutomatableParameter` | type | A parameter automation may follow: a module's published parameter, with its label and range. |
+| `HoldableClock` | type | What a debugger needs from a message clock: `AudioMessageClock` and `ManualMessageClock` fit. |
+| `MessageProbeEvent` | type | A message about to be delivered along a message cord. |
+| `ModuleEnvironment` | type | Shared services for the modules of one plugin set. |
+| `ModuleProject` | type | Serializable project state. |
+| `ModuleProjectHooks` | type | What a module may add to its project instance beyond ports and options. |
+| `NoteProbeEvent` | type | A note event about to be delivered along a note cord. |
+| `ObservableRuntime` | type | What a debugger needs from a runtime. |
+| `ProbeEvent` | type | What a `MessageDebugger` probe saw on a connection: a message or a note. |
+| `ProjectAssetReference` | type | An asset a project declares: its ID and URI, and optionally its media type and integrity hash. |
+| `ProjectAutomationAccess` | type | The project's automation, as a runtime lends it to its modules (DEC-145): read it, list what it may name, replace it, and hear it change. |
+| `ProjectAutomationPoint` | type | One point of an automation track: set or ramp to a value at a time in Session seconds. |
+| `ProjectAutomationRecord` | type | An automation track in a project: the parameter it drives, its points, how it loops, and whether it is suspended. |
+| `ProjectBindingInput` | type | A source a binding reads (DEC-100): a control device, as a mapping's; the base value of a parameter; or the first number of each message a module sends from one of its message outputs. |
+| `ProjectBindingRecord` | type | One binding from a source to a parameter (DEC-100), applied by the project runtime wherever the project runs. |
+| `ProjectBindingSource` | type | What drives a bound parameter (DEC-100): one input, or an expression over up to nine of them, read as `$f1`…`$f9` in the order listed and compiled by `compileExpr`. |
+| `ProjectComment` | type | A text note on the canvas of one context (DEC-076). |
+| `ProjectConnectionRecord` | type | A connection in a project: its ID, kind, ends and mode. |
+| `ProjectConnectionRequest` | type | What a runtime's `connect` receives for a connection its modules cannot make themselves: the record, both instances, the context and an abort signal. |
+| `ProjectConnector` | type | Adapters explicitly opt in to domain signals; undefined means retained unresolved. |
+| `ProjectContextRecord` | type | A module context in a project: its ID, its parent, and the module that owns a nested one. |
+| `ProjectDiagnostic` | type | Why part of a project did not resolve: its kind, its ID and the reason. |
+| `ProjectEditorBinding` | type | An editor's binding to a running project, from `createProjectEditorBinding`: read its state, connect, disconnect, move a module, and subscribe. |
+| `ProjectEditorConnection` | type | A connection as a project editor draws it: its ends and mode, whether it is connected, and why not. |
+| `ProjectEditorConnectRequest` | type | A connection an editor asks for: its ends and its mode. |
+| `ProjectEditorModule` | type | A module as a project editor draws it: its ID, context, label, ports and position. |
+| `ProjectEditorOptions` | type | Options of `createProjectEditorBinding`: the depth a new modulation starts at, in the destination's own unit. |
+| `ProjectEditorPort` | type | A port as a project editor draws it: its ID, label, direction and signal kind. |
+| `ProjectEditorState` | type | What a project editor draws: the modules, the connections, and whether editing is disabled. |
+| `ProjectEndpoint` | type | One end of a connection: a module and its port. |
+| `ProjectFactoryRequest` | type | What a plugin factory's `create` receives: the module record, its context, an abort signal, and the module's assets by role. |
+| `ProjectFont` | type | A font of the presentation (DEC-101): a family name and the project asset its face loads from. |
+| `ProjectGroup` | type | Modules selected and moved together. |
+| `ProjectJson` | type | A value a project file holds: read-only JSON. |
+| `ProjectJsonObject` | type | An object in a project file: string keys with `ProjectJson` values. |
+| `ProjectLayout` | type | A project's layout: the canvas, the presentation, comments and groups, and the stage, theme, rules, skins, fonts, decorations and page a component keeps there. |
+| `ProjectMacroRecord` | type | A macro in a project: its value, and the parameters it moves, each with its range. |
+| `ProjectMappingRecord` | type | One mapping from a control source to a parameter (DEC-076). |
+| `ProjectMappingSource` | type | What drives a mapped parameter: a MIDI controller, pitch bend, program change or a computer key. |
+| `ProjectModulationRecord` | type | A modulation in a project: its source, the parameter it drives, its depth and polarity. |
+| `ProjectModuleInstance` | type | Exclusively owned by one staged graph. |
+| `ProjectModuleLayout` | type | Where a module's box is on the canvas or in the presentation, and its size once resized. |
+| `ProjectModuleRecord` | type | A module in a project: its ID, plugin, context, label and config, and the assets it uses by role. |
+| `ProjectParamEndpoint` | type | A parameter in a project: a module and the parameter's ID. |
+| `ProjectPluginFactory` | type | A project plugin: its ID and version, and `create`, which makes a fresh module instance for a record. |
+| `ProjectPluginLookup` | type | Where a runtime finds the factory for a plugin ID and version, such as a `ProjectPluginRegistry`. |
+| `ProjectPluginReference` | type | Which plugin makes a module: its ID and version. |
+| `ProjectPortDescriptor` | type | A port a running module declares: its ID, label, kind and direction. |
+| `ProjectPreloadOptions` | type | How a runtime preloads its Session. |
+| `ProjectRestoreOptions` | type | Options of `ModuleProjectRuntime.restore`: an abort signal, and whether to play once restored. |
+| `ProjectRestoreResult` | type | What a restore ended in: committed or cancelled, with the snapshot. |
+| `ProjectUpdateOptions` | type | Options of `ModuleProjectRuntime.update`: `from`, the document the edit was made from. |
+| `ProjectUpdateResult` | type | What an update changed (DEC-186): the modules made or made again, those that left, and the snapshot. |
+| `ProjectRuntimeModule` | type | A module as a running project holds it: its record, whether it is ready, its ports, and its audio owner. |
+| `ProjectRuntimeOptions` | type | Options of `ModuleProjectRuntime`: the borrowed audio environment, the plugins, the destination, and how it connects, preloads and resolves assets. |
+| `ProjectRuntimeResources` | type | Borrowed current resources; disposal stays with ModuleProjectRuntime. |
+| `ProjectRuntimeSnapshot` | type | A running project's state: the project and its revision, whether it is restoring or disposed, its modules, and what did not resolve. |
+| `ProjectSessionState` | type | The Session state a project saves: its position, rate, loop and tempo. |
+| `ProjectSignalKind` | type | What a connection carries: `audio`, `control`, `note`, `transport`, `source` or `message`. |
+| `ProjectStyleRule` | type | One style rule (DEC-101): declarations for one named part, in one named state or in all of them. |
+| `RestoredOptions` | type | A module's own options from a saved config and the registration's base options. |
+| `SignalProbe` | type | A signal probe: an analyser that listens to one output across rebuilds. |
+| `Watchpoint` | type | A watchpoint on a connection: whether it traces each hit or also breaks, and the condition a message must meet. |
+| `WatchpointHit` | type | One hit of a watchpoint: the watchpoint, and the event that hit it. |

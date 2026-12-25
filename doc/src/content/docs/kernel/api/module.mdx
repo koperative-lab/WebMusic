@@ -1238,110 +1238,40 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 
 | Export | Kind | Use it for |
 | --- | --- | --- |
-| `applyParameters` | function | Set every parameter of `modules` that `values` names, clamped to its range. |
 | `assertModuleId` | function | Throw a `TypeError` unless `id` is a nonempty string without leading or trailing spaces, as every module ID must be. |
-| `assertNoteEvent` | function | Reject malformed events before any consumer sees them. |
-| `assertParamDescriptor` | function | Check a descriptor as `ParamHandle` does when it is made: its ID, unit, range, step, scale, display range and default, and what its type asks of them. |
-| `assertPortInfo` | function | Validate the common declaration fields; family-specific checks belong to each port type. |
-| `assertStructuredOptions` | function | Refuse a record saved in the earlier form (DEC-097): object argument text is Studio's, and a module's options are saved by name. |
-| `atomsOf` | function | The atoms a message carries, as a list would: a number, symbol or list message gives its atoms; any other message gives its selector as a leading symbol, then its atoms; a bang gives none. |
-| `AudioInputPort` | class | A typed audio input over a borrowed node. |
-| `AudioMessageClock` | class | A clock on an AudioContext's `currentTime`, polled while events are pending. |
-| `AudioOutputPort` | class | Stable output with one normal route, one replacement claimant and independent taps/sends. |
-| `bang` | function | A `bang` message, at `time` on the message clock when given. |
-| `bindingValue` | function | The value a binding gives its target for the number `value` from its source, moved into the target's legal range. |
 | `boundaryChannel` | function | Read one channel from untrusted data: a kind, or an object with a kind and any of a name, a description, words and an order. |
 | `boundaryChannelJson` | function | A channel as a project saves it: its kind alone when it says nothing else, so a file written before names reads the same. |
-| `captureParameters` | function | The base values of every parameter of `modules`, keyed `moduleId.parameterId`. |
 | `CaptureSink` | class | Record whatever producers connect to its input. |
 | `channelOrder` | function | The numbers of `channels` in the order they are listed and drawn: by `order`, else by number. |
 | `ChannelPack` | class | Mono inputs `in0`, `in1`… joined into one multichannel output, `output`. |
 | `ChannelUnpack` | class | One multichannel input, `input`, split into mono outputs `out0`, `out1`…. |
 | `checkModuleConformance` | function | Framework-neutral contract checks for a module factory (DEC-068 MC-20). |
 | `COMPONENT_BOUNDARY` | constant | The capability a nested component lends its child context: the inlets and outlets its inlet and outlet modules reach (DEC-077). |
-| `connectMessageToParameter` | function | Set a parameter's base value from each message's first number, clamped to its legal range, at the message's time: an untimed message applies at once, a timed one when it falls due, also in a hidden page. |
 | `CONTROL_VALUE` | constant | The parameter name by which a mapping targets the value a control module holds itself (DEC-100), as a preset names it: a toggle's state, the number of a number box, a slider or a dial, the choice of a menu or of tabs. |
-| `ControlEnvelope` | class | Global retriggerable ADSR control generator, independent of instrument voices. |
-| `controlFraction` | function | The 0–1 position of an event, or undefined for one that sets nothing (a key release). |
-| `ControlLFO` | class | Native audio-thread oscillator. |
-| `ControlMappings` | class | Applies control events to parameters through a list of mappings, and learns new ones. |
 | `ControlModule` | class | A module that shows a control: it lends its state and takes user actions. |
-| `controlSource` | function | The mapping source an event comes from. |
 | `controlValueParameter` | function | The value a control module holds, as something a mapping writes: its range from the control's own state and a write as an untimed message into the module, which then sends the value on as it does for a user. |
-| `copyProjectJson` | function | Copy only bounded plain JSON data. |
 | `createCapabilityKey` | function | A new key a context lends a capability under; two keys with the same name are still distinct. |
-| `createConnectionLease` | function | Mark inactive before cleanup, including when cleanup re-enters or throws. |
-| `createControlPort` | function | Expose a module's parameters as its control port. |
 | `createModuleHandle` | function | A frozen handle that delegates to `module`, after checking its ID: what a registry stores, so a caller cannot replace a member of the module it registered. |
 | `createMusicalTimeSource` | function | A musical-time source over a Session; `notify()` reports a tempo change, and `setTempo` makes one when given. |
 | `createOfflineModuleEnvironment` | function | Create the offline audio environment that render and export paths realize module graphs in. |
-| `createProjectEditorBinding` | function | Structural presenter adapter. |
 | `createProviderScope` | function | Session election shared by every provider Element (DEC-068): the outermost provider — a player, Rack or Mixer — owns the Session; nested providers borrow it unless they declare `session="local"`. |
-| `createStructurePlugins` | function | Project plugins for the note maker, nested and poly components, their inlets, outlets and voices, presets, nodes, the channel pair, the parameter control, the parameter envelope, the modulation depth, the modulation switch, the modulation matrix and the published parameter. |
-| `createTransportPort` | function | Project a borrowed Session into a transport port. |
-| `currentMessageDepth` | function | How deep the message being delivered now is: 0 outside delivery, 1 for a first send. |
-| `curveBend` | function | How far along a bent segment the level has come at `part` of its length, both 0 to 1. |
-| `curveFromList` | function | A curve from such a list. |
-| `curveToList` | function | A curve as the numbers a message carries and a project saves: `x y bend` for each point, in order. |
-| `curveValueAt` | function | The level of a normalized curve at `x`, 0 to 1. |
 | `decodeOsc` | function | Decode one packet. |
-| `DEFAULT_CURVE` | constant | The curve a control starts with: up to the top at the middle and down again. |
-| `describeSource` | function | A short name for a source: `CC 7 ch 1`, `Bend`, `Program`, `Key A`. |
 | `DeviceSink` | class | The environment's device output as a sink module. |
 | `edgeChannelOf` | function | The channel an inlet or outlet module declares, from its record's options: `kind` (message when absent), and its name, description and words. |
 | `encodeOsc` | function | Encode a message or bundle. |
-| `ENVELOPE_STAGES` | constant | The stages of the envelope, in the order a list names them. |
-| `EnvelopeFollower` | class | Audio-rate absolute-value envelope follower, normalized/clipped to [0, 1]. |
-| `floatAtom` | function | A `float` atom. |
-| `floatMessage` | function | A `float` message of one atom, at `time` when given. |
-| `formatMessage` | function | Message-box text for a message; `parseMessage(formatMessage(m))` gives an equal message for int, float and symbol atoms. |
-| `formatPanelValue` | function | A value as a panel's control speaks and shows it (DEC-160): a choice's name, or the number to a fixed number of places — never a negative zero — with the unit a reader needs (`1000 Hz`, `-24.0 dB`, `0.003 s`, `0.30`). |
 | `getModulePort` | function | Resolve a module's port by name and family (and optionally direction). |
 | `GraphModule` | class | The Headless base of the modules a graph places (DEC-097): a subclass names its ports, holds its state and is used from code through its members, while a graph reaches the same instance through `ports()` and a project saves it as its `type` and `exportOptions()`. [Headless page](/kernel/headless/graph-module/) |
 | `GridReader` | class | Reads the lines of a grid as playback reaches them, each once in every pass: a timer's ticks, a metronome's clicks, the beats a Session sends. |
 | `holdOfflineRender` | function | Let the offline render of a context wait for `arrival` before it starts or goes on (DEC-068). |
 | `InletModule` | class | Inside a component: what arrives at inlet `index` of the enclosing component, on the port `output`. |
-| `intAtom` | function | An `int` atom: the value truncated toward zero. |
-| `intMessage` | function | An `int` message of one atom, at `time` when given. |
-| `isNumberAtom` | function | True for an int or float atom. |
 | `isOfflineModuleContext` | function | Whether a context belongs to an offline module environment (DEC-068). |
 | `isOscBundle` | function | True for an OSC bundle (a timetag and elements), false for a single message. |
-| `isProjectModuleUnavailable` | function | True for `ProjectModuleUnavailableError`, also across duplicate package copies. |
-| `isWholeParameter` | function | True for a parameter whose value is a whole number: every type but `number`. |
-| `keepProjectSessionPreloaded` | function | Preload a runtime's Session as members join it, and the Session that replaces it after a rebuild (DEC-069, DEC-094). |
-| `ManualMessageClock` | class | A clock advanced by hand, for tests and offline rendering. |
-| `MAX_CURVE_POINTS` | constant | The most points a curve holds. |
 | `MAX_MC_CHANNELS` | constant | The most channels a multichannel module splits a connection into. |
-| `MAX_MESSAGE_DELIVERIES` | constant | How many deliveries one message from outside may set off, all levels together. |
-| `MAX_MESSAGE_DEPTH` | constant | Nesting limit for synchronous deliveries, shared by every message port. |
-| `MAX_MODULATION_MATRIX_SOURCES` | constant | The most rows a matrix holds: the modules that make its control signals. |
-| `MAX_MODULATION_MATRIX_TARGETS` | constant | The most columns a matrix holds: the parameters it modulates. |
-| `MAX_WAITING_MESSAGES` | constant | How many messages may wait for their time in one module, or in one graph that feeds back into itself, and between the page and one script, drawing or processor. |
-| `MAX_WAVETABLE_FRAMES` | constant | The most frames in one table. |
-| `MAX_WAVETABLE_SAMPLES` | constant | The most samples in one frame. |
-| `MAX_WAVETABLE_TABLES` | constant | The most tables a wavetable control holds. |
-| `message` | function | A message with an explicit selector. |
-| `messageClockFor` | function | The one shared message clock of an AudioContext. |
-| `offlineMessageSteps` | function | Let an offline render move its context's message clocks: the returned function delivers what is due, is called at each rendered step, and says when the next message that waits is due, `Infinity` when none does. |
-| `MessageDebugger` | class | Watchpoints over a runtime's cords. |
-| `messageFromAtoms` | function | The message a list of atoms makes, as Max forms it: nothing is a bang, one number is an int or float, a leading number makes a list, and a leading symbol becomes the selector — alone, it is a message with no atoms. |
-| `MessageInputPort` | class | Consumer side of the message family. |
-| `MessageOutputPort` | class | Producer side of the message family. |
-| `MessageStackOverflowError` | error class | Raised when a message sets off more than the graph may deliver: `limit` says which of the limits it passed. |
-| `MODULATION_ROUTES` | constant | The capability key under which a context lends its modules the making of modulations. |
-| `ModulationDepth` | class | A control that shows and sets the depth of one modulation of a parameter in the same context. |
-| `ModulationEdit` | class | A switch that chooses a modulation source (DEC-104). |
-| `modulationEditOf` | function | The choice shared by the modules of `context`'s registry; undefined without a context. |
-| `ModulationMatrix` | class | A grid that shows and sets how far each of several control signals carries each of several parameters. |
 | `MODULE_CONTROL` | constant | The capability key under which a module offers its control. |
-| `MODULE_PLUGIN_VERSION` | constant | Version of the module types the packages register. |
 | `ModuleAudioEnvironment` | class | Explicit lazy allocation. [Headless page](/kernel/headless/module-context/) |
-| `moduleBaseOptions` | function | The base options a registration gives the class it constructs. |
 | `ModuleCapabilities` | class | Immutable directory of borrowed capabilities; contained resources are never frozen or disposed. |
 | `ModuleContext` | class | Explicit borrowed context. [Headless page](/kernel/headless/module-context/) |
 | `moduleControlOf` | function | Read a module's control from any module handle that offers one. |
-| `modulePlugin` | function | The project plugin of one module type. |
-| `ModuleProjectRuntime` | class | Owns one active graph and at most one muted candidate. [Headless page](/kernel/headless/module-project-runtime/) |
 | `ModuleRegistry` | class | One explicit scope. [Headless page](/kernel/headless/module-context/) |
 | `moduleScopeChange` | function | How a republished context relates to the previous one. |
 | `multichannelPlugin` | function | Wrap an audio plugin with one `input` and one `output` as `mc.<id>`: the record's `config.channels` instances, each given `config.config`, process one channel each between a splitter and a merger. |
@@ -1349,83 +1279,26 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `NestedComponent` | class | The shell of a nested component. |
 | `nextPlace` | function | The next place playback reaches, in the first of `passes` or the one after it. |
 | `nextTempoPlace` | function | Where playback next comes to another tempo or meter: a change of the map, or the jump of a loop that has one. |
-| `NodesModule` | class | An interpolation pad: a cursor among nodes, sent as one weight per node. |
-| `nodeWeights` | function | Each node's weight: how far the cursor reaches inside it, normalized to sum to 1. |
-| `normalizeCurve` | function | A curve as it is kept: every point inside the unit square, in order of `x` (points given at one `x` keep the order they came in, which is a step), the first at 0 and the last at 1, at most `MAX_CURVE_POINTS` of them. |
-| `NoteInputPort` | class | Consumer side of the note family. |
 | `NoteMaker` | class | Plays a note for each pitch it receives. |
-| `NoteOutputPort` | class | Producer side of the note family. |
 | `numberedPort` | function | Ports `in0`, `in1`… or `out0`, `out1`… for a module whose port count follows its options. |
-| `numberOf` | function | The first number a message carries, or undefined. |
 | `OutletModule` | class | Inside a component: what reaches its port `input` leaves through outlet `index` of the enclosing component. |
-| `PAD_RESPONSES` | constant | The filter responses a pad can be told it shows. |
-| `panelParameterOf` | function | Read one parameter as a panel's control shows it, from its handle now. |
-| `ParamAudioBus` | class | One full-value CV bus: base lives here and every target has intrinsic zero. |
-| `ParameterBindings` | class | Applies a project's bindings. |
-| `ParameterControl` | class | A dial, slider or number box that shows and sets one parameter of a module in the same context. |
-| `ParameterEnvelope` | class | An envelope curve that shows and sets the attack, decay, sustain and release parameters of a module in the same context. |
-| `parameterGroupsOf` | function | The groups of a module: its own parameters first, captioned with its label (`fallbackLabel` without one), then each instance on its `InsertChain`, in chain order, captioned with its recipe's label (`Insert 1`, … without one). |
-| `ParameterPad` | class | One point on a surface that shows and sets two parameters of a module in the same context. |
-| `ParameterWavetable` | class | A wave that shows and sets the table position of a module in the same context. |
-| `ParamHandle` | class | One authoritative numeric parameter, shared by any number of controls. [Headless page](/kernel/headless/param-handle/) |
-| `ParamMacro` | class | A normalized controller writing the same shared base handles as ordinary UI. [Headless page](/kernel/headless/param-handle/) |
-| `ParamSurface` | class | A borrowed enumeration; creating a surface never transfers handle ownership. [Headless page](/kernel/headless/param-handle/) |
-| `parseAtom` | function | Parse one word of message-box text into an atom. |
-| `parseMessage` | function | Parse message-box text: space-separated atoms; a double-quoted word keeps its spaces. |
-| `parseModuleProject` | function | Validate schema/version, exact references and topology before creating any runtime resources. |
 | `passTimeAt` | function | The clock time at which a pass reaches a position, reckoned on past either end of it. |
 | `POLY_VOICE` | constant | The capability a `PolyComponent` lends each voice's context: its index, the voice count and the notes allocated to it. |
 | `PolyComponent` | class | A nested component played by several voices (DEC-077): it owns one child context per voice, each a copy of the same contents, and each note into its `notes` input goes to one voice at a time. |
-| `PORT_FAMILIES` | constant | The six port families, in the order a host lists them: audio, note, control, transport, source and message. |
-| `PortListeners` | class | Ordered, reentrancy-safe listener set shared by the port families. |
-| `PresetBank` | class | Slots of stored values, recalled whole or interpolated. |
-| `PresetModule` | class | Stores and recalls the values of the modules beside it. |
-| `PROJECT_AUTOMATION` | constant | The capability a project runtime lends its automation under. |
-| `ProjectModuleUnavailableError` | error class | Thrown by a plugin factory when its module cannot exist in this environment (a capability, preparation or resource it needs is unavailable). |
-| `ProjectPluginRegistry` | class | Exact plugin/version dispatch. [Headless page](/kernel/headless/module-project-runtime/) |
-| `PUBLISHED_PARAMETERS` | constant | The capability a component lends its child context: the handle of each parameter it publishes, by name (DEC-100). |
-| `PublishedParameter` | class | Inside a component: one parameter the component publishes. |
-| `publishedParameterDescriptor` | function | The parameter descriptor a spec stands for. |
-| `publishedParameterDescriptors` | function | Read a list of specs from options; throws on one that is not a list, is malformed or repeats a name. |
-| `publishedParametersOf` | function | The parameters a set of module records publishes, in document order: the options of each `webmusic.parameter` record, the first of a name winning. |
-| `publishedParameterSpec` | function | The spec a descriptor made by `publishedParameterDescriptor` stands for, as plain options. |
-| `publishedTargetValue` | function | The value a target takes for a published value: the published position mapped onto the target's ends, or the value itself. |
-| `publishedValueOf` | function | The published value a target's value stands for: the inverse of `publishedTargetValue`, moved into the published parameter's range. |
 | `RackModule` | class | The neutral mixing desk under every domain Rack (DEC-063, DEC-068). |
-| `rangePosition` | function | Where `value` sits between `min` and `max`, 0 to 1; by ratio when `logarithmic` and both ends are above zero. |
-| `rangeValue` | function | The value at `position`, 0 to 1, between `min` and `max`; by ratio when `logarithmic` and both ends are above zero. |
 | `renderModuleGraph` | function | Realize a whole module graph offline (DEC-068): the graph is built in an offline scope with its own Session, started on that Session, and rendered once. |
 | `routeModuleOutput` | function | Establish a module output's normal route in a scope: the scope's admission when present, otherwise its default destination (or the audio environment's speakers). |
 | `sameModuleScope` | function | Whether two contexts grant the same resource relationships; see `moduleScopeChange`. |
-| `sampleCurve` | function | `count` levels of a normalized curve, evenly spaced: with `cycle`, the samples of one cycle, from 0 up to but not at 1, as a wave that repeats is read; without it, from 0 to 1 with both ends. |
-| `serializeModuleProject` | function | Canonical validated data only; no runtime objects are visited or serialized. |
-| `SOURCE_SCHEMAS` | constant | Registered source payload schemas. |
-| `sourceMatches` | function | Whether `source` listens to `event`; a source without a channel listens to every channel. |
-| `sourceOrigin` | function | The module a source finally comes from: through every relay it crosses, to the first module that is not one. |
-| `SourcePublisher` | class | Owner side of a source port. |
-| `SourceRelay` | class | What a source cord carries across a boundary (DEC-089): a module that stands for whichever module is cabled into it. |
-| `staysScheduled` | function | Whether an instrument keeps what it has scheduled of a note when the Session invalidates its schedule, for the `cause` that its scheduling event names. |
-| `symbolAtom` | function | A `symbol` atom. |
-| `symbolMessage` | function | A `symbol` message of one atom, at `time` when given. |
 | `transportPasses` | function | The passes a transport plays from clock time `from` on, `now` by default: those it lends, or, for a source that lends none, one without an end, reckoned from its `position()` and `timeAt()`. |
 | `VoiceAllocator` | class | Assigns held notes to a fixed number of voices; a new note takes a free voice or steals the oldest. |
 | `VoiceNotes` | class | Inside a PolyComponent's voice: the notes allocated to that voice, on the port `notes`. |
 | `WAM_MODULE` | constant | The capability a Web Audio Module's module lends: the plugin instance with its own GUI. |
 | `wamPlugin` | function | A project plugin that runs Web Audio Modules. |
-| `watchParameterGroups` | function | Watch what changes the groups of a module: the module itself, its chain and every handle in them. |
-| `wavetableAt` | function | The wave at `position` of a table, 0 at its first frame and 1 at its last: the two frames beside it, mixed by how far between them it is. |
-| `withTime` | function | A copy of `value` at `time` (or untimed when `time` is undefined). |
 
 ### Types
 
 | Type | Kind | What it is |
 | --- | --- | --- |
-| `Atom` | type | One element of a message. |
-| `AudioConnectionMode` | type | How a producer reaches an input: as its main route, or as an extra branch. |
-| `AudioInputPortOptions` | type | Options of `AudioInputPort`: its ID, whether it sums producers or takes one, and its declared latency in seconds. |
-| `AudioMessageClockOptions` | type | Options of `AudioMessageClock`: how early timed messages are delivered, the polling period, and where errors go. |
-| `AudioOutputPortOptions` | type | Options of `AudioOutputPort`: its ID, the destination it plays to while nothing is connected, and where cleanup errors go. |
-| `AutomatableParameter` | type | A parameter automation may follow: a module's published parameter, with its label and range. |
 | `BoundaryChannel` | type | One channel of a component's edge as it is published (DEC-147): what it carries, and the name, description and words a host shows and an app picks it by. |
 | `BoundaryChannelSpec` | type | A channel as options and projects give it: its kind alone, or the channel. |
 | `BoundaryInlet` | type | One inlet channel, seen from inside the component. |
@@ -1436,43 +1309,15 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `CaptureSinkOptions` | type | Options of `CaptureSink`: its ID, the recording's media type, and a recorder for an environment without `MediaRecorder`. |
 | `ChannelOptions` | type | Options of `ChannelPack` and `ChannelUnpack`: how many channels, 1 to 32. |
 | `ComponentBoundary` | type | What a component lends its child context. |
-| `ConnectionLease` | type | A precise, revocable resource relationship. |
-| `ControlEnvelopeOptions` | type | Options of `ControlEnvelope`: attack, decay and release in seconds, and the sustain level from 0 to 1. |
-| `ControlEvent` | type | One control gesture from an input device. |
-| `ControlLFOOptions` | type | Options of `ControlLFO`: its frequency in hertz, 1 by default, and its waveform, a sine by default. |
-| `ControlMappingOptions` | type | Options of `ControlMappings`: how a mapping finds its live parameter, and the callback after learning or removing one. |
-| `ControlPort` | type | The control family as a port: a borrowed parameter surface and its handles. |
-| `ControlSignal` | type | A normalized, domain-neutral control output. |
-| `CurvePoint` | type | One point of a curve: its place on the unit square, and how the segment that leaves it is bent. |
 | `DerivedModuleContextOptions` | type | Options of `ModuleContext.derive`: what a child context replaces, inherits or, given `null`, takes away from its parent. |
 | `DrawingPointer` | type | What a pointer does on a drawing (DEC-188): `down`, `move`, `up` or `cancel`, where in CSS pixels, whether it is held, its pressure and its kind. |
 | `DrawingReading` | type | What a drawing shows now (DEC-186): the words that show on it and where, the frames it has drawn, and a number that is the same while its picture is. |
 | `DrawingSurface` | type | Attach a canvas, request a frame or resize the display. A drawing that was started again has another, which needs a canvas of its own. The optional [`freeze` and `statistics` methods](/kernel/api/message/#hold-a-frame-and-measure-drawing) hold a reference position and report Worker performance. |
-| `EnvelopeFollowerOptions` | type | Options of `EnvelopeFollower`: the low-pass corner in hertz that sets how fast it follows. |
-| `EnvelopeStage` | type | One of `ENVELOPE_STAGES`: `attack`, `decay`, `sustain` or `release`. |
 | `GraphModuleOptions` | type | What every graph module takes: its ID, a borrowed module context, and a borrowed environment. |
 | `GridLine` | type | A line of a grid as playback reaches it, with the bar and beat it is. |
 | `GridReaderOptions` | type | Options of a `GridReader`: whether it reads the loop's jumps, and which line stands for another at the same moment. |
 | `GridTime` | type | What the reader of a grid needs: the tempo its lines follow as well. |
 | `IgnoredMessage` | type | A message an input had no use for (DEC-190): its `port`, the `message`, and `takes`, what the input takes in words. |
-| `HoldableClock` | type | What a debugger needs from a message clock: `AudioMessageClock` and `ManualMessageClock` fit. |
-| `JsonValue` | type | A value JSON holds: null, a boolean, a number, a string, or an array or object of them. |
-| `MappableParameter` | type | What a mapping writes: a `ParamHandle`, or anything shaped like one, such as an adapter over an interface object's value. |
-| `Message` | type | A graph message: its selector, its atoms and, for a timed event, its logical time in AudioContext seconds. |
-| `MessageClock` | type | Schedules timed message events on an AudioContext-seconds axis. |
-| `MessageInputPortOptions` | type | Options of `MessageInputPort`: its ID, and how many producers it accepts. |
-| `MessageLimit` | type | What a cascade ran out of: `depth`, how far one delivery may nest in another; `deliveries`, how many one message may set off; `waiting`, how many may wait; `time`, how long the page may be held. |
-| `MessageOutputPortOptions` | type | Options of `MessageOutputPort`: its ID, and where a listener's failure goes. |
-| `MessageProbeEvent` | type | A message about to be delivered along a message cord. |
-| `ModulationDepthKind` | type | The control that shows a `ModulationDepth`: a dial, a slider or a number. |
-| `ModulationDepthOptions` | type | Options of `ModulationDepth`: the module and parameter whose modulation depth it shows, the modulation, its span, and the control that shows it. |
-| `ModulationEditOptions` | type | Options of `ModulationEdit`: the module whose modulations are set while it is on. |
-| `ModulationEditState` | type | Which modulation source the controls of one context are setting the depth of, if any. |
-| `ModulationMatrixOptions` | type | Options of `ModulationMatrix`: its sources as rows and the parameters they modulate as columns. |
-| `ModulationMatrixSource` | type | One row: a module that makes a control signal. |
-| `ModulationMatrixTarget` | type | One column: a parameter of a module. |
-| `ModulationRoute` | type | One modulation to connect: a module's control outlet, a parameter of a module, and how far it is carried. |
-| `ModulationRoutes` | type | The modulations of a running project, kept with it: connect one more, or take one away, as an edit of the project. |
 | `ModuleAdmission` | type | How a module context admits a module's audio output into its mix: it returns the lease that connects it, released to disconnect. |
 | `ModuleAudioEnvironmentOptions` | type | Options of `ModuleAudioEnvironment`: a context to borrow or a factory that makes one, whether a made one is owned, and the time driver its schedulers use. |
 | `ModuleConformanceFailure` | type | One failed check of `checkModuleConformance`: which check, and why. |
@@ -1481,138 +1326,32 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `ModuleConformanceSubject` | type | One module instance under test and the owner-side cleanup the module itself does not expose. |
 | `ModuleContextOptions` | type | Options of `ModuleContext`: its ID, audio environment, registry, Session, destination, admission, target, capabilities and transport. |
 | `ModuleControl` | type | The control a module offers a host (DEC-078): the kind that shows it, the state to draw, change notifications, and the commands it takes. |
-| `ModuleEnvironment` | type | Shared services for the modules of one plugin set. |
 | `ModuleGraphRenderOptions` | type | Options of `renderModuleGraph`: the offline environment, the root scope's ID, the Session position to start from, and the graph to build. |
 | `ModuleHandle` | type | Borrowed module view. |
 | `ModuleOptionsJson` | type | A value saved for a module: its options and the state it exports, by name. |
 | `ModulePort` | type | Any port a module can expose. |
-| `ModulePortInfo` | type | Fields every port declares, whatever its family. |
 | `ModulePortMap` | type | Ports by family; each family's input and output types. |
-| `ModuleProject` | type | Serializable project state. |
-| `ModuleProjectHooks` | type | What a module may add to its project instance beyond ports and options. |
 | `ModuleRegistryOptions` | type | Options of `ModuleRegistry`: where an observer's failure goes. |
 | `MusicalTempoEdit` | type | A change of the Session's tempo: its tempo and meter, and — where whoever runs the Session keeps a tempo map (DEC-143, DEC-145) — its downbeat and its changes, which an arrangement's tempo lane edits. |
 | `MusicalTimeSource` | type | The Session's musical time, lent to every module of a project (DEC-077): its tempo and meter, the position in bars, beats and ticks, and the audio time of a Session position, for timers that follow the transport. |
 | `NestedComponentOptions` | type | Options of `NestedComponent`: the kind of each inlet and outlet channel, in order. |
 | `NextPlaceOptions` | type | Options of `nextPlace`: where the search begins, and whether a loop's jump is a place as well. |
-| `NodesModuleOptions` | type | Options of `NodesModule`: how many nodes, where they are, and where the cursor starts. |
-| `NoteEvent` | type | One gate change of one note occurrence. |
-| `NoteInputHandler` | type | What an instrument or note sink does with admitted events. |
-| `NoteInputPortOptions` | type | Options of `NoteInputPort`: its ID, and how many producers it accepts. |
 | `NoteMakerOptions` | type | Options of `NoteMaker`: the next note's velocity, and how long a note sounds. |
-| `NoteOutputPortOptions` | type | Options of `NoteOutputPort`: its ID, and where a listener's failure goes. |
-| `NotePitch` | type | MIDI note number plus an optional detune; no other pitch unit is implied. |
-| `NoteProbeEvent` | type | A note event about to be delivered along a note cord. |
-| `ObservableRuntime` | type | What a debugger needs from a runtime. |
 | `OfflineEnvironmentOptions` | type | Options of `createOfflineModuleEnvironment`: the sample rate, the length in seconds or frames, the channels, and the offline context's constructor. |
 | `OfflineModuleEnvironment` | type | An offline environment for realizing a module graph and rendering it once. |
 | `OscArgument` | type | An OSC argument: int32 (`i`), float32 (`f`), string (`s`), blob (`b`), true/false (`T`/`F`) or nil (`N`). |
 | `OscBundle` | type | An OSC bundle: its time tag, and the messages and bundles it holds. |
 | `OscMessage` | type | One OSC message: its address and arguments. |
 | `OscPacket` | type | What `decodeOsc` reads and `encodeOsc` writes: an OSC message or bundle. |
-| `PadNode` | type | One node of an interpolation pad, in the unit square. |
-| `PadResponse` | type | One of `PAD_RESPONSES`: the filter response a pad draws, `lowpass`, `bandpass`, `highpass` or `notch`. |
-| `PanelParameter` | type | One parameter as a panel's control shows it (DEC-160). |
-| `PanelValueFormat` | type | What `formatPanelValue` reads of a parameter: its choices, its unit, its step and the range a control sweeps. |
-| `ParamAutomationEvent` | type | One automation event on a parameter: set, or ramp linearly or exponentially, to a value at a time on the AudioContext's clock. |
-| `ParamDescriptor` | type | Metadata for one numeric base value; modulation mappings are separate. |
-| `ParameterBindingHost` | type | What `ParameterBindings` reads from its host: the live parameter, message output and message input of an endpoint, while they are there. |
-| `ParameterBindingState` | type | Whether a binding is applied now. |
-| `ParameterControlKind` | type | The control that shows a `ParameterControl`: a number, slider, dial, toggle, menu, tabs, list or button. |
-| `ParameterControlOptions` | type | Options of `ParameterControl`: the module and parameter it shows, and the control that shows it. |
-| `ParameterEnvelopeOptions` | type | Options of `ParameterEnvelope`: the module whose envelope it shows, and the parameter of each stage. |
-| `ParameterGroup` | type | One group: what it is captioned, and the handles under it. |
-| `ParameterPadOptions` | type | Options of `ParameterPad`: the module and the two parameters the pad moves, and the response it draws. |
-| `ParameterWavetableOptions` | type | Options of `ParameterWavetable`: the module, and the parameter of the table position it shows. |
-| `ParamHandleOptions` | type | Options of `ParamHandle`: the base value it starts at, and the synchronous write to its backend. |
-| `ParamMacroTarget` | type | One parameter a macro moves: the parameter, and the ends of its range in the parameter's own unit. |
-| `ParamMapping` | type | A connected modulation of a parameter: its name, the module whose signal drives it, its depth and polarity; release it to disconnect. |
-| `ParamMappingOptions` | type | Additive depth is expressed in the destination parameter's native unit. |
-| `ParamMeter` | type | A reading of the value a parameter has with its modulation (DEC-104), for something that shows it. |
-| `ParamSnapshot` | type | A parameter's state: its base value, its revisions, whether it is disposed, and its live value. |
-| `ParamType` | type | What a parameter's number means (DEC-100). |
 | `PlaceAhead` | type | Where a transport reaches something: the position, the clock time, and the pass that reaches it. |
 | `PolyComponentOptions` | type | Options of `PolyComponent`: a nested component's options, and how many voices, 1 to 64. |
 | `PolyVoice` | type | What a PolyComponent lends each voice's context (DEC-077): its index and the notes allocated to it. |
-| `PortDirection` | type | Which way a port faces: `input` or `output`. |
-| `PortFamily` | type | The signal families a module port can carry (DEC-068; `message` from DEC-075). |
-| `PortMultiplicity` | type | `single` accepts one producer (or, for an output, one main route); `sum` accepts several. |
-| `PortReadiness` | type | Observable resolution state. |
-| `PresetModuleOptions` | type | Options of `PresetModule`: how many slots, and the stored slots by number. |
-| `PresetValues` | type | A preset's values by key; an array blends element by element. |
-| `ProbeEvent` | type | What a `MessageDebugger` probe saw on a connection: a message or a note. |
-| `ProjectAssetReference` | type | An asset a project declares: its ID and URI, and optionally its media type and integrity hash. |
-| `ProjectAutomationAccess` | type | The project's automation, as a runtime lends it to its modules (DEC-145): read it, list what it may name, replace it, and hear it change. |
-| `ProjectAutomationPoint` | type | One point of an automation track: set or ramp to a value at a time in Session seconds. |
-| `ProjectAutomationRecord` | type | An automation track in a project: the parameter it drives, its points, how it loops, and whether it is suspended. |
-| `ProjectBindingInput` | type | A source a binding reads (DEC-100): a control device, as a mapping's; the base value of a parameter; or the first number of each message a module sends from one of its message outputs. |
-| `ProjectBindingRecord` | type | One binding from a source to a parameter (DEC-100), applied by the project runtime wherever the project runs. |
-| `ProjectBindingSource` | type | What drives a bound parameter (DEC-100): one input, or an expression over up to nine of them, read as `$f1`…`$f9` in the order listed and compiled by `compileExpr`. |
-| `ProjectComment` | type | A text note on the canvas of one context (DEC-076). |
-| `ProjectConnectionRecord` | type | A connection in a project: its ID, kind, ends and mode. |
-| `ProjectConnectionRequest` | type | What a runtime's `connect` receives for a connection its modules cannot make themselves: the record, both instances, the context and an abort signal. |
-| `ProjectConnector` | type | Adapters explicitly opt in to domain signals; undefined means retained unresolved. |
-| `ProjectContextRecord` | type | A module context in a project: its ID, its parent, and the module that owns a nested one. |
-| `ProjectDiagnostic` | type | Why part of a project did not resolve: its kind, its ID and the reason. |
-| `ProjectEditorBinding` | type | An editor's binding to a running project, from `createProjectEditorBinding`: read its state, connect, disconnect, move a module, and subscribe. |
-| `ProjectEditorConnection` | type | A connection as a project editor draws it: its ends and mode, whether it is connected, and why not. |
-| `ProjectEditorConnectRequest` | type | A connection an editor asks for: its ends and its mode. |
-| `ProjectEditorModule` | type | A module as a project editor draws it: its ID, context, label, ports and position. |
-| `ProjectEditorOptions` | type | Options of `createProjectEditorBinding`: the depth a new modulation starts at, in the destination's own unit. |
-| `ProjectEditorPort` | type | A port as a project editor draws it: its ID, label, direction and signal kind. |
-| `ProjectEditorState` | type | What a project editor draws: the modules, the connections, and whether editing is disabled. |
-| `ProjectEndpoint` | type | One end of a connection: a module and its port. |
-| `ProjectFactoryRequest` | type | What a plugin factory's `create` receives: the module record, its context, an abort signal, and the module's assets by role. |
-| `ProjectFont` | type | A font of the presentation (DEC-101): a family name and the project asset its face loads from. |
-| `ProjectGroup` | type | Modules selected and moved together. |
-| `ProjectJson` | type | A value a project file holds: read-only JSON. |
-| `ProjectJsonObject` | type | An object in a project file: string keys with `ProjectJson` values. |
-| `ProjectLayout` | type | A project's layout: the canvas, the presentation, comments and groups, and the stage, theme, rules, skins, fonts, decorations and page a component keeps there. |
-| `ProjectMacroRecord` | type | A macro in a project: its value, and the parameters it moves, each with its range. |
-| `ProjectMappingRecord` | type | One mapping from a control source to a parameter (DEC-076). |
-| `ProjectMappingSource` | type | What drives a mapped parameter: a MIDI controller, pitch bend, program change or a computer key. |
-| `ProjectModulationRecord` | type | A modulation in a project: its source, the parameter it drives, its depth and polarity. |
-| `ProjectModuleInstance` | type | Exclusively owned by one staged graph. |
-| `ProjectModuleLayout` | type | Where a module's box is on the canvas or in the presentation, and its size once resized. |
-| `ProjectModuleRecord` | type | A module in a project: its ID, plugin, context, label and config, and the assets it uses by role. |
-| `ProjectParamEndpoint` | type | A parameter in a project: a module and the parameter's ID. |
-| `ProjectPluginFactory` | type | A project plugin: its ID and version, and `create`, which makes a fresh module instance for a record. |
-| `ProjectPluginLookup` | type | Where a runtime finds the factory for a plugin ID and version, such as a `ProjectPluginRegistry`. |
-| `ProjectPluginReference` | type | Which plugin makes a module: its ID and version. |
-| `ProjectPortDescriptor` | type | A port a running module declares: its ID, label, kind and direction. |
-| `ProjectPreloadOptions` | type | How a runtime preloads its Session. |
-| `ProjectRestoreOptions` | type | Options of `ModuleProjectRuntime.restore`: an abort signal, and whether to play once restored. |
-| `ProjectRestoreResult` | type | What a restore ended in: committed or cancelled, with the snapshot. |
-| `ProjectUpdateOptions` | type | Options of `ModuleProjectRuntime.update`: `from`, the document the edit was made from. |
-| `ProjectUpdateResult` | type | What an update changed (DEC-186): the modules made or made again, those that left, and the snapshot. |
-| `ProjectRuntimeModule` | type | A module as a running project holds it: its record, whether it is ready, its ports, and its audio owner. |
-| `ProjectRuntimeOptions` | type | Options of `ModuleProjectRuntime`: the borrowed audio environment, the plugins, the destination, and how it connects, preloads and resolves assets. |
-| `ProjectRuntimeResources` | type | Borrowed current resources; disposal stays with ModuleProjectRuntime. |
-| `ProjectRuntimeSnapshot` | type | A running project's state: the project and its revision, whether it is restoring or disposed, its modules, and what did not resolve. |
-| `ProjectSessionState` | type | The Session state a project saves: its position, rate, loop and tempo. |
-| `ProjectSignalKind` | type | What a connection carries: `audio`, `control`, `note`, `transport`, `source` or `message`. |
-| `ProjectStyleRule` | type | One style rule (DEC-101): declarations for one named part, in one named state or in all of them. |
 | `ProviderScope` | type | A provider's derived context plus the resources it created and must release. |
 | `ProviderScopeOptions` | type | Options of `createProviderScope`: the derived context's ID, the context it borrows, and whether it owns a Session of its own. |
-| `PublishedParameterLender` | type | What a component lends its child context: the handle of each parameter it declares, by name. |
-| `PublishedParameterOptions` | type | Options of `PublishedParameter`: the parameter it publishes, and the parameters of the modules beside it that follow it. |
-| `PublishedParameterSpec` | type | One published parameter, as options: what a project saves and a host reads. |
-| `PublishedParameterTarget` | type | An inner parameter a published one sets. |
 | `RackChannel` | type | Read-only view of one Rack channel. |
 | `RackModuleOptions` | type | Options of `RackModule`: its ID, the effect in its master chain's compatibility slot, and where errors go. |
-| `RestoredOptions` | type | A module's own options from a saved config and the registration's base options. |
-| `SignalProbe` | type | A signal probe: an analyser that listens to one output across rebuilds. |
-| `SourcePort` | type | Read side of the source family, as companions see it. |
-| `SourcePublisherOptions` | type | Options of `SourcePublisher`: its ID, the schema version it publishes, and where a listener's failure goes. |
-| `SourceReadiness` | type | Whether a source has its data: `empty`, `loading`, `ready` or `error`. |
-| `SourceSnapshot` | type | One coherent observation. |
 | `TransportChange` | type | What moved a transport: the command that did, `end` when it reached its own end, or `tempo` when its tempo or meter changed. |
-| `TransportCommands` | type | Commands a provider chose to lend. |
 | `TransportPass` | type | A stretch a transport plays without a jump: one pass of its loop, or all that is ahead of one that does not loop, which ends at `Infinity`. |
-| `TransportPort` | type | Read side, plus optional lent commands, of one Session. |
-| `TransportPortOptions` | type | Options of `createTransportPort`: its ID, and whether it lends play, pause, seek, rate and loop commands to its consumers. |
-| `TransportPortOutcome` | type | A command result. |
-| `TransportPortSnapshot` | type | A transport observation in the port's named axis. |
 | `TransportTime` | type | What a reader needs of a transport. |
 | `VoiceAssignment` | type | Where `VoiceAllocator` put a key: the voice that plays it, and the key that lost the voice to it. |
 | `VoiceSteal` | type | What `VoiceAllocator` does when every voice is busy: take the oldest (`oldest`), or drop the new key (`none`). |
@@ -1622,5 +1361,3 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `WamNodeLike` | type | The part of a `WamNode` the adapter uses. |
 | `WamParameterInfoLike` | type | The parameter description a WAM node reports. |
 | `WamPluginOptions` | type | Options of `wamPlugin`: its plugin ID, the host group of each AudioContext, and which module URLs it may load. |
-| `Watchpoint` | type | A watchpoint on a connection: whether it traces each hit or also breaks, and the condition a message must meet. |
-| `WatchpointHit` | type | One hit of a watchpoint: the watchpoint, and the event that hit it. |
