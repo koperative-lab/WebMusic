@@ -146,7 +146,7 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control--message .wui-control__cell) { justify-content: flex-start; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 :where(.wui-control--menu) { width: 100%; }
 :where(.wui-control--menu .wui-control__cell) { flex: 1 1 auto; justify-content: space-between; gap: .5rem; min-width: 0; }
-:where(.wui-control--menu .wui-control__value) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:where(.wui-control--menu .wui-control__value) { overflow: hidden; line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
 /* The chevron is muted, as an idle icon is, and takes the ink while the menu is pointed at or open. */
 :where(.wui-control--menu > .wui-control__cell > span:not(.wui-control__value)) { display: inline-flex; color: ${MUTED}; transition: color ${EASE}; }
 :where(.wui-control--menu > .wui-control__cell:hover > span:not(.wui-control__value), .wui-control--menu > .wui-control__cell[aria-expanded="true"] > span:not(.wui-control__value)) { color: inherit; }
@@ -385,7 +385,7 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 /* A list row's number, label, detail and mark (DEC-118): the label takes the room and is cut short, the
    number and the detail are muted mono, and on the current row they take its ink. */
 :where(.wui-control--list .wui-control__cell) { gap: .6rem; }
-:where(.wui-control__label) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:where(.wui-control__label) { flex: 1 1 auto; min-width: 0; overflow: hidden; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 :where(.wui-control__number, .wui-control__detail) { flex: none; color: ${MUTED}; font-variant-numeric: tabular-nums; }
 :where(.wui-control__cell[aria-selected="true"]) :where(.wui-control__number, .wui-control__detail) { color: inherit; }
 :where(.wui-control__mark) { flex: none; display: grid; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); gap: 20%; width: .75rem; height: .75rem; }

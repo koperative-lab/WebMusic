@@ -510,6 +510,16 @@ describe('single-value controls', () => {
     expect(state.get().index).toBe(0);
   });
 
+  it('gives words that are cut at their box the height a g needs', () => {
+    const list = mountList(host(), {snapshot: () => ({items: ['Opening'], index: 0}), select: () => undefined}).element;
+    const menu = mountMenu(host(), {snapshot: () => ({items: ['Opening'], index: 0}), select: () => undefined}, {label: 'Sections'}).element;
+    for (const words of [list.querySelector('.wui-control__label')!, menu.querySelector('.wui-control__value')!]) {
+      expect(words.textContent).toBe('Opening');
+      expect(authored(words, 'overflow')).toBe('hidden');
+      expect(Number(authored(words, 'line-height'))).toBeGreaterThanOrEqual(1.3);
+    }
+  });
+
   it('outlines a list too long for its place while it has the focus itself', () => {
     const {element} = mountList(host(), {snapshot: () => ({items: ['Opening', 'Theme', 'Coda'], index: 1}), select: () => undefined});
     expect(authored(element, 'outline')).toBe('');

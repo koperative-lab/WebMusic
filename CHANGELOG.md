@@ -373,6 +373,7 @@ say what a host upgrading from `0.4.0` has to know.
 - A region of a timeline has the focus after a click in Safari too, so the keys that
   act on it reach it.
 - The chips of a chip strip are of one size.
+- The tails of letters such as g are no longer cut off in a menu.
 - A raised key that fades no longer shows the keys under it.
 - A number box opened for typing and left as it was no longer rounds its value.
 - A number box keeps what is pasted, erased or composed while its value changes. A
