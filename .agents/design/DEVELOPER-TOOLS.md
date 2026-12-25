@@ -536,7 +536,8 @@ demonstrate one element at a time as nested markup.
 
 Bridge tests cover LAYER-A1–A6 and A8–A10, and hand a player's `module` to the
 companion cabled to it; the private runner's check O1 covers A3 and A6 in the
-browser. The Library app of A7 is checked with the private repository.
+browser. A7 is not shown yet: it needs the Library's project-based apps
+([STATUS](../STATUS.md) LAYER-01).
 
 ### Component theme
 
