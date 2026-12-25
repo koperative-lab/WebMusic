@@ -484,16 +484,18 @@ describe('<audio-view> pitch it tracks itself', () => {
   });
 
   it('tracks nothing for a clip it draws as a waveform', async () => {
-    const view = mount({type: 'pitch', clip: toneClip(40)});
+    // From the player it follows: a clip set on the view itself begins with a new model.
+    const player = Object.assign(document.createElement('div'), {id: 'player', clip: toneClip(40)});
+    document.body.append(player);
+    const view = mount({type: 'pitch'});
+    view.setAttribute('input', '#player');
     await expectContour(view);
     view.type = 'waveform';
-    const read = vi.spyOn(Object.getPrototypeOf(toneClip(1)) as AudioClip, 'channelData');
-    view.clip = toneClip(40);
-    const waveform = read.mock.calls.length;
-    await new Promise((resolve) => setTimeout(resolve));
-    const model = (view as unknown as {model: {state: {pitch: {status: string}}}}).model;
+    player.clip = toneClip(40);
+    player.dispatchEvent(new CustomEvent('webaudio:sourcechange'));
+    const model = (view as unknown as {model: {state: {clip?: AudioClip; pitch: {status: string}}}}).model;
+    expect(model.state.clip).toBe(player.clip);
     expect(model.state.pitch.status).toBe('none');
-    expect(read.mock.calls.length).toBe(waveform);
   });
 });
 

@@ -561,7 +561,8 @@ to supply them again on restore.
 `moduleControlOf(drawing)?.surface` is the `DrawingSurface` on the
 `canvas` control. `attach(canvas, {width, height, ratio?})` transfers
 the canvas to the Worker and returns a release function. The host calls
-`resize(size)` when the display size changes and `frame()` on each paint.
+`resize(size)` when the display size or the pixel ratio changes, and `frame()`
+on each paint.
 A busy Worker skips another frame request. The surface also provides two
 optional methods.
 

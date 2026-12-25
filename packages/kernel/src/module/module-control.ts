@@ -80,7 +80,7 @@ export interface DrawingSurface {
   freeze?(seconds: number | null): void;
   /** Completed and skipped frame requests, recent frames per second and the last draw's wall time in milliseconds. */
   statistics?(): {readonly frames: number; readonly dropped: number; readonly fps: number; readonly drawMs: number};
-  /** The canvas is shown at a new size. */
+  /** The canvas is shown at a new size, or on a screen of another pixel ratio. */
   resize(size: {readonly width: number; readonly height: number; readonly ratio?: number}): void;
   /**
    * Hand it what a pointer did (DEC-188), with the gesture that did it: the
