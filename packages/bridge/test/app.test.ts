@@ -646,9 +646,11 @@ describe('scenes, layout and motion (DEC-142, APPS-A6)', () => {
   it('draws no hidden node, whatever display its style, its style for a narrow page or the style sheet gives it', async () => {
     const child = (id: string, more: object) => ({id, type: 'box', class: 'one two three', children: [], ...more});
     const {host} = await mount(app({id: 'page', type: 'box', version: 2, scenes: true, css: '.one.two.three { display: grid !important }',
-      children: [child('a', {}), child('b', {style: {display: 'grid !important'}, narrow: {display: 'grid'}})]}));
+      children: [child('a', {}), child('b', {style: {display: 'grid !important'}, narrow: {display: 'grid'}}), child('c', {style: {display: 'grid !/**/important/* a */'}})]}));
     const node = host.querySelector<HTMLElement>('[data-node="b"]')!;
     expect([node.hidden, node.style.display, node.style.getPropertyPriority('display')]).toEqual([true, 'grid', '']);
+    const commented = host.querySelector<HTMLElement>('[data-node="c"]')!;
+    expect([commented.hidden, commented.style.getPropertyPriority('display')]).toEqual([true, '']);
     // jsdom reads no container query: the weight of the rule is what tells, an ID's against any number of classes.
     expect(APP_PAGE_CSS).toContain('[data-wm-app] [hidden]:not(#wm-shown) { display: none !important; }');
   });

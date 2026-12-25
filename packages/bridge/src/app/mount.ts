@@ -145,7 +145,7 @@ function nodeAttributes(node: PageNode): Record<string, string> {
 }
 
 /** A node's `display` as its inline style takes it: an important one there would show a hidden node, and beside no other is worth more than a plain one. */
-const plain = (name: string, value: string) => name === 'display' ? value.replace(/\s*!\s*important$/i, '') : value;
+const plain = (name: string, value: string) => name === 'display' ? value.replace(/\/\*[^]*?\*\//g, ' ').replace(/\s*!\s*important\s*$/i, '').trim() : value;
 /** A node's inline style: what it carries, and the custom properties its layout reads. */
 function styleText(node: PageNode): string {
   const declarations = Object.entries(node.style ?? {}).filter(([name, value]) => isNodeStyle(name, value)).map(([name, value]) => `${name}: ${plain(name, value)}`);
