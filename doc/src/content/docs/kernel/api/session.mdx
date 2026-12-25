@@ -212,13 +212,15 @@ no more until the next command.
 
 The Session ends when every participant is over, by its `ended()` or, with
 `endPolicy: 'position'`, by its place: those of unknown or live length included,
-and one that is only paused is not over. An explicit `range` ends the Session at its
-end instead, and with a loop it has none. The scheduling binding then publishes an
-invalidation with the cause `end`, while its clock still runs, and a paused anchor
-with the same cause. An engine that has played to its own end by then reports it,
-unless its browser has said so already: each start that reaches its end is told
-once. A seek, a rate or a loop that leaves nothing to play ends the Session itself:
-it is committed, and its snapshot says `ended`.
+and one that is only paused is not over. A stream or a sampled participant whose
+place has come while it still plays the last 0.25 s of its length is heard out, and
+ends by itself. An explicit `range` ends the Session at its end instead, and with a
+loop it has none. The scheduling binding then publishes an invalidation with the
+cause `end`, while its clock still runs, and a paused anchor with the same cause. An
+engine that has played to its own end by then reports it, unless its browser has said
+so already: each start that reaches its end is told once. A seek, a rate or a loop
+that leaves nothing to play ends the Session itself: it is committed, and its
+snapshot says `ended`.
 
 A participant fails when its engine leaves the schedule by itself (the
 `ConnectionLease` it returned is no longer `active`), or when its stream stops
@@ -246,11 +248,12 @@ loop or a drift correction. It is put at its place and rests there, and tells no
 second end. Where a seek takes it behind its length while it plays, it is moved
 without being paused, so that it ends by itself and tells its end. The first command
 that takes the Session back before its end brings it in again, also one whose
-`ended()` stays true until it is started. For the Session a participant that rests
-there has started, and so has one with a moment left that has run out while others
-were still starting: neither makes a start fail. A length of `null` or 0 tells nothing
-about the end. That participant is started wherever the Session is, unless its
-`ended()` is true.
+`ended()` stays true until it is started. In a loop, one that can only be sampled
+stays silent after its end until the next seek or start. For the Session a
+participant that rests there has started, and so has one with a moment left that has
+run out while others were still starting: neither makes a start fail. A length of
+`null` or 0 tells nothing about the end. That participant is started wherever the
+Session is, unless its `ended()` is true.
 
 ## The snapshot
 

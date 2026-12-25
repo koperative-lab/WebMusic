@@ -176,9 +176,11 @@ is not started behind its end, and therefore tells no second one: behind its wor
 that it has ended, asked again where a move has put it, and behind the length it
 told unless its end is its own. A list is such a member: its length is that of one
 entry, and once it has played out it stays silent at its end until it is played or
-put before it. The end is looked for on every tick. A command that leaves nothing to
-play ends the Session itself, and does not leave the end for the next tick to find, so
-that no control shows a Session that plays in silence. A member whose engine leaves
+put before it. The end is looked for on every tick. A member that is heard later than
+the timeline and goes by its length is left the last quarter of a second of it: it
+ends by itself, and tells so. A command that leaves nothing to play ends the Session
+itself, and does not leave the end for the next tick to find, so that no control shows
+a Session that plays in silence. A member whose engine leaves
 the schedule by itself has failed; it is silent and in nobody's way, and the next play
 prepares it again.
 

@@ -1193,9 +1193,11 @@ export class TransportGroup {
       if (!this.#streams(record) || record.failed || now < record.joinAt) continue;
       const revision = this.#revision;
       if (this.#passLoop(record, now)) continue;
-      if (record.transport.waiting && !this.#silent(record, this.clock.positionAt(now))) this.#hold(record);
+      const at = this.clock.positionAt(now);
+      if (record.transport.waiting && !this.#silent(record, at)) this.#hold(record);
       else if (record.transport.running === false) this.#stopped(record, now, telling);
-      else this.#read(record, now);
+      // Behind the length that it told it plays out: there is no place left to move it to.
+      else if (!this.#behindEnd(record, at)) this.#read(record, now);
       if (this.#disposed || revision !== this.#revision) return;
     }
   }

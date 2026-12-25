@@ -1494,6 +1494,52 @@ describe('the end of the whole', () => {
     expect(w.session.position).toBeCloseTo(stream.heard, 1);
     w.session.dispose();
   });
+
+  it.each([['tells that it waits', ['running', 'waiting']], ['can only be sampled', ['running']]] as const)(
+    'leaves its last moment to a member that is heard later than the timeline, when it %s', async (_, tells) => {
+      const w = world(), late = w.stream(0.6);
+      late.delay = 0.14;
+      w.scheduled(0.6);
+      w.session.register(saying(late, ...tells), {axis: 'clip-seconds', durationSeconds: 0.6, endPolicy: 'position'});
+      await w.start();
+      await w.advance(0.675);
+      expect(w.session.position).toBeGreaterThan(0.6);
+      expect(w.session.snapshot).toMatchObject({paused: false, ended: false});
+      await w.advance(0.1);
+      expect(w.session.snapshot).toMatchObject({paused: true, ended: true, position: 0.6});
+      expect(late.moves.at(-1)).toBe('play');
+      expect(late.heard).toBe(0.6);
+    });
+
+  it('waits no longer than a quarter of a second for that, and not for a list that begins its next entry', async () => {
+    const w = world(), stuck = w.stream(0.6);
+    w.session.register(stuck, {axis: 'clip-seconds', durationSeconds: 0.6, endPolicy: 'position'});
+    await w.start();
+    await w.advance(0.55);
+    stuck.stumble(5);
+    await w.advance(0.2);
+    expect(w.session.snapshot).toMatchObject({paused: false, ended: false});
+    await w.advance(0.15);
+    expect(w.session.snapshot).toMatchObject({paused: true, ended: true, position: 0.6});
+    const other = world(), list = {play: vi.fn(), pause: vi.fn(), stop: vi.fn(), seek: vi.fn(), running: true, get position() { return other.session.position % 0.6; }};
+    other.session.register(list, {axis: 'clip-seconds', durationSeconds: 0.6, endPolicy: 'position'});
+    await other.start();
+    await other.advance(0.625);
+    expect(other.session.snapshot).toMatchObject({paused: false, ended: false});
+    await other.advance(TICK);
+    expect(other.session.snapshot).toMatchObject({paused: true, ended: true});
+  });
+
+  it('does not move a stream any more that plays on behind the length it told', async () => {
+    const w = world(), longer = w.stream(1.2);
+    longer.delay = 0.14;
+    w.scheduled(3);
+    w.streamed(longer, {durationSeconds: 0.5, endPolicy: 'position'});
+    await w.start();
+    await w.advance(1.5);
+    expect(longer.moves).toEqual(['play']);
+    expect(longer.finished).toBe(true);
+  });
 });
 
 describe('a stream that broke off', () => {

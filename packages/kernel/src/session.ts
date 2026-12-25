@@ -762,6 +762,16 @@ export class SessionTransport implements ModuleSession {
     return options.endPolicy === 'position' || !options.ended || transport.waiting === undefined || transport.running !== true || options.ended();
   }
 
+  /**
+   * Whether a member that nobody can schedule still plays the last moment of its
+   * length: it is heard a little later than the timeline, and ends by itself.
+   */
+  #ringsOut({options, transport}: Member, position: number): boolean {
+    if (options.attachScheduling || transport.clock || transport.running !== true || behindEnd(options, position, -STREAM_END)) return false;
+    const left = (readDuration(options) ?? 0) - transport.position;
+    return left > SAME_PLACE && left <= STREAM_END;
+  }
+
   /** Whether a member on the schedule has something left to sound: from here on, or in the loop the Session is in. */
   #scheduledSounding(): boolean {
     const loop = this.#group.loop, at = this.position;
@@ -884,7 +894,7 @@ export class SessionTransport implements ModuleSession {
     if (this.#clock.paused || this.#group.loop) return false;
     const position = this.#clock.positionAt(time), {originTime, originPosition} = this.#clock.state;
     // While it sounds a member plays to the very end of its length. One that had nothing left to begin with may never say that it has ended.
-    const members = [...this.#members], over = (member: Member) => this.#memberOver(member, position, SAME_PLACE)
+    const members = [...this.#members], over = (member: Member) => this.#memberOver(member, position, SAME_PLACE) && !this.#ringsOut(member, position)
       || member.options.ended !== undefined && this.#group.rests(member.proxy) && this.#memberBehind(member, position);
     // Where nothing was left to start nobody was started, and nobody will say that it has ended. A member without a word or a policy for its end has none.
     if (this.#finished(originPosition) && (this.#range || members.every(({options}) => options.ended || options.endPolicy === 'position'))) return true;
