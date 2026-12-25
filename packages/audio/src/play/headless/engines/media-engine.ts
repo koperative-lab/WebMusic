@@ -261,7 +261,7 @@ export class MediaEngine implements PlaybackEngine {
   }
 
   pause(): void {
-    const reachedEnd = this.reachedEnd;
+    const reachedEnd = this.playedThrough;
     this.halt();
     this.adapter?.pause();
     if (!reachedEnd) return;
@@ -270,7 +270,7 @@ export class MediaEngine implements PlaybackEngine {
   }
 
   stop(): void {
-    const reachedEnd = this.reachedEnd;
+    const reachedEnd = this.playedThrough;
     this.halt();
     if (reachedEnd) this.playedOut();
     this.finished = false;
@@ -322,6 +322,11 @@ export class MediaEngine implements PlaybackEngine {
   private get reachedEnd(): boolean {
     if (!this.wantsPlayback || !this.adapter || this.loops) return false;
     return this.adapter.ended || (this.boundedSource && this.playing && this.currentTime >= this.duration);
+  }
+
+  /** Whether a command that stops it now finds it at its end: Safari says so a moment after the last sound. */
+  private get playedThrough(): boolean {
+    return this.reachedEnd || (this.wantsPlayback && !this.arming && !this.loops && (this.durationSeconds ?? Infinity) - this.currentTime < AT_END_SECONDS);
   }
 
   private playedOut(): void {

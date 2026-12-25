@@ -739,13 +739,15 @@ describe('MediaEngine with a stream that takes its time', () => {
     engine.dispose();
   });
 
-  it.each(['pause', 'stop'] as const)('reports its end once when a %s comes before the word of its adapter', async (command) => {
-    const adapter = loopAdapter(10), engine = new MediaEngine(context(), streamingClip(), {adapterFactory: () => adapter}), onEnded = vi.fn();
+  it.each([
+    ['pause', 10, true], ['pause', NaN, true], ['pause', 10, false], ['stop', 10, true], ['stop', NaN, true], ['stop', 10, false],
+  ] as const)('reports its end once when a %s comes before the word of its adapter (its length: %s, its element has ended: %s)', async (command, length, ended) => {
+    const adapter = loopAdapter(length), engine = new MediaEngine(context(), streamingClip(), {adapterFactory: () => adapter}), onEnded = vi.fn();
     engine.onEnded(onEnded);
     await engine.play();
-    Object.assign(adapter, {currentTime: 10, ended: true, paused: true});
+    Object.assign(adapter, {currentTime: ended ? 10 : 9.9995, ended, paused: ended});
     const told = adapter.onended!;
-    expect(engine.ended).toBe(true);
+    expect(engine.ended).toBe(ended);
     engine[command]();
     await settle();
     told();
@@ -753,6 +755,18 @@ describe('MediaEngine with a stream that takes its time', () => {
     await settle();
     expect(onEnded).toHaveBeenCalledOnce();
     expect(engine.ended).toBe(command === 'pause');
+    engine.dispose();
+  });
+
+  it.each(['of no known length', 'in a loop', 'that still waits for its time', 'on its way'])('reports no end when a pause finds a stream %s', async (kind) => {
+    const adapter = loopAdapter(kind === 'of no known length' ? NaN : 10), engine = new MediaEngine(context(), streamingClip(), {adapterFactory: () => adapter}), onEnded = vi.fn();
+    engine.onEnded(onEnded);
+    if (kind === 'in a loop') engine.setLoop(true);
+    if (kind === 'that still waits for its time') { adapter.duration = 0.0005; void engine.play(undefined, 11); } else await engine.play();
+    adapter.currentTime = kind === 'on its way' ? 9.99 : kind === 'that still waits for its time' ? 0 : 10;
+    engine.pause();
+    await settle();
+    expect(onEnded).not.toHaveBeenCalled();
     engine.dispose();
   });
 
