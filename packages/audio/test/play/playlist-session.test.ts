@@ -384,6 +384,19 @@ describe.each(['inside', 'beside'])('an <audio-player> whose <audio-playlist> %s
     expect(player.playing).toBe(false);
   });
 
+  it('plays with the queue when only that is told to after its end, once an entry was added', async () => {
+    const {player, list} = await playing();
+    list.entries = [list.entries[0]!];
+    await page.pass(4);
+    expect(state(player)).toMatchObject({playing: false, paused: true});
+    list.entries = [...list.entries, ...entries(2)];
+    page.heard();
+    void list.playlist!.play();
+    await page.pass(1.06);
+    expect(page.heard().at(-1)).toEqual({clip: 4, from: 0, seconds: 1});
+    expect(state(player)).toEqual({playing: true, paused: false, at: 1, seconds: 1});
+  });
+
   it('plays on with its other members, and ends with them', async () => {
     const {player, list} = await pair(where), other = make().player;
     other.id = 'other';

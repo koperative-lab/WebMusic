@@ -201,7 +201,11 @@ only a known length bounds its position, and it ends when it says so. The player
 a Session [follows it](SHARED-CLOCK-INJECTION.md#waiting-streams-and-ends) and never
 moves it for drift. It waits while its context is stopped, where a media element by
 itself plays on unheard. Each start that reaches its end reports `end` once, whichever
-engine plays it, and whether the browser or the Session finds the end first.
+engine plays it, and whether the browser or the Session finds the end first. A mix
+without a Session does the same for its members: all stand while a stream has no data,
+and a stream that is heard apart from the others is moved once after a start, when
+0.6 s of its positions have told by how much. The members that keep to the clock are
+scheduled before the stream is started, because a browser can hold the page up there.
 
 AudioMixer owns mix state. `snapshot()` returns immutable master/member values,
 solo identity and effective gains; `change` invalidates that readback. Elements

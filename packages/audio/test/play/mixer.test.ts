@@ -872,8 +872,10 @@ describe('AudioMixer starts, waits and ends', () => {
       duration: 30, paused: true, ended: false, playbackRate: 1, loop: false, onended: null, latency: 0.3, waiting: false,
       onerror: null as ((error: unknown) => void) | null,
       from: 0, at: 0, moves: [] as number[], unlock: vi.fn(), prepare: () => data.ready.promise,
+      /** How much longer than it says a move takes. */
+      late: 0,
       get currentTime() { return this.paused || this.waiting ? this.from : this.from + Math.max(0, now - this.at); },
-      set currentTime(value: number) { this.from = value; this.at = now; this.moves.push(value); },
+      set currentTime(value: number) { this.from = value; this.at = this.paused ? now : now + 0.3 + this.late; this.moves.push(value); },
       play: vi.fn(function (this: {paused: boolean; at: number}) { this.paused = false; this.at = now + 0.3; }),
       pause() { this.from = this.currentTime; this.paused = true; }, connect: () => {},
       /** Its data ends where it is, and has come again. */
@@ -967,6 +969,107 @@ describe('AudioMixer starts, waits and ends', () => {
     expect(places.map((place) => +place.toFixed(2))).toEqual([0, 1.6, 3.2, 4.8, 6.4, 8]);
     expect(stream.currentTime).toBeCloseTo(9.6);
     expect(stream.moves).toEqual([]);
+  });
+
+  it('schedules the members that keep to the clock before it starts a stream, which can hold up the page', async () => {
+    const {mixer, stream, starts, add, addStream, data, time} = stage(), {play} = stream, scheduled: number[][] = [];
+    addStream();
+    add('decoded', 30);
+    data.ready.resolve();
+    stream.play = vi.fn(function (this: typeof stream) { scheduled.push([...starts]); play.call(this); });
+    void mixer.play();
+    await time(0);
+    expect(scheduled).toEqual([[0.3]]);
+  });
+
+  describe('beside a stream that is heard apart from them', () => {
+    /** A decoded member and a stream that begins to be heard `ahead` seconds before its time, and time that passes for both. */
+    async function apart(ahead: number) {
+      const w = stage();
+      w.add('decoded', 30);
+      w.addStream();
+      w.data.ready.resolve();
+      let now = 0;
+      const pass = async (seconds: number) => { for (const until = now + seconds; now < until - 1e-6;) await w.time(now += 0.05, 50); };
+      const start = async () => { void w.mixer.play(); await w.time(now); w.stream.at -= ahead; };
+      await start();
+      return {...w, pass, start, now: () => now};
+    }
+
+    it.each([0.2, -0.15, 0.9])('moves the stream there once, as soon as its offset of %s s can be told, and nobody else', async (ahead) => {
+      const {mixer, stream, starts, pass, now} = await apart(ahead);
+      await pass(0.6);
+      expect(stream.moves).toEqual([]);
+      // The place is told by those who keep to the clock.
+      expect(mixer.seconds).toBeCloseTo(now() - 0.3);
+      await pass(1);
+      expect(stream.moves).toHaveLength(1);
+      expect(stream.currentTime).toBeCloseTo(now() - 0.3);
+      await pass(6);
+      expect([stream.moves.length, stream.play.mock.calls.length, starts]).toEqual([1, 1, [0.3]]);
+      expect(mixer.seconds).toBeCloseTo(now() - 0.3);
+    });
+
+    it('leaves a stream alone that is off by less than can be told, or whose clock moves in steps', async () => {
+      const {stream, pass} = await apart(-0.04);
+      Object.defineProperty(stream, 'position', {get: () => Math.floor(stream.currentTime / 0.1) * 0.1});
+      stream.at -= 0.04;
+      await pass(5);
+      expect(stream.moves).toEqual([]);
+    });
+
+    it('moves it once after each start at most, and earlier from then on when a move is heard late', async () => {
+      const {mixer, stream, pass, start, now} = await apart(-0.2);
+      stream.late = 0.2;
+      await pass(4);
+      expect(stream.moves).toHaveLength(1);
+      expect(stream.currentTime).toBeCloseTo(now() - 0.3 - 0.2);
+      mixer.pause();
+      await start();
+      const from = mixer.seconds, at = now() + 0.3;
+      await pass(4);
+      expect(stream.moves).toHaveLength(2);
+      expect(stream.currentTime).toBeCloseTo(from + now() - at);
+      expect(mixer.seconds).toBeCloseTo(from + now() - at);
+    });
+
+    it('does not move it once more when that move has made everybody wait', async () => {
+      const {mixer, stream, starts, pass} = await apart(0.9);
+      await pass(1.1);
+      expect(stream.moves).toHaveLength(1);
+      stream.dry();
+      await pass(1);
+      expect([mixer.waiting, starts.length]).toEqual([true, 1]);
+      stream.flow();
+      await pass(0.5);
+      stream.at -= 0.2;
+      await pass(4);
+      expect([mixer.waiting, stream.moves.length, starts.length]).toEqual([false, 1, 2]);
+      expect(stream.currentTime - mixer.seconds).toBeCloseTo(0.2);
+    });
+
+    it('leaves it where its host has put it', async () => {
+      const {mixer, stream, pass} = await apart(0);
+      await pass(2);
+      stream.currentTime = 6;
+      await pass(2);
+      expect([stream.moves, mixer.seconds]).toEqual([[6], expect.closeTo(stream.currentTime)]);
+      mixer.pause();
+      const from = stream.currentTime;
+      void mixer.play();
+      await pass(3);
+      // Started there it keeps that distance, and the furthest member tells the place.
+      expect([stream.moves.length, stream.currentTime > from + 2.5, mixer.seconds]).toEqual([1, true, expect.closeTo(stream.currentTime)]);
+    });
+
+    it('goes to its place at a pause before it is known how far it is off', async () => {
+      const {mixer, stream, places, pass, start} = await apart(0.9);
+      await pass(0.6);
+      mixer.pause();
+      expect(stream.currentTime).toBeCloseTo(1.2);
+      await start();
+      expect(places).toEqual([0, expect.closeTo(1.2)]);
+    });
   });
 
   it('is silent for as long as a stream stands, also where the browser takes it for ready', async () => {

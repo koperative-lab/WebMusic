@@ -1269,6 +1269,19 @@ describe('AudioPlaylist starts, waits and ends', () => {
     }
   });
 
+  it('goes on with an entry that was added after its end when it is put there', async () => {
+    const w = stage([{id: 'a', clip: clip(2)}]), {queue, told, time} = w;
+    await queue.play();
+    await time(2);
+    endCurrentTrack(w.sources);
+    await time(2);
+    queue.setEntries([...queue.entries, {id: 'b', clip: clip(2)}]);
+    queue.seek(2);
+    await queue.play();
+    expect([told.splice(0), queue.current!.id, queue.playing, queue.seconds]).toEqual([['a', 'end a', 'over', 'a', 'end a', 'b'], 'b', true, 0]);
+    queue.dispose();
+  });
+
   it('tells who keeps time with it when an entry it goes on to can be heard, and leaves the start to them', async () => {
     let data = Infinity;
     const {queue, streams, told, time} = stage(streamed('a', 'b', 'c', 'd'), {}, (stream) => { stream.data = data; });

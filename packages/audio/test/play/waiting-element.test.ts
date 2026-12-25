@@ -6,6 +6,7 @@ import {AudioPlayerElement, defineAudioPlayerElement} from '../../src/play/eleme
 import {AudioMixerElement, defineAudioMixerElement} from '../../src/play/element/audio-mixer';
 import {AudioPlaylistElement, defineAudioPlaylistElement} from '../../src/play/element/audio-playlist';
 import {AudioPlayer} from '../../src/play/headless/audio-player';
+import {AudioMixer} from '../../src/play/headless/mixer';
 import {AudioPlaylist} from '../../src/play/headless/playlist';
 import {streamFixtures, streamedClip, type StreamFixture} from './stream-fixture';
 
@@ -114,6 +115,20 @@ describe('<audio-player> between a press and the first sound', () => {
       w.element.remove();
       await w.settle();
     }
+  });
+
+  it('offers Pause at once for a mix as well, which no Session tells of its start', async () => {
+    const w = world(), mixer = new AudioMixer({audioContext: w.context as unknown as AudioContext});
+    mixer.add({id: 'a', clip: decoded()});
+    w.element.setTransport(mixer.transport);
+    await w.settle();
+    w.context.to('suspended');
+    w.context.allowed = false;
+    w.element.shadowRoot!.querySelector<HTMLButtonElement>('.wap-strip button')!.click();
+    expect([w.offers, w.element.waiting, w.element.playing]).toEqual(['Pause', true, false]);
+    await w.press();
+    expect([w.offers, w.element.waiting]).toEqual(['Play', false]);
+    mixer.dispose();
   });
 
   it('offers Pause at once, shows a wait that lasts as busy, and gives the start up with the second press', async () => {
@@ -760,6 +775,26 @@ describe('<audio-player> over a list beside other members', () => {
     await w.advance(1.5);
     expect(w.told).toEqual(['a', 'seek 1', 'end']);
     w.queue.dispose();
+  });
+
+  it.each(kinds)('lets them go on while it rests at another entry that took the place of its own, and begins with them at the next start (%s)', async (_kind, entries) => {
+    for (const time of [0.5, 3]) {
+      const w = await beside(entries, 40, {opened: two});
+      await w.advance(time);
+      w.told.length = 0;
+      w.queue.setEntries([{id: 'b', clip: entries[0]!}]);
+      await w.advance(1);
+      expect(w.told).toEqual(['b']);
+      expect([w.session.snapshot, w.queue.playing, w.starts(true).length]).toMatchObject([{paused: false, waiting: false, position: expect.closeTo(time + 1.5, 0)}, false, 1]);
+      await w.session.pause();
+      await w.after(w.session.play());
+      await w.advance(0.5);
+      expect(w.told.map((entry) => entry.split(' ')[0])).toEqual(['b', 'pause', 'b', 'seek', 'play']);
+      expect([w.queue.playing, w.queue.seconds, w.session.position]).toEqual([true, expect.closeTo(1, 0), expect.closeTo(w.queue.seconds, 1)]);
+      expect(w.starts(true).map(([, from]) => from)).toEqual([0, 0]);
+      w.queue.dispose();
+      w.element.remove();
+    }
   });
 
   it.each([false, true])('begins every entry together with them, from one origin (one entry, looped: %s)', async (loop) => {

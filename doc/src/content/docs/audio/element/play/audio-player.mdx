@@ -359,7 +359,11 @@ do everything a decoded clip does.
 
 - **Time.** `.seconds` is what is heard, to about 0.05 s. Alone in its Session the
   stream sets the time. Beside other members all keep the Session's clock, and the
-  start waits until the stream can be heard with them, about 0.3 s in Safari.
+  start waits until the stream can be heard with them, about 0.3 s in Safari. One
+  moment is an exception: after a seek to a place that has not loaded, Safari's own
+  clock can stand for a second and more although the stream is heard there already.
+  `.seconds` stands with it, `.waiting` stays true, and others that wait for the
+  stream come in once Safari tells the place.
 - **Data.** A slow server makes the player wait, never skip. When the browser reports
   that the connection broke, the player plays what has come and then pauses with
   `webaudio:error`; the next press opens the stream again at that place.
@@ -367,10 +371,10 @@ do everything a decoded clip does.
   goes on from there with it. When the browser pauses the stream by itself, as for the
   key of a headset, a player that plays alone is paused, and a press goes on.
 - **Length.** A stream may tell none, or be live. The clock then shows `—` in place
-  of the length and the seek slider is disabled; `.duration` is 0 and
-  `seekFraction()` does nothing. It plays until it ends, and from then on its length
-  is known. With `loop` it goes round from there, as does a stream that ends before
-  the length it told.
+  of the length and the seek slider is disabled; `.duration` is 0, and
+  `seekFraction()` goes back to 0 but nowhere else. It plays until it ends, and from
+  then on its length is known. With `loop` it goes round from there, as does a stream
+  that ends before the length it told.
 - **Seeks and loops** are silent for a moment, 0.1 to 0.3 s, while the browser moves
   to the place. That is no wait, and tells no event; a place whose data must be loaded
   first is one. Use `buffer` for a loop without a gap. The server must answer requests

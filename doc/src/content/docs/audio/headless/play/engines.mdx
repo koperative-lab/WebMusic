@@ -176,11 +176,13 @@ an adapter over an `<audio>` element that has them all, corrects the media clock
 what each browser is known to be away from its sound, and stops the element with its
 context, where most browsers would let it play on unheard.
 
-A media element's own clock stands or jumps for up to half a second after a start,
-and every move costs sound. The engine therefore moves it only when it has to, and
-leaves it to a Session to follow the stream instead of correcting it. The Web Audio
-graph does not make it more exact: a start is accurate to some 0.05 s, a loop over a
-stream has a gap of 0.1 to 0.3 s, and Safari plays a stream unevenly at any rate but 1. Use a decoded engine where that matters.
+A media element's own clock stands or jumps for up to half a second after a start, in
+Safari for a second and more after a move to a place that has not loaded, and every
+move costs sound. The engine therefore moves it only when it has to, and leaves it to
+a Session to follow the stream instead of correcting it. The Web Audio graph does not
+make it more exact: a start is accurate to some 0.05 s, a loop over a stream has a gap
+of 0.1 to 0.3 s, and Safari plays a stream unevenly at any rate but 1. Use a decoded
+engine where that matters.
 
 <details class="component-section">
 <summary>API</summary>

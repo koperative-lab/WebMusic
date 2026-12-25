@@ -1,8 +1,10 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createAudioClip} from '@webmusic/audio';
+import {AudioMixer, AudioPlayer, AudioPlaylist} from '@webmusic/audio/play/headless';
 import {Duration, MeasureId, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
 import {createScoreAudioSession, registerAudioParticipant} from '../src';
 import {SessionTransport} from '@webmusic/kernel/session';
+import {FakeAudioContext} from '../../../test/web-audio';
 
 function score() {
   const builder = new ScoreBuilder();
@@ -65,6 +67,37 @@ describe('createScoreAudioSession', () => {
   });
 });
 
+describe('a player that the Session commands, where the browser refuses sound', () => {
+  const clip = () => createAudioClip({sampleRate: 48_000, channelData: [new Float32Array(48_000)]});
+  const kinds = {
+    queue: (audioContext: AudioContext) => new AudioPlaylist({audioContext, entries: [{id: 'a', clip: clip()}]}),
+    mix: (audioContext: AudioContext) => { const mixer = new AudioMixer({audioContext}); mixer.add({id: 'a', clip: clip()}); return mixer.transport; },
+  };
+
+  it.each(Object.keys(kinds) as (keyof typeof kinds)[])('begins with a %s once it is granted, and its Session waits until then', async (kind) => {
+    const context = new FakeAudioContext(), changes = new EventTarget();
+    Object.assign(context, {state: 'suspended', addEventListener: changes.addEventListener.bind(changes), removeEventListener: changes.removeEventListener.bind(changes)});
+    context.resume.mockImplementation(() => new Promise<void>(() => {}));
+    const player = new AudioPlayer(undefined, {audioContext: context.native});
+    player.setTransport(kinds[kind](context.native));
+    const play = vi.spyOn(player, 'play');
+    const session = new SessionTransport(() => context.currentTime, {driftCheckIntervalMs: 0});
+    registerAudioParticipant(session, player, {prepare: () => player.preload()});
+    const started = session.play();
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+    expect(session.snapshot).toMatchObject({paused: true, waiting: true});
+    expect(play).not.toHaveBeenCalled();
+    // Any later press of the page may be the one that starts the context.
+    context.state = 'running';
+    changes.dispatchEvent(new Event('statechange'));
+    await started;
+    expect(session.snapshot).toMatchObject({paused: false, waiting: false});
+    expect(play).toHaveBeenCalledOnce();
+    session.dispose();
+    player.dispose();
+  });
+});
+
 describe('a media stream in a Session', () => {
   afterEach(() => { vi.useRealTimers(); });
   /** A player over a media element, on a clock that the test moves: it has data up to `data` and ends at `end`. */
@@ -121,6 +154,24 @@ describe('a media stream in a Session', () => {
     expect(session.snapshot).toMatchObject({paused: true, waiting: false, ended: true});
     expect(session.position).toBeCloseTo(8, 1);
     expect(calls.filter(call => call !== 'unlock')).toEqual(['play', 'pause']);
+    session.dispose();
+  });
+
+  it('is waited for in a queue or a mix as well', async () => {
+    const {player, session, calls, advance} = world({data: 5, end: 8});
+    player.timingCapabilities.engine = 'external';
+    player.durationSeconds = 8;
+    registerAudioParticipant(session, player as never, {prepare: () => {}});
+    void session.play();
+    await advance(7);
+    expect(session.snapshot).toMatchObject({paused: true, waiting: true, ended: false});
+    expect(session.position).toBeCloseTo(5, 1);
+    player.since += 2;
+    player.data = Infinity;
+    await advance(2);
+    expect(session.snapshot).toMatchObject({paused: false, waiting: false});
+    expect(session.position).toBeCloseTo(player.seconds, 1);
+    expect(calls.filter(call => call !== 'unlock')).toEqual(['play']);
     session.dispose();
   });
 

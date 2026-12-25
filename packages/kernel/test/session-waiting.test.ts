@@ -1203,14 +1203,14 @@ describe('the end of a member', () => {
   // Told to play at its end, a media element or a host's player begins again at 0.
   it.each([
     ['its length alone', {}],
-    ['its length, although it says so itself as well', {ended: 'asked'}],
-    ['its own word', {ended: 'asked', endPolicy: 'participant'}],
-    ['its own word, of a length nobody knows', {ended: 'asked', durationSeconds: null}],
-  ] as const)('is not started again behind it when what tells it is %s', async (_, {ended, ...told}: {ended?: 'asked'} & Partial<SessionParticipantOptions>) => {
+    ['its length, although it says so itself as well', {saysSo: true}],
+    ['its own word', {saysSo: true, endPolicy: 'participant'}],
+    ['its own word, of a length nobody knows', {saysSo: true, durationSeconds: null}],
+  ] as const)('is not started again behind it when what tells it is %s', async (_, {saysSo, ...told}: {saysSo?: true} & Partial<SessionParticipantOptions>) => {
     for (const tells of [['running', 'waiting'], ['running'], []] as const) {
       const errors: unknown[] = [], w = world({onOperationError: (operation, error) => errors.push([operation, error])}), short = w.stream(3);
       w.scheduled(60);
-      w.session.register(saying(short, ...tells), {axis: 'clip-seconds', durationSeconds: 3, ...(ended ? {ended: () => short.ended} : {}), ...told});
+      w.session.register(saying(short, ...tells), {axis: 'clip-seconds', durationSeconds: 3, ...(saysSo ? {ended: () => short.ended} : {}), ...told});
       const sounds = async (command: () => unknown) => {
         const before = short.moves.length;
         await Promise.all([command(), w.advance(2)]);

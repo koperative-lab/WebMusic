@@ -146,6 +146,18 @@ describe('a queue and an entry that loads but cannot be played', () => {
     expect(state()).toEqual(['d', false, NO_BUFFER, 'ready error ready error']);
   });
 
+  it('is tried again from the place that it is given once the list is over', async () => {
+    const {queue, log, state} = makeQueue({entries: [{id: 'a', clip: unplayable()}]});
+    await queue.play();
+    expect([log, queue.ended]).toEqual([[NO_BUFFER, 'over'], true]);
+    supported = true;
+    queue.seek(0.5);
+    expect([queue.ended, queue.seconds]).toEqual([false, 0.5]);
+    await queue.play();
+    expect(state()).toEqual(['a', true, undefined, 'ready']);
+    expect(sources.at(-1)!.start.mock.calls[0]![1]).toBe(0.5);
+  });
+
   it('is tried once a start in a looping list of such entries', async () => {
     const {queue, log} = makeQueue({loop: true, entries: [{id: 'a', clip: unplayable()}, {id: 'b', src: missing}, {id: 'c', clip: unplayable()}]});
     await queue.play();

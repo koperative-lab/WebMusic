@@ -614,6 +614,7 @@ export class AudioPlayerElement extends WebMusicElement {
     } else {
       const started = this._player?.play(when);
       this.followPlayback();
+      this.notifyUI();
       try { await started; } finally { this.followPlayback(); }
     }
     this.notifyUI();
@@ -1152,7 +1153,9 @@ export class AudioPlayerElement extends WebMusicElement {
             queueRested = false;
             // The new entry's length is the Session duration now. While it has no data everybody stands where it begins.
             this.participant?.refresh();
-            void anchor();
+            const {paused, waiting} = session.snapshot;
+            // Told to play by itself while an own Session rests, it takes that along; put to its place only, it would rest again.
+            if (queue.waiting && paused && !waiting && alone()) begin(); else void anchor();
           }),
           // Where they stood nobody has been heard yet: all begin with it, from one origin. Alone, it starts by itself.
           queue.onTrackReady?.(() => generation === this.moduleGeneration ? anchor(() => session.snapshot.waiting === true) : undefined),
@@ -1229,7 +1232,8 @@ export class AudioPlayerElement extends WebMusicElement {
           axis: 'queue-entry-seconds', identity: queue,
           durationSeconds: () => player.durationSeconds || (queueRested || endedAt() !== undefined || queue.empty ? 0 : null),
           endPolicy: 'participant', ended: () => queueRested || endedAt() !== undefined || queue.ended === true || queue.empty === true, unlock, activate,
-          prepare,
+          // At rest while the others play, it is made ready for a start only: that takes everybody to its entry.
+          prepare: async () => { if (!rests() || !plays(session) || session.snapshot.pending) await prepare(); },
         } : {
           axis: 'clip-seconds', identity: player,
           durationSeconds: () => player.durationSeconds,

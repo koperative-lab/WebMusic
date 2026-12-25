@@ -69,6 +69,7 @@ function newPair() {
     position: 0,
     rate: 1,
     paused: true,
+    waiting: false,
     pending: false,
   };
   const scoreSnapshot = {
@@ -108,6 +109,7 @@ function newPair() {
   // createScoreAudioSession's shape; `sync`/`scorePlayer` alias it for assertions.
   return {
     session: sync,
+    state,
     sync,
     scoreModule: { player: scorePlayer },
     scorePlayer,
@@ -123,7 +125,7 @@ let contexts: Array<{
 }>;
 let stop: (() => void) | undefined;
 /** The transport's two objects, as the demo binds them. */
-let binding: { play(): unknown; seekFraction(value: number): unknown };
+let binding: { play(): unknown; seekFraction(value: number): unknown; button(): unknown };
 let pairs: ReturnType<typeof newPair>[];
 let waves: Array<{
   redraw: ReturnType<typeof vi.fn>;
@@ -183,6 +185,7 @@ beforeEach(() => {
   binding = {
     play: () => toggle!.setOn(true),
     seekFraction: (value) => slider!.setValue(value),
+    button: () => toggle!.snapshot(),
   };
   boundaries.toggle.mockReset().mockImplementation((_host, supplied: ToggleBinding) => {
     toggle = supplied;
@@ -260,6 +263,15 @@ describe("reference playback composition lifecycle", () => {
     );
     await binding.play();
     expect(first.sync.dispatch).toHaveBeenLastCalledWith({ type: "play" });
+  });
+
+  it("offers Pause from the press on, while the start is not heard yet", async () => {
+    const root = mount();
+    click(root, "[data-load]");
+    await flush();
+    expect(binding.button()).toMatchObject({ on: false, disabled: false });
+    Object.assign(pairs[0].state, { waiting: true, pending: true });
+    expect(binding.button()).toMatchObject({ on: true, disabled: false });
   });
 
   it("replaces followers and releases the old pair only after the candidate is ready", async () => {
