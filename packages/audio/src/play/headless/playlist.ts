@@ -457,7 +457,7 @@ export class AudioPlaylist {
   /** The selected entry plays, or has come to its end and the browser is about to say so: the queue goes on with that. */
   get playing(): boolean {
     const {player} = this;
-    return player !== null && (player.playing || this.wantsPlayback && this.started === player && player.ended);
+    return player !== null && (player.playing || this.wantsPlayback && this.started === player && !this.playRequest && player.ended);
   }
 
   /** Asked to play and silent: an entry is still loaded, prepared or started, or its stream has run out of data. */

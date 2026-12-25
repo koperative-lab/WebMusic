@@ -1185,6 +1185,20 @@ describe('AudioPlaylist starts, waits and ends', () => {
     expect([streams[0]!.plays, queue.waiting, queue.playing]).toEqual([1, false, true]);
   });
 
+  it('still waits when it is taken to the end of an entry whose sound has not been allowed yet', async () => {
+    const {context, clock, queue, sources} = stage([{id: 'a', clip: clip(4)}, {id: 'b', clip: clip(4)}]);
+    clock.state = 'suspended';
+    let allow!: () => void;
+    vi.mocked(context.resume).mockImplementation(() => new Promise((resolve) => { allow = () => { clock.state = 'running'; resolve(); }; }));
+    const start = queue.play();
+    await vi.advanceTimersByTimeAsync(0);
+    queue.seek(4);
+    expect([queue.playing, queue.waiting, sources.length]).toEqual([false, true, 0]);
+    allow();
+    await start;
+    expect([queue.playing, queue.waiting]).toEqual([true, false]);
+  });
+
   it('waits while an entry loads and while its stream has no data', async () => {
     const {queue, streams, time} = stage(streamed('a'), {}, (stream) => { stream.data = 4; });
     expect([queue.waiting, queue.durationSeconds]).toEqual([false, null]);
