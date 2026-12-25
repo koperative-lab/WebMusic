@@ -10,6 +10,32 @@ function audioContext() {
   return {state, context: state as unknown as BaseAudioContext};
 }
 
+describe('a context an audio environment made', () => {
+  it('is closed again when the browser starts it after it was closed', () => {
+    // WebKit does so with one that is closed while it is about to start: it would run for as long as the page.
+    class Context extends EventTarget {
+      state = 'suspended';
+      readonly close = vi.fn(async () => { this.state = 'closed'; });
+      say(state: string) { this.state = state; this.dispatchEvent(new Event('statechange')); }
+    }
+    const left = (owned: boolean) => {
+      const context = new Context(), environment = new ModuleAudioEnvironment({create: () => context as unknown as BaseAudioContext, owned});
+      environment.prepare();
+      environment.dispose();
+      return context;
+    };
+    const context = left(true);
+    context.say('closed');
+    expect(context.close).toHaveBeenCalledTimes(1);
+    context.say('running');
+    expect([context.close.mock.calls.length, context.state]).toEqual([2, 'closed']);
+    // One that is not its own is its owner's to close.
+    const lent = left(false);
+    lent.say('running');
+    expect(lent.close).not.toHaveBeenCalled();
+  });
+});
+
 describe('modular resource foundations', () => {
   it('revokes a lease before reentrant cleanup and never repeats a failed cleanup', () => {
     const cleanup = vi.fn(() => {

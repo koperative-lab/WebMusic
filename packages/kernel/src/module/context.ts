@@ -103,9 +103,11 @@ export class ModuleAudioEnvironment {
     if (this.#owned && context) this.#close(context);
   }
   #close(context: BaseAudioContext): void {
-    if ('close' in context && typeof context.close === 'function' && context.state !== 'closed') {
-      void Promise.resolve(context.close()).catch(() => {});
-    }
+    if (!('close' in context && typeof context.close === 'function') || context.state === 'closed') return;
+    const close = () => { void Promise.resolve((context as AudioContext).close()).catch(() => {}); };
+    // WebKit may still start a context that was closed while it was about to: it is closed again then.
+    context.addEventListener?.('statechange', () => { if (context.state === 'running') close(); });
+    close();
   }
 }
 
