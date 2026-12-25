@@ -57,11 +57,13 @@ const MICROPHONE_STYLE = [
 
 let microphoneSequence = 0;
 
+/** The events of `<audio-microphone>`, by name. */
 export interface AudioMicrophoneEventMap {
   'webaudio:microphonechange': CustomEvent<{open: boolean}>;
   'webaudio:error': CustomEvent<Error>;
 }
 
+/** The `<audio-microphone>` Element: opens a microphone on request, shows its level and lends its signal. */
 export class AudioMicrophoneElement extends WebMusicElement {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
   static readonly styleContract = AUDIO_PLAY_STYLE_CONTRACTS['audio-microphone'];

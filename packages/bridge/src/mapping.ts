@@ -19,6 +19,7 @@ export interface BeatGridFromTimeMapOptions {
   maxBeats?: number;
 }
 
+/** The most beats `beatGridFromTimeMap` writes unless `maxBeats` says otherwise. */
 export const DEFAULT_MAX_MAPPED_BEATS = 1_000_000;
 
 /**

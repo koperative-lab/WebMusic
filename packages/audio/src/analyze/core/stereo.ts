@@ -42,6 +42,7 @@ export interface StereoTrack {
   balance: Float32Array;
 }
 
+/** The windows `trackStereo` measures. */
 export interface StereoTrackOptions {
   /** Window length in seconds. Default 0.4. */
   windowSeconds?: number;
@@ -63,6 +64,7 @@ export interface StereoBand {
   centroid: number;
 }
 
+/** The bands and the stretch of time `measureStereoBands` measures. */
 export interface StereoBandOptions {
   /** `[minFreq, maxFreq]` pairs in Hz. Default sub 20–60, low 60–250, mid 250–2000, high 2000–8000, air 8000–20000. */
   bands?: readonly (readonly [number, number])[];

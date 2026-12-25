@@ -281,10 +281,15 @@ export interface ComponentManifest {
 
 // The five that DEC-078 placed as view objects keep their plugin IDs, so saved
 // projects and exported components load unchanged.
+/** The plugin id of the official component `keys`. */
 export const KEYS_PLUGIN = 'webmusic.surface.keys';
+/** The plugin id of the official component `scope`. */
 export const SCOPE_PLUGIN = 'webmusic.surface.scope';
+/** The plugin id of the official component `meter`. */
 export const METER_PLUGIN = 'webmusic.surface.meter';
+/** The plugin id of the official component `spectrum`. */
 export const SPECTRUM_PLUGIN = 'webmusic.surface.spectrum';
+/** The plugin id of the official component `roll`. */
 export const ROLL_PLUGIN = 'webmusic.surface.roll';
 /** Components placed after DEC-081 take their plugin ID from their tag. */
 export const CLIP_PLUGIN = 'webmusic.component.audio-clip';

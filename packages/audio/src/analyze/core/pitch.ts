@@ -191,6 +191,7 @@ async function tryAdvancedEngine(
   return null;
 }
 
+/** What `segmentPitchNotes` takes to be one note of a pitch track. */
 export interface PitchNoteOptions {
   /**
    * Shortest note kept, in seconds of voiced frames. Default 0.1. The dropouts

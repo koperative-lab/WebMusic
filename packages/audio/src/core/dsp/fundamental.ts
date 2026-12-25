@@ -50,6 +50,7 @@ function refinePeriod(curve: Float32Array, period: number, extent: number): numb
   return k + width * .5 * (right - left) / (2 * centre - left - right);
 }
 
+/** The range and the periodicity at which `detectPitch` reports a fundamental. */
 export interface PitchDetectionOptions {
   /** Accept fundamentals at or above this frequency in Hz. */
   minFrequency?: number;
@@ -59,6 +60,7 @@ export interface PitchDetectionOptions {
   clarityThreshold?: number;
 }
 
+/** The fundamental of one frame, and how periodic the frame is. */
 export interface PitchDetection {
   /** Estimated fundamental in Hz, or zero for an unvoiced or rejected frame. */
   frequency: number;

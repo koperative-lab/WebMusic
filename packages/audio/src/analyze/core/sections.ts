@@ -66,6 +66,7 @@ export interface SectionAnalysis {
   novelty: Float32Array;
 }
 
+/** How `detectSections` cuts a recording and how small a change it reports. */
 export interface SectionOptions {
   /** Cut segments at this grid's downbeats, or every `beatsPerSegment` of its beats when it has none. */
   grid?: BeatGrid;

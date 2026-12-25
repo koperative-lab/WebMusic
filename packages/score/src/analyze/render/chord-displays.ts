@@ -9,9 +9,12 @@ import {caption, chordSymbol, fade, grid, head, label, line, MIN_TYPE, playhead,
 import {mix, rgba, toneColor} from './palette';
 import type {AnalysisDisplay, DisplayState} from './types';
 
+/** The ways a chord can be drawn: its name, a track of chords, the wheel of keys and the Tonnetz. */
 export const CHORD_DISPLAY_TYPES = ['name', 'track', 'wheel', 'tonnetz'] as const;
+/** One of `CHORD_DISPLAY_TYPES`. */
 export type ChordDisplayType = typeof CHORD_DISPLAY_TYPES[number];
 
+/** The display that draws the chords of `source` as `type`. */
 export function createChordDisplay(type: ChordDisplayType, source: ChordSource): AnalysisDisplay {
   switch (type) {
     case 'track':

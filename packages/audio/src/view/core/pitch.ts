@@ -14,6 +14,7 @@ import type {PitchContourData} from './types';
 
 export {frequencyToPitch};
 
+/** How `computePitchContour` reads a clip. */
 export interface PitchContourOptions {
   /** Analysis window in samples (power of two). Default 2048. */
   frameSize?: number;

@@ -15,6 +15,7 @@
 import {type AnalysisInput, monoMix, nearestPowerOfTwo} from './signal';
 import {hannWindow, scanSpectrum} from './spectrogram';
 
+/** The bands `computeBandEnvelopes` measures and how often. */
 export interface BandEnvelopeOptions {
   /**
    * `[minFreq, maxFreq]` pairs in Hz, each read on its own. When given,

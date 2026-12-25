@@ -100,6 +100,7 @@ export interface AudioMeterPeakChannel {
   readonly clip: boolean;
 }
 
+/** What the peak meter shows now. */
 export interface AudioMeterPeakSnapshot extends SnapshotBase {
   type: 'peak';
   /** `L` and `R` with the stereo branch, otherwise one `M` channel. */
@@ -107,6 +108,7 @@ export interface AudioMeterPeakSnapshot extends SnapshotBase {
   stereo: boolean;
 }
 
+/** What the meter’s loudness history shows now. */
 export interface AudioMeterHistorySnapshot extends SnapshotBase {
   type: 'history';
   /** Rows `[momentary, shortTerm]` in LUFS per capture, oldest first; a silent reading is `-Infinity`. */
@@ -122,6 +124,7 @@ export interface AudioMeterHistorySnapshot extends SnapshotBase {
   stereo: boolean;
 }
 
+/** What the tuner shows now. */
 export interface AudioMeterTunerSnapshot extends SnapshotBase {
   type: 'tuner';
   /** Fundamental in Hz, held 400 ms after the voice stops; `undefined` while nothing is held. */
@@ -161,6 +164,7 @@ export interface AudioMeterPpmChannel {
   readonly deflection: number;
 }
 
+/** What the peak programme meter shows now. */
 export interface AudioMeterPpmSnapshot extends SnapshotBase {
   type: 'ppm';
   /** `L` and `R` from the stereo branch, otherwise one `M` channel. */
@@ -170,6 +174,7 @@ export interface AudioMeterPpmSnapshot extends SnapshotBase {
   stereo: boolean;
 }
 
+/** What the real-time analyser shows now, band by band. */
 export interface AudioMeterRtaSnapshot extends SnapshotBase {
   type: 'rta';
   resolution: AudioMeterBandResolution;

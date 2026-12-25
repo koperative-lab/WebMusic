@@ -5,6 +5,7 @@ import type {CanvasStageFrame} from '@webmusic/ui/stage';
 import type {Score} from '../../core';
 import type {AnalysisPalette} from './palette';
 
+/** What an analysis display is painted from: the score, the playhead, the notes held and the colours. */
 export interface DisplayState {
   /** The loaded score, or `undefined` while waiting, loading or in live mode. */
   readonly score?: Score;
@@ -24,6 +25,7 @@ export interface DisplayState {
   readonly palette: AnalysisPalette;
 }
 
+/** One drawing of an analysis: it paints a state on a canvas, says it in words, and may take a seek. */
 export interface AnalysisDisplay {
   /** The display's name for assistive technology, such as `Chord name`. */
   readonly label: string;

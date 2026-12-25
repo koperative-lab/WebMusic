@@ -4,6 +4,7 @@ import type {stretchAttacks} from './stretch-attacks';
 import {align} from './waveform-match';
 import {renderPhaseVocoder} from './phase-vocoder';
 
+/** A change of speed at a frame of the source. */
 export interface TimeStretchPoint {
   /** First source frame played at this rate, starting at zero. */
   readonly frame: number;
@@ -11,6 +12,7 @@ export interface TimeStretchPoint {
   readonly rate: number;
 }
 
+/** How a clip is stretched: plain overlap-add, `wsola` with aligned frames, a phase vocoder, or a hybrid that keeps attacks. */
 export type TimeStretchAlgorithm = 'ola' | 'wsola' | 'phase-vocoder' | 'hybrid';
 
 interface Segment extends TimeStretchPoint {

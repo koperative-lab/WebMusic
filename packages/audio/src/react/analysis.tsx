@@ -7,6 +7,7 @@ import {createAudioAnalysisSession, type AudioAnalysisSessionOptions} from '../a
 import {useOptionalAudioClip} from './context';
 import {componentSurfaceStyle} from './surface';
 
+/** The analyses `useAudioAnalysis` runs, and their settings. */
 export interface UseAudioAnalysisOptions extends Omit<AudioAnalysisSessionOptions, 'tasks'> {
   /** The analyses to run; the session's own default when omitted. */
   tasks?: readonly AudioAnalysisTask[];
@@ -64,6 +65,7 @@ export function useAudioAnalysis(options: UseAudioAnalysisOptions = {}, clip?: A
   return state;
 }
 
+/** The props of `AudioAnalysisSummary`. */
 export interface AudioAnalysisSummaryProps extends Omit<UseAudioAnalysisOptions, 'key'> {
   /** React reserves `key` for element identity. */
   keyOptions?: UseAudioAnalysisOptions['key'];

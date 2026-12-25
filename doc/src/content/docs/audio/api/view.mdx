@@ -642,6 +642,9 @@ values of [`/view/headless`](/audio/headless/#view).
 | `RGB`, `Colormap`, `ColormapName`, `IndexRange`, `CanvasBackingSize` | Types | Color and geometry contracts. |
 | `AudioViewportSnapshot`, `AudioViewportUpdate`, `AudioViewportSubscriber`, `AudioViewportHandle`, `RenderedAudioVisualizer`, `ViewportAudioVisualizer` | Types | Observable viewport and visualizer contracts. |
 | `TimelineRenderOptions`, `WaveformRenderOptions`, `SpectrogramRenderOptions`, `SpectrogramData`, `PitchRenderOptions`, `PitchContourData` | Types | Renderer inputs and options. |
+| `PitchContourOptions`, `PitchRange` | Types | How `computePitchContour` reads a clip (`frameSize` 2048, `hopSize` 1024, `clarityThreshold` 0.6 and `signal`), and the range `fitPitchRange` gives, in MIDI pitch. |
+| `timeDomainColumn`, `frequencyColumn`, `pitchColumn` | Functions | One analyser frame as a column of a [live drawing](/audio/headless/view/live-projection/): a band from least to most, a spectrum from 0 to 1, or a pitch with its clarity. |
+| `PITCH_CLARITY` | Constant | `0.8`, the clarity below which `pitchColumn` gives no pitch. |
 | `ViewPlayerBinding`, `PlayerLike` | Types | Structural player input; `PlayerLike` is the deprecated alias. |
 | `AudioTimelineOptions`, `AudioTimelineSnapshot`, `AudioTimelineHit`, `AudioTimelineGeometryUpdate`, `AudioTimelineSubscriber` | Types | Headless timeline contracts. |
 | `WaveformViewModelOptions`, `WaveformColumn`, `WaveformChannelPeak`, `SpectrogramViewModelOptions`, `SpectrogramFrameView` | Types | Headless waveform and spectrogram model contracts. |

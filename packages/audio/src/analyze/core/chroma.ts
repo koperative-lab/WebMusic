@@ -18,6 +18,7 @@ import {frameCountOption, windowOption} from '../../core/dsp/analysis-input';
 import {type AnalysisInput, monoMix, nearestPowerOfTwo, noteRange} from './signal';
 import {scanSpectrum} from './spectrogram';
 
+/** The windows and partials `computeChromaFrames` reads. */
 export interface ChromaOptions {
   /** STFT window size, a power of two of at least 8. Default the one nearest 186 ms (8192 at 44.1 and 48 kHz). */
   fftSize?: number;
@@ -29,6 +30,7 @@ export interface ChromaOptions {
   maxFreq?: number;
 }
 
+/** The partials `chromaFromSpectrum` counts and the scale of its input. */
 export interface ChromaSpectrumOptions {
   /** Lowest partial (Hz) counted, with the whole note nearest to it. Default 82.4 (E2). */
   minFreq?: number;

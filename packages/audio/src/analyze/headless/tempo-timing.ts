@@ -5,6 +5,7 @@ import type {InputBeats} from './input-beats';
 import type {TempoWorkletReport} from '../core/tempo-worklet';
 import type {TempoTrackerSnapshot} from './tempo-tracker';
 
+/** The latencies and the lead used to place heard beats on the playback clock. */
 export interface TempoTimingOptions {
   /** Capture delay in seconds. Defaults to track settings, then zero. */
   inputLatencySeconds?: number;
@@ -16,6 +17,7 @@ export interface TempoTimingOptions {
   playbackClock?: TransportClockReader | (() => TransportClockReader | undefined);
 }
 
+/** The beats heard through a microphone, moved to the AudioContext’s clock with its latencies taken out. */
 export interface TempoTiming {
   /** AudioContext time on receipt, at least the end of the rendered block. */
   readonly contextTime: number;

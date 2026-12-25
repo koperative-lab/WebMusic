@@ -6,6 +6,7 @@ import {ScoreRecorderSession} from '../play/headless';
 /** How a finished take is notated: `bpm`, `quantize` and `title`. */
 export type UseScoreRecorderOptions = Partial<ScoreRecorderNotationOptions>;
 
+/** What `useScoreRecorder` returns: the take’s state and the calls that start, feed and finish it. */
 export interface UseScoreRecorderResult {
   recording: boolean;
   /** Notes completed in the current take. */

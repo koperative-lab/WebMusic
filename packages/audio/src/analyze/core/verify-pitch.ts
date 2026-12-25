@@ -9,6 +9,7 @@ export interface PitchTarget {
   readonly harmonics?: readonly number[];
 }
 
+/** The window and the tolerances of `verifyPitchCurve`. */
 export interface PitchVerificationOptions {
   /** Centered Hann window. Default 0.16 seconds, at most 262144 samples. */
   readonly windowSeconds?: number;
@@ -20,6 +21,7 @@ export interface PitchVerificationOptions {
   readonly minAmplitude?: number;
 }
 
+/** One point of `verifyPitchCurve`: the frequency expected there and the one measured. */
 export interface PitchCheck {
   readonly time: number;
   readonly hz: number;
@@ -32,6 +34,7 @@ export interface PitchCheck {
   readonly reason?: 'window' | 'missing' | 'pitch' | 'harmonics';
 }
 
+/** Whether every point of `verifyPitchCurve` held, and each of them. */
 export interface PitchVerification {
   readonly pass: boolean;
   readonly checks: readonly PitchCheck[];

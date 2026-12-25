@@ -67,6 +67,7 @@ const MAX_BPM = 300;
 
 let metronomeSequence = 0;
 
+/** The beat a `webscore:beat` event reports as its click sounds. */
 export interface ScoreMetronomeBeatDetail {
   /** The beat in its bar, from 1. */
   readonly beat: number;
@@ -76,6 +77,7 @@ export interface ScoreMetronomeBeatDetail {
   readonly time: number;
 }
 
+/** The events of `<score-metronome>`, by name. */
 export interface ScoreMetronomeEventMap {
   'webscore:beat': CustomEvent<ScoreMetronomeBeatDetail>;
   'webscore:tempochange': CustomEvent<{bpm: number}>;
@@ -85,6 +87,7 @@ export interface ScoreMetronomeEventMap {
 /** One click scheduled ahead: which it is, when it sounds, and the beat of its bar (from 0) and the bar (from 1) it is. */
 interface Scheduled { readonly key: number; readonly time: number; readonly source: OscillatorNode; readonly beat: number; readonly bar: number }
 
+/** The `<score-metronome>` Element: a click on each beat of its own tempo, or of the Session it is placed in. */
 export class ScoreMetronomeElement extends WebMusicElement {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
   static readonly styleContract = SCORE_PLAY_STYLE_CONTRACTS['score-metronome'];

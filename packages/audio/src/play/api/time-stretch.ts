@@ -1,6 +1,7 @@
 import {renderStretch, stretchMap, type TimeStretchAlgorithm, type TimeStretchPoint} from '../core/time-stretch';
 import {assertDecodedDimensions, type AudioResourceLimits} from '../../io/resource-limits';
 
+/** The speed `timeStretch` plays at and the algorithm it uses. */
 export interface TimeStretchOptions extends Pick<AudioResourceLimits, 'maxDecodedFrames' | 'maxDecodedBytes' | 'maxChannels'> {
   /** Constant speed or step changes indexed by source frame, from frame zero. */
   readonly rate: number | readonly TimeStretchPoint[];

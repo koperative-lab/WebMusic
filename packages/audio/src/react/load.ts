@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import type {AudioClip} from '../core';
 import {loadClipFromUrl, type LoadClipFromUrlOptions} from '../io';
 
+/** What `useClipFromUrl` returns: the clip once it has loaded, or the error. */
 export interface UseClipFromUrlResult {
   clip: AudioClip | null;
   loading: boolean;

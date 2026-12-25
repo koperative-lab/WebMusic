@@ -3,6 +3,7 @@ import {StreamingBeats} from '../core/streaming-beats';
 import {tempoLimits} from '../core/tempo';
 import {StreamingTempoOnsets} from '../core/tempo-onsets';
 
+/** The input rate, bounds and history of `createTempoTracker`. */
 export interface TempoTrackerOptions {
   /** Sample clock of all input channels in Hz. */
   sampleRate: number;
@@ -15,6 +16,7 @@ export interface TempoTrackerOptions {
   historySize?: number;
 }
 
+/** The tempo and the beats known up to the last sample. */
 export interface TempoTrackerSnapshot {
   /** Time immediately after the most recent sample, including the reset offset. */
   readonly seconds: number;
@@ -33,6 +35,7 @@ export interface TempoTrackerSnapshot {
   readonly nextBeat?: number;
 }
 
+/** Follows the beat of audio as it is pushed in. `createTempoTracker` returns it. */
 export interface TempoTracker {
   readonly snapshot: TempoTrackerSnapshot;
   /** Append contiguous PCM once per sample, with a fixed channel count. A broken sample counts as silence. */

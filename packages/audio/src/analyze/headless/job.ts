@@ -19,6 +19,7 @@ import {acquireAudioAnalysis} from './shared';
 import {sharedBuffersFor} from '../../play/headless/buffers';
 import {ANALYSIS_KINDS, analysisItems, analysisMessage, detectAudioKey, detectOnsetEvents, detectTempo, measureLoudness, noteOnsetSteps, type AnalysisKind, type AnalysisResult} from '../core';
 
+/** The analysis an `AnalysisJob` runs and the buffer it reads. */
 export interface AnalysisJobOptions extends GraphModuleOptions {
   readonly kind?: AnalysisKind;
   /** The name of the buffer it reads. */

@@ -279,6 +279,7 @@ type BoxAsset = Score | AudioClip | readonly SurfaceEntry[] | readonly SurfaceMe
 /** The assets a box names, as text. */
 const referencesOf = ({record, asset}: ProjectFactoryRequest): string => JSON.stringify(Object.keys(record.assets ?? {}).sort().map(role => [role, asset(role)]));
 
+/** The Elements that stand for a graph’s component boxes: one per box, made once and kept while the graph is rebuilt, with the score each holds. */
 export class ComponentSurfaces {
   readonly #slots = new Map<string, SurfaceSlot>();
   readonly #byModule = new WeakMap<ModuleHandle, SurfaceSlot>();

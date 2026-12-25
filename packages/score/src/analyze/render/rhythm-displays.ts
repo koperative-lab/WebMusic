@@ -9,7 +9,9 @@ import {caption, drawReading, figureAndReading, grid, head, label, line, playhea
 import {mix, rgba} from './palette';
 import type {AnalysisDisplay, DisplayState} from './types';
 
+/** The ways a measure’s rhythm can be drawn: a necklace, a grid and a radar. */
 export const RHYTHM_DISPLAY_TYPES = ['necklace', 'grid', 'radar'] as const;
+/** One of `RHYTHM_DISPLAY_TYPES`. */
 export type RhythmDisplayType = typeof RHYTHM_DISPLAY_TYPES[number];
 
 /** One bar: its beats, the divisions between them and the attacks inside it. */
@@ -113,10 +115,12 @@ export class RhythmTimeline {
   }
 }
 
+/** Where a rhythm display reads its measures and attacks. `createRhythmSource` returns it. */
 export interface RhythmSource {
   timeline(state: DisplayState): RhythmTimeline | undefined;
 }
 
+/** The display that draws the rhythm of `source` as `type`. */
 export function createRhythmDisplay(type: RhythmDisplayType, source: RhythmSource): AnalysisDisplay {
   switch (type) {
     case 'grid':

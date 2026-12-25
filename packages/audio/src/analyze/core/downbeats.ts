@@ -25,11 +25,13 @@ import {BeatGrid} from '../../core';
 import {type AnalysisInput, binRange, monoMix, nearestPowerOfTwo} from './signal';
 import {scanSpectrum} from './spectrogram';
 
+/** The meter `detectDownbeats` looks for. */
 export interface DownbeatOptions {
   /** Beats in a bar. Default 4. */
   beatsPerBar?: number;
 }
 
+/** A beat grid with its bar lines, and how clearly their place was found. */
 export interface DownbeatResult {
   /** The given grid with `downbeats` filled in. */
   grid: BeatGrid;

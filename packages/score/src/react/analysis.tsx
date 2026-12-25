@@ -304,11 +304,13 @@ function errorFrom(reason: unknown): Error {
   return reason instanceof Error ? reason : new Error(String(reason));
 }
 
+/** The props of `ScoreAnalysisSummary`. */
 export interface ScoreAnalysisSummaryProps extends UseScoreAnalysisOptions {
   className?: string;
   score?: Score;
 }
 
+/** A score’s analysis as text and figures; without `score` it reads the nearest `ScoreProvider`. */
 export function ScoreAnalysisSummary({score, className, ...options}: ScoreAnalysisSummaryProps) {
   return <AnalysisSummaryContent className={className} options={options} score={score} />;
 }

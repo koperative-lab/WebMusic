@@ -16,6 +16,7 @@ import type {LiveNoteSnapshot} from '../headless/live-notes';
 /** The two drawings of a live note window. */
 export type LiveNotesType = 'piano-roll' | 'waterfall';
 
+/** The pitches `paintLiveNotes` shows and the colours it paints them in. */
 export interface LiveNotesRenderOptions {
   /** Lowest MIDI pitch shown. Without it the range fits what has been played, at least C3. */
   minPitch?: number;

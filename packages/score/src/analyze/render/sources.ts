@@ -25,6 +25,7 @@ export type SourceOptions<T> = T | (() => T);
 /** Where a source reports a setting it cannot use. */
 export type SourceReport = (message: string) => void;
 
+/** What `createChordSource` reads and how it names the chord. */
 export interface ChordSourceOptions {
   /** `score` names the chord under the playhead, `live` the notes held. Default `score`. */
   mode?: 'score' | 'live';
@@ -39,6 +40,7 @@ export interface ChordSourceOptions {
   pitchMode?: IntervalPitchMode;
 }
 
+/** Which intervals of a score `createIntervalSource` reads. */
 export interface IntervalSourceOptions {
   /** Melodic moves within a voice, harmonic pairs that sound together, or both. Default `melodic`. */
   kind?: 'melodic' | 'harmonic' | 'both';
@@ -49,6 +51,7 @@ export interface IntervalSourceOptions {
   pitchMode?: IntervalPitchMode;
 }
 
+/** The reference scale `createScaleSource` compares with, and the notes it reads. */
 export interface ScaleSourceOptions {
   /** The reference tonic without octave, such as `E` or `Bb`. Without one no scale is drawn. */
   tonic?: string;
@@ -60,6 +63,7 @@ export interface ScaleSourceOptions {
   pitchMode?: IntervalPitchMode;
 }
 
+/** Which part `createRhythmSource` reads, and how its beats group and divide. */
 export interface RhythmSourceOptions {
   part?: string;
   /** How a measure's beats group, such as `3+3+2`; otherwise the meter's. */

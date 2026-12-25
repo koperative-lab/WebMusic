@@ -10,6 +10,7 @@ export interface CalibrationStorage {
   key?(index: number): string | null;
 }
 
+/** Where a microphone’s measured latency is kept, under which key and for how long. */
 export interface CalibrationPersistenceOptions {
   /** Defaults to localStorage when accessible. */
   storage?: CalibrationStorage;

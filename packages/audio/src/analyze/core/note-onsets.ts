@@ -35,6 +35,7 @@ export interface NoteOnset extends OnsetEvent {
   midi: number;
 }
 
+/** How `detectNoteOnsets` finds the notes a recording strikes. */
 export interface NoteOnsetOptions {
   /** FFT window size, a power of two of at least 256. Default: the one nearest 43 ms, 2048 at 44.1 and 48 kHz. */
   fftSize?: number;

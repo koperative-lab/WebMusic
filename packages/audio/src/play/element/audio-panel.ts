@@ -22,6 +22,7 @@ import {WebMusicElement, defineOnce, upgradeProperties} from './internal/base';
 import {AUDIO_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 
+/** The `<audio-panel>` Element: dials for the parameters of the player, effect or source it names. */
 export class AudioPanelElement extends WebMusicElement {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
   static readonly styleContract = AUDIO_PLAY_STYLE_CONTRACTS['audio-panel'];

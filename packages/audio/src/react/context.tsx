@@ -2,6 +2,7 @@ import React, {createContext, useContext, useEffect, useLayoutEffect, useRef, us
 import type {AudioClip} from '../core';
 import {createAudioPlayer, type AudioPlayer, type AudioPlayerOptions, type PlayerTimeUpdate} from '../play/headless';
 
+/** The props of `AudioProvider`: the clip its children play and view. */
 export interface AudioProviderProps {
   clip: AudioClip;
   playerOptions?: AudioPlayerOptions;

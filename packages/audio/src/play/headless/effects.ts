@@ -41,11 +41,17 @@ export interface GainOptions {
 export type FilterOptions = FilterEffectOptions;
 export type DelayOptions = DelayEffectOptions;
 export type CompressorOptions = CompressorEffectOptions;
+/** The options of `reverb`. */
 export type ReverbOptions = ReverbEffectOptions;
+/** The options of `limiter`. */
 export type LimiterOptions = LimiterEffectOptions;
+/** The options of `tremolo`. */
 export type TremoloOptions = TremoloEffectOptions;
+/** The options of `chorus`. */
 export type ChorusOptions = ChorusEffectOptions;
+/** The options of `distortion`. */
 export type DistortionOptions = DistortionEffectOptions;
+/** The options of `bitcrusher`. */
 export type BitcrusherOptions = BitcrusherEffectOptions;
 
 /** Wrap a factory function as an Effect. The escape hatch / shared internal ctor. */

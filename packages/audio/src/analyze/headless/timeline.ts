@@ -28,6 +28,7 @@ function settings(options: AudioFrameOptions) {
   return {bands, ranges: pairs, smoothing, fftSize};
 }
 
+/** Reads the live features of one window at a time, keeping the history that smoothing and onsets need. `createAudioFrameReader` returns it. */
 export interface AudioFrameReader {
   /** One complete window per channel, each exactly fftSize samples. A sample that is NaN or infinite counts as silence. */
   read(channels: readonly Float32Array[]): Record<string, number>;

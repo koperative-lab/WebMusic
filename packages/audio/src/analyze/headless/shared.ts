@@ -5,6 +5,7 @@ import type {AudioAnalysisResult, AudioAnalysisTask} from '../core/types';
 import {analyzeAudioClip} from '../core/analyze-clip';
 import {ANALYSIS_KINDS} from '../core/analysis-messages';
 
+/** A hold on an analysis that others may share; the work stops when its last holder releases it. */
 export interface AudioAnalysisLease<T> {
   /** The same read-only result as other holders of the same analysis. */
   readonly ready: Promise<T>;

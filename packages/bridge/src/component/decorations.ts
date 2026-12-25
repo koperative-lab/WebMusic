@@ -19,6 +19,7 @@ import {parseModuleProject, type ModuleProject, type ProjectJsonObject, type Pro
 
 /** What a decoration is. */
 export type DecorationKind = 'text' | 'picture' | 'video';
+/** What a decoration beside a component’s boxes can be. */
 export const DECORATION_KINDS: readonly DecorationKind[] = Object.freeze(['text', 'picture', 'video']);
 
 /** How a picture or a video fills its box: whole, covering it, or stretched to it. */

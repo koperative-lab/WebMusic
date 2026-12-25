@@ -12,7 +12,9 @@ import {caption, drawReading, figureAndReading, grid, head, label, line, MIN_TYP
 import {mix, rgba, toneColor, type RGB} from './palette';
 import type {AnalysisDisplay, DisplayState} from './types';
 
+/** The ways intervals can be drawn: a clock, a ladder and a contour. */
 export const INTERVAL_DISPLAY_TYPES = ['clock', 'ladder', 'contour'] as const;
+/** One of `INTERVAL_DISPLAY_TYPES`. */
 export type IntervalDisplayType = typeof INTERVAL_DISPLAY_TYPES[number];
 
 /** A note an interval joins, on the quarter axis. */
@@ -162,6 +164,7 @@ function intervalReading(current: AnalyzedInterval | undefined): Reading {
     caption: `${Math.abs(current.semitones)} semitones`};
 }
 
+/** The display that draws the intervals of `source` as `type`. */
 export function createIntervalDisplay(type: IntervalDisplayType, source: IntervalSource): AnalysisDisplay {
   switch (type) {
     case 'ladder':

@@ -59,6 +59,7 @@ export interface DrumHit {
   strength: number;
 }
 
+/** The drums `detectDrumHits` reports and how readily. */
 export interface DrumHitOptions {
   /** Which kinds to return. Default all three; every kind is still detected, because each rules out the others. */
   kinds?: readonly DrumKind[];
