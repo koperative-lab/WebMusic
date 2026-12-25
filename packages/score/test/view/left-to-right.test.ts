@@ -34,7 +34,7 @@ describe('a score on a page written from right to left', () => {
     const surface = host();
     const view = renderScoreVisualizer(fixture(), surface, type);
     expect(resolvedStyle(surface.querySelector('svg')!, 'direction')).toBe('ltr');
-    view.dispose();
+    view.dispose?.();
   });
 
   it('draws and scrolls the grid and the sheet from left to right, under a toolbar that follows the page', () => {

@@ -93,25 +93,25 @@ describe.skipIf(!hasDist)('Audio browser imports', () => {
   /** Minified bytes a page loads to define one Element, with room for a feature and none for a second Element's player. */
   it.each(Object.entries({
     play: {
-      defineAudioEffectElement: 75_000,
-      defineAudioMicrophoneElement: 440_000,
-      defineAudioMixerElement: 620_000,
-      defineAudioPanelElement: 430_000,
-      defineAudioPlayerElement: 640_000,
+      defineAudioEffectElement: 66_000,
+      defineAudioMicrophoneElement: 220_000,
+      defineAudioMixerElement: 420_000,
+      defineAudioPanelElement: 140_000,
+      defineAudioPlayerElement: 440_000,
       defineAudioPlaylistElement: 280_000,
-      defineAudioRecorderElement: 270_000,
+      defineAudioRecorderElement: 260_000,
     },
     view: {
-      defineAudioClipElement: 500_000,
-      defineAudioLiveElement: 82_000,
-      defineAudioViewElement: 440_000,
+      defineAudioClipElement: 210_000,
+      defineAudioLiveElement: 78_000,
+      defineAudioViewElement: 150_000,
     },
     analyze: {
-      defineAudioLevelAnalyzerElement: 82_000,
-      defineAudioMeterElement: 125_000,
-      defineAudioOscilloscopeElement: 82_000,
-      defineAudioSpectrumAnalyzerElement: 82_000,
-      defineAudioTransientAnalyzerElement: 84_000,
+      defineAudioLevelAnalyzerElement: 78_000,
+      defineAudioMeterElement: 120_000,
+      defineAudioOscilloscopeElement: 78_000,
+      defineAudioSpectrumAnalyzerElement: 80_000,
+      defineAudioTransientAnalyzerElement: 80_000,
     },
   }))('each %s Element comes without the others', async (capability, defines) => {
     const names = Object.keys(await load(`${capability}/element/index`, 'js')).filter((name) => /^define(?!All).*Element$/.test(name));
