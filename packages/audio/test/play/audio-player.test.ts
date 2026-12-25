@@ -425,6 +425,15 @@ describe('AudioPlayer borrowed transport authority', () => {
     player.dispose();
   });
 
+  it('takes the speed 1 for a group that has none of its own, and refuses any other', () => {
+    const {source} = transport(), player = new AudioPlayer();
+    player.setTransport({...source, setRate: undefined});
+    expect(() => player.setRate(1)).not.toThrow();
+    expect(() => player.setRate(1.5)).toThrow(/does not support setRate/);
+    expect(player.rate).toBe(1);
+    player.dispose();
+  });
+
   it('never turns a configured clip loop into a borrowed queue list loop', () => {
     const queue = new AudioPlaylist({entries: [{id: 'entry', clip: clip()}], loop: false}); const setLoop = vi.spyOn(queue, 'setLoop');
     const player = new AudioPlayer(undefined, {loop: {start: 0, end: 0.5}});

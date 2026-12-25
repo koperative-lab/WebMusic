@@ -96,6 +96,24 @@ describe('a player that the Session commands, where the browser refuses sound', 
     session.dispose();
     player.dispose();
   });
+
+  it('begins with a mix that holds a stream, although a mix takes no speed', async () => {
+    const context = new FakeAudioContext(), stream = {
+      currentTime: 0, duration: 4, paused: true, playbackRate: 1, loop: false, ended: false, waiting: false, onended: null,
+      play: vi.fn(async () => { stream.paused = false; context.currentTime += .1; stream.currentTime = .1; }), pause: () => { stream.paused = true; }, connect: () => {},
+    };
+    const mixer = new AudioMixer({audioContext: context.native, mediaAdapterFactory: () => stream});
+    mixer.add({id: 'a', clip: createAudioClip({sampleRate: 48_000, length: 0, numberOfChannels: 1, sourceUrl: '/a.mp3'}), engine: 'media'});
+    const player = new AudioPlayer(undefined, {audioContext: context.native});
+    player.setTransport(mixer.transport);
+    const session = new SessionTransport(() => context.currentTime);
+    registerAudioParticipant(session, player, {prepare: () => player.preload()});
+    expect(await session.play()).toMatchObject({status: 'committed', snapshot: {paused: false, waiting: false}});
+    expect(stream.play).toHaveBeenCalledOnce();
+    session.dispose();
+    player.dispose();
+    mixer.dispose();
+  });
 });
 
 describe('a media stream in a Session', () => {

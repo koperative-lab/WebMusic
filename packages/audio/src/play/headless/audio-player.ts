@@ -730,7 +730,8 @@ export class AudioPlayer {
   setRate(rate: number): void {
     if (this.disposed) return;
     const accepted = finite(rate, 0.25, 4);
-    this.requireCapability('setRate');
+    // A group without a speed of its own, such as a mix, plays at 1.
+    if (accepted !== 1) this.requireCapability('setRate');
     (this.borrowed ?? this.engine)?.setRate?.(accepted);
     this.storedRate = accepted;
     this.configured.add('rate');
