@@ -205,6 +205,66 @@ describe('a note given with its end, ahead of its time', () => {
   });
 });
 
+describe('a Sound that releases by pitch only, as a SoundFont and a Tone.js instrument do', () => {
+  function setup() {
+    const audio = new FakeAudioContext(), sent: string[] = [];
+    const context = new ModuleContext({id: 'root', audio: new ModuleAudioEnvironment({context: audio.native})});
+    const sound = new SoundModule(Sound.custom({
+      connect: () => {},
+      noteOn: (midi, _velocity, time) => { sent.push(`on ${midi}@${time.toFixed(2)}`); },
+      noteOff: (midi, time) => { sent.push(`off ${midi}@${time.toFixed(2)}`); },
+    }), {context, soundOwnership: 'owned'});
+    const notes = new NoteOutputPort({id: 'keys'}), lease = sound.notes.connect(notes);
+    const give = (gate: NoteEvent['gate'], occurrenceId: string, time?: number, midi = 60) => notes.emit({occurrenceId, sourceId: 'keys',
+      pitch: {midi}, velocity: 0.8, gate, axis: time === undefined ? 'performance-seconds' : 'audio-context-seconds', time: time ?? 0, epoch: 0});
+    return {audio, sent, sound, lease, give};
+  }
+
+  it('lets a key go, and what is held as its connection ends', () => {
+    const {audio, sent, sound, lease, give} = setup();
+    give('on', 'a');
+    audio.currentTime = 0.5;
+    give('off', 'a');
+    give('on', 'b', undefined, 64);
+    audio.currentTime = 1;
+    lease.release();
+    expect(sent).toEqual(['on 60@0.00', 'off 60@0.50', 'on 64@0.50', 'off 64@1.00']);
+    sound.dispose();
+  });
+
+  it('keeps a pitch while another note holds it', () => {
+    const {audio, sent, sound, give} = setup();
+    give('on', 'a');
+    give('on', 'b');
+    audio.currentTime = 0.5;
+    give('off', 'a');
+    expect(sent.splice(0)).toEqual(['on 60@0.00', 'on 60@0.00']);
+    audio.currentTime = 1;
+    give('cancel', 'b');
+    expect(sent).toEqual(['off 60@1.00']);
+    sound.dispose();
+  });
+
+  it('lets a note go at its given end, though the same key is struck again then or later', () => {
+    const {sent, sound, give} = setup();
+    give('on', 'a', 1);
+    give('on', 'b', 2);
+    give('off', 'a', 2);
+    give('off', 'b', 3);
+    expect(sent).toEqual(['on 60@1.00', 'on 60@2.00', 'off 60@2.00', 'off 60@3.00']);
+    sound.dispose();
+  });
+
+  it('releases a note it can no longer take back once that has been struck', () => {
+    const {sent, sound, lease, give} = setup();
+    give('on', 'a', 1);
+    give('off', 'a', 2);
+    lease.release();
+    expect(sent).toEqual(['on 60@1.00', 'off 60@2.00', 'off 60@1.01']);
+    sound.dispose();
+  });
+});
+
 describe('a take of a sequence', () => {
   // A pad of four seconds under a melody of quarters, at 120 beats a minute.
   const sequence = createSequence({unit: 'ticks', length: 3840, tracks: [

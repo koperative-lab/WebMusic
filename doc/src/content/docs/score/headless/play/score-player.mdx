@@ -91,7 +91,7 @@ only for explicit playback. Offset defaults 0 and positive position scale 1.
 | `inserts` | Prepared live `InsertChain`, otherwise undefined. |
 | `getPort('main')` / `getPort('output')` | Prepared `AudioOutputPort`, otherwise undefined. |
 | `ports()` | Audio `main` once prepared, note input `notes`, source `source`, the scope's borrowed `transport`, and control `params` when the synth has parameters. |
-| `notes` | `NoteInputPort`: each connected producer's occurrences reach their own voices; releasing the connection cancels only those. Velocity 0–1 maps to MIDI 1–127. |
+| `notes` | `NoteInputPort`: each connected producer's occurrences reach their own voices; releasing the connection cancels only those. Velocity 0–1 maps to MIDI 1–127. It is for live notes: each gate acts when it arrives, whatever time it carries. Give notes scheduled ahead, such as another player's `scored`, to a `SoundModule`. |
 | `source` | `SourcePublisher` with schema `webmusic.score` publishing the player's `playback` source. |
 | `retarget(context)` | Follow a republished scope in place: a destination-only change re-routes the prepared output and keeps the engine, Session membership and voices; returns `false` when the change needs a rebind. |
 | `setDocumentSource(source)` | Play a borrowed document in place of the constructed score; the engine and clock stay. |

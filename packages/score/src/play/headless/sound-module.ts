@@ -28,8 +28,16 @@ export interface SoundModuleOptions {
   readonly signal?: AbortSignal;
 }
 
+/** How long after its onset a note is let go that a Sound without handles can no longer take back: its strike has to come first. */
+const RELEASE_AFTER_ONSET_SECONDS = 0.01;
+
 interface Occurrence {
+  /** What releases this very note; undefined where the Sound releases by pitch, as a SoundFont or a Tone.js instrument does. */
   handle: unknown;
+  pitch: number;
+  onset: number;
+  /** When it is let go. */
+  end: number;
   scheduled: boolean;
   /** Whether its source follows the Session and ends it itself. */
   follows?: boolean;
@@ -167,10 +175,11 @@ export class SoundModule implements ModuleHandle {
       const frequency = 440 * 2 ** ((pitch - 69) / 12);
       if (!Number.isFinite(frequency) || frequency <= 0) throw new RangeError('A note pitch must map to a finite positive frequency.');
       const handle = this.sound.noteOn(pitch, event.velocity * 127, time, Infinity);
-      this.#occurrences.set(key, {handle, scheduled, follows: event.follows, producer, expires: Infinity,
+      this.#occurrences.set(key, {handle, pitch, onset: time, end: Infinity, scheduled, follows: event.follows, producer, expires: Infinity,
         releaseSeconds: this.sound.params.get('releaseSeconds')?.snapshot.baseValue ?? 0});
     } else if (held && held.expires === Infinity) {
-      this.sound.noteOffById(held.handle, time);
+      this.#release(held, time);
+      held.end = time;
       // Exact handles are kept until their tails finish, so a seek or a
       // disconnect can still cancel a release scheduled in the future.
       held.expires = time + held.releaseSeconds;
@@ -178,9 +187,18 @@ export class SoundModule implements ModuleHandle {
   }
 
   /** End a note now, its later release with it; a Sound that cannot withdraw one, such as a MIDI output, releases it. */
-  #withdraw({handle}: Occurrence, now: number): void {
-    if (this.sound.supportsScheduledCancellation) this.sound.cancelScheduledNote(handle, now);
-    else this.sound.noteOffById(handle, now);
+  #withdraw(entry: Occurrence, now: number): void {
+    if (this.sound.supportsScheduledCancellation) this.sound.cancelScheduledNote(entry.handle, now);
+    else this.#release(entry, entry.handle === undefined && entry.onset > now ? entry.onset + RELEASE_AFTER_ONSET_SECONDS : now);
+  }
+
+  /** Let a note go. Without a handle its pitch is released, unless another note held at that time still needs it. */
+  #release(entry: Occurrence, time: number): void {
+    if (entry.handle !== undefined) { this.sound.noteOffById(entry.handle, time); return; }
+    for (const other of this.#occurrences.values()) {
+      if (other !== entry && other.handle === undefined && other.pitch === entry.pitch && other.onset < time && other.end > time) return;
+    }
+    this.sound.noteOff(entry.pitch, time);
   }
 
   #cancelWhere(matches: (entry: Occurrence) => boolean): void {
