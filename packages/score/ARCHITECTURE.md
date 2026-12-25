@@ -408,9 +408,9 @@ are imported from a public entry solely so the reachability gate sees them;
 drift fails `typecheck`.
 
 Score takes most from Kernel's `/module`, which its modules and ports are made of,
-then from `/element`, `/session`, `/audio-context` and `/effect`. The
-[package policy](../../scripts/package-policy.mjs) says which entries each of its
-own may import.
+then from `/element`, `/session`, `/audio-context` and `/effect`. Its code-only
+layers never import `/element`;
+[check-architecture.mjs](../../scripts/check-architecture.mjs) holds them to it.
 
 ---
 
