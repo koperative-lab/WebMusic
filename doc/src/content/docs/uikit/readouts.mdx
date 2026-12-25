@@ -455,7 +455,7 @@ keyboard and a whole one on the staff.
 | `blackKeyWidth` | `number` | `0.62 × white width` | Accidental-key pitch breadth in CSS px, capped at white width. Alone derives white width as `value / 0.62`. Ignored while `fitToWidth` is `true`. |
 | `whiteKeyHeight` | `number` | theme height | Natural-key depth in CSS px, perpendicular to pitch. |
 | `blackKeyHeight` | `number` | theme proportion | Accidental-key depth in CSS px, capped at white-key height. |
-| `release` | `number` | `140` | How long a lifted key keeps fading, in ms. `0` in any reduced mode. |
+| `release` | `number` | `140` | How long a lifted key keeps fading, in ms; then it is drawn as a key at rest, without the name of what sounded. `0` in any reduced mode. |
 | `trail` | `boolean` | `false` | Leave the role colour on a key for the length of its release. |
 | `ageSpan` | `number` | `4` | How many of the caller's units the published age spans. |
 | `classNames` / `parts` | `{root?, board?}` | — | Extra classes and `part` tokens on the two structural nodes. |

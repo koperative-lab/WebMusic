@@ -434,6 +434,8 @@ export function mountKeyboard(
   const keyIds = `wui-keyboard-${++keyboardCount}`;
   let sounding = new Map<number, Sounding>();
   const releasing = new Map<number, number>();
+  /** Draw a key at rest: its name and its wash are what the last snapshot gave. */
+  let rest: (midi: number, node: KeyNode) => void = () => {};
   let boardSignature = '';
   let rulerSignature = '';
   let pendingReveal: readonly number[] = [];
@@ -614,7 +616,7 @@ export function mountKeyboard(
       if (at > cutoff) continue;
       releasing.delete(midi);
       const node = keys.get(midi);
-      if (node) clearKey(node);
+      if (node) rest(midi, node);
     }
     armSweep();
   };
@@ -628,6 +630,14 @@ export function mountKeyboard(
     setStyleValue(node.root, '--wui-pitch-weight', undefined);
     setText(node.mark, '');
     setHidden(node.mark, true);
+  };
+
+  const ghost = (node: KeyNode, on: boolean): void => {
+    setData(node.root, 'ghost', on ? 'true' : undefined);
+    setStyleValue(node.root, '--wui-pitch-key-wash', on ? `linear-gradient(${toneFill('ghost')}, ${toneFill('ghost')})` : undefined);
+    // The dashed edge is the ghost's channel for a reader who cannot see
+    // the wash, so it follows the node when the sheet does not.
+    if (inline) node.root.style.borderStyle = on ? 'dashed' : 'solid';
   };
 
   const update = (): void => {
@@ -689,6 +699,13 @@ export function mountKeyboard(
           .map((value) => ((Math.round(value) % 12) + 12) % 12),
       );
 
+      rest = (midi, node) => {
+        clearKey(node);
+        if (inline) setStyleValue(node.root, 'opacity', undefined);
+        ghost(node, ghosts.has(((midi % 12) + 12) % 12));
+        paintLabel(node, labelMode, undefined, octaves.get(midi), keyLabels?.get(midi));
+      };
+
       for (const [midi, node] of keys) {
         const held = next.get(midi);
         if (held) {
@@ -728,22 +745,12 @@ export function mountKeyboard(
             setStyleValue(node.root, '--wui-pitch-key-face', undefined);
             setStyleValue(node.root, '--wui-pitch-key-ink', undefined);
           }
+          if (inline) setStyleValue(node.root, 'opacity', '.72');
+          ghost(node, false);
         } else {
           releasing.delete(midi);
-          clearKey(node);
+          rest(midi, node);
         }
-        if (inline) setStyleValue(node.root, 'opacity', fading ? '.72' : undefined);
-        const ghost = !fading && ghosts.has(((midi % 12) + 12) % 12);
-        setData(node.root, 'ghost', ghost ? 'true' : undefined);
-        setStyleValue(
-          node.root,
-          '--wui-pitch-key-wash',
-          ghost ? `linear-gradient(${toneFill('ghost')}, ${toneFill('ghost')})` : undefined,
-        );
-        // The dashed edge is the ghost's channel for a reader who cannot see
-        // the wash, so it follows the node when the sheet does not.
-        if (inline) node.root.style.borderStyle = ghost ? 'dashed' : 'solid';
-        if (!fading) paintLabel(node, labelMode, undefined, octaves.get(midi), keyLabels?.get(midi));
         paintHeld(node.root, heldElsewhere.has(midi) || play?.holds(midi) === true, inline, playable);
       }
 
