@@ -762,6 +762,26 @@ describe('<audio-player> over a list beside other members', () => {
     w.queue.dispose();
   });
 
+  it.each(kinds)('lets them go on while it rests at another entry that took the place of its own, and begins with them at the next start (%s)', async (_kind, entries) => {
+    for (const time of [0.5, 3]) {
+      const w = await beside(entries, 40, {opened: two});
+      await w.advance(time);
+      w.told.length = 0;
+      w.queue.setEntries([{id: 'b', clip: entries[0]!}]);
+      await w.advance(1);
+      expect(w.told).toEqual(['b']);
+      expect([w.session.snapshot, w.queue.playing, w.starts(true).length]).toMatchObject([{paused: false, waiting: false, position: expect.closeTo(time + 1.5, 0)}, false, 1]);
+      await w.session.pause();
+      await w.after(w.session.play());
+      await w.advance(0.5);
+      expect(w.told.map((entry) => entry.split(' ')[0])).toEqual(['b', 'pause', 'b', 'seek', 'play']);
+      expect([w.queue.playing, w.queue.seconds, w.session.position]).toEqual([true, expect.closeTo(1, 0), expect.closeTo(w.queue.seconds, 1)]);
+      expect(w.starts(true).map(([, from]) => from)).toEqual([0, 0]);
+      w.queue.dispose();
+      w.element.remove();
+    }
+  });
+
   it.each([false, true])('begins every entry together with them, from one origin (one entry, looped: %s)', async (loop) => {
     const w = await beside(loop ? [decoded(2)] : [decoded(2), decoded(2), decoded(2)], 40, {loop});
     await w.advance(4.5);
