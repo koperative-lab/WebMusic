@@ -351,7 +351,7 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__target[aria-pressed="true"]) { background: ${INK}; color: ${ON_INK}; }
 /* The source's name lies over whatever the target covers: a small ink tag, as a value's is, with a hair of the surface
    round it where that is ink too. A target that learns is ink already. */
-:where(.wui-control__source) { padding: 2px 4px; outline: ${HAIR} solid ${SURFACE}; background: ${INK}; color: ${ON_INK}; white-space: nowrap; }
+:where(.wui-control__source) { padding: 2px 4px; outline: ${HAIR} solid ${SURFACE}; background: ${INK}; color: ${ON_INK}; }
 :where(.wui-control__source:empty) { display: none; }
 :where(.wui-control__target[aria-pressed="true"] > .wui-control__source) { outline: 0; background: none; color: inherit; }
 /* A target is framed in ink: the outline of the focus lies between the frame and the name, or it would only look like a thicker frame. */
@@ -417,7 +417,10 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
   :where(.wui-control__cell[aria-pressed="true"], .wui-control__cell[aria-checked="true"], .wui-control__cell[aria-selected="true"], .wui-control__cell[data-flash="true"], .wui-control__target[aria-pressed="true"]) {
     forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight;
   }
-  :where(.wui-control__target:not([aria-pressed="true"])) { background: none; }
+  :where(.wui-control__target:not([aria-pressed="true"])) {
+    background: linear-gradient(90deg, Canvas ${HAIR}, transparent ${HAIR} calc(100% - ${HAIR}), Canvas calc(100% - ${HAIR})) border-box,
+      linear-gradient(Canvas ${HAIR}, transparent ${HAIR} calc(100% - ${HAIR}), Canvas calc(100% - ${HAIR})) border-box;
+  }
   :where(.wui-control--matrix .wui-control__cell[aria-pressed="true"]) { background: Canvas; color: CanvasText; border-color: CanvasText; }
   :where(.wui-control--matrix .wui-control__cell[aria-pressed="true"])::after { background: Highlight; }
   :where(.wui-control--preset .wui-control__cell[data-stored="true"]:not([aria-pressed="true"]))::after { background: CanvasText; }
@@ -1506,16 +1509,18 @@ export function mountList(host: HTMLElement | ShadowRoot, binding: ListBinding, 
       });
     };
     const reveal = () => {
-      if (root.clientHeight <= 0) {
+      const row = rows[current]?.row;
+      // A list that opens, as in a card whose height grows, has room for a part of the row at first.
+      if (root.clientHeight < (row?.offsetHeight || 1)) {
         const Observer = document.defaultView?.ResizeObserver;
         if (Observer && !sized) { sized = new Observer(() => { if (unseen) reveal(); }); sized.observe(root); }
-        return;
+        if (root.clientHeight <= 0) return;
+      } else {
+        // Once: a list that a hand has scrolled since stays where it is.
+        unseen = false;
+        sized?.disconnect();
+        sized = undefined;
       }
-      // Once: a list that a hand has scrolled since stays where it is.
-      unseen = false;
-      sized?.disconnect();
-      sized = undefined;
-      const row = rows[current]?.row;
       if (!row) return;
       // From the first row: a row's own place counts from whatever is positioned round the list.
       const top = row.offsetTop - rows[0]!.row.offsetTop, bottom = top + row.offsetHeight;

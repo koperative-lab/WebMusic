@@ -9,6 +9,7 @@ import {staffOf} from '../core/edit-notation';
 import type {ScoreViewEditing} from '../headless/score-editing';
 import {STAFF_SYSTEM_INDENT, StaffSVGVisualizer} from './renderers/staff';
 import {mountButton, mountMenu, mountToggle, type ControlGlyph, type ControlHandle} from '@webmusic/ui/controls';
+import {letTabLeave} from '@webmusic/ui/stage';
 
 /** Editing features a sheet can offer. Selection and navigation are always available while editing. */
 export type ScoreSheetFeature = 'pitch' | 'input' | 'duration' | 'tie' | 'accidental' | 'delete' | 'history' | 'zoom';
@@ -1141,6 +1142,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     gestureScale = scale;
   });
 
+  letTabLeave(viewport);
   viewport.addEventListener('keydown', (event) => {
     if (!canEdit()) return;
     const command = event.metaKey || event.ctrlKey;

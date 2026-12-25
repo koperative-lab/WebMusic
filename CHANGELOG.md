@@ -396,7 +396,15 @@ say what a host upgrading from `0.4.0` has to know.
   and Firefox no longer ends it to drag selected text.
 - An envelope, and whatever scrolls, shows the page's outline while it has the
   focus, and nothing in it covers the line.
-- The target of a mapping overlay that is learning is inverted.
+- The target of a mapping overlay that is learning is inverted. The name of what
+  moves a mapped control stands on an ink tag, the part `mapping-source`, and is
+  readable over whatever it covers, in the contrast themes of Windows too.
+- `mountTooltips` goes from control to control inside a component, with the
+  pointer and with the keyboard. It names no field that shows its value, no dial
+  with its name printed under it, and nothing for the focus that a press gives.
+- In Safari, Tab and Shift+Tab leave a control in a component that was pressed
+  with the pointer. The focus stayed there for good. `letTabLeave` in `/stage`
+  gives this to a drawing of your own.
 
 ### Score
 
@@ -760,7 +768,8 @@ say what a host upgrading from `0.4.0` has to know.
   and again, most of all in Firefox and Safari, and skipped what had not arrived.
 - In Safari a streamed `<audio-player>` is silent as soon as it is paused or stopped.
   At a rate above 1 it repeated its last quarter of a second for one to two and a
-  half seconds.
+  half seconds. Played again, it begins with the right place; it first let out up to
+  a quarter of a second from before the pause.
 - A stream of unknown length plays, and its length is shown as `—`.
 - A clip that plays in a Session sounds on when the speed or the loop changes. It
   paused for up to 5 ms, and in Firefox it went on up to 16 ms late.

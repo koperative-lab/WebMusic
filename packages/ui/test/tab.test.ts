@@ -8,7 +8,7 @@ import {mountCanvas, mountCurve, mountDial, mountList, mountNodes, mountPad, mou
 import {mountFlowLane, mountNameplate} from '../src/harmony';
 import {mountKeyboard} from '../src/keyboard';
 import {mountSpectroscope, mountTrace} from '../src/signal';
-import {mountScrollRegion, mountSurfaceSlider} from '../src/stage';
+import {letTabLeave, mountScrollRegion, mountSurfaceSlider} from '../src/stage';
 
 beforeEach(() => { vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null); });
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); });
@@ -101,4 +101,18 @@ it('a slider that has gone leaves the Tab of its element alone', () => {
   const blur = vi.spyOn(element, 'blur');
   element.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', bubbles: true}));
   expect(blur).not.toHaveBeenCalled();
+});
+
+it('lets Tab leave a control that has drawn anew what was pressed', () => {
+  const root = document.body.appendChild(document.createElement('div')).attachShadow({mode: 'open'});
+  const control = root.appendChild(document.createElement('div')), key = control.appendChild(document.createElement('i'));
+  control.tabIndex = 0;
+  const release = letTabLeave(control), focus = vi.spyOn(control, 'focus');
+  key.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, composed: true}));
+  control.focus();
+  control.replaceChildren(document.createElement('i'));
+  focus.mockClear();
+  control.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', bubbles: true, composed: true}));
+  expect(focus).toHaveBeenCalledTimes(1);
+  release();
 });

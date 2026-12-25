@@ -10,7 +10,7 @@ import {
 } from '../core/clip-edits';
 import {TAP_RESET_GAP, appendTap, formatTime, snapToTempoGrid, tapTempo, tempoGridLines, type TempoGrid} from '@webmusic/kernel/transport';
 import {mountButton, mountDial, mountMenu, mountNumber, mountToggle, type ControlGlyph, type ControlHandle} from '@webmusic/ui/controls';
-import {colorWatch, onColorChange, onPixelRatioChange} from '@webmusic/ui/stage';
+import {colorWatch, letTabLeave, onColorChange, onPixelRatioChange} from '@webmusic/ui/stage';
 import type {AudioViewEditing} from '../headless/audio-editing';
 import {createAudioSequenceWaveform, type AudioSequenceWaveform} from '../headless/sequence-waveform';
 
@@ -1518,6 +1518,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   hud.addEventListener('pointercancel', (event) => endHud(event, false));
 
   // ---- keyboard
+  letTabLeave(viewport);
   viewport.addEventListener('keydown', (event) => {
     if (!editing || !canEdit()) return;
     const command = event.metaKey || event.ctrlKey;

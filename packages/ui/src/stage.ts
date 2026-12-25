@@ -9,6 +9,7 @@ import {hiddenScrollbarCss} from './internal/icons';
 import {letTabLeave} from './internal/tab';
 import {onPixelRatioChange} from './internal/canvas-ink';
 export {colorWatch, onColorChange, onPixelRatioChange} from './internal/canvas-ink';
+export {letTabLeave} from './internal/tab';
 export {
   DISPLAY_FRAME_LEAST,
   DISPLAY_ROLES,

@@ -477,6 +477,21 @@ describe('an app page, live (DEC-142, APPS-A4)', () => {
     expect(third.handle.scene).toBe('play');
   });
 
+  it('lets Tab leave a node that was pressed on its text, as Safari does not by itself', async () => {
+    const {host} = await mount(app({id: 'page', type: 'box', version: 2, children: [{id: 'pad', type: 'box', label: 'Pad', children: [{id: 'pad-text', type: 'text', as: 'p', text: 'Hold'}]}],
+      interactions: [{id: 'down', on: {press: 'pad'}, do: [{step: {module: 'score', param: 'score'}, by: 1}]}]}));
+    const node = host.querySelector<HTMLElement>('[data-node="pad"]')!, text = host.querySelector<HTMLElement>('[data-node="pad-text"]')!;
+    text.dispatchEvent(new PointerEvent('pointerdown', {button: 0, pointerId: 1, bubbles: true}));
+    text.dispatchEvent(new PointerEvent('pointerup', {button: 0, pointerId: 1, bubbles: true}));
+    node.focus();
+    // It takes the focus anew, which is where Safari looks for the next stop from, once.
+    const focus = vi.spyOn(node, 'focus');
+    const tab = () => node.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', shiftKey: true, bubbles: true}));
+    tab(); tab();
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(node.getRootNode()).toHaveProperty('activeElement', node);
+  });
+
   it('gives every press its release, off the node and when the browser takes the pointer or the focus, and leaves a shortcut to the browser', async () => {
     const pad = {id: 'page', type: 'box', version: 2, children: [{id: 'pad', type: 'box', label: 'Pad', children: [{id: 'pad-text', type: 'text', as: 'p', text: 'Hold'}]}],
       interactions: [

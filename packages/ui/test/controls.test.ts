@@ -598,12 +598,22 @@ describe('single-value controls', () => {
     index = 4;
     handle.update();
     expect([list.scrollTop, observed.length]).toEqual([64, 1]);
-    // One that goes before it ever had a size stops waiting.
+    // One that opens little by little waits until a whole row fits.
     height = 0;
     index = 9;
     handle.update();
+    height = 1;
+    observed[1]!.tell();
+    expect(observed[1]!.stopped).toBe(false);
+    height = 96;
+    observed[1]!.tell();
+    expect([list.scrollTop, observed[1]!.stopped]).toEqual([288, true]);
+    // One that goes before it ever had a size stops waiting.
+    height = 0;
+    index = 8;
+    handle.update();
     handle.destroy();
-    expect(observed.map(({stopped}) => stopped)).toEqual([true, true]);
+    expect(observed.map(({stopped}) => stopped)).toEqual([true, true, true]);
     vi.unstubAllGlobals();
   });
 
