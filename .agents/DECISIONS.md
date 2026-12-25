@@ -11695,8 +11695,10 @@ individual readings and replay controls in D1 and D2.
    when the message is delivered, up to 50 ms before. `pause` takes a `when`
    that has passed or comes within 0.1 s, and stands at the place playback has
    then. `seek` takes one that comes within 0.1 s, `setTempo` takes `at`, and
-   `play` takes any time ahead. No command acts for an earlier time than the
-   one before it.
+   `play` takes any time ahead. A time that has passed does not reach back
+   before the last command. A pause, a rate, a loop or a tempo that follows a
+   pause set a little ahead acts at the time of that pause at the earliest. A
+   stop, a seek and a play do not wait for it and count from now.
 5. A pause, a stop, a seek, a tempo and a loop that come by message are told
    to the Session up to 40 ms before their time, so that what begins on the
    bar is taken back before it sounds. After "when bar 3 begins, pause" the
@@ -11706,9 +11708,9 @@ individual readings and replay controls in D1 and D2.
    that comes by message for a time by which the Session plays already changes
    nothing.
 6. A start, and playback after a seek, begin at the time that was named as
-   long as a quarter of the lead-in, 15 ms, is left and every participant
-   schedules from the shared anchor. Otherwise they begin after the whole
-   lead-in.
+   long as the lead-in, 60 ms, is left before it. Where every participant
+   schedules from the shared anchor, a quarter of it, 15 ms, is enough.
+   With less time left they begin after the whole lead-in.
 7. What waits for a line waits for the line, not for the clock time the line
    had. A `Quantizer` and an action with `at` come with the next line of the
    grid, wherever a seek, a tempo, a rate or a loop puts it. A pause holds
@@ -11725,7 +11727,8 @@ individual readings and replay controls in D1 and D2.
    more than that, begins as it was to. A key is let go before it is struck
    again, and a `cancel` is for its note alone. The source of a decoded clip
    takes a new rate or loop over while it sounds; it begins anew only where
-   the loop puts it elsewhere, or would turn within 50 ms.
+   the loop puts it elsewhere, begins before the clip or ends after it, or
+   would turn within 50 ms.
 9. A sequence ends in each pass that reaches its end. Its own loop, switched
    off, ends with the repetition that plays.
 10. A drawing is given the place that is heard. At a loop's jump it stays in
@@ -11934,12 +11937,13 @@ ends.
 
 **Date / status:** 2026-12-24, implemented for review.
 
-**Decision.** Only a pause, a stop or a disposal gives a waiting start up, and
-a newer play takes its place. A place, a rate and a loop that are chosen
-meanwhile are what it starts with, and of several places the last one counts.
-A start time that was named is kept. A loop set behind the playhead of a
-decoded clip that plays starts the sound anew at the folded place, so that the
-place told is the place heard.
+**Decision.** Only a pause, a stop, another source, an edit or a disposal
+gives a waiting start of a player up, and a newer play takes its place. An
+edit of a recording that changes only its annotations or its beat grid does
+not. A place, a rate and a loop that are chosen meanwhile are what it starts
+with, and of several places the last one counts. A start time that was named
+is kept. A loop set behind the playhead of a decoded clip that plays starts
+the sound anew at the folded place, so that the place told is the place heard.
 
 **Reason.** A start may wait for a context to resume, a synth to load or a
 document to be prepared. Whoever drags a slider meanwhile still wants to hear
@@ -11949,7 +11953,8 @@ the piece.
 press. Starting at the old place and seeking afterwards sounds twice.
 
 **Consequences.** Quick drags of a slider leave a player playing. In a Session
-the same holds for its own waiting start (DEC-196).
+the same holds for its own waiting start (DEC-196), except that it waits for
+another source of an `<audio-player>` as well (DEC-200).
 
 **Owners.** [Audio
 engines](../doc/src/content/docs/audio/headless/play/engines.mdx),
@@ -12136,10 +12141,13 @@ the demo's own markup in Chromium, Firefox and WebKit.
 2. An entry that fails while it is only fetched ahead shows that by its
    status. It is tried again when its turn comes, and is told then.
 3. With `skipFailed`, which is the default, the queue tries the next entry,
-   each one once for a request. Without it the queue rests at the failed one.
-4. `trackchange` tells an entry once: when it is ready to start, or at once
-   when it is selected at rest. A place that was asked for in a failed entry
-   is not given to the next one.
+   each one once for a request, and again only after some entry was played to
+   its end. Without it the queue rests at the failed one.
+4. `trackchange` tells an entry once: at once when it is selected at rest, and
+   otherwise when it is ready to start. A stream may take long until it has
+   data, so it is told as soon as it is being prepared, and may still fail
+   then. A place that was asked for in a failed entry is not given to the next
+   one.
 5. A start that the browser refuses for want of a press, or a closed context,
    is no entry's fault.
 6. In a Session the start succeeds with the first entry that plays. A queue
@@ -12153,8 +12161,9 @@ says contradicts the option. Trying a failed entry again and again can loop
 for ever. Telling a failure at the prefetch alone would leave the turn itself
 without a reason.
 
-**Consequences.** A pass in which every entry fails ends at the last entry. A
-list marks its rows by `statuschange`, not by `error`.
+**Consequences.** A pass in which every entry fails ends at the last one that
+was tried, which in a looping queue is the one before the first that was
+tried. A list marks its rows by `statuschange`, not by `error`.
 
 **Owners.**
 [AudioPlaylist](../doc/src/content/docs/audio/headless/play/audio-playlist.mdx)
@@ -12201,10 +12210,11 @@ of a tone at another rate is measured in Chromium, Firefox and WebKit.
    scheduling binding. It reports `shared-anchor` and the engine `'sequence'`,
    and refuses direct transport commands while it follows a Session, whose
    rate and loop are its own.
-2. An edit, a failed revision or a disposed editor pauses the Session of an
-   `<audio-player>`, whose place stays where the Session stands. A Headless
-   host decides that itself, and calls `refresh()` when the length has
-   changed.
+2. An edit that changes what sounds, a failed revision or a disposed editor
+   pauses the Session of an `<audio-player>`, whose place stays where the
+   Session stands. An edit that changes only annotations or the beat grid
+   leaves it playing. A Headless host decides that itself, and calls
+   `refresh()` when the length has changed.
 3. A document is refused under any option it cannot be played with. The
    `AudioDocumentApplicationError` with the code `unsupported-option` names
    the options, and nothing has changed by then.
@@ -12226,7 +12236,7 @@ of a tone at another rate is measured in Chromium, Firefox and WebKit.
    needs no time ahead.
 7. A document that comes into a playing Session begins at once and goes over
    to itself 30 ms later, where it is in time. A pause, a stop and an edit
-   silence it at once.
+   that changes what sounds silence it at once.
 
 **Reason.** The samples of a document are in memory, so it can be scheduled
 like a clip. Followed as a stream is, it begins every pass of a loop late. A
@@ -12579,7 +12589,9 @@ components in Chromium, Firefox and WebKit.
 6. The next message finds the graph as it was. None from outside is refused
    for those that came before it, unless as many as may wait do so already in
    the module or for the thread it goes to (DEC-212).
-7. A metronome and a ramp keep at least 1 ms between two events.
+7. The interval of a metronome and the grain of a ramp are at least 1 ms. A
+   ramp divides its time evenly into whole steps, so its values can be a
+   little closer than its grain.
 
 **Reason.** With two cords back into itself, each level of a graph delivers
 twice as often as the one above. A limit on nesting alone, as in DEC-075,
