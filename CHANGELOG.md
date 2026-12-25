@@ -427,6 +427,8 @@ say what a host upgrading from `0.4.0` has to know.
   for a word it does not know, reads `false`, `0`, `no` and `off` in `controls`
   as `hide`, and hides its transport also when it has no score.
 - A pad of `<score-note-input>` is not played by sliding across it.
+- A note that `<score-note-input>` sends through its port carries the time of the
+  gesture, not that of its handling.
 - `<score-pitch type="staff">` engraves the notes as the score writes them, and
   `<score-pitch type="fretboard">` shows the hand, one place for each note.
 - `<score-scale>` draws without a `tonic`.
@@ -621,14 +623,16 @@ say what a host upgrading from `0.4.0` has to know.
 - Another clip given to an `<audio-player>` starts at its beginning, where it went
   on at the second the last one had reached. The last one sounds until the next
   `src` has loaded.
-- A streamed file keeps its pitch at another rate; `preserves-pitch="false"` or
-  `preservesPitch: false` lets it follow.
+- A streamed file keeps its pitch at another rate in `<audio-player>` and
+  `AudioPlayer` too; `preserves-pitch="false"` or `preservesPitch: false` lets it
+  follow.
 - At the end of an `<audio-player>`, `webaudio:statechange` comes before
   `webaudio:end`.
 - `trackchange` of an `AudioPlaylist` comes once for an entry that was selected at
   rest, and its `error` when the turn of the entry comes.
 - An edited document follows the schedule of its Session and takes rate and loop
-  from it. `setDocumentSource()` refuses options for pitch and formants with an
+  from it. An edit pauses that Session, also one it shares, until the next
+  `play()`. `setDocumentSource()` refuses options for pitch and formants with an
   `AudioDocumentApplicationError`, where it ignored most of them.
 - `<audio-view>` is a stacking context of its own.
 - `<audio-player>` reads `0`, `no` and `off` in `controls` as `hide`, and its
@@ -713,8 +717,14 @@ say what a host upgrading from `0.4.0` has to know.
   which said that it did not play.
 - A playlist goes on past an entry it cannot play where `skipFailed` says so, also
   one that failed after it had loaded.
-- A `src` that failed leaves the last clip playable and is tried again when the
-  player is moved.
+- `play()` in the turn that gives an `<audio-player>` another `.clip` starts its
+  Session too. The clip sounded while `.playing` was `false`, and `pause()` did not
+  stop it.
+- `play()` on an `<audio-player>` that already plays leaves the sound alone. It
+  started it again up to a tenth of a second earlier.
+- An `<audio-player>` with a `.clip` and a `src` that failed tries the `src` again
+  when it is moved in the page. It forgot the failure, and `play()` started the
+  clip.
 - An edited document in a loop has no holes, and no clicks between its parts at
   another sample rate or speed.
 - A request to a Worker whose answer cannot be made, posted or read rejects with the
