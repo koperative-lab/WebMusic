@@ -233,8 +233,9 @@ those inputs, not that their prose or every member description is correct.
 Implementation: [checker](../../scripts/check-doc-snippets.mjs) and
 [regression tests](../../scripts/check-doc-snippets.test.mjs). The command runs both.
 
-The scanner reads Markdown/MDX under the site's content directory and selects
-examples with literal `@webmusic/*` imports, re-exports, side-effect imports,
+The scanner reads Markdown/MDX under the site's content directory and the five
+package READMEs. It selects every fence in TypeScript, and any other
+example with literal `@webmusic/*` imports, re-exports, side-effect imports,
 dynamic imports, or TypeScript import-type references. Both quote styles work.
 Supported carriers are:
 
@@ -248,7 +249,8 @@ Supported carriers are:
   with an authoring diagnostic. Keep sandbox code in a literal export.
 
 Each selected example compiles independently against built declarations using
-TypeScript's compiler API. Rebuild packages after changing their public types.
+TypeScript's compiler API, as strictly as a new project does, save that an input
+the page leaves out has no type. Rebuild packages after changing their public types.
 The scanner rejects unclosed supported fences and type-check suppression
 comments (`@ts-nocheck`, `@ts-ignore`, `@ts-expect-error`). Compiler-level errors
 and exceptions fail the command; they are not silently discarded. Each run
@@ -257,7 +259,9 @@ owns a unique temporary cache directory and removes it when finished.
 Fences and HTML scripts may be fragments: missing value inputs are supplied
 as `any` on a second compilation pass. Missing constructors and misspellings
 that TypeScript associates with an imported binding remain errors. Missing
-type imports must be fixed. Literal MDX code exports receive no placeholders
+type imports must be fixed, except in a TypeScript fence without a `@webmusic/*`
+import: it goes on from the block before it, so its types are taken as given too.
+Literal MDX code exports receive no placeholders
 and must prepare their own inputs. JavaScript uses `checkJs`; JSX/TSX checks
 component props and imports. Unresolved side-effect imports are errors too.
 
@@ -365,8 +369,8 @@ that data or explain why the control cannot work in this example.
 In browser URLs percent-encode the space as `%20`, and use
 `import.meta.env.BASE_URL` for site demo URLs so Pages subpaths resolve. The
 [asset inventory](../../doc/ASSETS.md) records what is known about
-each file. `npm run check:demo-music` rejects any other media reference and any
-change to the folder that the owner's pin does not record.
+each file. `npm run check:demo-music` rejects any other media reference, in the
+site and in the package READMEs, and any change to the folder that the owner's pin does not record.
 
 ### Demo file ownership
 

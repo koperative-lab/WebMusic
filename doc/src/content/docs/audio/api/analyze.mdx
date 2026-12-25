@@ -133,8 +133,8 @@ The returned [`AudioPeaks`](/audio/api/) carries `sampleRate`, `channels`, `base
 
 `measureLoudness` reports two peaks. Use **samplePeakDb** for the largest
 stored sample. Use **truePeakDb** to check for peaks between samples.
-Earlier builds reported the sample peak under `truePeakDb`. Migrate callers
-that need the old measurement to `samplePeakDb`.
+In `0.4.0`, `truePeakDb` was the sample peak: code that needs that number reads
+`samplePeakDb`.
 
 ```ts
 import {measureLoudness} from '@webmusic/audio/analyze';

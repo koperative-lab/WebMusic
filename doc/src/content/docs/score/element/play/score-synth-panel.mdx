@@ -231,8 +231,11 @@ example](/bridge/modular-composition/#sound-and-modulation) and the
 
 
 ```ts
+import type {SynthPanelElement} from '@webmusic/score/play/element';
+import {Effect} from '@webmusic/score/play/headless';
+
 const WAVES = ['sine', 'square', 'sawtooth', 'triangle'];
-const panel = document.querySelector('score-synth-panel');
+const panel = document.querySelector<SynthPanelElement>('score-synth-panel')!;
 
 // "sound": one knob per descriptor; `group` clusters them in labelled blocks
 panel.sound = [
@@ -244,7 +247,7 @@ panel.sound = [
 // "effects" + "eq": build the chain on a context, splice .input/.output into the graph
 panel.context = ctx;
 panel.effects = [Effect.filter(), Effect.delay(), Effect.reverb()];
-panel.output.connect(ctx.destination);
+panel.output!.connect(ctx.destination);
 player.destination = panel.input;
 
 // "envelope": wire the ADSR editor to the synth

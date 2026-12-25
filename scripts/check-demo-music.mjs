@@ -16,7 +16,11 @@ const IGNORED = new Set(['.DS_Store', 'Thumbs.db']);
 /** Folder → file extension of each Arabesque format. */
 export const FORMATS = {midi: 'mid', mxl: 'mxl', wav: 'wav', mp3: 'mp3'};
 const SCANNED = ['doc/src', 'doc/shared'];
+/** The package READMEs, which show the same examples on npm. */
+const READMES = ['kernel', 'ui', 'score', 'audio', 'bridge'].map((name) => `packages/${name}/README.md`);
 const MEDIA = /\b(midi|mxl|wav|mp3)\/([^\s'"`)\]<>,;{}]+?)\.(midi?|mxl|wav|mp3)\b/g;
+/** What an example loads, wherever it says the file lies: `src`, or the address given to a `…FromUrl` function. */
+const LOADED = /(?:\bsrc\s*=\s*|FromUrl\([^)\n]*?)(["'`])([^"'`\s]+\.(?:midi?|mxl|musicxml|abc|wav|mp3|flac|ogg|opus|m4a|aac))\1/g;
 
 /** Return one message per media reference that is not an Arabesque No. 1 file. */
 export function findViolations(text, file, publicFiles = new Set()) {
@@ -34,6 +38,11 @@ export function findViolations(text, file, publicFiles = new Set()) {
     } else if (publicFiles.size && !publicFiles.has(`${folder}/${PIECE}.${extension}`)) {
       problems.push(`${where}: ${reference} is missing from ${PUBLIC_DIR}/`);
     }
+  }
+  for (const match of text.matchAll(LOADED)) {
+    const name = match[2].split('/').pop();
+    if (/^arabesque(?:(?:%20|[ -])no[.-]1)?\./i.test(name) || match[2].search(MEDIA) >= 0) continue;
+    problems.push(`${file}:${text.slice(0, match.index).split('\n').length}: ${match[2]} is not ${PIECE}; demos and examples use only the Arabesque No. 1 files in ${PUBLIC_DIR}/`);
   }
   return problems;
 }
@@ -103,7 +112,7 @@ export function run() {
       problems.push(`${PUBLIC_DIR}/${folder}/${PIECE}.${extension} is missing; the repository owner maintains this folder`);
     }
   }
-  const sources = demoSourceFiles(root);
+  const sources = [...demoSourceFiles(root), ...READMES];
   if (!sources.length) problems.push(`No demo source files found under ${SCANNED.join(', ')}`);
   for (const file of sources) {
     problems.push(...findViolations(readFileSync(path.join(root, file), 'utf8'), file, publicFiles));

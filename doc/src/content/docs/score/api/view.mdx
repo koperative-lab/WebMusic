@@ -177,27 +177,20 @@ with a nonzero `quantize` already has grid-aligned written time. Quantizing it
 to that grid is a no-op, and playback and MIDI export continue to use its exact
 performed timing.
 
-This standalone example creates an explicit input and computes a candidate:
+This standalone example loads a score and computes a candidate:
 
 ```ts
-import {Duration, NoteId, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
+import {loadScoreFromUrl} from '@webmusic/score/io';
 import {applyScoreOperations} from '@webmusic/score/view';
 
-const partId = PartId('piano');
-const noteId = NoteId('opening-note');
-const builder = new ScoreBuilder();
-builder.addPart({id: partId, name: 'Piano', midiProgram: 0, staves: 1});
-builder.addNote(partId, {
-  id: noteId, pitch: Pitch.parse('C4'), onsetQuarters: Rational.ZERO,
-  duration: Duration.quarter(), voice: VoiceId('melody'),
-});
-const original = builder.build();
+const original = await loadScoreFromUrl('/midi/Arabesque%20No.1.mid');
+const noteId = original.notes[0].id;
 const result = applyScoreOperations(original, [
   {type: 'move-notes', noteIds: [noteId], deltaQuarters: [1, 4]},
   {type: 'set-velocity', noteIds: [noteId], velocity: 96},
 ]);
-console.log(original.getNote(noteId)?.onsetQuarters.toString()); // 0
-console.log(result.score.getNote(noteId)?.onsetQuarters.toString()); // 1/4
+console.log(original.getNote(noteId)?.onsetQuarters.toString()); // 1
+console.log(result.score.getNote(noteId)?.onsetQuarters.toString()); // 5/4
 ```
 
 ### Written notation entry

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Compile documented examples against built package declarations. Extraction
+// Compile the examples of the site and of the package READMEs against built package declarations. Extraction
 // includes supported fences, inline HTML scripts and literal MDX code exports.
 // A name the prose gives is looked up among what the entries export.
 // See .agents/docs/DOCS-CONVENTIONS.md for selection and fragment-input limitations.
@@ -87,9 +87,11 @@ export function collectSnippets(source, page = 'example.mdx') {
   const lines = source.split('\n');
   let fence;
   const add = (code, extension, line, carrier, placeholders = true) => {
-    if (!importsWebMusic(code, extension)) return;
+    // A TypeScript fence is read whether or not it imports: one that goes on from the block before it is copied too.
+    const continues = !importsWebMusic(code, extension);
+    if (continues && !(placeholders && /^tsx?$/.test(extension))) return;
     if (hasSuppression(code, extension)) throw new Error(`${page}:${line}: ${carrier} suppresses type checking; runnable examples must pass without @ts-nocheck, @ts-ignore or @ts-expect-error`);
-    snippets.push({page, code, extension, line, carrier, placeholders});
+    snippets.push({page, code, extension, line, carrier, placeholders, continues});
   };
   const scripts = (code, firstLine, carrier) => {
     for (const match of code.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
@@ -234,17 +236,21 @@ export function checkSnippets(snippets, {root = ROOT, compile = compilerDiagnost
   mkdirSync(cache, {recursive: true});
   const work = mkdtempSync(join(cache, 'webmusic-snippets-'));
   const options = {
-    ...DECLARATIONS, noEmit: true, strict: false, allowJs: true, checkJs: true,
+    ...DECLARATIONS, noEmit: true, strict: true, noImplicitAny: false, allowJs: true, checkJs: true,
     moduleDetection: ts.ModuleDetectionKind.Force, noUncheckedSideEffectImports: true,
   };
   const files = snippets.map((snippet, index) => join(work, `snippet-${index}.${snippet.extension}`));
   const byFile = new Map(files.map((file, index) => [file, index]));
   const preludes = snippets.map(() => '');
   const write = () => files.forEach((file, index) => writeFileSync(file, preludes[index] + snippets[index].code + '\n'));
+  // Vite's addresses of assets and workers.
+  const ambient = join(work, 'vite.d.ts');
+  writeFileSync(ambient, "declare module '*?url' { const url: string; export default url; }\ndeclare module '*?worker&url' { const url: string; export default url; }\n");
+  const compiled = [...files, ambient];
   try {
     write();
     const declared = snippets.map(() => new Set());
-    for (const diagnostic of compile(files, options)) {
+    for (const diagnostic of compile(compiled, options)) {
       const index = diagnostic.file && byFile.get(diagnostic.file.fileName);
       if (index === undefined || !snippets[index].placeholders || !MISSING.has(diagnostic.code)) continue;
       const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n');
@@ -256,10 +262,10 @@ export function checkSnippets(snippets, {root = ROOT, compile = compilerDiagnost
       const js = ['js', 'jsx'].includes(snippets[index].extension);
       preludes[index] = [...names].map((name) => js
         ? `var ${name} = /** @type {*} */ (undefined);\n`
-        : `declare const ${name}: any;\n`).join('');
+        : `declare let ${name}: any;${snippets[index].continues ? ` type ${name} = any;` : ''}\n`).join('');
     });
     write();
-    return compile(files, options).map((diagnostic) => {
+    return compile(compiled, options).map((diagnostic) => {
       const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n');
       const index = diagnostic.file && byFile.get(diagnostic.file.fileName);
       if (index === undefined) return `compiler: TS${diagnostic.code} ${message}`;
@@ -277,8 +283,11 @@ export function checkSnippets(snippets, {root = ROOT, compile = compilerDiagnost
 }
 
 function main() {
-  const pages = walk(DOCS, /\.mdx?$/).map((file) => [readFileSync(file, 'utf8'), relative(DOCS, file)]);
-  const snippets = pages.flatMap(([source, page]) => collectSnippets(source, page));
+  const read = (file, from) => [readFileSync(file, 'utf8'), relative(from, file)];
+  const pages = walk(DOCS, /\.mdx?$/).map((file) => read(file, DOCS));
+  // A README also describes its package from within, so only its examples are read.
+  const readmes = readdirSync(PACKAGES).map((name) => read(join(PACKAGES, name, 'README.md'), ROOT));
+  const snippets = [...pages, ...readmes].flatMap(([source, page]) => collectSnippets(source, page));
   if (!snippets.length) throw new Error('No supported documentation examples import @webmusic/*; check extraction and source paths.');
   const names = packageNames();
   const failures = [...checkSnippets(snippets), ...pages.flatMap(([source, page]) => unreachableNames(source, page, names))];

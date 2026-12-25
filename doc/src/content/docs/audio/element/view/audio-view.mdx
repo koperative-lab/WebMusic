@@ -469,8 +469,11 @@ Renderer paint and geometry options are exposed as kebab-case HTML attributes an
 Members that only apply to one drawing are marked in the Description; everything else works under every `type`.
 
 ```ts
-const view = document.querySelector('audio-view');
-view.peaks = computePeaks(clip.channels(), clip.sampleRate); // draw a waveform
+import {computePeaks} from '@webmusic/audio/analyze';
+import type {AudioViewElement} from '@webmusic/audio/view/element';
+
+const view = document.querySelector<AudioViewElement>('audio-view')!;
+view.peaks = computePeaks(clip.channels()!, clip.sampleRate); // draw a waveform
 view.zoom = 200;                                             // live zoom (keeps scroll + playhead)
 view.follow = false;                                         // stop auto-scrolling with playback
 view.scrollable = false;                                     // disable wheel panning and pan-mode dragging

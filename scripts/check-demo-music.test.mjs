@@ -48,6 +48,25 @@ test('rejects another piece, generated fixtures and the former study', () => {
   assert.match(problems[2], /demo\.mdx:3:/);
 });
 
+test('rejects another piece that an example loads from anywhere, and leaves sounds and downloads alone', () => {
+  const rejected = [
+    "await loadScoreFromUrl('/scores/etude.mxl');",
+    "createScorePlayerFromUrl('song.mxl')",
+    "player.addSourceFromUrl('major', 'major.mid', {route})",
+    'worker.decodeFromUrl("/track.flac")',
+    '<audio-view src="/song.wav" type="waveform"></audio-view>',
+    "player.src = '/song.mp3';",
+  ];
+  for (const text of rejected) assert.equal(findViolations(text, 'README.md', present).length, 1, text);
+  const accepted = [
+    '<score-player id="piece" src="/arabesque.mxl"></score-player>',
+    "Sound.samples({60: 'c4.mp3'}); Sound.soundfont2('/strings.sf2')",
+    "link.download = 'recording.mid';",
+    '<audio-player src="/wav/Arabesque%20No.1.wav"></audio-player>',
+  ];
+  for (const text of accepted) assert.deepEqual(findViolations(text, 'README.md', present), [], text);
+});
+
 test('rejects a mismatched folder and extension or a file absent from public', () => {
   assert.match(findViolations('wav/Arabesque%20No.1.mp3', 'x.ts', present)[0], /mixes the wav\/ folder/);
   assert.match(findViolations('mp3/Arabesque%20No.1.mp3', 'x.ts', new Set(['midi/Arabesque No.1.mid']))[0], /missing/);

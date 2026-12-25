@@ -41,8 +41,8 @@ test('uses syntax to distinguish real imports, side effects, re-exports and type
     'import type { Player } from "@webmusic/example";',
   ];
   assert.equal(collectSnippets(imports.map((body) => fence(body)).join('\n')).length, 5);
-  assert.equal(collectSnippets(fence('// import "@webmusic/example";\nconst mention = "@webmusic/example";')).length, 0);
-  assert.equal(collectSnippets(fence('import "some-other-package";')).length, 0);
+  assert.equal(collectSnippets(fence('// import "@webmusic/example";\nconst mention = "@webmusic/example";', 'js')).length, 0);
+  assert.equal(collectSnippets(fence('import "some-other-package";', 'js')).length, 0);
   assert.equal(collectSnippets(fence(code, 'text')).length, 0);
 });
 
@@ -117,6 +117,18 @@ test('compiles each carrier against declarations and preserves body, type and im
   for (const [page] of examples.slice(3)) assert.ok(failures.some((failure) => failure.startsWith(page + ':')), page);
   assert.ok(failures.some((failure) => /method\.mdx:4 .*TS2339/.test(failure)), failures.join('\n'));
   assert.ok(failures.some((failure) => /sandbox\.mdx:1 \[MDX export code, code line 3\].*hostInput/.test(failure)));
+});
+
+test('a TypeScript fence that goes on from the block before it is compiled too, with what that block declared', (t) => {
+  const root = fixture(t);
+  const check = (body, language) => checkSnippets(collectSnippets(fence(body, language), 'page.mdx'), {root});
+  const [failure, ...rest] = check("const view = document.querySelector('example-view')!;\nview.peaks = peaks;");
+  assert.match(failure, /page\.mdx:3 .*TS2339 Property 'peaks' does not exist on type 'Element'/);
+  assert.deepEqual(rest, []);
+  assert.deepEqual(check("const view = document.querySelector<ExampleView>('example-view')!;\nview.peaks = peaks;\nclip = clip.trim();"), []);
+  assert.deepEqual(check("import url from './voice.worklet.ts?worker&url';\nimport other from 'pkg/voice.js?url';\ncontext.audioWorklet.addModule(url + other);"), []);
+  // In JavaScript the same line runs as it stands.
+  assert.deepEqual(check("document.querySelector('example-view').peaks = peaks;", 'js'), []);
 });
 
 test('a name the prose gives must be exported, the browser’s or the page’s own', () => {

@@ -64,50 +64,34 @@ The package root touches no browser APIs, so that entry is safe to import in Nod
 
 ## Build A Score In Code
 
-`ScoreBuilder` is the entry point when you generate a score or write an importer. It collects metadata, parts, measures, tempo, meter, and notes, then returns an immutable `Score`.
+`ScoreBuilder` is the entry point when you generate a score or write an importer. It collects metadata, parts, measures, tempo, meter, and notes, then returns an immutable `Score`. Here it takes the opening of the upper staff from a file; an importer or a generator gives it the same fields.
 
 ```ts
-import {
-  Duration,
-  MeasureId,
-  PartId,
-  Pitch,
-  Rational,
-  ScoreBuilder,
-  VoiceId,
-} from '@webmusic/score';
+import {PartId, Rational, ScoreBuilder} from '@webmusic/score';
+import {loadScoreFromUrl} from '@webmusic/score/io';
 
+const piece = await loadScoreFromUrl('/mxl/Arabesque%20No.1.mxl');
+const end = new Rational(16);
 const builder = new ScoreBuilder();
-const partId = PartId('piano');
-const voice = VoiceId('piano-v1');
-const timeSignature = { numerator: 4, denominator: 4 };
+const melody = PartId('melody');
 
-builder
-  .setMetadata({ title: 'Core API Etude', composer: 'Score' })
-  .addTempo({ atQuarters: Rational.ZERO, bpm: 96 })
-  .addMeter({ atQuarters: Rational.ZERO, measureNumber: 1, timeSignature });
+builder.setMetadata({title: 'Arabesque No. 1, opening melody', composer: 'Claude Debussy'});
+for (const tempo of piece.timeMap.tempi) if (tempo.atQuarters.lt(end)) builder.addTempo(tempo);
+for (const meter of piece.timeMap.meters) if (meter.atQuarters.lt(end)) builder.addMeter(meter);
+for (const measure of piece.measures) if (measure.onsetQuarters.lt(end)) builder.addMeasure(measure);
 
-builder.addPart({ id: partId, name: 'Piano', midiProgram: 0, staves: 2 });
-builder.addMeasure({
-  id: MeasureId('m1'),
-  number: 1,
-  onsetQuarters: Rational.ZERO,
-  durationQuarters: new Rational(4),
-  timeSignature,
-  keySignature: { fifths: 0, mode: 'major' },
-});
-
-['C4', 'E4', 'G4', 'C5'].forEach((pitch, index) => {
-  builder.addNote(partId, {
+builder.addPart({id: melody, name: 'Piano', midiProgram: 0, staves: 1});
+for (const note of piece.notes) {
+  if (!note.pitch || note.staff !== 1 || note.onsetQuarters.gte(end)) continue;
+  builder.addNote(melody, {
     id: builder.newNoteId(),
-    pitch: Pitch.parse(pitch),
-    onsetQuarters: new Rational(index),
-    duration: Duration.quarter(),
-    performed: { onsetSec: index * 0.625, durationSec: 0.5, velocity: 84 },
-    voice,
+    pitch: note.pitch, // Pitch.parse('C#5') makes one
+    onsetQuarters: note.onsetQuarters, // new Rational(1) is a quarter after the start
+    duration: note.duration, // such as Duration.quarter()
+    voice: note.voice, // VoiceId('upper')
     staff: 1,
   });
-});
+}
 
 const score = builder.build();
 ```
@@ -614,8 +598,8 @@ scoped to the source/revision; it is not a globally unique project identifier.
 ```ts
 import {observeScorePlayback} from '@webmusic/score';
 import {ScorePlayer} from '@webmusic/score/play/headless';
-import {ScoreBuilder} from '@webmusic/score';
-const observedPlayer = new ScorePlayer(new ScoreBuilder().build());
+import {loadScoreFromUrl} from '@webmusic/score/io';
+const observedPlayer = new ScorePlayer(await loadScoreFromUrl('/midi/Arabesque%20No.1.mid'));
 const detach = observeScorePlayback(observedPlayer.playback, (state) => {
   console.log(state.readiness, state.nominalSeconds, state.activeNotes);
 });
