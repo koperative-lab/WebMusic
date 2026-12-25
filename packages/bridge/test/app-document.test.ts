@@ -95,6 +95,8 @@ describe('an app\'s document (DEC-146, APPS-A13)', () => {
     await expect(browserDocumentStore('big', memory()).save(big, 'big')).rejects.toThrow(/keep it as a file/);
     expect(() => parseAppDocument({schema: 'webmusic.app-document', version: 2, project: app()})).toThrow(/version 2/);
     for (const name of ['', ' \n', 7, undefined]) expect(() => parseAppDocument({schema: 'webmusic.app-document', version: 1, project: app(), takes: [{name, wav: ''}]})).toThrow(/buffer name/);
+    // A place that holds nothing, which only a list made in code has.
+    expect(() => parseAppDocument({schema: 'webmusic.app-document', version: 1, project: app(), takes: new Array(1)})).toThrow(/buffer name/);
   });
 
   it('opens a document paused, also one saved while the music played', async () => {

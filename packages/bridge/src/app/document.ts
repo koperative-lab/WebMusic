@@ -76,7 +76,8 @@ export function parseAppDocument(input: unknown): AppDocument {
   try { project = parseModuleProject(item.project); } catch (cause) { throw new AppDocumentError(`The document's project does not read: ${reasonOf(cause)}`, {cause}); }
   if (item.takes !== undefined && !Array.isArray(item.takes)) throw new AppDocumentError('The document\'s takes are not a list.');
   const seen = new Set<string>();
-  const takes = ((item.takes as unknown[] | undefined) ?? []).map((take, index) => {
+  // Every place of the list is looked at, one that holds nothing too.
+  const takes = Array.from((item.takes as unknown[] | undefined) ?? []).map((take, index) => {
     const entry = take as Record<string, unknown> | null;
     // Any name a buffer may have: what an app holds it also saves.
     if (!entry || typeof entry.name !== 'string' || !entry.name.trim()) throw new AppDocumentError(`Take ${index} in the document has no buffer name.`);
