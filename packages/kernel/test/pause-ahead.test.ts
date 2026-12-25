@@ -4,7 +4,7 @@
 // is heard when playback comes to the line.
 import {afterEach, describe, expect, it} from 'vitest';
 import {createSequence, SequencePlayer, type SequenceTrackInit} from '../src/sequence';
-import {MUSICAL_TIME, ManualMessageClock, ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, NoteMaker, type TransportChange} from '../src/module';
+import {MUSICAL_TIME, ManualMessageClock, ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, NoteMaker, parseMessage, type TransportChange} from '../src/module';
 import {Counter, Metro} from '../src/message';
 import {endRigs, hundredths, quarters, sessionRig, type SessionRigOptions} from './session-rig';
 
@@ -167,6 +167,65 @@ describe.each([['ahead', 0.005], ['due', 0.001]] as const)('a pause near a line,
     const start = it.session.scheduling.snapshot.originTime - it.started();
     await it.run(start + 1, step);
     expect(it.heard().map(voice => voice.slice(0, voice.indexOf('-')))).toEqual([`53@${hundredths(start + 0.03)}`]);
+  });
+
+  it.each([
+    ['its interval set', ['interval 4n']], ['another interval set', ['interval 8n']], ['off and on', ['stop', 'start']], ['begun again', ['start']],
+  ])('sends the line of a timer once with %s in the pause', async (_, messages) => {
+    const {it, start, on} = await world(0.97, {}, async it => {
+      for (const message of messages) {
+        if (message.startsWith('interval ')) (it.runtime.getModule('metro')!.ports!().find(port => port.id === 'interval') as unknown as {receive(value: unknown): void}).receive(parseMessage(message.slice(9)));
+        else await it.send('metro', message);
+        await it.step(0.1);
+      }
+    });
+    await on(0.6);
+    const lines = messages[0] === 'interval 8n' ? [1, 1.25, 1.5] : [1, 1.5];
+    expect([it.log('ticks').length, begins(it, start, 0.97)]).toEqual([2 + lines.length, ['40@0', '41@0.5', ...lines.map((line, index) => `${42 + index}@${line}`)]]);
+  });
+
+  it('reads a timer from where playback is that was off while it went on', async () => {
+    // Off a moment before a line, on in a later pause; and off in the pause, on in one further on.
+    for (const early of [true, false]) {
+      const it = await sessionRig({clock, ...counted});
+      it.hear('maker');
+      await it.play();
+      await it.run(0.97, step);
+      if (early) await it.send('metro', 'stop');
+      else { await it.session.pause(); await it.send('metro', 'stop'); await it.session.play(); }
+      const place = it.session.position, from = it.session.scheduling.snapshot.originTime - it.started();
+      await it.run((early ? 0 : from) + 3.2 - (early ? 0 : place), step);
+      it.log('ticks');
+      await it.session.pause();
+      await it.step(0.5);
+      await it.send('metro', 'start');
+      const back = it.session.position;
+      await it.session.play();
+      const start = it.session.scheduling.snapshot.originTime - it.started();
+      await it.run(start + 4.1 - back, step);
+      expect([it.log('ticks').length, begins(it, start, back).slice(-2).map(note => note.split('@')[1])]).toEqual([2, ['3.5', '4']]);
+      endRigs();
+    }
+  });
+
+  it('gives an event once that was given ahead of a pause in which the sequence was stopped and started, and anew from another place', async () => {
+    const tracks: SequenceTrackInit[] = [{id: 'fx', kind: 'message', events: [0, 1, 2, 3, 4, 5].map(index => ({time: index * 480, value: 60 + index}))}];
+    const options = {tracks, connections: [cord('c', ['seq', 'events'], ['maker', 'pitch'])], modules: [box('maker', 'note-maker', {duration: 100})], metro: {running: false}};
+    const same = await world(0.97, options, async it => { await it.send('seq', 'stop'); await it.step(0.1); await it.send('seq', 'start'); });
+    await same.on(0.6);
+    expect([names(same.it, 'fx'), begins(same.it, same.start, 0.97)]).toEqual([['60', '61', '62', '63'], ['60@0', '61@0.5', '62@1', '63@1.5']]);
+    endRigs();
+    // Stopped in the pause, it has nothing given once the transport went on without it, or was put elsewhere.
+    const moved = await world(0.97, options, async it => { await it.send('seq', 'stop'); await it.session.seek(0.8); await it.send('seq', 'start'); });
+    await moved.on(0.3);
+    expect(names(moved.it, 'fx').slice(-1)).toEqual(['62']);
+    expect(begins(moved.it, moved.start, 0.8)).toEqual(['60@0', '61@0.5', '62@1']);
+    endRigs();
+    const later = await world(0.97, options, it => it.send('seq', 'stop'));
+    await later.on(0.5);
+    await later.it.send('seq', 'start');
+    await later.on(1.1);
+    expect(names(later.it, 'fx').slice(-2)).toEqual(['63', '64']);
   });
 
   it('plays the notes and says the end of a sequence once', async () => {

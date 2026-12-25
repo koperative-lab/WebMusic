@@ -238,6 +238,8 @@ export class SequencePlayer {
   #turned = Number.NEGATIVE_INFINITY;
   /** Where the transport stands, until something is handed out again, and how the sequence plays on from there. */
   #rest: Course & {readonly position: number} | undefined;
+  /** Where the transport stood as this was stopped: what was handed out ahead of that pause stays so while it stands there. */
+  #left: number | undefined;
 
   constructor(options: SequencePlayerOptions) {
     if (typeof options?.read !== 'function') throw new TypeError('A sequence player needs read().');
@@ -277,6 +279,9 @@ export class SequencePlayer {
     this.#running = true;
     this.#from = time ?? Number.NEGATIVE_INFINITY;
     this.#rest = undefined;
+    const {time: transport, clock} = this.#options, left = this.#left;
+    this.#left = undefined;
+    if (left !== undefined && (transport.playing() || !near(transport.position(), left))) this.#break(clock.now());
     this.#release = this.#options.time.subscribe((change, at) => { if (this.#running) this.#schedule(change ?? 'unknown', undefined, at); });
     this.#schedule('start');
   }
@@ -287,8 +292,9 @@ export class SequencePlayer {
     this.#running = false;
     this.#release?.(); this.#release = undefined;
     this.#cancel?.(); this.#cancel = undefined;
-    const now = this.#options.clock.now();
-    this.#break(time === undefined ? now : Math.max(now, time));
+    const {time: transport, clock} = this.#options, now = clock.now(), stands = !transport.playing();
+    this.#left = stands ? transport.position() : undefined;
+    this.#break(time === undefined ? now : Math.max(now, time), stands);
   }
 
   /** The sequence changed: schedule again from what `read()` returns now. Sounding events finish, and an event put where playback has been does not play. */
