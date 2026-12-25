@@ -221,6 +221,18 @@ describe('a file of the version of 0.4.0 whose boxes are today\'s', () => {
     for (const id of types) expect(readComponentProject(module(id)(silent())).layout.modules[0]!.height, id).toBe(had.has(id) ? 261 : undefined);
   });
 
+  it('is one of 0.4.0 beside boxes of today, whatever the component they stand in holds', () => {
+    const old = saved('webmusic.surface.meter', {style: {'--wm-meter-fill': 'red'}}), alone = readComponentProject(old).modules[0]!.config;
+    const place = (add: Edit) => add(parseModuleProject({...old, modules: [...old.modules, {id: 'today', contextId: 'root', plugin: {id: 'webmusic.surface.meter', version: COMPONENT_PLUGIN_VERSION}, config: {}}],
+      layout: {modules: [...old.layout.modules, {moduleId: 'today', x: 0, y: 400}], style: {'--wm-accent': 'blue'}}}));
+    for (const [name, add] of Object.entries(SINCE).filter(([name]) => name !== 'a component 0.4.0 had not')) {
+      const read = readComponentProject(place(add));
+      expect(read.modules[0]!.config, name).toEqual(alone);
+      // The theme is of the component they were placed in: its own boxes look as they did.
+      expect([read.modules[1], read.layout.style], name).toEqual([place(add).modules[1], {'--wm-accent': 'blue'}]);
+    }
+  });
+
   it('is one of 0.4.0 where nothing tells, and where its author has added to one', () => {
     const translated = readComponentProject(silent());
     expect([translated.layout.modules[0]!.height, translated.layout.style!['--wm-audio-spectrum-background']]).toEqual([261, 'var(--wm-surface-muted)']);

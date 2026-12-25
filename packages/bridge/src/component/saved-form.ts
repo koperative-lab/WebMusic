@@ -52,6 +52,9 @@ export function formerPlugins(manifest: ComponentManifest): readonly {readonly i
 const SINCE: ReadonlySet<string> = new Set(['pads', 'chordpad', 'lanes', 'clip', 'played', 'live', 'mic', 'metronome', 'audio-panel', 'arrange']);
 const TYPES_SINCE = /^webmusic\.(?:analyze|arrangement|canvas|curve|judge|key|latency|modulation-(?:depth|edit|matrix)|parameter(?:-(?:control|envelope|pad|wavetable))?|plot|processor|quantize|session-control|span|text-field)$/;
 
+/** Whether a project has official components at today's version: beside boxes of the former one, they are of another component than those. */
+const holdsToday = ({modules}: ModuleProject): boolean => modules.some(({plugin}) => plugin.version === COMPONENT_PLUGIN_VERSION && componentManifestOf(plugin.id) !== undefined);
+
 /**
  * Whether the boxes of a file at the former version are of the former form;
  * `undefined` when it has none. The builds between `0.4.0` and this form wrote
@@ -62,9 +65,11 @@ const TYPES_SINCE = /^webmusic\.(?:analyze|arrangement|canvas|curve|judge|key|la
  * Where no box tells, one thing does that `0.4.0` could not have saved: it
  * refused a file that holds a style rule, a binding or a change of tempo, and
  * had no such module and no such page. It says less than a box, since an author
- * may have added it by hand to a file of `0.4.0`.
+ * may have added it by hand to a file of `0.4.0`; and nothing beside boxes of
+ * today's version, which are the component's that a file of `0.4.0` was placed in.
  */
-function ofFormerForm({modules, bindings, session: {tempo}, layout}: ModuleProject): boolean | undefined {
+function ofFormerForm(project: ModuleProject): boolean | undefined {
+  const {modules, bindings, session: {tempo}, layout} = project;
   const kinds = modules.flatMap(record => {
     const manifest = formerManifest(record);
     if (!manifest) return [];
@@ -73,7 +78,7 @@ function ofFormerForm({modules, bindings, session: {tempo}, layout}: ModuleProje
   });
   if (!kinds.length) return undefined;
   if (kinds.includes('today')) return false;
-  if (kinds.includes('former')) return true;
+  if (kinds.includes('former') || holdsToday(project)) return true;
   return !(bindings || layout.stage || layout.rules || layout.skins || layout.fonts || layout.decorations || layout.page?.version === 2
     || tempo?.anchor || tempo?.changes || tempo?.follows || modules.some(({plugin}) => TYPES_SINCE.test(plugin.id)));
 }
@@ -315,11 +320,11 @@ export function readComponentProject(input: unknown): ModuleProject { return rea
  */
 export function readSaved(input: unknown, former?: boolean): {readonly project: ModuleProject; readonly former: boolean | undefined} {
   const parsed = parseModuleProject(input), form = former ?? ofFormerForm(parsed), project = withClips(parsed);
-  return {project: form === undefined ? project : inThisForm(project, form), former: form};
+  return {project: form === undefined ? project : inThisForm(project, form, holdsToday(parsed)), former: form};
 }
 
-/** `project` with its boxes at the former version in this form: `translated`, or only said to be of it. */
-function inThisForm(project: ModuleProject, translated: boolean): ModuleProject {
+/** `project` with its boxes at the former version in this form: `translated`, or only said to be of it. In a `mixed` one the theme is of today's boxes. */
+function inThisForm(project: ModuleProject, translated: boolean, mixed: boolean): ModuleProject {
   const theme = componentTheme(project), {layout} = project;
   const former = new Map(project.modules.flatMap(record => {
     const manifest = formerManifest(record);
@@ -339,8 +344,9 @@ function inThisForm(project: ModuleProject, translated: boolean): ModuleProject 
     const name = former.find(item => item in theme);
     if (name !== undefined && !SHARED.has(name) && !(token in theme)) themed[token] = `var(${name})`;
   }
-  // A theme holds 256 variables: where these would be more, each box says them for itself.
-  const full = Object.keys({...layout.style, ...themed}).length > 256;
+  // A theme holds 256 variables: where these would be more, each box says them for itself, and so it does beside boxes
+  // of today's, which the theme would say them to as well.
+  const full = mixed || Object.keys({...layout.style, ...themed}).length > 256;
   if (full) themed = {};
   const modules = project.modules.map(record => {
     const box = boxes.get(record.id);
@@ -401,7 +407,7 @@ function inThisForm(project: ModuleProject, translated: boolean): ModuleProject 
     ...(Object.keys(themed).length ? {style: {...layout.style, ...themed}} : {})}};
   // A file as large as a project may be has no room for what is written down: it opens all the same, its boxes as today's draw themselves.
   try { return parseModuleProject(today); }
-  catch (error) { if (translated) return inThisForm(project, false); throw error; }
+  catch (error) { if (translated) return inThisForm(project, false, mixed); throw error; }
 }
 
 /**
