@@ -94,7 +94,7 @@ whole contract, with [streams](/kernel/api/session/#streams) and
 | `stop()` | method | Stop every participant and return to the start. |
 | `seek(position, when?)` | method | Move to `position` in Session seconds. Playback goes on there after the lead-in or, with `when`, a time on the reference clock a moment ahead, at that time, as `play` takes it. |
 | `setRate(rate)` | method | Set the playback rate every participant follows. |
-| `setLoop(loop)` | method | Loop the region `{start, end}` in Session seconds, or stop looping with `null`. |
+| `setLoop(loop)` | method | Loop the region `{startSeconds, endSeconds}` in Session seconds, or stop looping with `null`. |
 | `checkDrift()` | method | Measure and correct participants that have drifted from the Session position; returns the largest drift found, in seconds. |
 | `preload()` | method | Explicit resource preparation; registration alone cannot allocate audio. |
 | `dispose()` | method | Release pending sources and participants, then the Session itself; rethrows the first release failure after releasing the rest. Repeatable. |

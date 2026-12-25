@@ -11,21 +11,22 @@ two objects that share an anchor agree exactly. It holds no audio resources
 and schedules nothing.
 
 `TempoClock` reads a transport clock through a tempo grid: the position as a
-fractional beat and as bars, beats and ticks, the tempo in effect, and the
-reference time of a beat to come.
+fractional beat, the tempo in effect, and the reference time of a beat to come.
+`barsBeatsTicksAt(seconds, tempo)` counts a position as bars, beats and ticks.
 
 ## Import
 
 ```ts
-import {TempoClock, TransportClock, createTempoGrid, formatBarsBeatsTicks} from '@webmusic/kernel/transport';
+import {TempoClock, TransportClock, barsBeatsTicksAt, createMusicalTempo, createTempoGrid} from '@webmusic/kernel/transport';
 
 const clock = new TransportClock(() => context.currentTime);
 const now = context.currentTime;
 clock.start(now, 0);          // position 0 at this reference time
-clock.setRate(1.5, now + 2);  // from two seconds later, 1.5 position seconds per second
+clock.setRate(1.5, now);      // from that time on, 1.5 position seconds per second
 
 const tempo = new TempoClock(clock, createTempoGrid({bpm: 96, beatsPerBar: 3}));
 const beat = tempo.beatAt(context.currentTime);
+const counted = barsBeatsTicksAt(clock.position, createMusicalTempo({bpm: 96, beatsPerBar: 3}));
 ```
 
 ## Ports and composition
@@ -42,6 +43,9 @@ can be rebuilt with `withGrid(grid)` when the tempo map changes.
   seconds on the reference clock.
 - `positionAt(time)` and `timeAt(position)` convert between the two through
   the anchor; while paused, the position stays where it was.
+- A clock has one anchor and one rate. A command names the time it holds from,
+  and a position read for an earlier time is reckoned with the new rate as well:
+  give a command the time now, not one ahead.
 - `startAt(time, position)` anchors a scheduled start; until then the clock
   `holding` reports a start that has not happened yet.
 

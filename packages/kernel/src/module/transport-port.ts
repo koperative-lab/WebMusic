@@ -56,7 +56,7 @@ export interface TransportPort {
   snapshot(): TransportPortSnapshot;
   /** Continuous position at a reference-clock time; not loop-folded. */
   positionAt(referenceTime: number): number;
-  /** The listener receives each committed snapshot; it is not called on subscription. */
+  /** The listener is called with the snapshot now, before `subscribe` returns, and with each later one: twice for a command, which is `pending` until it is done. */
   subscribe(listener: (snapshot: TransportPortSnapshot) => void): () => void;
 }
 

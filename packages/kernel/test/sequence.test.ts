@@ -29,6 +29,11 @@ describe('sequence data', () => {
     const sequence = notes([{time: 0, value: 60}]);
     expect(() => insertEvents(sequence, 'lead', [{id: 'e1', time: 1, value: 1}])).toThrow(/two events with the ID e1/);
     expect(() => insertEvents(sequence, 'bass', [])).toThrow(/no track bass/);
+    // A number so high that no other follows it is a name like any other.
+    for (const id of [`e${2 ** 53}`, `e${'9'.repeat(400)}`]) {
+      const high = insertEvents(sequence, 'lead', [{id, time: 1, value: 1}]);
+      expect(insertEvents(high, 'lead', [{time: 2, value: 1}]).tracks[0]!.events.map(event => event.id)).toEqual(['e1', id, 'e2']);
+    }
     expect(() => addTrack(sequence, {id: 'lead', kind: 'note'})).toThrow(/two tracks with the ID lead/);
   });
 

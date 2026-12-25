@@ -98,7 +98,7 @@ export interface SequenceSink {
 
 /**
  * Options of `SequencePlayer`: the sequence it reads, its time source and clock,
- * the sinks by track kind, and how far ahead it schedules.
+ * and the sinks by track kind.
  */
 export interface SequencePlayerOptions {
   /** The sequence to play now; read again whenever the player schedules. */

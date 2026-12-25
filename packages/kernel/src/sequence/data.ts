@@ -152,14 +152,17 @@ export function parseSequence(input: unknown): Sequence {
   });
 }
 
+/** An ID counted past this may be one that is not a number of its own any more, and no count comes past that. */
+const HIGHEST_ID = 1e15;
+
 /** Events without an ID get `e1`, `e2`… above the highest such ID already used. */
 function withIds(existing: readonly SequenceEvent[], added: readonly SequenceEventInit[]): unknown[] {
   let next = 0;
   const used = new Set<string>();
   const note = (id: string) => {
     used.add(id);
-    const match = /^e(\d+)$/.exec(id);
-    if (match) next = Math.max(next, Number(match[1]));
+    const count = Number(/^e(\d+)$/.exec(id)?.[1] ?? 0);
+    if (count < HIGHEST_ID) next = Math.max(next, count);
   };
   for (const item of existing) note(item.id);
   for (const item of added) if (item.id !== undefined) note(item.id);

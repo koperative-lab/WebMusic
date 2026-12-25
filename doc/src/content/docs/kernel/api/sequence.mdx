@@ -308,7 +308,7 @@ Every value and type `@webmusic/kernel/sequence` exports, from its barrel, with 
 | `SequenceInit` | type | What `createSequence` takes: the unit, the length and the tracks, each with a default. |
 | `SequenceNote` | type | A note track's value: a MIDI pitch and a velocity from 0 to 1. |
 | `SequencePlayedEvent` | type | One event a `SequencePlayer` hands a sink: the track, the event, and its start and length on the clock. |
-| `SequencePlayerOptions` | type | Options of `SequencePlayer`: the sequence it reads, its time source and clock, the sinks by track kind, and how far ahead it schedules. |
+| `SequencePlayerOptions` | type | Options of `SequencePlayer`: the sequence it reads, its time source and clock, and the sinks by track kind. |
 | `SequencerOptions` | type | Options of `Sequencer`: the sequence it holds, and whether it loops. |
 | `SequenceSink` | type | Where a `SequencePlayer` sends the events of a track kind, and what it releases when the timeline breaks. |
 | `SequenceTimeSource` | type | What the player reads time from. |
