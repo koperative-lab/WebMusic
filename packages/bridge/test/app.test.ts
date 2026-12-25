@@ -7,7 +7,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ModuleAudioEnvironment, PublishedParameter, messageClockFor, parseModuleProject, type Message, type MessageInputPort, type MessageOutputPort, type ModuleProject, MUSICAL_TIME} from '@webmusic/kernel/module';
 import {MessageBox, SessionControl} from '@webmusic/kernel/message';
 import {TempoMap, createMusicalTempo} from '@webmusic/kernel/transport';
-import {appPageMarkup, appPageSource, formatAppValue, mountApp, onsetsSequence, pageCssProblem, pageStyleSheet, parseAppPage, passesFilter, readSource, scoreTempoMap, tempoFromBeats, type AppGrid, type AppHandle} from '../src/app';
+import {APP_PAGE_CSS, appPageMarkup, appPageSource, formatAppValue, mountApp, onsetsSequence, pageCssProblem, pageStyleSheet, parseAppPage, passesFilter, readSource, scoreTempoMap, tempoFromBeats, type AppGrid, type AppHandle} from '../src/app';
 import {Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
 import {parseMessage} from '@webmusic/kernel/module';
 import {FakeAudioContext} from '../../../test/web-audio';
@@ -525,6 +525,47 @@ describe('an app page, live (DEC-142, APPS-A4)', () => {
 });
 
 describe('scenes, layout and motion (DEC-142, APPS-A6)', () => {
+  it('goes to the scene its address comes to name, and keeps what else the site has in the fragment', async () => {
+    const scenes = {id: 'page', type: 'box', version: 2, scenes: true, children: ['a', 'b'].map(id => ({id, type: 'box', children: []}))};
+    history.replaceState(null, '', '#x=1&scene=b&y=2');
+    const {handle} = await mount(app(scenes)), {handle: apart} = await mount(app(scenes), {address: false});
+    expect([handle.scene, apart.scene]).toEqual(['b', 'a']);
+    handle.setScene('a');
+    expect(location.hash).toBe('#x=1&y=2&scene=a');
+    const goes = async (hash: string) => { const changed = new Promise(resolve => addEventListener('hashchange', resolve, {once: true})); location.hash = hash; await changed; return handle.scene; };
+    expect([await goes('#scene=b'), await goes('#scene=none'), await goes('#top'), await goes('#scene=a')]).toEqual(['b', 'b', 'b', 'a']);
+    expect(apart.scene).toBe('a');
+    handle.destroy();
+    await goes('#scene=b');
+    expect(handle.scene).toBe('a');
+  });
+
+  it('shows a scene with a condition of its own while it is the scene and the condition holds', async () => {
+    const {host, handle} = await mount(app({id: 'page', type: 'box', version: 2, scenes: true, children: [{id: 'a', type: 'box', children: []},
+      {id: 'b', type: 'box', shownWhile: {from: {value: {module: 'score', param: 'score'}}, above: 5}, children: []}]}));
+    const shown = () => ['a', 'b'].filter(id => !host.querySelector<HTMLElement>(`[data-node="${id}"]`)!.hidden);
+    const score = (to: number) => handle.act({set: {module: 'score', param: 'score'}, to});
+    expect(shown()).toEqual(['a']);
+    score(9);
+    expect(shown()).toEqual(['a']);
+    handle.setScene('b');
+    expect(shown()).toEqual(['b']);
+    score(1);
+    expect(shown()).toEqual([]);
+    handle.setScene('a');
+    expect(shown()).toEqual(['a']);
+  });
+
+  it('draws no hidden node, whatever display its style, its style for a narrow page or the style sheet gives it', async () => {
+    const child = (id: string, more: object) => ({id, type: 'box', class: 'one two three', children: [], ...more});
+    const {host} = await mount(app({id: 'page', type: 'box', version: 2, scenes: true, css: '.one.two.three { display: grid !important }',
+      children: [child('a', {}), child('b', {style: {display: 'grid !important'}, narrow: {display: 'grid'}})]}));
+    const node = host.querySelector<HTMLElement>('[data-node="b"]')!;
+    expect([node.hidden, node.style.display, node.style.getPropertyPriority('display')]).toEqual([true, 'grid', '']);
+    // jsdom reads no container query: the weight of the rule is what tells, an ID's against any number of classes.
+    expect(APP_PAGE_CSS).toContain('[data-wm-app] [hidden]:not(#wm-shown) { display: none !important; }');
+  });
+
   it('writes a box\'s layout, pin and stage, styles a narrow page, moves a node with a value each frame, and shows a picture kept as an asset', async () => {
     const layout = {id: 'page', type: 'box', version: 2, children: [
       {id: 'grid', type: 'box', layout: 'grid', columns: 3, pin: 'top', children: [{id: 'a', type: 'text', as: 'p', text: 'a', narrow: {'font-size': '12px'}}]},

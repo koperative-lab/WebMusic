@@ -51,7 +51,9 @@ const HOLDS = Object.entries({contain: 'layout paint style', 'anchor-scope': 'al
  * `[data-wm-app] { contain: none !important; }`, and `fixed` is then the
  * window's. The app's own text and ground follow the theme its components do;
  * without one they are those of what holds the app. The rule for both has no
- * weight of its own, so a host's wins over it.
+ * weight of its own, so a host's wins over it. The rule for a hidden node has
+ * the weight of an ID, which no node carries: a `display` the page sets with
+ * `!important`, as its style for a narrow page is written, shows none.
  */
 export const APP_PAGE_CSS = `[data-wm-app] { container-type: inline-size; width: 100%; }
 :where([data-wm-app]) { ${HOLDS.map(([name, value]) => `${name}: ${value};`).join(' ')} background-color: var(--wm-surface, transparent); color: var(--wm-foreground, inherit); font-family: var(--wm-font-family, inherit); }
@@ -71,7 +73,7 @@ export const APP_PAGE_CSS = `[data-wm-app] { container-type: inline-size; width:
 [data-wm-component][data-fit="fill"] { position: relative; }
 [data-node][role="button"] { cursor: pointer; }
 [data-node][role="button"]:focus-visible { outline: var(--wm-focus-ring, 2px solid var(--wm-focus, var(--wm-foreground, currentColor))); outline-offset: -2px; }
-[data-wm-app] [hidden] { display: none !important; }`;
+[data-wm-app] [hidden]:not(#wm-shown) { display: none !important; }`;
 
 /** The element a node is, the same in markup and in the DOM `mountApp` makes. */
 const nodeTag = (node: PageNode) => node.type === 'text' ? node.as : node.type === 'image' ? 'img' : 'div';
@@ -140,9 +142,11 @@ function nodeAttributes(node: PageNode): Record<string, string> {
   return attributes;
 }
 
+/** A node's `display` as its inline style takes it: an important one there would show a hidden node, and beside no other is worth more than a plain one. */
+const plain = (name: string, value: string) => name === 'display' ? value.replace(/\s*!\s*important$/i, '') : value;
 /** A node's inline style: what it carries, and the custom properties its layout reads. */
 function styleText(node: PageNode): string {
-  const declarations = Object.entries(node.style ?? {}).filter(([name, value]) => isNodeStyle(name, value)).map(([name, value]) => `${name}: ${value}`);
+  const declarations = Object.entries(node.style ?? {}).filter(([name, value]) => isNodeStyle(name, value)).map(([name, value]) => `${name}: ${plain(name, value)}`);
   if (node.type === 'box' && node.layout === 'grid') declarations.push(`--wm-app-columns: ${node.columns ?? 2}`);
   if (node.type === 'box' && node.stage) declarations.push(`--wm-app-stage: ${node.stage.width} / ${node.stage.height}`, `--wm-app-stage-width: ${node.stage.width}px`, `--wm-app-stage-height: ${node.stage.height}px`);
   return declarations.join('; ');
@@ -256,7 +260,11 @@ export interface MountAppOptions {
    * leaves it open, and the takes in its buffers.
    */
   readonly component?: Omit<MountComponentOptions, 'place'>;
-  /** Follow and write the scene in the address fragment (`#scene=name`). Default true. */
+  /**
+   * Start on the scene the address fragment names (`#scene=name`), go to one
+   * it names later, and write each change of scene there. Default true; an
+   * address has one scene, so `false` for a second app on the page.
+   */
   readonly address?: boolean;
   /** The scene to start on; the first scene, or the address's, by default. */
   readonly scene?: string;
@@ -574,13 +582,14 @@ function mountPage(host: HTMLElement, input: unknown, options: PageOptions, oute
       writeText(elements.get(node.id)!, value);
     }
   };
-  const drawConditions = () => {
-    for (const node of conditioned) {
-      const element = elements.get(node.id)!;
-      const shown = holds(node.shownWhile!);
-      if (element.hidden === shown) element.hidden = !shown;
-    }
+  const scenes = pageScenes(page);
+  /** Show or hide a node: a scene while it is the one shown, and either while its condition holds. */
+  const drawShown = (node: PageNode) => {
+    const element = elements.get(node.id)!, scene = scenes.find(item => item.node === node);
+    const shown = (!scene || scene.name === currentScene) && (!node.shownWhile || holds(node.shownWhile));
+    if (element.hidden === shown) element.hidden = !shown;
   };
+  const drawConditions = () => conditioned.forEach(drawShown);
   const motionValue = (motion: AppMotion): number | undefined => {
     const value = read(motion.from);
     if (typeof value !== 'number') return undefined;
@@ -637,7 +646,6 @@ function mountPage(host: HTMLElement, input: unknown, options: PageOptions, oute
   }
 
   // --- scenes -------------------------------------------------------------------------------------
-  const scenes = pageScenes(page);
   const fromAddress = () => {
     if (options.address === false || typeof location === 'undefined') return undefined;
     const match = /(?:^#|&)scene=([^&]+)/.exec(location.hash);
@@ -645,14 +653,7 @@ function mountPage(host: HTMLElement, input: unknown, options: PageOptions, oute
     try { return match ? decodeURIComponent(match[1]!) : undefined; } catch { return undefined; }
   };
   let currentScene: string | undefined = scenes.find(scene => scene.name === (options.scene ?? fromAddress()))?.name ?? scenes[0]?.name;
-  const showScene = () => {
-    for (const scene of scenes) {
-      const element = elements.get(scene.node.id)!;
-      const shown = scene.name === currentScene;
-      element.dataset.scene = scene.name;
-      if (!scene.node.shownWhile && element.hidden === shown) element.hidden = !shown;
-    }
-  };
+  const showScene = () => { for (const {node} of scenes) drawShown(node); };
   const setScene = (name: string) => {
     if (!scenes.some(scene => scene.name === name) || name === currentScene) return;
     currentScene = name;
@@ -661,9 +662,19 @@ function mountPage(host: HTMLElement, input: unknown, options: PageOptions, oute
     if (options.address === false || typeof history === 'undefined' || typeof location === 'undefined') return;
     // The page's own address with another fragment: a fragment alone is read from the site's `<base>`, which may be another page.
     // A browser may take none, as Firefox does in a frame given as text (`srcdoc`), where no visitor sees one either.
-    try { history.replaceState(history.state, '', `${location.href.split('#', 1)[0]}#scene=${encodeURIComponent(name)}`); } catch { /* The scene is shown all the same. */ }
+    // What else the fragment holds by name is the site's, and stays; the anchor of a place does not.
+    const [address, fragment = ''] = location.href.split(/#(.*)/s);
+    const kept = fragment.split('&').filter(part => part.includes('=') && !part.startsWith('scene='));
+    try { history.replaceState(history.state, '', `${address}#${[...kept, `scene=${encodeURIComponent(name)}`].join('&')}`); } catch { /* The scene is shown all the same. */ }
   };
+  for (const scene of scenes) elements.get(scene.node.id)!.dataset.scene = scene.name;
   showScene();
+  if (scenes.length && options.address !== false && typeof addEventListener === 'function') {
+    // A link to a scene, or an address somebody edits. What `setScene` writes there is no such change.
+    const follow = () => { const name = fromAddress(); if (name !== undefined) setScene(name); };
+    addEventListener('hashchange', follow);
+    releases.push(() => removeEventListener('hashchange', follow));
+  }
 
   // A stage keeps its proportion and scales what it holds to the width it is given (DEC-142).
   const stages = nodes.filter((node): node is BoxNode => node.type === 'box' && !!node.stage);
