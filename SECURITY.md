@@ -32,3 +32,9 @@ through the private channel. No response-time or remediation-time guarantee is
 offered. Please allow time for assessment before publishing exploit details.
 Ordinary bugs and feature requests belong in the
 [issue tracker](https://github.com/koperative-lab/WebMusic/issues).
+
+## Projects that carry code
+
+A WebMusic project can hold scripts, drawings and processors, which run with the
+rights of the site that mounts it, so
+[mount only projects you trust](doc/src/content/docs/bridge/components.mdx#mount-only-projects-you-trust).

@@ -208,6 +208,26 @@ Publishing a package, creating a tag and deploying documentation are separate
 operations. The manual procedure does not restore archived release workflows
 or deploy the documentation site.
 
+## Move the Agent Toolkit to the release
+
+The Agent Toolkit describes the last published release, so it moves in a
+commit of its own after the tag, not in the release commit:
+
+1. Build the documentation at the tagged commit (`npm run docs:build`) and read
+   `sourceSnapshot.fingerprints` in `doc/dist/agent-context/manifest.json`.
+2. In [agent-context-release.mjs](../../doc/scripts/agent-context-release.mjs)
+   set the commit, and for each package its version and the two fingerprints
+   read in step 1.
+3. Set `release` in [_context.mjs](../../skills/webmusic/scripts/_context.mjs)
+   and the version in the skill, its references and evals, the Agent Toolkit
+   pages and their tests. `git grep -l "<last version>" -- skills doc` lists the files;
+   a page that tells how something behaved in an earlier release keeps that
+   release's number.
+4. Run `npm test -w webmusic-doc` and `npm run docs:build`.
+
+Until that commit the site's Agent Toolkit compares the checkout with the
+release before, which is correct while the new packages are not published.
+
 ## The unscoped name
 
 The scoped packages do not require ownership of the unscoped `webmusic` name.

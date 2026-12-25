@@ -55,7 +55,10 @@ performances or implement nonlinear rubato warping.
 
 ## One writer, explicit invalidation
 
-Callers send play, pause, stop, seek, rate and loop commands to the Session.
+Callers send play, pause, stop, seek, rate and loop commands to the Session. Three
+of them take a time of their own, `when`, on the reference clock: a play any time
+ahead, a pause a moment ahead or ago, and a seek a moment ahead, where a moment is a
+tenth of a second. A stop, a rate and a loop act at once.
 `dispatch()` retains committed/superseded outcomes and failures. Participant
 commands must not compete with the authority while attached. A scheduling
 attachment lends a mapped read-only binding after preparation and returns a lease
