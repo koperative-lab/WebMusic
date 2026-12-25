@@ -42,6 +42,8 @@ export class Rational {
    * 1e6 denominator (e.g. `Rational.from(1/3)` → 333333/1000000, not 1/3).
    * Prefer exact `[num, den]` pairs when the true ratio is known.
    * Throws on non-finite numbers (NaN / ±Infinity).
+   * A Rational of another copy of this package, such as the Score of another
+   * script-tag bundle holds, becomes one of this copy.
    */
   static from(value: number | Rational | readonly [number, number]): Rational {
     if (value instanceof Rational) return value;
@@ -53,7 +55,11 @@ export class Rational {
       const den = 1_000_000;
       return new Rational(Math.round(value * den), den);
     }
-    return new Rational(value[0], value[1]);
+    // A Rational of another copy of this package, as another script-tag bundle carries it.
+    const {num, den} = value as Partial<Rational>;
+    if (num !== undefined && den !== undefined) return new Rational(num, den);
+    const [first, second] = value as readonly [number, number];
+    return new Rational(first, second);
   }
 
   add(o: Rational): Rational {

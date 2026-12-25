@@ -133,6 +133,8 @@ export function renderWaveformVisualizer(
   // of it as a static render surface, so panning the scroller never moves the
   // canvas layer (which is what would shimmer).
   const scroller = document.createElement('div');
+  // Time runs from left to right on every page, and a scroll is counted from the left.
+  scroller.style.direction = 'ltr';
   scroller.style.width = '100%';
   scroller.style.height = '100%';
   // `auto` = user can pan; `hidden` locks the surface (follow can still move it).

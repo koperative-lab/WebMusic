@@ -76,7 +76,16 @@ function embedWorklets(options) {
   options.define = {...options.define, ...workletDefines()};
 }
 
-const iife = (capability, globalName) => ({
+/**
+ * `ignoreAnnotations` for the bundles with lazy modules. What a bundle in one
+ * file imports lazily is wrapped in a function that starts it, and so is what
+ * that shares with the rest. Of a barrel that is declared free of side
+ * effects, as Kernel's are, esbuild may then leave out the call that starts a
+ * module behind it: `new InsertChain()` was a call of `undefined`, and no
+ * `<audio-player>` could play. Without the declarations each module is started
+ * where it is imported, for 1 KB more after gzip.
+ */
+const iife = (capability, globalName, ignoreAnnotations) => ({
   entry: {[`${capability}/auto`]: `src/${capability}/element/auto.ts`},
   format: ['iife'],
   globalName,
@@ -88,6 +97,7 @@ const iife = (capability, globalName) => ({
   // tsup applies `external` to module formats only; a browser bundle takes it through esbuild.
   esbuildOptions(options) {
     embedWorklets(options);
+    options.ignoreAnnotations = ignoreAnnotations;
     options.external = [...(options.external ?? []), ...optionalEngines];
   },
 });
@@ -124,7 +134,7 @@ export default defineConfig([
   // Browser IIFEs: <script>-tag bundles registering each capability's
   // elements and global. They bundle kernel and sibling capabilities from
   // SOURCE via the repo-level browser tsconfig paths — never from dist.
-  iife('view', 'WebMusicAudioView'),
-  iife('play', 'WebMusicAudioPlay'),
-  iife('analyze', 'WebMusicAudioAnalyze'),
+  iife('view', 'WebMusicAudioView', true),
+  iife('play', 'WebMusicAudioPlay', true),
+  iife('analyze', 'WebMusicAudioAnalyze', false),
 ]);

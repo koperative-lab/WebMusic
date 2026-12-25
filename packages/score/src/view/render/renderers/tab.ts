@@ -8,7 +8,7 @@ import type {Score} from '../../../core';
 import {arrangeForGuitar, type GuitarArrangement, type GuitarPosition} from '../../core/guitar-arrangement';
 import {secondsToQuarters} from '../../core/note-sequence';
 import type {ScoreNoteSequence, ScoreSequenceNote, TabRenderOptions} from '../../core/types';
-import {BaseVisualizer, makeClipped, makeScrollable, ScrollType, setExplicitSize, SVG_NS, SCROLL_BOX_ATTRIBUTE} from './base';
+import {BaseVisualizer, makeClipped, makeScrollable, readLeftToRight, ScrollType, setExplicitSize, SVG_NS, SCROLL_BOX_ATTRIBUTE} from './base';
 
 export type TabSVGVisualizerConfig = TabRenderOptions;
 
@@ -287,6 +287,7 @@ export class TabSVGVisualizer extends BaseVisualizer {
     this.container.replaceChildren();
     this.container.style.position = 'relative';
     this.container.style.minWidth = '0';
+    readLeftToRight(this.container);
     this.container.style.setProperty('--webscore-tab-note', this.config.noteColor ?? `rgb(${this.config.noteRGB})`);
     this.container.style.setProperty('--webscore-tab-active', this.config.activeNoteColor ?? `rgb(${this.config.activeNoteRGB})`);
     this.container.style.setProperty('--webscore-tab-halo', 'var(--wm-score-view-background, var(--wm-stage-background, var(--wm-stage-surface-background, var(--wm-component-background, var(--wm-surface, light-dark(#fff, #111))))))');

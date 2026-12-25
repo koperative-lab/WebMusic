@@ -20,7 +20,7 @@ names; the `define*` functions in the sections below register one tag, or
 
 ## Play
 
-The elements of [`@webmusic/score/play`](/score/api/play/). **Seven interactive elements and one effect declaration cover the capability**, with an individual reference and live demo for each.
+The elements of [`@webmusic/score/play`](/score/api/play/). **Six interactive elements and one effect declaration cover the capability**, with an individual reference and live demo for each.
 
 | Element | Job |
 | --- | --- |
@@ -70,10 +70,10 @@ player without editing the score.
 
 | Purpose | Component | What it does |
 | --- | --- | --- |
-| Inspect chord structure | [`<score-chord>`](/score/element/analyze/score-chord/) | Score or live mode: complete triads/sevenths, bass and inversion; degrees only with an explicit key. Types `name` and `track`. |
-| Compare two notes | [`<score-interval>`](/score/element/analyze/score-interval/) | Spelled melodic or harmonic intervals, direction and semitones. Type `clock`. |
-| Compare notes with a scale | [`<score-scale>`](/score/element/analyze/score-scale/) | Pitch classes against an explicit tonic and scale form, without guessing a key. Type `chroma`. |
-| Locate an attack in meter | [`<score-rhythm>`](/score/element/analyze/score-rhythm/) | Attacks in the bar against its beats and divisions, in simple, compound or explicitly grouped meter. Type `necklace`. |
+| Inspect chord structure | [`<score-chord>`](/score/element/analyze/score-chord/) | Score or live mode: complete triads/sevenths, bass and inversion; degrees only with an explicit key. Types `name`, `track`, `wheel` and `tonnetz`. |
+| Compare two notes | [`<score-interval>`](/score/element/analyze/score-interval/) | Spelled melodic or harmonic intervals, direction and semitones. Types `clock`, `ladder` and `contour`. |
+| Compare notes with a scale | [`<score-scale>`](/score/element/analyze/score-scale/) | Pitch classes against an explicit tonic and scale form, without guessing a key. Types `chroma`, `necklace` and `keyscape`. |
+| Locate an attack in meter | [`<score-rhythm>`](/score/element/analyze/score-rhythm/) | Attacks in the bar against its beats and divisions, in simple, compound or explicitly grouped meter. Types `necklace`, `grid` and `radar`. |
 
 Whole-score summaries, histograms and rhythmic-vocabulary reports use the [Headless report workflow](/score/api/analyze/#reports). [Motif search](/score/api/analyze/#find-motifs), [recurring rhythmic phrases](/score/api/analyze/#find-recurring-rhythmic-phrases), [key estimates](/score/api/analyze/#detect-key), specialist [Roman analysis](/score/api/analyze/#roman-numerals) and [voice-leading checks](/score/api/analyze/#voice-leading) remain code-only building blocks. These four elementary tools describe supplied evidence; they do not guess tonal function or grade musical correctness.
 
@@ -97,7 +97,7 @@ Whole-score summaries, histograms and rhythmic-vocabulary reports use the [Headl
 
 The player loads once. Score-based companions borrow its resolved data and position; pitch views borrow its held notes. Each is an ordinary sibling that can be placed, styled or omitted independently. Configuration belongs to each tag’s attributes and application-owned controls. Each tag-owned live demo pairs that Analyze component with one player; the example above shows an optional composition. No Analyze component mounts an internal keyboard, staff, fretboard, tab bar or settings dock.
 
-Score input precedence is explicit `.score`, then `src`, then the input player’s resolved data. Score lanes also work with standalone input: they update local inspection and emit seek requests without creating playback resources. When bound, navigation goes to the existing player with explicit nominal/transport time conversion. Selecting analysis evidence is local to that tool. The chord component in `mode="live"` reads sounding note activity and does not seek score time. Its default `mode="score"` shares the same data/selection contract as the other three score lanes.
+Score input precedence is explicit `.score`, then `src`, then the input player’s resolved data. Score lanes also work with standalone input: they update local inspection and emit seek requests without creating playback resources. When bound, navigation goes to the existing player with explicit nominal/transport time conversion. The chord component in `mode="live"` reads sounding note activity and does not seek score time. In its default `mode="score"` it follows the score's position, as the other three tools do.
 
 ### Shared input connection
 
@@ -140,7 +140,7 @@ use.
 
 | Element | Representations | Register |
 | --- | --- | --- |
-| [`<score-view>`](/score/element/view/score-view/) | Read-only `piano-roll`, `staff` and `waterfall` over a whole Score. | `defineScoreViewElement(tag?)` |
+| [`<score-view>`](/score/element/view/score-view/) | Read-only `piano-roll`, `staff`, `waterfall` and `tab` over a whole Score. | `defineScoreViewElement(tag?)` |
 | [`<score-grid>`](/score/element/view/score-grid/) | DAW-style piano-roll grid; edits a borrowed editor with a switchable toolbar. | `defineScoreGridViewElement(tag?)` |
 | [`<score-pitch>`](/score/element/view/score-pitch/) | `keyboard`, `staff` and `fretboard` for currently held MIDI pitches. | `definePitchViewElement(tag?)` |
 | [`<score-sheet>`](/score/element/view/score-sheet/) | Engraved sheet music in pages or a continuous column, editable like a notation program. | `defineSheetViewElement(tag?)` |

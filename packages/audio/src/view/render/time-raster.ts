@@ -98,6 +98,8 @@ export function mountTimeRaster(
   // of its independently composited coordinate system: otherwise following
   // moves their pixels before the main-thread cursor/stripe update is ready.
   const scroller = document.createElement('div');
+  // Time runs from left to right on every page, and a scroll is counted from the left.
+  scroller.style.direction = 'ltr';
   scroller.style.width = '100%';
   scroller.style.height = '100%';
   scroller.style.overflowX = scrollable && playheadMode === 'position' ? 'auto' : 'hidden';

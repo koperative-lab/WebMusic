@@ -235,8 +235,10 @@ A glyph is a `ControlGlyph`: `bang`, `cross`, `play`, `pause`, `stop`,
 `note-quarter`, `note-eighth`, `note-16th`, `note-32nd` and `note-64th`, whose
 black heads are filled.
 
-**Accessibility.** Buttons, toggles and matrix cells are native buttons with
-`aria-pressed` — a toggle with `labels` is named for what a press does instead; the number box is a `spinbutton`; sliders, dials and
+**Accessibility.** Buttons, toggles and matrix cells are native buttons. Toggles and matrix
+cells have `aria-pressed` — a toggle with `labels` is named for what a press does instead —
+and a button has it only when its state gives `active` or its binding has `release()`, so
+that a screen reader does not call a plain command a toggle; the number box is a `spinbutton`; sliders, dials and
 multislider bars are `slider`s that speak their value; tabs are a `radiogroup`;
 the menu card is a modal `dialog` with a `listbox`, returning focus to its
 trigger. The list is a `listbox` of `option` rows with `aria-selected`.

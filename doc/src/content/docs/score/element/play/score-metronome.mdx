@@ -11,7 +11,8 @@ import ScoreMetronomeDemo from '../../../../../components/ScoreMetronomeDemo.ast
 
 `<score-metronome>` clicks on every beat, higher on the first of each bar, and
 shows the beat that has just sounded. Type a tempo into its field, or press its
-tap button in time: two taps or more set the tempo to their average.
+tap button in time: two taps or more set the tempo, from the median of the
+times between them, so one early or late tap does not move it.
 
 Alone on a page it keeps its own tempo. Inside a module scope that lends the
 Session's musical time — a graph or an app — it follows that Session: it clicks

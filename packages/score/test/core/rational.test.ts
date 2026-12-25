@@ -1,7 +1,17 @@
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 import {Rational} from '../../src/core';
 
 describe('Rational', () => {
+  it('takes a Rational of another copy of the package as one of its own', async () => {
+    vi.resetModules();
+    const other = await import('../../src/core');
+    expect(other.Rational).not.toBe(Rational);
+    const own = Rational.from(new other.Rational(5, 3));
+    expect(own).toBeInstanceOf(Rational);
+    expect(own.eq(new Rational(5, 3))).toBe(true);
+    expect(Rational.from([5, 3]).eq(own)).toBe(true);
+  });
+
   it('reduces to lowest terms with positive denominator', () => {
     const r = new Rational(-6, -8);
     expect(r.num).toBe(3);

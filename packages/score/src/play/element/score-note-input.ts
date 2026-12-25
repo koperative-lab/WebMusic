@@ -63,6 +63,8 @@ const NOTE_INPUT_THEME = [
   ['active', 'active', 'var(--wm-accent,light-dark(#444,#bbb))'],
   ['border', 'border', 'var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))'],
   ['label', 'label', 'var(--wm-foreground-muted,light-dark(#777,#aaa))'],
+  // The letters on the black keys, whose face is the inverse one.
+  ['label-alt', 'label-alt', 'var(--wm-note-label,var(--wm-foreground-on-inverse,light-dark(#fff,#111)))'],
   ['label-active', 'label-active', 'var(--wm-accent-foreground,light-dark(#fff,#111))'],
   ['height', 'height', '120px'],
   ['cell-height', 'cell-height', '42px'],

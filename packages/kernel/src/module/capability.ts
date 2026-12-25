@@ -5,10 +5,21 @@ export interface CapabilityKey<T> {
   readonly type?: T;
 }
 
-/** A new key a context lends a capability under; two keys with the same name are still distinct. Throws a `TypeError` for an empty name. */
-export function createCapabilityKey<T>(name: string): CapabilityKey<T> {
+/** Options of `createCapabilityKey`. */
+export interface CapabilityKeyOptions {
+  /**
+   * The same key wherever the name is the same, in every copy of the packages
+   * a page has loaded: its script-tag bundles each carry their own, and what
+   * one of them lends the others borrow. The name then needs a prefix of its
+   * owner. Default `false`.
+   */
+  readonly shared?: boolean;
+}
+
+/** A new key a context lends a capability under; two keys with the same name are still distinct, unless both are `shared`. Throws a `TypeError` for an empty name. */
+export function createCapabilityKey<T>(name: string, options: CapabilityKeyOptions = {}): CapabilityKey<T> {
   if (!name.trim()) throw new TypeError('Capability name must not be empty');
-  return Object.freeze({name, identity: Symbol(name)});
+  return Object.freeze({name, identity: options.shared ? Symbol.for(`webmusic.capability:${name}`) : Symbol(name)});
 }
 
 /** Immutable directory of borrowed capabilities; contained resources are never frozen or disposed. */

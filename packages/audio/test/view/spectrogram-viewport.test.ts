@@ -74,6 +74,12 @@ afterEach(() => {
 });
 
 describe('renderSpectrogramVisualizer viewport', () => {
+  it('scrolls from left to right on every page: the scroll is counted from the left', () => {
+    const {rendered, scroller} = renderHarness({durationSeconds: 10, pixelsPerSecond: 100});
+    expect(scroller.style.direction).toBe('ltr');
+    rendered.dispose();
+  });
+
   it('keeps playback layers in one fractional coordinate system despite native scroll rounding', () => {
     const {rendered, wrapper, scroller, canvas} = renderHarness({
       durationSeconds: 10, pixelsPerSecond: 100, playheadMode: 'center',

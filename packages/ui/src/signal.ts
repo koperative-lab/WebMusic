@@ -69,7 +69,7 @@ const canvasTokens = (kind: string, ink: string, extra = ''): string => `
   color: var(--wm-${kind}-ink, ${ink});
   caret-color: var(--wm-${kind}-grid, ${LINE});
   stroke-width: var(--wm-${kind}-width, 1.5px);
-  column-rule-color: var(--wm-${kind}-fill, color-mix(in srgb, var(--wm-${kind}-ink, ${ink}) 8%, transparent));${extra}
+  column-rule-color: var(--wm-${kind}-fill, color-mix(in srgb, var(--wm-${kind}-ink, ${ink}) 8%, transparent)); direction: ltr;${extra}
   transition: color 1ms, caret-color 1ms, stroke-width 1ms, column-rule-color 1ms, text-decoration-color 1ms,
     border-left-color 1ms, border-right-color 1ms, border-top-color 1ms; }
 :where(.wui-${kind}[data-fill="true"] .wui-${kind}__plot) { height: 100%; }`;
@@ -121,7 +121,7 @@ ${canvasTokens('history', INK, `
   border-left-color: var(--wm-history-mark, ${INK});
   border-top-color: var(--wm-history-peak, ${MUTED});`)}
 :where(.wui-steps, .wui-steps *) { box-sizing: border-box; }
-:where(.wui-steps) { display: flex; gap: 2px; width: 100%; height: var(--wm-steps-height, var(--wm-control-size, 2rem)); min-width: 0; }
+:where(.wui-steps) { display: flex; direction: ltr; gap: 2px; width: 100%; height: var(--wm-steps-height, var(--wm-control-size, 2rem)); min-width: 0; }
 :where(.wui-steps[data-fill="true"]) { height: 100%; }
 :where(.wui-steps[data-surface="default"]) { padding: 3px; border: var(--wm-line-width, 1px) solid var(--wm-steps-border, ${LINE}); background: var(--wm-steps-background, ${SURFACE}); }
 /* A step is a faint block with a line over it, in ink for an accent; the step now is ink (DEC-180). */

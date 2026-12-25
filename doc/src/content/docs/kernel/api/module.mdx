@@ -14,7 +14,7 @@ One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lis
 
 | Export | Public surface and lifetime |
 | --- | --- |
-| `createCapabilityKey<T>(name)` | Create a typed identity token; equal diagnostic names do not alias. |
+| `createCapabilityKey<T>(name, options?)` | Create a typed identity token; equal diagnostic names do not alias. With `{shared: true}` the name is the identity, in every copy of the package on the page, so prefix it with its owner; every key the packages lend is shared. |
 | `ModuleCapabilities` | Immutable `with(key, value)` directory with `get`/`has`; values are borrowed. |
 | `ModuleHandle`, `createModuleHandle()` | Borrow `id`, optional `params`, `inserts`, capabilities, the audio-output shortcut `getPort`, `ports()` enumeration of every family, explicit `prepare` and `subscribe`; no disposal authority. |
 | `getModulePort(module, name, family, direction?)` | Resolve a port by name and family from `ports()`, falling back to `getPort` for audio outputs. |
@@ -1250,7 +1250,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `CONTROL_VALUE` | constant | The parameter name by which a mapping targets the value a control module holds itself (DEC-100), as a preset names it: a toggle's state, the number of a number box, a slider or a dial, the choice of a menu or of tabs. |
 | `ControlModule` | class | A module that shows a control: it lends its state and takes user actions. |
 | `controlValueParameter` | function | The value a control module holds, as something a mapping writes: its range from the control's own state and a write as an untimed message into the module, which then sends the value on as it does for a user. |
-| `createCapabilityKey` | function | A new key a context lends a capability under; two keys with the same name are still distinct. |
+| `createCapabilityKey` | function | A new key a context lends a capability under; two keys with the same name are still distinct, unless both are `shared`. |
 | `createModuleHandle` | function | A frozen handle that delegates to `module`, after checking its ID: what a registry stores, so a caller cannot replace a member of the module it registered. |
 | `createMusicalTimeSource` | function | A musical-time source over a Session; `notify()` reports a tempo change, and `setTempo` makes one when given. |
 | `createOfflineModuleEnvironment` | function | Create the offline audio environment that render and export paths realize module graphs in. |
@@ -1306,6 +1306,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `BoundaryModuleOptions` | type | Options of `InletModule` and `OutletModule`: what crosses the boundary there, and which of the enclosing component's channels. |
 | `BoundaryOutlet` | type | One outlet channel, seen from inside the component. |
 | `CapabilityKey` | type | Identity is the symbol token, not its diagnostic name. |
+| `CapabilityKeyOptions` | type | Options of `createCapabilityKey`: `shared` makes the name the identity in every copy of the package on the page. |
 | `CaptureSinkOptions` | type | Options of `CaptureSink`: its ID, the recording's media type, and a recorder for an environment without `MediaRecorder`. |
 | `ChannelOptions` | type | Options of `ChannelPack` and `ChannelUnpack`: how many channels, 1 to 32. |
 | `ComponentBoundary` | type | What a component lends its child context. |

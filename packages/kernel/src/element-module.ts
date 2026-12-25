@@ -9,7 +9,26 @@ import {sourceOrigin} from './module/source-relay';
 const requestEvent = 'webmusic-context-request';
 const contextEvent = 'webmusic:contextchange';
 const moduleEvent = 'webmusic:modulechange';
-const providers = new WeakMap<Element, () => ModuleContext | undefined>();
+
+/**
+ * A table every copy of this package in the page shares. Script-tag bundles
+ * each carry their own copy, and an Element of one has to know the provider
+ * another has set up round it. It is kept on the global object, under a name
+ * of the global symbol registry, from the first entry on: importing the
+ * package leaves the global object alone.
+ */
+function pageTable<K extends object, V>(name: string): {get(key: K): V | undefined; set(key: K, value: V): void; has(key: K): boolean; delete(key: K): void} {
+  const at = Symbol.for(name);
+  const holder = globalThis as unknown as Record<symbol, WeakMap<K, V> | undefined>;
+  return {
+    get: key => holder[at]?.get(key),
+    set: (key, value) => { (holder[at] ??= new WeakMap()).set(key, value); },
+    has: key => holder[at]?.has(key) ?? false,
+    delete: key => { holder[at]?.delete(key); },
+  };
+}
+
+const providers = /* @__PURE__ */ pageTable<Element, () => ModuleContext | undefined>('webmusic.module-context.providers');
 
 /** Whether an element has its module context: `ready`, `pending` while a provider may still answer, or `missing`. */
 export type ModuleContextState = 'ready' | 'pending' | 'missing';
@@ -120,7 +139,7 @@ export function notifyModuleChange(host: Element): void {
 }
 
 /** Which Element exposes each module it announced (DEC-094): a companion given a module finds the Element that owns it. */
-const owners = new WeakMap<ModuleHandle, Element>();
+const owners = /* @__PURE__ */ pageTable<ModuleHandle, Element>('webmusic.module-context.owners');
 function rememberOwner(host: Element): void {
   const module = (host as {module?: unknown}).module;
   if (module && typeof module === 'object') owners.set(module as ModuleHandle, host);

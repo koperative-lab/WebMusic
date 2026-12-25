@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {focusOutline, ruleBodies} from '../../../test/style-contract';
+import {contrastIn} from '../../../test/contrast';
+import {focusOutline, resolvedStyle, ruleBodies} from '../../../test/style-contract';
 import {
   fretPositionsFor,
   mountFretboard,
@@ -356,6 +357,20 @@ describe('mountKeyboard played (DEC-114)', () => {
     notify();
     expect(handle.key(62)!.dataset.held).toBeUndefined();
     expect(handle.key(62)!.getAttribute('aria-pressed')).toBe('false');
+    handle.destroy();
+  });
+
+  it.each([true, false])('prints a name that can be read on a white and on a black key, light and dark (stylesheet: %s)', (stylesheet) => {
+    const target = host();
+    const handle = mountKeyboard(target, {snapshot: () => ({low: 60, high: 61, marks: [], labels: 'none', keyLabels: new Map([[60, 'A'], [61, 'W']])})}, {stylesheet});
+    const name = (midi: number) => handle.key(midi)!.querySelector('[part~="keyboard-label"]')!;
+    for (const midi of [60, 61]) for (const scheme of ['light', 'dark'] as const) {
+      expect(contrastIn(scheme, resolvedStyle(name(midi), 'color')!, resolvedStyle(handle.key(midi)!, 'background-color')!), `key ${midi}, ${scheme}`).toBeGreaterThan(4.5);
+    }
+    target.style.setProperty('--wm-note-label', 'red');
+    expect([60, 61].map((midi) => resolvedStyle(name(midi), 'color'))).toEqual(['red', 'red']);
+    target.style.setProperty('--wm-note-label-alt', 'blue');
+    expect(resolvedStyle(name(61), 'color')).toBe('blue');
     handle.destroy();
   });
 

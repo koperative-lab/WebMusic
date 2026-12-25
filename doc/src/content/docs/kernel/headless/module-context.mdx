@@ -37,7 +37,9 @@ unconnected audio output goes (`destination`) and which modules may join
 does not override — a nested component's inside, or one voice of a poly —
 and `capabilities` lends values by key: `MUSICAL_TIME`, `COMPONENT_BOUNDARY`,
 `POLY_VOICE`, `PUBLISHED_PARAMETERS`, or a key of your own from
-`createCapabilityKey`. The context's `transport` is the port a transport
+`createCapabilityKey`. A key made with `{shared: true}` is the same one in
+every copy of the package on the page, such as the script-tag bundles carry;
+the keys named here are. The context's `transport` is the port a transport
 control borrows; observing it grants no authority beyond its own commands.
 
 ## Ownership

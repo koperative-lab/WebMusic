@@ -35,4 +35,4 @@ export interface ModulationRoutes {
 }
 
 /** The capability key under which a context lends its modules the making of modulations. */
-export const MODULATION_ROUTES: CapabilityKey<ModulationRoutes> = createCapabilityKey<ModulationRoutes>('webmusic.modulation-routes');
+export const MODULATION_ROUTES: CapabilityKey<ModulationRoutes> = /* @__PURE__ */ createCapabilityKey<ModulationRoutes>('webmusic.modulation-routes', {shared: true});

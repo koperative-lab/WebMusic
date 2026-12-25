@@ -185,7 +185,8 @@ const STYLE = `
   display: flex; align-items: center; flex: 0 1 auto; min-width: 0; padding: 0 .5rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   color: var(--ac-muted); font: .6875rem/1 var(--ac-mono); text-transform: uppercase; letter-spacing: .06em;
 }
-:where([data-audio-clip] [part~="viewport"]) { position: relative; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; outline: none; }
+/* Time runs from left to right on every page, and a scroll is counted from the left. */
+:where([data-audio-clip] [part~="viewport"]) { position: relative; direction: ltr; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; outline: none; }
 :where([data-audio-clip] [part~="canvas"]) { position: relative; }
 :where([data-audio-clip] [part~="stage"]) { position: sticky; left: 0; top: 0; overflow: hidden; }
 :where([data-audio-clip] [part~="stage"] canvas, [data-audio-clip] [part~="stage"] > svg) { position: absolute; left: 0; top: 0; display: block; }

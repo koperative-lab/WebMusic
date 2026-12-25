@@ -141,7 +141,7 @@ export interface ComponentBoundary {
 }
 
 /** The capability a nested component lends its child context: the inlets and outlets its inlet and outlet modules reach (DEC-077). */
-export const COMPONENT_BOUNDARY: CapabilityKey<ComponentBoundary> = createCapabilityKey<ComponentBoundary>('webmusic.component-boundary');
+export const COMPONENT_BOUNDARY: CapabilityKey<ComponentBoundary> = /* @__PURE__ */ createCapabilityKey<ComponentBoundary>('webmusic.component-boundary', {shared: true});
 
 /** What a PolyComponent lends each voice's context (DEC-077): its index and the notes allocated to it. */
 export interface PolyVoice {
@@ -150,7 +150,7 @@ export interface PolyVoice {
   readonly notes: NoteOutputPort;
 }
 /** The capability a `PolyComponent` lends each voice's context: its index, the voice count and the notes allocated to it. */
-export const POLY_VOICE: CapabilityKey<PolyVoice> = createCapabilityKey<PolyVoice>('webmusic.poly-voice');
+export const POLY_VOICE: CapabilityKey<PolyVoice> = /* @__PURE__ */ createCapabilityKey<PolyVoice>('webmusic.poly-voice', {shared: true});
 
 function channels(value: unknown, side: 'inlets' | 'outlets'): BoundaryChannel[] {
   if (value === undefined) return [];

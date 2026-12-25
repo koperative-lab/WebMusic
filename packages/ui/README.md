@@ -438,7 +438,8 @@ over a pressed fill takes `--wm-accent-foreground`, never a background, so a
 transparent surface erases no label. Musical role palettes retain separate public
 colour tokens. The envelope and the EQ draw `--wm-foreground` ink on
 `--wm-surface`, as every plot does, and `--wm-envelope-*` and `--wm-eq-*` recolor
-one of them; `--wm-surface-inverse` is the black keys of a keyboard alone. Use
+one of them; `--wm-surface-inverse` is the black keys of a keyboard alone, and
+`--wm-foreground-on-inverse` what is written on them. Use
 `--wm-font-family` for UI text and `--wm-font-mono` for fixed-width readouts;
 component-specific overrides and legacy `--wm-font` fallbacks remain
 entry-specific.
@@ -458,10 +459,12 @@ it, or replacement CSS, to have a box. Inline styles cannot replace pseudo state
 pseudo elements, focus rules or container queries. Private `--wui-*` data and
 resolution properties are not a second public theme system.
 
-**Forced colors and focus.** The stylesheets of the envelope, the EQ, the
-timeline and the signal objects, whose marks are drawn, carry a
-`@media (forced-colors: active)` block using system color keywords or
-`forced-color-adjust`. Focus is a 2px outline applied with `:focus-visible`, or
+**Forced colors and focus.** The stylesheets whose marks are drawn, or whose
+ground says what is on, carry a `@media (forced-colors: active)` block: those of the
+controls, the envelope, the EQ, the timeline, the signal objects, the keyboard and the
+display frame. It uses system colour keywords, since the system replaces any other
+ground: `Highlight` for what is chosen or how far a value runs, `CanvasText` for a
+mark. Focus is a 2px outline applied with `:focus-visible`, or
 `:focus-within` where a visually-hidden native input backs a custom surface. It
 is one line in every stylesheet: `--wm-focus` is its colour, and
 `--wm-focus-ring` replaces it whole. It lies on the control, so an inverted cell

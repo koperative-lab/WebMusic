@@ -7,6 +7,7 @@ import {createControlGlyph} from '@webmusic/ui/controls';
 import {SynthPanelElement} from '../../src/play/element/score-synth-panel';
 import {mountScoreRackDesk} from '../../src/play/element/internal/rack-desk';
 import {Effect} from '../../src/play/headless/effects';
+import {contrastIn} from '../../../../test/contrast';
 import {resolvedStyle} from '../../../../test/style-contract';
 
 let tagCounter = 0;
@@ -46,6 +47,18 @@ describe('<score-note-input> composed from UI Kit objects (DEC-122)', () => {
     // Pads given after the surface is drawn repaint it at once.
     element.pads = [{midi: 35, label: 'KIK 1'}, {midi: 36, label: 'KIK 3'}];
     expect(named()).toEqual([['Pad z1, KIK 1', 'KIK 1\nz1', false], ['Pad z2, KIK 3', 'KIK 3\nz2', false], ['Pad z3', 'z3', true]]);
+  });
+
+  it('prints the letter of a white and of a black key so that it can be read, light and dark', () => {
+    const element = document.createElement(tag);
+    document.body.append(element);
+    const root = element.shadowRoot!;
+    // What the shadow root declares on its host, where a test's reading of styles finds it.
+    element.style.cssText = [...root.querySelectorAll('style')].flatMap((style) => [...style.textContent!.matchAll(/:host\{([^}]*)\}/g)]).map(([, body]) => body).join(';');
+    for (const midi of [60, 61]) for (const scheme of ['light', 'dark'] as const) {
+      const face = root.querySelector(`[part~="keyboard-key"][data-midi="${midi}"]`)!;
+      expect(contrastIn(scheme, resolvedStyle(part(face, 'keyboard-label')!, 'color')!, resolvedStyle(face, 'background-color')!), `key ${midi}, ${scheme}`).toBeGreaterThan(4.4);
+    }
   });
 
   it('builds each layout from the kit\'s keyboard and buttons, with the typing toggle only when asked', () => {

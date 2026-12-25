@@ -102,8 +102,10 @@ export function ruleBodies(css: string, selector: string): string[] {
  * `property`: the last matching rule, which is the cascade's answer when
  * every rule has zero specificity. jsdom ranks its own default stylesheet by
  * specificity against them, so its computed `display` is not that answer.
+ * With `forcedColors` the rules for the system's forced colours count too.
  */
-export function authored(element: Element, property: string): string {
+export function authored(element: Element, property: string, {forcedColors = false} = {}): string {
+  const elsewhere = forcedColors ? /prefers-reduced-motion|@container/ : /prefers-reduced-motion|forced-colors|@container/;
   const inline = (element as HTMLElement).style?.getPropertyValue(property);
   if (inline) return inline;
   let value = '';
@@ -112,7 +114,7 @@ export function authored(element: Element, property: string): string {
     for (const rule of rules) {
       const nested = (rule as CSSMediaRule).cssRules;
       const selector = (rule as CSSStyleRule).selectorText;
-      if (selector === undefined) { if (nested && !/prefers-reduced-motion|@container/.test(rule.cssText.slice(0, 80))) visit(nested); continue; }
+      if (selector === undefined) { if (nested && !elsewhere.test(rule.cssText.slice(0, 80))) visit(nested); continue; }
       let matches = false;
       try { matches = element.matches(selector); } catch { /* a selector jsdom cannot read matches nothing */ }
       const declared = (rule as CSSStyleRule).style.getPropertyValue(property);

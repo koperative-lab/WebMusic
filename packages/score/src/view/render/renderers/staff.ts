@@ -11,7 +11,7 @@ import {secondsToQuarters} from '../../core/note-sequence';
 import {projectStaffNotation, type StaffNotationEvent} from '../../core/staff-notation';
 import {groupStaffBeams} from '../../core/staff-beaming';
 import type {ScoreNoteSequence, ScoreSequenceNote, StaffRenderOptions} from '../../core/types';
-import {BaseVisualizer, makeClipped, makeScrollable, ScrollType, setExplicitSize, SCROLL_BOX_ATTRIBUTE} from './base';
+import {BaseVisualizer, makeClipped, makeScrollable, readLeftToRight, ScrollType, setExplicitSize, SCROLL_BOX_ATTRIBUTE} from './base';
 import {getStaffOverlap, type StaffInkBounds} from './staff-spacing';
 import {drawStaffDirections} from './staff-directions';
 import {drawStaffBarline} from './staff-barlines';
@@ -267,6 +267,7 @@ export class StaffSVGVisualizer extends BaseVisualizer {
     this.container.replaceChildren();
     this.container.style.position = 'relative';
     this.container.style.minWidth = '0';
+    readLeftToRight(this.container);
     this.container.style.setProperty('--webscore-staff-note', this.config.noteColor ?? `rgb(${this.config.noteRGB})`);
     this.container.style.setProperty('--webscore-staff-active', this.config.activeNoteColor ?? `rgb(${this.config.activeNoteRGB})`);
     makeClipped(this.container);
@@ -326,7 +327,7 @@ export class StaffSVGVisualizer extends BaseVisualizer {
     this.inputCursor = document.createElement('div');
     this.inputCursor.dataset.staffInputCursor = ''; this.inputCursor.setAttribute('part', 'score-staff-input-cursor');
     this.inputCursor.setAttribute('aria-hidden', 'true');
-    this.inputCursor.style.cssText = 'position:absolute;width:3px;pointer-events:none;background:var(--webscore-staff-cursor, var(--wm-accent,#4869d8));';
+    this.inputCursor.style.cssText = 'position:absolute;width:3px;pointer-events:none;forced-color-adjust:none;background:var(--webscore-staff-cursor, var(--wm-accent,#4869d8));';
     this.inputCursor.hidden = true;
     this.container.append(this.inputCursor);
     this.setSelectedNotes([...this.selectedIds].map(NoteId));

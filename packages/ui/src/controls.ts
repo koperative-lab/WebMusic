@@ -151,7 +151,7 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control--menu > .wui-control__cell > span:not(.wui-control__value)) { display: inline-flex; color: ${MUTED}; transition: color ${EASE}; }
 :where(.wui-control--menu > .wui-control__cell:hover > span:not(.wui-control__value), .wui-control--menu > .wui-control__cell[aria-expanded="true"] > span:not(.wui-control__value)) { color: inherit; }
 :where(.wui-control--tabs) { flex-wrap: nowrap; }
-:where(.wui-control--tabs .wui-control__cell + .wui-control__cell) { border-left-width: 0; }
+:where(.wui-control--tabs .wui-control__cell + .wui-control__cell) { border-inline-start-width: 0; }
 /* A drag on it sets how far a modulation carries the value (DEC-104): the reach is drawn heavier, and the pointer says a drag. */
 :where(.wui-control[data-modulation-edit="true"]) { cursor: ns-resize; }
 :where(.wui-control[data-modulation-edit="true"] .wui-knob) { cursor: ns-resize; }
@@ -160,6 +160,8 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control--dial[data-fill="true"] .wui-knob) { flex: 1 1 0; width: 100%; height: auto; min-height: 0; }
 :where(.wui-control--multislider) {
   gap: 2px; width: 100%; min-width: 6rem; height: calc(${SIZE} * 3); padding: 3px; border: ${HAIR} solid ${LINE}; background: ${FACE}; touch-action: none; cursor: crosshair;
+  /* The first value is at the left on every page: a pointer is read from there. */
+  direction: ltr;
 }
 /* Each value is drawn as the drawn controls draw one (DEC-179): a shade up to it, and an ink line at it. */
 :where(.wui-control__bar) { position: relative; flex: 1 1 0; min-width: 0; background: none; }
@@ -400,6 +402,27 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 @keyframes wui-list-loading { 0%, 60%, 100% { opacity: .22; } 30% { opacity: .9; } }
 :where([data-motion="none"], [data-motion="stepped"]) :where(.wui-control__mark > span) { animation: none; opacity: .65; }
 @media (prefers-reduced-motion: reduce) { :where(.wui-control__mark > span) { animation: none; opacity: .65; } }
+/* Forced colours take away every ground an author gives, and the ground is what says a cell is on or how far a bar runs.
+   What is chosen takes the system's selection pair, and what is drawn with a ground the colour of the text. */
+@media (forced-colors: active) {
+  :where(.wui-control__cell[aria-pressed="true"], .wui-control__cell[aria-checked="true"], .wui-control__cell[aria-selected="true"], .wui-control__cell[data-flash="true"], .wui-control__target[aria-pressed="true"]) {
+    forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight;
+  }
+  :where(.wui-control--matrix .wui-control__cell[aria-pressed="true"]) { background: Canvas; color: CanvasText; border-color: CanvasText; }
+  :where(.wui-control--matrix .wui-control__cell[aria-pressed="true"])::after { background: Highlight; }
+  :where(.wui-control--preset .wui-control__cell[data-stored="true"]:not([aria-pressed="true"]))::after { background: CanvasText; }
+  :where(.wui-control--number)::before { forced-color-adjust: none; border-left-color: CanvasText; }
+  :where(.wui-control__plot-line, .wui-control__plot-cursor, .wui-control__link) { stroke: CanvasText; }
+  :where(.wui-control__plot-fill) { fill: CanvasText; }
+  :where(.wui-control__dot:hover, .wui-control__dot:focus-visible, .wui-control__dot[data-active="true"], .wui-control__dot[data-dot="puck"], .wui-control__head) { background: CanvasText; }
+  :where(.wui-control__node)::after { background: CanvasText; }
+  :where(.wui-control__tag) { forced-color-adjust: none; background: CanvasText; color: Canvas; }
+  :where(.wui-control__span)::before { background: GrayText; }
+  :where(.wui-control__span-fill) { background: Highlight; }
+  :where(.wui-control__span-end, .wui-control__depth-fill) { background: CanvasText; }
+  :where(.wui-control__depth[data-zero="true"])::after { background: GrayText; }
+  :where(.wui-control__cell:not([aria-selected="true"]) .wui-control__mark > span) { background: CanvasText; }
+}
 `);
 
 const ICONS = {

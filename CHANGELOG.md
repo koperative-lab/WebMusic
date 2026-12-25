@@ -32,9 +32,11 @@ say what a host upgrading from `0.4.0` has to know.
   Headless classes of Kernel. The UI Kit is shown as objects in four families,
   with a row for every value and type it exports.
 - A bundle that registers one Element carries only what that Element needs:
-  minified, about 340 KB for `<score-note-input>`, which was 595, and 540 for
+  minified, about 145 KB for `<score-note-input>`, which was 595, and 410 for
   `<score-grid>`, which was 1,020. Others are larger than they were, as that of
-  `<audio-player>`, which was 325 KB and is about 610.
+  `<audio-player>`, which was 325 KB and is about 470.
+- With forced colours, controls, faders, plots, playheads, keys and displays take
+  the system's colours, so what is chosen and how far a value runs can be seen.
 - The outline of the focus is one line in every object and every view.
   `--wm-focus` is its colour, and `--wm-focus-ring` replaces it whole.
 - The Agent Toolkit compares the source with the published `0.4.0`. A copy of
@@ -51,6 +53,11 @@ say what a host upgrading from `0.4.0` has to know.
   five times.
 - A drag belongs to the finger or the mouse button that began it, and is given up
   when its control is disabled or leaves the page.
+- Elements of several script-tag bundles on one page work together: a view, an
+  analysis or an effect of one finds the player of another.
+- On a page written from right to left, scores, recordings, keyboards and plots
+  still run from left to right, open at their start and are pressed where they are
+  drawn. The toolbars and the text around them follow the page.
 
 ### Kernel
 
@@ -150,6 +157,8 @@ say what a host upgrading from `0.4.0` has to know.
 - In `/transport`, `formatTime`, `appendTap`, `TAP_RESET_GAP` and `TAP_WINDOW`.
 - The channels of a component may be named, described, ordered and given the
   words they take: `BoundaryChannel`, `boundaryChannel` and `channelOrder`.
+- `createCapabilityKey(name, {shared: true})`, a key that is the same in every copy
+  of a package on the page.
 - `onIgnored`, told of a message an input has no use for; `onStep`, called
   between the steps of an offline render; `nextTask` in `/tick`, which keeps
   long work at its pace on a hidden page.
@@ -193,6 +202,8 @@ say what a host upgrading from `0.4.0` has to know.
 - `PresetModule` stores and recalls a matrix as well, and the new ranges and curves.
 - An option that a module leaves out of `exportOptions()` is gone from the saved
   project.
+- The built files have ES2022 class syntax, so a bundler leaves out the classes a
+  page does not use. The functions of the browser they call are those of ES2020.
 - `readLevel()` of an `AnalyserMeter` reads float samples: a quiet signal has its
   own level, and `rms` may pass 1.
 - `ScriptWorkerLike.postMessage` is given a transfer list.
@@ -487,10 +498,9 @@ say what a host upgrading from `0.4.0` has to know.
 - `usePlayer`, `useCursor`, `PlayerControls` and `AnalysisSummary`; use
   `useScorePlayer`, `useScoreCursor`, `ScorePlayerControls` and
   `ScoreAnalysisSummary`.
-- `--wm-note-key-min-width`, `--wm-note-key-alt-border`, `--wm-note-label-alt`,
-  `--wm-note-overlay`, `--wm-note-accent` and `--wm-note-accent-foreground`, and
-  the tokens of the box, the chips, the track, the thumb and the buttons of an
-  LFO.
+- `--wm-note-key-min-width`, `--wm-note-key-alt-border`, `--wm-note-overlay`,
+  `--wm-note-accent` and `--wm-note-accent-foreground`, and the tokens of the box,
+  the chips, the track, the thumb and the buttons of an LFO.
 
 **Fixed:**
 
@@ -525,6 +535,9 @@ say what a host upgrading from `0.4.0` has to know.
   `Sound.soundfont2`, a Tone.js instrument and a backend without `noteOffById`.
   They sounded on.
 - `MidiClockSource` tells no tempo for the pause between two runs of pulses.
+- `parseMIDI` and `loadScore` refuse what is no MIDI file, or a damaged one, with an
+  `Error` that says so. They threw a string.
+- Names in MIDI files are read and written as UTF-8.
 - An SFZ file and an ABC score are read in a time that grows with their length.
 
 ### Audio

@@ -96,7 +96,7 @@ trace whose cursor is set, it stands as far in and takes the colour of the curve
 
 A background is never a text colour, so a transparent surface erases no label. The musical
 palettes (`--wm-degree-*`, `--wm-progression-tone-*`), the black keys of a keyboard
-(`--wm-surface-inverse`) and the veil behind an adjustment card (`--wm-scrim`) have tokens of
+(`--wm-surface-inverse`, with `--wm-foreground-on-inverse` for what is written on them) and the veil behind an adjustment card (`--wm-scrim`) have tokens of
 their own, so independent visual roles remain legible. The envelope and the EQ draw
 `--wm-foreground` ink on `--wm-surface`, as every plot does; their own `--wm-envelope-*` and
 `--wm-eq-*` tokens let a theme invert one of them. Use `--wm-font-family` for UI text and
@@ -110,6 +110,14 @@ presenter gets the dark side with no token set. A colour that carries meaning
 on either ground, such as a playhead's red, is one value. The shared roles
 are also data: [`THEME_TOKENS`](/uikit/api/#shared-exports) lists each with
 its kind and fallback, for a theme editor or an inspector.
+
+In the system's forced colours (Windows contrast themes) no token has a say: what is chosen and how
+far a value runs take `Highlight`, marks and handles `CanvasText`, and a display's canvas is drawn
+in the same colours. A skin of your own needs a `@media (forced-colors: active)` rule for each ground
+that carries a meaning.
+
+On a page with `dir="rtl"`, toolbars, tabs and lists follow the page. What runs in time or in pitch, such as
+a keyboard, a staff, a multislider, a plot or a timeline, stays from left to right.
 
 ## Control geometry
 

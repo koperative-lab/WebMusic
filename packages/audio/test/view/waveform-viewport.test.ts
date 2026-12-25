@@ -68,6 +68,12 @@ afterEach(() => {
 });
 
 describe('renderWaveformVisualizer viewport', () => {
+  it('scrolls from left to right on every page: the scroll is counted from the left', () => {
+    const {rendered, scroller} = renderHarness({durationSeconds: 10, pixelsPerSecond: 100});
+    expect(scroller.style.direction).toBe('ltr');
+    rendered.dispose();
+  });
+
   it('keeps both clip boundaries centered with blank padding and clamped hit testing', () => {
     const {rendered, outer, scroller, spacer, canvas} = renderHarness({
       durationSeconds: 10, pixelsPerSecond: 100, playheadMode: 'center',

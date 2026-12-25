@@ -103,7 +103,30 @@ function retainLastEntryAtEachTick<T extends {ticks: number}>(entries: ReadonlyA
  */
 function cleanMetaText(value: string | undefined): string {
   // eslint-disable-next-line no-control-regex
-  return (value ?? '').replace(/[\u0000-\u001F\u007F-\u009F]/g, '').trim();
+  return decodeMetaText(value ?? '').replace(/[\u0000-\u001F\u007F-\u009F]/g, '').trim();
+}
+
+/** The file says no encoding, and the parser gives a character for each byte: UTF-8 where the bytes are that, Latin-1 where they are not. */
+function decodeMetaText(value: string): string {
+  try {
+    return new TextDecoder('utf-8', {fatal: true}).decode(Uint8Array.from(value, (character) => character.charCodeAt(0)));
+  } catch { return value; }
+}
+
+/** The writer puts a byte for each character, so a name is handed to it as its UTF-8 bytes. */
+function encodeMetaText(value: string): string {
+  return Array.from(new TextEncoder().encode(value), (byte) => String.fromCharCode(byte)).join('');
+}
+
+/** Read the bytes with the parser below, which throws bare strings and stumbles over a file without tracks. */
+function readMidi(buffer: ArrayBuffer): InstanceType<typeof Midi> {
+  const bytes = new Uint8Array(buffer);
+  const header = bytes.length >= 14 && ascii(bytes, 0) === 'MThd';
+  if (header && ((bytes[10] === 0 && bytes[11] === 0) || bytes.length <= 8 + readU32(bytes, 4))) throw new Error('The MIDI file has no tracks');
+  try { return new Midi(buffer); } catch (cause) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
+    throw Object.assign(new Error(`These bytes are not a valid MIDI file: ${reason}`), {cause});
+  }
 }
 
 /** Exact ceiling used for synthetic MIDI measure labels without float drift. */
@@ -174,7 +197,7 @@ export function parseMIDIDetailed(buffer: ArrayBuffer, options: MIDIParseOptions
       throw new Error('MIDI format 2 independent sequences are not supported; load a format 0 or 1 file');
     }
   }
-  const midi = new Midi(buffer);
+  const midi = readMidi(buffer);
   const ppq = midi.header.ppq || DEFAULT_PPQ;
   const builder = new ScoreBuilder();
   const diagnostics: ScoreDiagnostic[] = [
@@ -474,7 +497,7 @@ export function serializeMIDI(score: Score, opts: {ppq?: number} = {}): Uint8Arr
 
   for (const part of score.parts) {
     const track = midi.addTrack();
-    track.name = part.name ?? part.id;
+    track.name = encodeMetaText(part.name ?? part.id);
     if (part.midiChannel != null) track.channel = part.midiChannel;
     if (part.midiProgram != null) track.instrument.number = part.midiProgram;
 

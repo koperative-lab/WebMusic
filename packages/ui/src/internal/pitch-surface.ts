@@ -91,6 +91,8 @@ const KEY_WHITE = 'var(--wui-pitch-key-white, var(--wm-note-key, var(--wm-surfac
 const KEY_BLACK = 'var(--wui-pitch-key-black, var(--wm-note-key-alt, var(--wm-surface-inverse, light-dark(#222, #111))))';
 const KEY_BORDER = `var(--wui-pitch-key-border, var(--wm-note-border, var(--wm-control-border, var(--wm-border, ${neutralColor('border')}))))`;
 const KEY_LABEL = 'var(--wui-pitch-key-label, var(--wm-note-label, var(--wm-foreground-muted, var(--wm-foreground, light-dark(#666, #aaa)))))';
+/** A black key's face is dark where the page is light, and may be light where it is dark: its name has an ink of its own. */
+const KEY_BLACK_LABEL = 'var(--wm-note-label-alt, var(--wui-pitch-key-label, var(--wm-note-label, var(--wm-foreground-on-inverse, light-dark(#fff, #eee)))))';
 /** The outline of a focused key lies on its face: in the ink of its mark, else in the ink of the page, and light on a black key. */
 const KEY_FOCUS = `var(--wui-pitch-key-ink, var(--wm-foreground, ${neutralColor('foreground')}))`;
 const KEY_BLACK_FOCUS = 'var(--wui-pitch-key-ink, light-dark(#fff, #eee))';
@@ -175,6 +177,8 @@ export const pitchDensity: Record<HarmonyDensity, Declarations> = {
 const pitchViewport: Declarations = {
   ...componentSurfaceDeclarations('pitch', {padding: '0', background: 'var(--wm-surface, transparent)'}),
   display: 'block', 'min-width': '0', 'max-width': '100%',
+  // Pitch and time run from left to right on every page, and a scroll is counted from the left.
+  direction: 'ltr',
   position: 'relative', 'overflow-x': 'auto', 'overscroll-behavior-x': 'contain',
   // Visual design → Scrolling surfaces: scrollable, without a visible bar.
   'scrollbar-width': 'none',
@@ -237,6 +241,7 @@ export const pitchParts = {
     color: `var(--wui-pitch-key-ink, ${KEY_LABEL})`,
     'pointer-events': 'none',
   },
+  keyboardBlackName: {color: `var(--wui-pitch-key-ink, ${KEY_BLACK_LABEL})`},
   keyboardRuler: {
     width: '100%', 'min-width': 'var(--wui-pitch-keyboard-width, 0px)',
     position: 'relative',
@@ -366,6 +371,7 @@ export const pitchStyle = /* @__PURE__ */ zeroSpecificity([
   harmonyRule(`${FRAMED} .wui-pitch-keyboard__board:has(+ [hidden]) ${KEY}--white`, {'border-bottom-width': '0'}),
   harmonyRule('.wui-pitch-keyboard__mark', pitchParts.keyboardMark),
   harmonyRule('.wui-pitch-keyboard__label', pitchParts.keyboardLabel),
+  harmonyRule('.wui-pitch-keyboard__key--black > .wui-pitch-keyboard__mark, .wui-pitch-keyboard__key--black > .wui-pitch-keyboard__label', pitchParts.keyboardBlackName),
   harmonyRule('.wui-pitch-keyboard__ruler', pitchParts.keyboardRuler),
   harmonyRule('.wui-pitch-keyboard__ruler[hidden]', {display: 'none'}),
   harmonyRule('.wui-pitch-keyboard__octave', pitchParts.keyboardOctave),
@@ -416,6 +422,20 @@ export const pitchStyle = /* @__PURE__ */ zeroSpecificity([
   harmonyRule('.wui-pitch-fretboard__dot[data-phase="release"]', {opacity: '0'}),
   // The viewport records carry `scrollbar-width`; WebKit needs its pseudo-element.
   hiddenScrollbarCss(PITCH_ROOTS.join(', ')).trimEnd(),
+
+  // Forced colours take away every ground an author gives: the black keys and what sounds are drawn with colours of the system.
+  [
+    '@media (forced-colors: active) {',
+    indent(harmonyRule(`${KEY}--black`, {'forced-color-adjust': 'none', 'background-color': 'CanvasText', 'border-color': 'CanvasText'})),
+    indent(harmonyRule(`${KEY}--black > .wui-pitch-keyboard__mark, ${KEY}--black > .wui-pitch-keyboard__label`, {color: 'Canvas'})),
+    indent(harmonyRule(`${KEY}[data-active="true"], ${KEY}[data-held="true"]`, {
+      'forced-color-adjust': 'none', opacity: '1', 'background-color': 'Highlight', 'background-image': 'none', 'border-color': 'CanvasText',
+    })),
+    indent(harmonyRule(['mark', 'label'].flatMap((part) => ['active', 'held'].map((state) => `${KEY}[data-${state}="true"] > .wui-pitch-keyboard__${part}`)).join(', '), {color: 'HighlightText'})),
+    indent(harmonyRule(`.wui-pitch-keyboard:focus-visible ${KEY}--black[data-focus="true"]`, {'outline-color': 'Canvas'})),
+    indent(harmonyRule(['active', 'held'].map((state) => `.wui-pitch-keyboard:focus-visible ${KEY}[data-${state}="true"][data-focus="true"]`).join(', '), {'outline-color': 'HighlightText'})),
+    '}',
+  ].join('\n'),
 
   // The escape a `cssText` string cannot carry, and the reason it is here as
   // well as in `resolveMotion`: a page whose shell never declared `data-motion`

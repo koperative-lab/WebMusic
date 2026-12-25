@@ -2,7 +2,7 @@ import {createCapabilityKey} from '@webmusic/kernel/module';
 import type {NoteInputOccurrence, NoteInputTarget} from '../core/note-input-model';
 
 /** Score-only note semantics travel through an explicitly declared module capability. */
-export const SCORE_NOTE_INPUT = createCapabilityKey<NoteInputTarget>('score.note-input');
+export const SCORE_NOTE_INPUT = /* @__PURE__ */ createCapabilityKey<NoteInputTarget>('score.note-input', {shared: true});
 
 export interface NoteInputControllerOptions {
   target?: NoteInputTarget;
