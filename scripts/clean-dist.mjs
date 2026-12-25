@@ -2,7 +2,8 @@
 // (DEC-094).
 //
 //   node scripts/clean-dist.mjs --begin dist   before the build writes
-//   node scripts/clean-dist.mjs --prune dist   after its last step that writes
+//   node scripts/clean-dist.mjs --prune dist   after its last new file, before
+//                                              a step that writes into the files there are
 //   node scripts/clean-dist.mjs dist           remove it outright
 //
 // A build overwrites dist/ in place and then prunes what it did not write:

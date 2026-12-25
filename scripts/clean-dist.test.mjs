@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
-import {mkdtemp, mkdir, readdir, rm, utimes, writeFile} from 'node:fs/promises';
+import {mkdtemp, mkdir, readFile, readdir, rm, utimes, writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import {fileURLToPath} from 'node:url';
 import {DIST_CLOCK_MARGIN, beginDist, pruneDist} from './clean-dist.mjs';
+import {packageDirectories} from './package-policy.mjs';
+
+const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 async function workspace() {
   const cwd = await mkdtemp(path.join(os.tmpdir(), 'webmusic-clean-dist-'));
@@ -49,4 +53,15 @@ test('pruning needs a build that was begun, and stays inside the package', async
     await assert.rejects(beginDist('..', {cwd, cache}), /refusing/);
     await assert.rejects(beginDist('.', {cwd, cache}), /refusing/);
   } finally { await rm(cwd, {recursive: true, force: true}); }
+});
+
+test('a package prunes its dist before the notices are written into its bundles', async () => {
+  // The notices go into every bundle that has a source map, and one written again is no longer older than the build.
+  for (const directory of packageDirectories) {
+    const {scripts} = JSON.parse(await readFile(path.join(repository, directory, 'package.json'), 'utf8'));
+    const steps = scripts.build.split('&&').map((step) => step.trim());
+    const prune = steps.findIndex((step) => step.includes('--prune')), notices = steps.findIndex((step) => step.includes('bundle-notices'));
+    assert.ok(prune >= 0, directory);
+    if (notices >= 0) assert.ok(prune < notices, `${directory} writes notices into bundles of the build before`);
+  }
 });
