@@ -37,6 +37,40 @@ describe('Session transport control', () => {
     container.remove();
   });
 
+  it('shows a dash and a still slider for a length that is not known, and the length once it is', async () => {
+    let now = 0, length: number | null = null;
+    const session = new SessionTransport(() => now);
+    const container = document.body.appendChild(document.createElement('div'));
+    const handle = mountModuleTransport(container, session, undefined, {
+      visible: true, time: 'full', volume: 'off', getVolume: () => 1, onVolumeChange: () => {}, onError: (error) => { throw error; },
+    });
+    const shown = () => ({
+      total: container.querySelector('[part~="score-player-total"]')!.textContent, still: handle.progress.getAttribute('aria-disabled'),
+      says: handle.progress.getAttribute('aria-valuetext'), playable: !handle.button.disabled,
+    });
+    expect(shown()).toEqual({total: '/ —', still: 'true', says: '0:00', playable: true});
+    await session.play();
+    now = 3.2;
+    handle.update?.();
+    expect(shown()).toEqual({total: '/ —', still: 'true', says: '0:03', playable: true});
+    await session.pause();
+    const {position} = session.snapshot;
+    const lease = session.register({play() {}, pause() {}, stop() {}, seek() {}, position: 0}, {axis: 'media-seconds', durationSeconds: () => length});
+    await lease.ready;
+    expect(shown().total).toBe('/ —');
+    // A live stream has no length either.
+    for (const [seconds, expected] of [[Infinity, {total: '/ —', still: 'true'}], [8, {total: '/ 0:08', still: 'false'}], [null, {total: '/ —', still: 'true'}]] as const) {
+      length = seconds;
+      lease.refresh();
+      expect(shown()).toMatchObject(expected);
+      if (seconds === Infinity) await handle.seekFraction?.(0.5);
+    }
+    expect(session.snapshot.position).toBe(position);
+    handle.destroy();
+    session.dispose();
+    container.remove();
+  });
+
   it('restores an inline display when a hidden transport is shown again', () => {
     const element = document.createElement('div');
     element.style.display = 'flex';

@@ -113,22 +113,27 @@ export function mountModuleTransport(
   // One that waits is asked again: in this press the browser may grant what it refused before.
   const play = async () => { if (session.snapshot.paused || await follower?.over() && !plays(session.snapshot)) await session.play(); };
   const seek = async (seconds: number) => { await session.seek(seconds); };
+  /** A Session may have no length yet, or never have one: a clock with nothing timed on it, or a live stream. */
+  const knownLength = (): number | undefined => {
+    const {durationSeconds} = session.snapshot;
+    return durationSeconds !== null && Number.isFinite(durationSeconds) ? durationSeconds : undefined;
+  };
   const seekFraction = async (value: number) => {
-    const duration = session.snapshot.durationSeconds;
-    // A Session that has no length yet, or never will (a clock with nothing timed on it), has nowhere to seek to.
-    if (duration === null) return;
+    const duration = knownLength();
+    if (duration === undefined) return;
     await seek(Math.max(0, Math.min(1, value)) * duration);
   };
   let follower: SessionFollower | undefined;
   const binding: PlayerStripBinding = {
     snapshot: () => {
       const state = session.snapshot;
-      const duration = state.durationSeconds ?? 0;
+      const duration = knownLength();
       return {
         playing: plays(state),
         seconds: state.position,
         duration,
-        progress: duration > 0 ? Math.max(0, Math.min(1, state.position / duration)) : 0,
+        seekable: duration !== undefined,
+        progress: duration ? Math.max(0, Math.min(1, state.position / duration)) : 0,
         disabled: state.disposed,
         volume: module ? options.getVolume() : undefined,
       };
