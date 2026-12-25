@@ -413,7 +413,7 @@ export interface MatrixOptions extends GraphModuleOptions {
 export class Matrix extends ControlModule {
   static readonly type = 'webmusic.matrix';
   readonly kind = 'matrix';
-  readonly inputs = {cell: this.input('cell', 'column row value, clear, bang', value => this.receive(value))};
+  readonly inputs = {cell: this.input('cell', 'column row value, cells and a value for each by row, clear, bang', value => this.receive(value))};
   readonly outputs = {cell: this.output('cell', 'column row value')};
   readonly columns: number;
   readonly rows: number;
@@ -436,11 +436,21 @@ export class Matrix extends ControlModule {
     this.changed();
     if (!options.silent) this.#send(column, row, on ? 1 : 0, options.time);
   }
+  /** Set every cell, by row, and send each; `silent` stores them without sending. A list of another length is refused with `false`. */
+  setCells(cells: readonly number[], options: {silent?: boolean; time?: number} = {}): boolean {
+    if (cells.length !== this.#cells.length) return false;
+    cells.forEach((cell, index) => { this.#cells[index] = cell ? 1 : 0; });
+    this.changed();
+    // What it sends is what it was given: a cell that is set in answer sends for itself.
+    if (!options.silent) cells.forEach((cell, index) => this.#send(index % this.columns, Math.floor(index / this.columns), cell ? 1 : 0, options.time));
+    return true;
+  }
   clear(): void { this.#cells.fill(0); this.changed(); }
   snapshot(): JsonValue { return {columns: this.columns, rows: this.rows, cells: [...this.#cells]}; }
   exportOptions(): ModuleOptionsJson { return {columns: this.columns, rows: this.rows, cells: [...this.#cells] as ProjectJson}; }
   protected receive(value: Message): void | false {
     if (value.selector === 'clear') { this.clear(); return; }
+    if (value.selector === 'cells') return this.setCells(value.atoms.filter(isNumberAtom).map(atom => atom.value), {time: value.time}) ? undefined : false;
     if (value.selector === 'bang') {
       for (let row = 0; row < this.rows; row++) for (let column = 0; column < this.columns; column++) if (this.#cells[row * this.columns + column]) this.#send(column, row, 1, value.time);
       return;

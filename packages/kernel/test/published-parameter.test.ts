@@ -147,6 +147,32 @@ describe('PublishedParameter on its own', () => {
     expect(module.value).toBe(20);
   });
 
+  it('ends a ring of published parameters whose ranges do not undo one another', () => {
+    const context = new ModuleContext({id: 'root', audio: audio()}), errors: unknown[] = [];
+    const make = (name: string, max: number, target: object) => {
+      const module = new PublishedParameter({id: name, name, max, context, onError: error => errors.push(error), targets: [target as never]});
+      context.registry.register(module);
+      disposables.push(module);
+      return module;
+    };
+    const a = make('a', 1, {module: 'b', parameter: 'b', min: 0, max: 100}), b = make('b', 100, {module: 'a', parameter: 'a', min: 0, max: 0.5});
+    a.activate(); b.activate();
+    a.set(0.8);
+    // Each sets the other once more for what came back, and the ring stops there.
+    expect([a.value, b.value, errors]).toEqual([0.2, 40, []]);
+  });
+
+  it('gives its targets a value that a target\'s own change sets while it is written, and sends the last one last', () => {
+    const {make, params} = scope();
+    const {module, sent} = make({name: 'level', label: 'Level', unit: 'gain', scale: 'linear', min: 0, max: 1, step: 0.01, value: 0, targets: [{module: 'voice', parameter: 'level'}]});
+    module.activate();
+    // A graph that rounds what the target has, and hands it back.
+    params.get('level')!.subscribe(snapshot => { module.set(Math.round(snapshot.baseValue * 2) / 2); });
+    sent.length = 0;
+    module.set(0.6);
+    expect([module.value, params.get('level')!.snapshot.baseValue, numbers(sent)]).toEqual([0.5, 0.5, [0.5]]);
+  });
+
   it('sets a target that appears after it', () => {
     const context = new ModuleContext({id: 'root', audio: audio()});
     const module = new PublishedParameter({...CUTOFF, context, targets: [{module: 'late', parameter: 'cutoff'}]});

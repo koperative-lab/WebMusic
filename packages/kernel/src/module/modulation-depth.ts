@@ -14,6 +14,7 @@ import type {GraphModuleOptions, ModuleOptionsJson} from './graph-module';
 import {floatMessage, numberOf, type JsonValue, type Message} from './message';
 import {ControlModule} from './module-control';
 import type {ParamMapping} from './param-audio';
+import {ParameterAhead} from './parameter-ahead';
 import {followParameter, type ParameterFollower} from './parameter-follow';
 import type {ParamHandle, ParamSnapshot} from './parameter';
 
@@ -63,6 +64,7 @@ export class ModulationDepth extends ControlModule {
   readonly inputs = {value: this.input('value', 'a number sets the depth; set sets it without output; a bang sends it', value => this.receive(value))};
   readonly outputs = {value: this.output('value', 'the depth, on every change')};
   readonly #target: ParameterFollower;
+  readonly #ahead = new ParameterAhead((time, action) => this.later(time, action));
   #mapping?: ParamMapping;
   #depth?: number;
   #silent = false;
@@ -96,16 +98,18 @@ export class ModulationDepth extends ControlModule {
 
   /**
    * Set the depth, moved into the parameter's span either way, and send it;
-   * `silent` sets it without sending, and `time` is carried by what is sent.
+   * `silent` sets it without sending. With a `time` ahead on the module's
+   * clock it is set then, and sent at once with that time.
    * Returns false when the modulation is not there or refuses the write.
    */
   set(value: number, options: {silent?: boolean; time?: number} = {}): boolean {
     const handle = this.#target.handle, mapping = this.#mapping;
     if (!handle || !mapping?.active || !Number.isFinite(value)) return false;
-    const span = this.#span(handle);
+    const span = this.#span(handle), next = Math.min(span, Math.max(-span, value));
+    if (this.#ahead.set(options.time, [mapping.depth], [next], () => { this.set(next, {silent: true}); }, options.silent ? undefined : () => this.outputs.value.send(floatMessage(next, options.time)))) return true;
     this.#silent = options.silent === true;
     this.#time = options.time;
-    try { mapping.setDepth(Math.min(span, Math.max(-span, value))); return true; }
+    try { mapping.setDepth(next); return true; }
     catch (error) { this.fail(error); return false; }
     finally { this.#silent = false; this.#time = undefined; }
   }

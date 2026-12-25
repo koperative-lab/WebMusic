@@ -29,6 +29,8 @@ export interface ParameterBindingHost {
   parameter(endpoint: ProjectParamEndpoint): ParamHandle | undefined;
   /** The live message output of an endpoint; undefined while it is not there. */
   output(endpoint: ProjectEndpoint): MessageOutputPort | undefined;
+  /** Do `action` when a message's time comes; returns what takes it back, or undefined to have it done now. Without it a message is applied when it arrives. */
+  later?(time: number, action: () => void): (() => void) | undefined;
   /** A write a parameter refused, or an expression that failed. The binding stays. */
   onError?(error: unknown, binding: ProjectBindingRecord): void;
 }
@@ -110,14 +112,16 @@ interface Live {
  * device event. A binding from a parameter is applied when it is bound and
  * whenever that parameter's base value changes, so the target follows it and
  * its own saved value gives way; one from a message output or a device is
- * applied on each message or event. Running state (`saved: false`), such as
- * whether a Session plays, is set by a change of the source alone: a project
- * that opens starts nothing.
+ * applied on each message, at its time, or event. Running state
+ * (`saved: false`), such as whether a Session plays, is set by a change of the
+ * source alone: a project that opens starts nothing.
  */
 export class ParameterBindings {
   readonly #host: ParameterBindingHost;
   #records: readonly ProjectBindingRecord[] = [];
   #live: Live[] = [];
+  /** What takes back each message that waits for its time. */
+  readonly #waiting = new Set<() => void>();
   #disposed = false;
 
   constructor(host: ParameterBindingHost, bindings: readonly ProjectBindingRecord[] = []) {
@@ -201,9 +205,15 @@ export class ParameterBindings {
             if (input.port !== port) return;
             const number = numberOf(message);
             if (number === undefined) return;
-            input.value = number;
-            input.known = true;
-            this.#apply(live);
+            const take = () => {
+              input.value = number;
+              input.known = true;
+              // Bindings given anew meanwhile hold the same inputs where nothing about them changed.
+              const now = this.#live.find(item => item.inputs === live.inputs);
+              if (now) this.#apply(now);
+            };
+            const cancel = message.time === undefined ? undefined : this.#host.later?.(message.time, () => { this.#waiting.delete(cancel!); if (input.port === port) take(); });
+            if (cancel) this.#waiting.add(cancel); else take();
           });
         }
       }
@@ -263,6 +273,8 @@ export class ParameterBindings {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    for (const cancel of this.#waiting) cancel();
+    this.#waiting.clear();
     this.#release();
     this.#live = [];
   }

@@ -18,6 +18,7 @@
 import type {GraphModuleOptions, ModuleOptionsJson} from './graph-module';
 import {floatAtom, intMessage, message, numberOf, type JsonValue, type Message} from './message';
 import {ControlModule} from './module-control';
+import {ParameterAhead} from './parameter-ahead';
 import {watchParameter, type WatchedAxis, type WatchedParameter} from './parameter-watch';
 
 /** The filter responses a pad can be told it shows. */
@@ -69,6 +70,7 @@ export class ParameterPad extends ControlModule {
   readonly #x: WatchedParameter;
   readonly #y: WatchedParameter;
   readonly #type?: WatchedParameter;
+  readonly #ahead = new ParameterAhead((time, action) => this.later(time, action));
   /** Above zero while both are written as one: what is sent is sent once. */
   #writing = 0;
   #pending = false;
@@ -99,11 +101,20 @@ export class ParameterPad extends ControlModule {
 
   /**
    * Set either or both, each moved into its parameter's legal range, and
-   * send the pair once; `silent` sets them without sending. Returns false
-   * when a parameter is not there or refuses its write.
+   * send the pair once; `silent` sets them without sending. With a `time`
+   * ahead on the module's clock the parameters take them then, and the pair is
+   * sent at once and carries the time. Returns false when a parameter is not
+   * there or refuses its write.
    */
   set(value: Readonly<{x?: number; y?: number}>, options: {silent?: boolean; time?: number} = {}): boolean {
-    if (!this.#x.handle || !this.#y.handle) return false;
+    const now = this.value;
+    if (!now) return false;
+    const expected = this.#ahead.expected([now.x, now.y]);
+    const next = [this.#x, this.#y].map((parameter, index) => {
+      const given = index ? value.y : value.x, {range} = parameter.handle!.descriptor;
+      return given !== undefined && Number.isFinite(given) ? Math.min(range.max, Math.max(range.min, given)) : expected[index]!;
+    });
+    if (this.#ahead.set(options.time, [now.x, now.y], next, () => { this.set(value, {silent: true}); }, options.silent ? undefined : () => this.#sendPair(next[0]!, next[1]!, options.time))) return true;
     this.#silent = options.silent === true;
     this.#time = options.time;
     this.#writing += 1;
@@ -199,8 +210,9 @@ export class ParameterPad extends ControlModule {
 
   #send(time?: number): void {
     const value = this.value;
-    if (value) this.outputs.value.send(message('list', [floatAtom(value.x), floatAtom(value.y)], time));
+    if (value) this.#sendPair(value.x, value.y, time);
   }
+  #sendPair(x: number, y: number, time?: number): void { this.outputs.value.send(message('list', [floatAtom(x), floatAtom(y)], time)); }
 
   #observed(base: boolean): void {
     if (this.disposed) return;

@@ -77,7 +77,10 @@ parameter of each module, after the module's own ports:
 `connect` takes a message output into any parameter input and records a
 `message` connection to `param:<id>`; each message's first number becomes the
 base value at the message's time, moved into the legal range
-([Messages](MESSAGE-OBJECTS.md#ports-and-order)). A control output into a
+([Messages](MESSAGE-OBJECTS.md#ports-and-order)). It is the same for every way a
+message takes to a parameter: through a control of it, a published parameter, a
+preset or a binding. What such a module sends for a timed message goes at once
+and carries the time, for whatever schedules by it. A control output into a
 parameter that takes modulation records a modulation, as before. A control
 output into a parameter that does not is refused. A module with many
 parameters has many inputs; which of them a box draws is the editor's choice.
@@ -422,7 +425,10 @@ inside end of each.
 A target follows the published parameter, not the reverse: at activation and
 on every change the target is set, so a target's own saved value gives way.
 A target that appears later is set when it appears, and one that refuses a
-write is reported while the others still follow. A target that is running
+write is reported while the others still follow. A value that comes back while
+the targets are written is written to them once more and no further: a graph
+that rounds what a target has settles, and two published parameters whose ranges
+do not agree end instead of going round. A target that is running
 state (`saved: false`) is not set at activation: the published parameter
 reads it, so a component whose `play` was saved on opens paused and shows it
 is off. In a poly, one published parameter sets the same parameter of every
@@ -531,7 +537,7 @@ component behaves in a page as it did in its editor.
 |---|---|---|
 | `cc`, `pitchbend`, `program`, `pressure`, `key` | A control device, the kinds a mapping has; a key flips its target between the ends on each press, from where the target stands, whoever moved it last | On each event handed to `runtime.control(event)` |
 | `parameter` | Another parameter's base value | When the project opens and on every change: the target follows, and its own saved value gives way; a target that is running state is set on a change alone. After an edit, when the binding is new or says something else, or its source has another value than it last had |
-| `message` | The first number of each message from a module's message output | On each message, with no cord |
+| `message` | The first number of each message from a module's message output | On each message, at its time, with no cord |
 | `expression` | Up to nine of those, as `$f1`…`$f9`, compiled by `compileExpr` with no `eval` | Whenever an input says something |
 
 | Field | Meaning |

@@ -516,6 +516,24 @@ export function messageClockFor(context: BaseAudioContext): AudioMessageClock {
 }
 
 /**
+ * Do `action` once when `context` reaches `time`, not ahead of it as a message clock calls, also in a hidden page and
+ * in an offline render. The returned function takes it back; undefined, with nothing done, when that time is not ahead:
+ * the caller does it now.
+ */
+export function atAudioTime(context: BaseAudioContext, time: number | undefined, action: () => void): (() => void) | undefined {
+  const wait = time === undefined ? 0 : time - context.currentTime;
+  if (wait <= 0.002) return undefined;
+  const rendered = dueClocks.get(context);
+  if (rendered) return rendered.schedule(time!, action);
+  // The page's timer is the more exact while the page is shown; the polled clock delivers when that timer is held back.
+  const timer = setTimeout(() => arrive(), wait * 1000);
+  const late = punctualClockFor(context).schedule(time!, () => arrive());
+  const drop = () => { clearTimeout(timer); late(); };
+  const arrive = () => { drop(); action(); };
+  return drop;
+}
+
+/**
  * Set a parameter's base value from each message's first number, clamped to
  * its legal range, at the message's time: an untimed message applies at once,
  * a timed one when it falls due, also in a hidden page. Releasing the lease
@@ -531,20 +549,8 @@ export function connectMessageToParameter(source: MessageOutputPort, handle: Par
   const unsubscribe = source.subscribe(value => {
     const number = numberOf(value);
     if (number === undefined) return;
-    const wait = value.time === undefined ? 0 : value.time - context.currentTime;
-    if (wait <= 0.002) { apply(number); return; }
-    const rendered = dueClocks.get(context);
-    if (rendered) {
-      const cancel = rendered.schedule(value.time!, () => { waiting.delete(cancel); apply(number); });
-      waiting.add(cancel);
-      return;
-    }
-    // The page's timer is the more exact while the page is shown; the polled clock delivers when that timer is held back.
-    const timer = setTimeout(() => arrive(), wait * 1000);
-    const late = punctualClockFor(context).schedule(value.time!, () => arrive());
-    const drop = () => { clearTimeout(timer); late(); waiting.delete(drop); };
-    const arrive = () => { drop(); apply(number); };
-    waiting.add(drop);
+    const cancel = atAudioTime(context, value.time, () => { waiting.delete(cancel!); apply(number); });
+    if (cancel) waiting.add(cancel); else apply(number);
   });
   return createConnectionLease(() => {
     unsubscribe();

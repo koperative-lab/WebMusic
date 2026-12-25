@@ -19,6 +19,7 @@ import {floatMessage, numberOf, type JsonValue, type Message} from './message';
 import {ControlModule} from './module-control';
 import {modulationEditOf, type ModulationEditState} from './modulation-edit';
 import type {ParamMapping} from './param-audio';
+import {ParameterAhead} from './parameter-ahead';
 import {followParameter, type ParameterFollower} from './parameter-follow';
 import type {ParamMeter} from './param-audio';
 import {isWholeParameter, type ParamHandle, type ParamSnapshot} from './parameter';
@@ -64,6 +65,7 @@ export class ParameterControl extends ControlModule {
   readonly inputs = {value: this.input('value', 'a number sets the parameter, set, bang', value => this.receive(value))};
   readonly outputs = {value: this.output('value', 'the parameter\'s value, on every change')};
   readonly #target: ParameterFollower;
+  readonly #ahead = new ParameterAhead((time, action) => this.later(time, action));
   #baseRevision = -1;
   /** How far the parameter's modulation reaches round its base value, as text: a change of it is a change of the snapshot. */
   #reach = '';
@@ -126,13 +128,16 @@ export class ParameterControl extends ControlModule {
 
   /**
    * Set the parameter, moved into its legal range, and send the new value;
-   * `silent` sets it without sending, and `time` is carried by what is sent.
-   * Returns false when there is no target or the parameter refuses the write.
+   * `silent` sets it without sending. With a `time` ahead on the module's
+   * clock the parameter takes the value then, and the value is sent at once
+   * and carries the time. Returns false when there is no target or the
+   * parameter refuses the write.
    */
   set(value: number, options: {silent?: boolean; time?: number} = {}): boolean {
     const handle = this.#target.handle;
     if (!handle || handle.snapshot.disposed || !Number.isFinite(value)) return false;
     const {min, max} = handle.descriptor.range;
+    if (this.#ahead.number(handle.descriptor, handle.snapshot.baseValue, value, options, next => { this.set(next, {silent: true}); }, next => this.outputs.value.send(floatMessage(next, options.time)))) return true;
     this.#silent = options.silent === true;
     this.#time = options.time;
     try { handle.setBaseValue(Math.min(max, Math.max(min, value))); return true; }
@@ -229,7 +234,7 @@ export class ParameterControl extends ControlModule {
     if (number === undefined) return false;
     if (!handle) return;
     // `depth` sets how far the chosen modulation carries the parameter, and leaves the parameter where it is.
-    if (input.selector === 'depth') { this.setDepth(number); return; }
+    if (input.selector === 'depth') { if (!this.later(input.time, () => this.setDepth(number))) this.setDepth(number); return; }
     const {range, displayRange} = handle.descriptor;
     const sweep = displayRange ?? range;
     const value = this.kind === 'toggle' ? (number > 0 ? sweep.max : sweep.min)

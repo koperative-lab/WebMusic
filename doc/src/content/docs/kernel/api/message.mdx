@@ -135,7 +135,7 @@ silently; a bang sends what is held.
 | `Plot` | `webmusic.plot`: `mode` (`line`, `bars` or `map`), `min`, `max`, `values` | `values` (a list sets, a number adds, `mode …`, `clear`) | A list of numbers drawn (DEC-144), at most `PLOT_MOST` (4096), the oldest leaving first; `values`, `mode`, `set(values)`, `add(value)`; `{values, mode, min, max}`, the ends from the values when none is given. It sends nothing |
 | `TextField` | `webmusic.text-field`: `text`, `hint`, `accept` | `text` (`text …` sets and sends, `set …` sets, a bang sends, `offer name data` offers a file, `clear`) → `text` | A text a person types, pastes or opens from a file, and a file they may save (DEC-186). It sends `text` with the whole text as one symbol. A text set while the person types is shown once they leave the field, unless they have changed what stood there: then theirs is sent and takes its place. A file's data is a text or a list of bytes, and it is saved only when the person presses it. At most `TEXT_FIELD_MOST` (2,000,000) characters are kept, and a project saves a text of up to `TEXT_FIELD_SAVED` (65,536): a longer one is told to `onError`, once, and the field is saved empty |
 | `Curve` | `webmusic.curve`: `points`, each `[x, y]` or `[x, y, bend]` on the unit square (a rise to the top at the middle and a fall back) | `curve` (a list of `x y bend` for each point sets it; `set` stores silently; a bang sends; `point i x y [bend]`, `bend i amount`, `add x y [bend]`, `remove i`) → `curve`, the points as that list | A curve that is drawn (DEC-105): `points`, `valueAt(x)`, `set(points, …)`; `{points, most}`. The curve itself — `CurvePoint`, `normalizeCurve`, `curveValueAt`, `curveBend`, `sampleCurve`, `curveToList`, `curveFromList`, `DEFAULT_CURVE` and `MAX_CURVE_POINTS` (64) — is in `/module`: points in order of `x` with the first at 0 and the last at 1, two at one place a step, and a `bend` from −1 to 1 for the segment that leaves a point |
-| `Matrix` | `webmusic.matrix`: `columns` (4), `rows` (4), `cells` | `cell` (`column row value`, `clear`, bang) → `cell` | `cells`, `set(column, row, on, …)`, `clear()`; `{columns, rows, cells}` |
+| `Matrix` | `webmusic.matrix`: `columns` (4), `rows` (4), `cells` | `cell` (`column row value`; `cells` and a value for each cell by row sets and sends them all; `clear`, bang) → `cell` | `cells`, `set(column, row, on, …)`, `setCells(cells, …)`, `clear()`; `{columns, rows, cells}` |
 
 ## Control sources, Session time and devices
 
@@ -702,7 +702,7 @@ Every value and type `@webmusic/kernel/message` exports, from its barrel, with t
 | `SCRIPT_BUFFER_LIMIT` | constant | The most samples, all channels together, one read or write may move: about 20 s of stereo at 48 kHz. |
 | `SCRIPT_PRELUDE` | constant | The source the Worker runs first. |
 | `scriptAtom` | function | A script value as an atom: integers stay ints, other numbers floats, strings symbols. |
-| `scriptMessage` | function | Values from `outlet(...)` as a message: one number or symbol, a leading word as selector, else a list; at `time` when one is given. |
+| `scriptMessage` | function | Values from `outlet(...)` as a message: one number, one word as the message of that name, any other text as a symbol, a leading word as selector, else a list; at `time` when one is given. |
 | `ScriptModule` | class | One user script on its own thread, between message ports. |
 | `ScriptSandbox` | class | One user script on its own thread. |
 | `seededRandom` | function | A repeatable generator of uniform numbers in [0, 1) from a seed (mulberry32). |

@@ -14,6 +14,7 @@ import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from './gr
 import {floatMessage, numberOf, type Message} from './message';
 import {followParameter, type ParameterEndpoint, type ParameterFollower} from './parameter-follow';
 import {ParamHandle, ParamSurface, assertParamDescriptor, type ParamDescriptor, type ParamSnapshot, type ParamType} from './parameter';
+import {ParameterAhead} from './parameter-ahead';
 import type {ProjectJson, ProjectModuleRecord} from './project-types';
 
 /** One published parameter, as options: what a project saves and a host reads. */
@@ -225,6 +226,9 @@ export class PublishedParameter extends GraphModule {
   #silent = false;
   /** True while this parameter writes its targets, so their change is not read back as their own. */
   #applying = false;
+  /** While the targets are written: the first of them to write once more, for a value that came meanwhile; none so far. */
+  #writing?: {again: number};
+  readonly #ahead = new ParameterAhead((time, action) => this.later(time, action));
   /** True while it reads its first target back, so that is not written to the targets again. */
   #reflecting = false;
   #watched?: {handle: ParamHandle; release: () => void};
@@ -283,10 +287,16 @@ export class PublishedParameter extends GraphModule {
   get params(): ParamSurface | undefined { return this.#surface; }
   get value(): number { return this.handle.snapshot.baseValue; }
 
-  /** Set the parameter, moved into its range; `silent` sets it without sending. Returns false when the write is refused. */
+  /**
+   * Set the parameter, moved into its range; `silent` sets it without
+   * sending. With a `time` ahead on the module's clock the parameter and its
+   * targets take the value then, and the value is sent at once and carries
+   * the time. Returns false when the write is refused.
+   */
   set(value: number, options: {silent?: boolean; time?: number} = {}): boolean {
     if (this.disposed || this.handle.snapshot.disposed || !Number.isFinite(value)) return false;
     const {min, max} = this.handle.descriptor.range;
+    if (this.#ahead.number(this.handle.descriptor, this.value, value, options, next => { this.set(next, {silent: true}); }, next => this.outputs.value.send(floatMessage(next, options.time)))) return true;
     this.#silent = options.silent === true;
     this.#time = options.time;
     try { this.handle.setBaseValue(Math.min(max, Math.max(min, value))); return true; }
@@ -331,13 +341,23 @@ export class PublishedParameter extends GraphModule {
     this.changed();
     if (!this.active) return;
     // A value read back from the first target is not written to it again; the others still follow it.
-    if (this.#reflecting) { for (const {target, follower} of this.#followers.slice(1)) if (follower.handle) this.#apply(target, follower.handle); }
-    else this.#applyAll();
-    if (!this.#silent) this.outputs.value.send(floatMessage(snapshot.baseValue, this.#time));
+    this.#applyFrom(this.#reflecting ? 1 : 0);
+    // A newer value that came while the targets took this one was sent already.
+    if (!this.#silent && this.handle.snapshot.baseRevision === snapshot.baseRevision) this.outputs.value.send(floatMessage(snapshot.baseValue, this.#time));
   }
 
-  #applyAll(): void {
-    for (const {target, follower} of this.#followers) if (follower.handle) this.#apply(target, follower.handle);
+  /**
+   * Write the targets from the one at `first` on. A value that comes back
+   * while they are written, as from a graph that rounds what a target has, is
+   * written once more and no further: two parameters that set each other to
+   * values that do not agree would go round for ever.
+   */
+  #applyFrom(first: number): void {
+    if (this.#writing) { this.#writing.again = Math.min(this.#writing.again, first); return; }
+    const writing = this.#writing = {again: Infinity};
+    const write = (from: number) => { for (const {target, follower} of this.#followers.slice(from)) if (follower.handle) this.#apply(target, follower.handle); };
+    try { write(first); if (writing.again < Infinity) write(writing.again); }
+    finally { this.#writing = undefined; }
   }
 
   /**

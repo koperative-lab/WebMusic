@@ -13,6 +13,7 @@
 import type {GraphModuleOptions, ModuleOptionsJson} from './graph-module';
 import {floatMessage, isNumberAtom, numberOf, type JsonValue, type Message} from './message';
 import {ControlModule} from './module-control';
+import {ParameterAhead} from './parameter-ahead';
 import {watchParameter, type WatchedParameter} from './parameter-watch';
 
 /** The most tables a wavetable control holds. */
@@ -87,6 +88,7 @@ export class ParameterWavetable extends ControlModule {
   readonly outputs = {value: this.output('value', 'the position, on every change')};
   readonly #position: WatchedParameter;
   readonly #table?: WatchedParameter;
+  readonly #ahead = new ParameterAhead((time, action) => this.later(time, action));
   #several: boolean;
   #silent = false;
   #time?: number;
@@ -118,10 +120,14 @@ export class ParameterWavetable extends ControlModule {
 
   /**
    * Set the position, moved into the parameter's legal range, and send it;
-   * `silent` sets it without sending. Returns false when the parameter is
-   * not there or refuses the write.
+   * `silent` sets it without sending. With a `time` ahead on the module's
+   * clock the parameter takes it then, and it is sent at once and carries the
+   * time. Returns false when the parameter is not there or refuses the write.
    */
   set(value: number, options: {silent?: boolean; time?: number} = {}): boolean {
+    const handle = this.#position.handle;
+    if (handle && Number.isFinite(value)
+      && this.#ahead.number(handle.descriptor, handle.snapshot.baseValue, value, options, next => { this.set(next, {silent: true}); }, next => this.outputs.value.send(floatMessage(next, options.time)))) return true;
     this.#silent = options.silent === true;
     this.#time = options.time;
     try { return this.#position.write(value); }

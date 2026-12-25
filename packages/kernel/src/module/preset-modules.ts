@@ -7,6 +7,7 @@
 // Ownership: the bank and the pad's nodes are the module's own; the modules
 // it captures are borrowed through the context's registry.
 
+import {curveToList, type CurvePoint} from './curve';
 import type {GraphModuleOptions, ModuleOptionsJson} from './graph-module';
 import {atomsOf, floatAtom, intAtom, isNumberAtom, message, type JsonValue, type Message} from './message';
 import {ControlModule, MODULE_CONTROL} from './module-control';
@@ -14,7 +15,12 @@ import {PresetBank, applyParameters, captureParameters, type PresetValues} from 
 import type {ProjectJson} from './project-types';
 import type {ModuleHandle} from './registry';
 
-/** The one value a control holds, as a number or list, with how to set it back. */
+/**
+ * The one value a control holds, as a number or a list of numbers of a length
+ * the control bounds, with how to set it back. What a plot draws and what a
+ * text field holds is data that passes through them, of any length or of
+ * words, and is no setting: a preset leaves both.
+ */
 function controlValue(module: ModuleHandle): {value: number | number[]; restore(value: number | readonly number[]): Message} | undefined {
   const control = module.capabilities?.get(MODULE_CONTROL);
   const snapshot = control?.snapshot() as Record<string, JsonValue> | null | undefined;
@@ -31,6 +37,14 @@ function controlValue(module: ModuleHandle): {value: number | number[]; restore(
       return typeof snapshot.index === 'number' ? {value: snapshot.index, restore: value => message('int', [intAtom(Math.round(Number(value)))])} : undefined;
     case 'multislider':
       return Array.isArray(snapshot.values) ? {value: snapshot.values.map(Number), restore: value => message('list', (value as readonly number[]).map(number))} : undefined;
+    case 'range':
+      return {value: [Number(snapshot.low), Number(snapshot.high)], restore: value => message('list', (value as readonly number[]).map(number))};
+    case 'curve': {
+      const points = snapshot.points as unknown as readonly CurvePoint[];
+      return {value: curveToList(points), restore: value => message('list', (value as readonly number[]).map(item => floatAtom(item)))};
+    }
+    case 'matrix':
+      return {value: (snapshot.cells as readonly number[]).slice(), restore: value => message('cells', (value as readonly number[]).map(item => intAtom(item >= 0.5 ? 1 : 0)))};
     default: return undefined;
   }
 }
@@ -70,17 +84,17 @@ export class PresetModule extends ControlModule {
     this.#current = slot;
     this.changed();
   }
-  /** Apply a stored slot and report it. */
+  /** Apply a stored slot and report it. With a `time` ahead on the module's clock, parameters are set then; controls send their values at once, carrying it. */
   recall(slot: number, time?: number): void {
     const values = this.bank.recall(slot);
     if (!values) return;
     this.#current = slot;
-    this.#apply(values);
+    this.#apply(values, time);
     this.changed();
     this.outputs.slot.send(message('int', [intAtom(slot)], time));
   }
-  /** Apply a blend of stored slots. */
-  blend(values: PresetValues): void { this.#apply(values); this.#current = 0; this.changed(); }
+  /** Apply a blend of stored slots, at `time` as `recall` does. */
+  blend(values: PresetValues, time?: number): void { this.#apply(values, time); this.#current = 0; this.changed(); }
 
   snapshot(): JsonValue { return {count: this.count, stored: [...this.bank.slots], current: this.#current}; }
   exportOptions(): ModuleOptionsJson { return {count: this.count, slots: this.bank.toJSON() as ProjectJson}; }
@@ -95,10 +109,10 @@ export class PresetModule extends ControlModule {
       case 'interp': {
         const [from, to, fraction] = numbers;
         if (from === undefined || to === undefined || fraction === undefined) return false;
-        this.blend(this.bank.between(Math.trunc(from), Math.trunc(to), fraction));
+        this.blend(this.bank.between(Math.trunc(from), Math.trunc(to), fraction), value.time);
         return;
       }
-      case 'weights': this.blend(this.bank.interpolate(Object.fromEntries(numbers.map((weight, index) => [index + 1, weight])))); return;
+      case 'weights': this.blend(this.bank.interpolate(Object.fromEntries(numbers.map((weight, index) => [index + 1, weight]))), value.time); return;
       default: return false;
     }
   }
@@ -113,13 +127,13 @@ export class PresetModule extends ControlModule {
     }
     return values;
   }
-  #apply(values: PresetValues): void {
-    const modules = this.#others();
-    applyParameters(modules, values);
-    for (const module of modules) {
+  #apply(values: PresetValues, time?: number): void {
+    const set = () => { applyParameters(this.#others(), values); };
+    if (!this.later(time, set)) set();
+    for (const module of this.#others()) {
       const value = values[`${module.id}#value`];
       const held = value === undefined ? undefined : controlValue(module);
-      if (held) module.capabilities?.get(MODULE_CONTROL)?.interact(held.restore(value!));
+      if (held) module.capabilities?.get(MODULE_CONTROL)?.interact({...held.restore(value!), ...(time !== undefined ? {time} : {})});
     }
   }
 }

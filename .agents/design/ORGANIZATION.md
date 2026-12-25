@@ -104,10 +104,14 @@ length arrays blend linearly, anything else takes the heaviest slot's value.
 `captureParameters` and `applyParameters` read and write every parameter of a
 set of modules as `moduleId.parameterId`.
 
-The `preset` object captures every parameter and every value-holding
-interface object of its own component — the other modules of its context's
-registry — and recalls them; recalling an interface object makes it output, as
-in Max. It takes a slot number to recall, `store n`, `clear n`, `interp a b f`
+The `preset` object captures, from the other modules of its context's
+registry, every parameter and the value of each control that holds one: a
+toggle, a number, slider or dial, a range slider, a menu, tabs or list, a row
+of sliders, a drawn curve and a matrix. Recalling a control makes it output, as
+in Max, a matrix every cell. What a plot draws, a text field or a message box
+says, a buffer holds and where an interpolation pad stands is data or a source
+of blends, not a setting, and is left alone. A timed recall or blend sets the
+parameters at its time; the controls send at once, with that time. It takes a slot number to recall, `store n`, `clear n`, `interp a b f`
 and `weights …`, and saves its slots in its state. `nodes` places nodes on a
 unit square; moving its cursor outputs one weight per node, which `weights`
 turns into a blend.
@@ -115,7 +119,7 @@ turns into a blend.
 ## Mappings
 
 `project.mappings` maps a source — a MIDI controller (`cc`, with an optional
-channel), `pitchbend`, `program` or a computer `key` — to a parameter endpoint,
+channel), `pitchbend`, `program`, channel `pressure` or a computer `key` — to a parameter endpoint,
 with an optional range. `ControlMappings` applies `ControlEvent`s: a controller
 or bend sets the parameter across the range, a key flips it between the ends.
 `learn(target)` maps the next event to a target, replacing its previous

@@ -183,6 +183,32 @@ describe('presets', () => {
     expect(Object.keys(saved.slots)).toEqual(['1', '2']);
   });
 
+  it('a preset takes a range, a curve and a matrix too, and leaves what a plot and a text field show', async () => {
+    const {runtime, printed} = setup();
+    const kept = (id: string, type: string, config: object) => ({id, contextId: 'root', plugin: {id: `webmusic.${type}`, version: '1.0.0'}, config});
+    await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'presets', contexts: [{id: 'root'}],
+      modules: [kept('preset', 'preset', {}), kept('keys', 'span', {low: 36, high: 60}), kept('shape', 'curve', {points: [[0, 1], [0.5, 0, 0.25], [1, 1]]}),
+        kept('grid', 'matrix', {columns: 2, rows: 2, cells: [1, 0, 0, 1]}), kept('plot', 'plot', {values: [1, 2]}), kept('words', 'text-field', {text: 'one'}), kept('log', 'print', {})],
+      connections: [['keys', 'span'], ['shape', 'curve'], ['grid', 'cell']].map(([id, port]) => ({id: `to-${id}`, kind: 'message', from: {moduleId: id, port}, to: {moduleId: 'log', port: 'value'}}))}));
+    expect(runtime.snapshot().unresolved).toEqual([]);
+    const say = (id: string, text: string) => moduleControlOf(runtime.getModule(id))!.interact(parseMessage(text));
+    const config = (id: string) => runtime.exportProject().modules.find(module => module.id === id)!.config;
+    const ids = ['keys', 'shape', 'grid'], stored = ids.map(config);
+    say('preset', 'store 1');
+    for (const [id, text] of [['keys', '1 2'], ['shape', '0 0 0 1 0 0'], ['grid', 'clear'], ['plot', '9'], ['words', 'set two']] as const) say(id, text);
+    say('preset', 'store 2');
+    printed.length = 0;
+    say('preset', '1');
+    expect(ids.map(config)).toEqual(stored);
+    expect(printed).toEqual(['print: 36 60', 'print: 0 1 0 0.5 0 0.25 1 1 0', 'print: 0 0 1', 'print: 1 0 0', 'print: 0 1 0', 'print: 1 1 1']);
+    expect([config('plot'), config('words')]).toMatchObject([{values: [1, 2, 9]}, {text: 'two'}]);
+    // A blend of cells is on from the half; curves of another number of points take the heavier slot's.
+    say('preset', 'interp 1 2 0.4');
+    expect([config('keys'), config('grid'), config('shape')]).toMatchObject([{low: 22, high: 37}, {cells: [1, 0, 0, 1]}, {points: [[0, 1], [0.5, 0, 0.25], [1, 1]]}]);
+    say('preset', 'interp 1 2 0.6');
+    expect([config('grid'), config('shape')]).toMatchObject([{cells: [0, 0, 0, 0]}, {points: [[0, 0], [1, 0]]}]);
+  });
+
   it('nodes weigh how far the cursor reaches into each node', async () => {
     expect(nodeWeights([{x: 0, y: 0, radius: 1}, {x: 1, y: 0, radius: 1}], {x: 0.25, y: 0})).toEqual([0.75, 0.25]);
     const {runtime, printed} = setup();
