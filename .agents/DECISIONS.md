@@ -453,6 +453,11 @@ does not imply shared-instance clock injection or sample-accurate sound.
 
 **2026-11-06 refinement:** under [DEC-068](#dec-068--modular-composition-is-the-only-composition-model), commands and outcomes are exposed through the Kernel `transport` port over the Session. `TransportGroup` becomes a Session internal and Kernel's `/sync` entry is no longer public; player command methods delegate to the transport port.
 
+**Refinement (2026-12-24):** under
+[DEC-196](#dec-196--a-session-waits-for-its-sound-and-follows-a-stream) a
+Session that waits for its sound says so in its snapshot beside `paused`, and
+no command queues behind a start that waits.
+
 **Owner:** [Shared-clock design](design/SHARED-CLOCK-INJECTION.md), Kernel
 transport/synchronization and Bridge references.
 
@@ -747,6 +752,12 @@ and no-pause policy; its seek/pan/none compatibility remains accepted.
 **Follow-up:** [DEC-028](#dec-028--scratch-inertia-and-continuous-phase-stay-with-play)
 adds continuous audio phase and release inertia. The original grain-based
 implementation and its dated verification remain historical evidence.
+
+**Follow-up (2026-12-24):**
+[DEC-202](#dec-202--a-scrub-holds-the-session-of-a-player-that-is-alone-in-it)
+gives an `<audio-player>` that is the only source of its own Session this
+gesture, by holding that Session. Everything else in a Session stays
+position-only.
 
 **Problem:** repeatedly seeking a running transport gives position navigation,
 but does not produce a held, centered track or audible reverse motion. A View
@@ -2122,6 +2133,12 @@ replaces the nonvisual `score-document` / `audio-document` declarations and the
 moves Score note editing from `<score-view>` to `<score-grid-view>`; `<score-view>`
 is read-only and Score staff editing is removed.
 
+**Refinement (2026-12-24):** under
+[DEC-205](#dec-205--an-edited-document-plays-on-its-sessions-schedule-like-a-clip-and-its-pieces-fade-into-each-other)
+the player of an edited document takes its passes from the Session's
+scheduling binding, and its pieces fade into each other. What an edit does to
+playback stays as it is here.
+
 **Owner:** [Editing contracts](design/EDIT-COMPONENTS.md). The
 [dated proposal and implementation sequence](plans/2026-10-13-editing-capabilities.md)
 retains the planning baseline.
@@ -2728,6 +2745,14 @@ changes need not recreate DSP; topology restoration may replace owned engines
 and cut their tails. Unsupported schema/plugin versions require explicit
 migration or registration rather than guessed compatibility.
 
+**Refinement (2026-12-24):** under
+[DEC-195](#dec-195--what-follows-a-session-reads-the-passes-it-plays-and-a-message-acts-at-its-own-time)
+a Session also lends the passes it plays, under
+[DEC-196](#dec-196--a-session-waits-for-its-sound-and-follows-a-stream) a
+media element is followed and not scheduled, and under
+[DEC-197](#dec-197--each-start-tells-its-end-once-and-a-failed-member-is-in-nobodys-way)
+the notice by which a Session withdraws what is scheduled names its cause.
+
 **Owner:** [Shared-clock design](design/SHARED-CLOCK-INJECTION.md),
 [Modular composition](design/MODULAR-COMPOSITION.md), the Kernel/Bridge/UI public
 references and [Status](STATUS.md).
@@ -3029,6 +3054,18 @@ owner's instruction. This supersedes round 20's exported report and
 without adding evidence the owner had not already given in the conversation.
 The runner keeps its per-build record and an optional Markdown export for
 pasting findings.
+
+**Refinement (2026-12-24):** the strip of `<score-player>` answers for the
+Session it conducts. Its button, `pause()` and a pending start read playing
+from the Session; the bar and the clock stay the piece's and stand at its end.
+A request to play while the Session runs changes nothing. In the Session's
+last quarter of a second, as from `webscore:end`, it waits for the end and
+begins anew
+([DEC-198](#dec-198--play-at-the-end-begins-anew-and-a-member-at-its-own-end-rests)).
+[DEC-200](#dec-200--a-session-that-an-audio-player-owns-counts-one-source-at-a-time)
+says what the Session of an `<audio-player>` counts, and
+[DEC-207](#dec-207--an-offline-render-has-everything-that-was-asked-for-or-is-refused)
+what an offline render waits for or refuses.
 
 ## DEC-069 — Elements preload on mount; readouts keep one length
 
@@ -3367,6 +3404,12 @@ not have yet.
 families, plugins and projects are unchanged. Transport-locked timers,
 musical time values, subpatches and presets remain later work.
 
+**Refinement (2026-12-24):**
+[DEC-211](#dec-211--one-message-has-a-budget-for-all-that-it-sets-off) puts a
+budget for all that one message sets off beside the limit on nesting, and
+[DEC-212](#dec-212--what-waits-between-the-page-and-another-thread-is-counted-at-both-ends)
+counts what waits between the page and another thread.
+
 **Owner:** [Messages, objects and controls](design/MESSAGE-OBJECTS.md).
 
 **Verification:** unit tests for message parsing, ordering, overflow, clocks,
@@ -3465,6 +3508,15 @@ when it is declared the same way, and goes with its last `buffer` object.
 Message text `stop` now arrives as selector `stop` rather than `symbol stop`.
 Tempo maps, time signature changes, an `mc.` form of processors and an OSC
 bridge program remain later work.
+
+**Refinement (2026-12-24):** under
+[DEC-195](#dec-195--what-follows-a-session-reads-the-passes-it-plays-and-a-message-acts-at-its-own-time)
+whatever counts in musical time reads the passes a Session plays, under
+[DEC-218](#dec-218--a-projects-microphone-opens-with-a-press-in-it) a
+project's microphone opens with a press, and under
+[DEC-220](#dec-220--an-app-holds-its-page-and-a-document-replaces-it-whole-or-not-at-all)
+a buffer's name holds again what was there before, once the module that
+declared it has gone.
 
 **Owner:** [Music and audio objects](design/MUSIC-AUDIO-OBJECTS.md).
 
@@ -3774,6 +3826,12 @@ racks and companions the Library composes own their Headless instances and
 Session inside their Elements, and how such a component's module joins a
 graph's Session needs its own design before the Library can build apps as
 projects. DEC-084 settles that design; the Library's apps remain.
+
+**Refinement (2026-12-24):** under
+[DEC-217](#dec-217--a-boxs-saved-form-has-a-version-and-one-reader-knows-the-form-before-it)
+the saved form of a component's box has a version, and `readComponentProject`
+gives the form before it today's. `migrateBufferViews` is its former,
+deprecated name.
 
 **Owners:** [Product](PRODUCT.md#objects-components-and-apps) for the layers
 and [Developer tools](design/DEVELOPER-TOOLS.md#component-manifest) for the
@@ -4242,6 +4300,11 @@ the host's, and are lost when the component is closed: saving them needs the
 score in the project (STATUS LAYER-01). `<score-grid-view>` and
 `<score-sheet-view>` with a `height` attribute now scroll in their viewport
 instead of in their host.
+
+**Refinement (2026-12-24):** under
+[DEC-205](#dec-205--an-edited-document-plays-on-its-sessions-schedule-like-a-clip-and-its-pieces-fade-into-each-other)
+the player of an edited document takes its passes from the Session's
+scheduling binding. What an edit does to the Session stays as it is here.
 
 **Owner:** [Developer tools](design/DEVELOPER-TOOLS.md#editing-a-score-from-a-view)
 for the graph; [editing contracts](design/EDIT-COMPONENTS.md) and the
@@ -4799,6 +4862,11 @@ editor's app profile from DEC-091 is no longer reached by any page. The
 application is in the private repository (DEC-072); this entry records the
 product contract and the two public additions.
 
+**Refinement (2026-12-24):** under
+[DEC-220](#dec-220--an-app-holds-its-page-and-a-document-replaces-it-whole-or-not-at-all)
+an app's root holds its page in its place, and a document replaces the open
+app whole or not at all.
+
 **Owner:** [Product](PRODUCT.md#objects-components-and-apps) for what an app
 is, [Developer tools](design/DEVELOPER-TOOLS.md#components-outside-studio)
 for `place`, and the private repository's README for the editor.
@@ -5255,6 +5323,13 @@ and SoundFont playback stay outside it and are imported by name only when
 their feature is used. Still open (STATUS SEQ-01): tempo and meter that
 change along a sequence, ramps between values, audio clips placed on tracks,
 graph-wide delay compensation, and the timeline editor itself.
+
+**Refinement (2026-12-24):** under
+[DEC-195](#dec-195--what-follows-a-session-reads-the-passes-it-plays-and-a-message-acts-at-its-own-time)
+the player reads the Session's loop pass by pass, `start` and `stop` take a
+time, and `onEnd` comes in each pass that reaches the end. A sink may have
+`retime` beside `invalidate`, to keep what sounds where playback goes on.
+Ticks follow the Session's tempo map (DEC-143).
 
 **Owner:** [Sequences](design/SEQUENCES.md) for sequence data, documents and
 playback; [Developer tools](design/DEVELOPER-TOOLS.md#components-outside-studio)
@@ -5796,6 +5871,14 @@ name of a function that loads.
 Studio's stylesheet reading is removed for the contract. A painter port for
 canvas surfaces, CSS text accepted by the packages, a theme as its own file
 and the packages' attribute catalog are left for later.
+
+**Refinement (2026-12-24):** under
+[DEC-219](#dec-219--a-projects-fonts-have-names-of-their-own-on-a-page) a
+project's fonts have names of their own on a page, instead of faces that
+components share. Under
+[DEC-222](#dec-222--the-focus-has-one-outline-which-a-page-colours-or-replaces)
+the focus has one outline, which `--wm-focus` colours and `--wm-focus-ring`
+replaces.
 
 **Owner:** [Styling](design/STYLING.md) for the contract, the development
 sequence and the acceptance scenarios; [Visual design](design/VISUAL-DESIGN.md)
@@ -6885,6 +6968,11 @@ and `focus` and the token `--wm-pitch-key-held`. A project that uses
 `control: 'list'` is refused by `0.4.0`. Stage 3 composes the official
 Components from these objects.
 
+**Refinement (2026-12-24):** under
+[DEC-223](#dec-223--a-control-belongs-to-the-hand-on-it-until-that-lets-go) a
+press belongs to the pointer that began it, and a played keyboard follows a
+finger on each key.
+
 **Owner:** the [Values](../doc/src/content/docs/uikit/values.mdx),
 [Readouts](../doc/src/content/docs/uikit/readouts.mdx) and
 [Signals](../doc/src/content/docs/uikit/signals.mdx) pages for the objects;
@@ -7415,6 +7503,11 @@ viewport: `--wm-note-key-min-width`, `--wm-note-key-alt-border`,
 `--wm-note-label-alt`, `--wm-note-focus` and `::part(viewport)` are no longer
 read, and Left and Right no longer scroll it but move the marked key once it
 has focus.
+
+**Refinement (2026-12-24):** under
+[DEC-223](#dec-223--a-control-belongs-to-the-hand-on-it-until-that-lets-go) a
+held button tells one press from the first finger, key or screen reader's
+press on it to the end of the last.
 
 **Owner:** the [`<score-note-input>`](../doc/src/content/docs/score/element/play/score-note-input.mdx)
 page for the surface; the [Values](../doc/src/content/docs/uikit/values.mdx)
@@ -8432,6 +8525,13 @@ What a node may carry stays a short list that loads and runs nothing.
 **Delivered (2026-12-08):** with DEC-141, as Bridge `/app`, whose tests cover
 APPS-A4 to APPS-A6. DEC-155, DEC-183 and DEC-184 add to the page.
 
+**Refinement (2026-12-24):**
+[DEC-220](#dec-220--an-app-holds-its-page-and-a-document-replaces-it-whole-or-not-at-all)
+says how an app's root holds its page and when the actions after a document
+action are done, and
+[DEC-210](#dec-210--a-key-for-what-has-the-focus-is-its-own-wherever-the-focus-is)
+which keys the page leaves to what has the focus.
+
 **Owner:** [App layer](design/APP-LAYER.md); delivery in STATUS APPS-01.
 
 **Verification:** none yet; scenarios APPS-A4 to APPS-A6.
@@ -8485,6 +8585,18 @@ Browsers report output latency unevenly, so acceptance is on a device.
 
 **Delivered (2026-12-08):** with DEC-141. Kernel's tests cover APPS-A7 to
 APPS-A10, and Bridge's a tempo that follows a score.
+
+**Refinement (2026-12-24):** under
+[DEC-195](#dec-195--what-follows-a-session-reads-the-passes-it-plays-and-a-message-acts-at-its-own-time)
+`pause` takes a `when` that has passed or comes within 0.1 s, and `seek` one
+that comes within 0.1 s, as a message brings them; `play` takes any time
+ahead, and `setRate` and `setLoop` take none. A `Quantizer`, like an action
+with `at`, waits for the line and not for the clock time the line had when it
+was given.
+[DEC-209](#dec-209--what-a-browser-says-is-heard-has-one-reading-in-kernel)
+gives part 1 one reading of the browsers' output timestamps.
+[DEC-208](#dec-208--a-judge-grades-a-press-by-when-it-was-made-and-waits-while-its-note-may-still-come)
+says when the judge of part 4 answers, what it waits for and what it forgets.
 
 **Owner:** [App layer](design/APP-LAYER.md#p7-time-for-interaction) and, for
 the clock, the [shared-clock design](design/SHARED-CLOCK-INJECTION.md);
@@ -8543,6 +8655,11 @@ with full clarity, and only one reading in ten was a note sounding.
 **Delivered (2026-12-08):** with DEC-141. Audio's and Bridge's tests cover
 APPS-A11.
 
+**Refinement (2026-12-24):** under
+[DEC-225](#dec-225--a-broken-sample-is-silence-and-an-analysis-reports-only-what-it-found)
+a job sends no item for what it did not find, and its result says zeros or
+`none`.
+
 **Owner:** [App layer](design/APP-LAYER.md#p8-measurements-leave-their-analyzers);
 delivery in STATUS APPS-01.
 
@@ -8585,6 +8702,14 @@ compensation stays open in STATUS SEQ-01.
 
 **Delivered (2026-12-08):** with DEC-141, as Bridge's `Arrangement` and
 `<arrangement-view>`. Kernel's and Bridge's tests cover APPS-A12.
+
+**Refinement (2026-12-24):** under
+[DEC-195](#dec-195--what-follows-a-session-reads-the-passes-it-plays-and-a-message-acts-at-its-own-time)
+an arrangement that is lent its time reads the passes the Session plays, and
+under
+[DEC-223](#dec-223--a-control-belongs-to-the-hand-on-it-until-that-lets-go) a
+region keeps its button, and with it a drag and the focus, while it is in the
+lane.
 
 **Owner:** [App layer](design/APP-LAYER.md#p9-an-arrangement-is-a-component);
 delivery in STATUS APPS-01.
@@ -8635,6 +8760,15 @@ not ahead of it.
 
 **Delivered (2026-12-08):** with DEC-141. Bridge's tests cover APPS-A13 as phase
 8 refined it, and Kernel's the drawing.
+
+**Refinement (2026-12-24):** under
+[DEC-220](#dec-220--an-app-holds-its-page-and-a-document-replaces-it-whole-or-not-at-all)
+a document is a transaction, which replaces the open app whole or not at all.
+Under
+[DEC-213](#dec-213--a-message-reaches-only-what-the-author-wrote-and-a-drawing-that-does-not-return-is-stopped)
+a drawing that does not return is stopped, and under
+[DEC-223](#dec-223--a-control-belongs-to-the-hand-on-it-until-that-lets-go) it
+is a button that hears every finger where it takes a pointer.
 
 **Owner:** [App layer](design/APP-LAYER.md); delivery in STATUS APPS-01.
 
@@ -8920,6 +9054,11 @@ effects, a component's fill and the page's style sheet, and its assistant
 gains them. The Flower field template is laid out this way. A page laid out
 by DEC-142 reads and draws as before.
 
+**Refinement (2026-12-24):** under
+[DEC-220](#dec-220--an-app-holds-its-page-and-a-document-replaces-it-whole-or-not-at-all)
+the root contains the page, and one reader checks and writes the page's style
+sheet, which is refused whole where it cannot be placed.
+
 **Owner:** [App layer](design/APP-LAYER.md); delivery in STATUS APPS-01; the
 editor in the private repository (DEC-072).
 
@@ -9024,6 +9163,10 @@ which leaves the kit's staff unlike a score's.
 importing `@webmusic/ui/pitch` or the root entry loads VexFlow with Bravura
 (about a megabyte before compression); the other entries do not. A caller
 that passed no `clefs` now gets clefs.
+
+**Refinement (2026-12-24):** the engraving is loaded only where notation is
+drawn. The keyboard and the fretboard have entries of their own, `/keyboard`
+and `/fretboard`; `/pitch` holds them too, beside the staff.
 
 **Owner:** the [Readouts](../doc/src/content/docs/uikit/readouts.mdx) page,
 the [`<score-pitch>`](../doc/src/content/docs/score/element/view/score-pitch.mdx)
@@ -9368,6 +9511,12 @@ oscilloscope change; a page that matched a screenshot of the former layout
 sees a different one. Nothing in the element's attributes, tokens or events
 changes.
 
+**Refinement (2026-12-24):** under
+[DEC-224](#dec-224--a-small-display-says-less-instead-of-cutting-its-words) a
+display leaves out a word that has no place in its frame, and the loudness
+display draws its bars beside the reading only where at least 72 px is left
+for them.
+
 **Verification:** The painter tests hold every VU label inside frames from
 160×80 to 900×144 with the label band in the middle, the loudness bars across
 a wide frame and centred in a tall one, the stereometer group in the middle and
@@ -9429,6 +9578,10 @@ which the capability rules forbid.
 types in a new order and an adaptive stereometer is wider and shorter. The
 readings remain meter-grade estimates from polled windows, not certified
 measurements.
+
+**Refinement (2026-12-24):** under
+[DEC-227](#dec-227--the-tuner-listens-through-a-window-of-its-own) the tuner
+listens through a window of its own, which holds at least 80 ms.
 
 **Verification:** Audio's Headless tests hold the peak ballistics, hold and
 clip lamp, the histogram's gates and percentiles, the history's integrated
@@ -9572,6 +9725,11 @@ cursors, trace widths and selected backgrounds) are gone;
 `AudioOscilloscopeProbeDetail` are gone; `hostFit` is the height attribute.
 The UI Kit's signal objects remain for a page that composes its own panel.
 The [0.5.0 notes](release/0.5.0.md) say what to use instead.
+
+**Refinement (2026-12-24):** under
+[DEC-224](#dec-224--a-small-display-says-less-instead-of-cutting-its-words) a
+readout uses a short name where the whole one has no room, and keeps the first
+readings where not all fit.
 
 **Verification:** the Audio element tests draw both displays of each tool on
 a recording canvas, set threshold, freeze, hold, trigger and sensitivity from
@@ -9762,6 +9920,12 @@ cap of 144px, so a type whose floor is higher stands at its floor, and their
 least height is 32px. `@webmusic/audio/analyze/render` may import
 `@webmusic/ui` (`staticOptionalPeerEntries`). The [0.5.0
 notes](release/0.5.0.md) list the changes.
+
+**Refinement (2026-12-24):** the frame measures itself, as soon as its box is
+set and whenever its size changes. Its default vertical padding gives way to
+the drawing at any small height, in pixels or per cent, and a padding that a
+page sets still wins. The drawing fills a grid cell, which Safari needs to fit
+a display without a height.
 
 **Verification:** the UI Kit's tests pin the frame's parts, its chains
 against its contract, the box rules, the host width it writes and removes,
@@ -10475,6 +10639,13 @@ only. The family pages grow an API Reference at their end. Score keeps a test
 of its note input's escaping; the UI tests of the removed presenters go with
 them.
 
+**Refinement (2026-12-24):** the kit has eleven entries, nine of objects and
+the two shared ones, `/status` and `/stage`. The keyboard and the fretboard
+have their own beside `/pitch`, so that a page without notation loads no
+engraving. Each Element of Score and Audio, and each renderer of a Score view,
+is built as a file of its own, which publishes nothing, and the packages'
+tests bound what each Element brings.
+
 **Owner:** the UI Kit's [family pages](../doc/src/content/docs/uikit/index.mdx)
 and [`@webmusic/ui` page](../doc/src/content/docs/uikit/api.mdx), the
 [UI page template](docs/UIKIT-PAGE-TEMPLATE.md); STATUS UIKIT-01.
@@ -11001,6 +11172,13 @@ output supplies events, while the recording timeline of DEC-184 still
 provides measurements on seek. The project saves neither event history
 nor device access.
 
+**Refinement (2026-12-24):** an event reaches `noteEvent` with its time on the
+audio clock, where `frame.time` and `messagetime` are, whatever axis its
+producer named
+([DEC-192](#dec-192--a-note-names-the-clock-its-time-is-on-a-scheduled-one-the-audio-clock-and-its-epoch-a-live-one-the-pages)).
+An axis of a producer's own that cannot be placed there arrives as it was
+sent.
+
 **Owner:** [Kernel messages](../doc/src/content/docs/kernel/api/message.mdx)
 and [module ports](../doc/src/content/docs/kernel/api/module.mdx).
 
@@ -11009,7 +11187,7 @@ releases, cancellation on disconnect, event validation and disposal.
 
 ## DEC-186 — A running graph is edited in place, a drawing is read where it is drawn, and an offline render can be played
 
-**Recorded:** 2026-12-15
+**Recorded:** 2026-12-15; amended 2026-12-24
 
 **Context:** Studio's assistant and its Batch Test work on a component without
 eyes, ears or hands. Changing one processor's source rebuilt the whole graph,
@@ -11020,18 +11198,55 @@ page's timers.
 
 **Decision:**
 
-1. `ModuleProjectRuntime.update(project)` makes again only the modules whose
-   records or assets differ, adds the new, lets go of the gone, and connects
-   what touches them. Every other instance and the Session stay. It resolves
-   with `undefined`, having changed nothing, where the edit reaches a context,
-   a macro, the Session's state or a module that owns a context: `restore` is
-   for those. A failure restores what was active, whole, and rejects.
-2. `DrawingSurface.read()` answers from the drawing's own thread: the texts
-   written since each place was last cleared, the frames drawn, and a number
-   that changes with the picture. The author's code is not asked for anything.
+1. `ModuleProjectRuntime.update(project, {from?})` makes again only the
+   modules whose records or assets the edit changed, adds the new, lets go of
+   the gone, and connects what touches them. It is one transaction. What is
+   new is made and loaded beside the graph that plays, unheard and out of
+   reach, and the graph takes it in in one step. A failure lets go of what was
+   made and leaves the graph, its position, its voices and everything changed
+   meanwhile.
+
+   One rule holds for every value: what the document says otherwise than
+   `from` is the edit's, and everything else stays as it runs. `from` is the
+   document the edit was made from. Left out, it is the last whole one that
+   the host gave (`restore`, `update`) or took (`exportProject`). A snapshot
+   is none, and a project of another `id` is taken as it is written. A module
+   that refuses what it keeps of the running project is made as its author
+   wrote it, and the host is told; a file that cannot be loaded is no refusal,
+   and fails the edit.
+
+   Each outlet then delivers in the document's order. Values may be changed
+   while an edit loads. A second edit of the structure is refused, and
+   `restore` and `dispose` end the first with an `AbortError`. `update`
+   resolves with `undefined`, having changed nothing, where the edit reaches a
+   context, a macro, the Session's rate, loop or tempo, or a module that owns
+   a context or that a macro turns: `restore` is for those. `addModule` and
+   `connect` are such transactions too.
+
+   The step is not to be heard. The audio connections change in one burst,
+   from the sources down, each new one followed at once by the cut of the one
+   it replaces. What the parameters of a new module follow is attached before
+   it is heard. A component's box hands over the nodes its Element plays into
+   and listens to, and a Rack hands a module's channel to the one made in its
+   place.
+
+   What exists only once, such as an Element, a buffer's name or a device's
+   clock, belongs to the module that plays until the step, and to the one in
+   its place from then on. A take that the former graph was still recording
+   under a name the new one declares is dropped, and a script reads and writes
+   buffers only once its module has begun. A plugin takes what others find by
+   a name in `takeOver`. That is called for every new module before the former
+   ones leave and before anything of the graph acts, when a project is opened
+   as when it is edited. What else acts outside its graph a plugin does in
+   `activate`.
+
+2. `DrawingSurface.read()` answers from the drawing's own thread: the words
+   that show (DEC-213), the frames drawn, and a number that changes with the
+   picture. The author's code is not asked for anything.
 3. An offline environment has `onStep`, called at 0 and at each step while the
    render stands still. Its message clocks are moved by the render, so a timed
-   message is delivered in rendered time.
+   message is delivered in rendered time. What a render waits for, and when it
+   is refused, is DEC-207.
 4. `TextField` takes a text a person types, pastes or opens from a file and
    sends it whole; it offers a file a graph made, as a text or bytes, which is
    saved only when the person presses it. The kit draws it with
@@ -11040,17 +11255,30 @@ page's timers.
 **Alternatives considered:** a diff in Studio over `addModule` and
 `removeModule`, which commits a graph without the module between the two and
 drops its bindings; asking an author to describe a drawing in a second
-function, which the drawings already made do not have.
+function, which the drawings already made do not have; finding out which
+document an edit was made from by the identity of its records or by the
+distance between documents, where a wrong guess loses work without a word;
+comparing with what runs, which takes every step set by hand for an edit;
+opening the former document again after a failure, which needs its files a
+second time and loses the position; reconnecting a whole outlet to put its
+cords in order, which lets go of held notes; a crossfade at the step, which
+needs lasting nodes and is not exact; handing over the place of a module in
+every scope of a host, whose own books would see an arrival without a
+departure; handing a buffer's name over when its last owner lets go, which
+leaves out a name that another graph of the page goes on having.
 
 **Consequences:** additive. `read` is optional in `DrawingSurface`, so a
 surface made elsewhere stays valid.
 
-**Owner:** [`project-runtime.ts`](../packages/kernel/src/module/project-runtime.ts),
+**Owner:**
+[`project-runtime.ts`](../packages/kernel/src/module/project-runtime.ts),
 [`drawing.ts`](../packages/kernel/src/message/drawing.ts),
 [`sinks.ts`](../packages/kernel/src/module/sinks.ts).
 
-**Verification:** Kernel's `module-project`, `drawing` and
-`offline-module-graph` suites.
+**Verification:** Kernel's `project-update`, `module-project`,
+`module-audio-port`, `drawing` and `offline-module-graph` suites; Audio's
+`buffer-modules` suite; Bridge's `component-edit`, `project` and `arrangement`
+suites.
 
 ## DEC-187 — A worker wakes the message clocks, and a project's tempo stands over a saved dial
 
@@ -11120,6 +11348,16 @@ gives.
 **Consequences:** additive. `DrawingSurface.pointer` and
 `PadBinding.setPressed` are optional.
 
+**Refinement (2026-12-24):** a script's `noteEvent` gets the time on the audio
+clock as a drawing's does
+([DEC-192](#dec-192--a-note-names-the-clock-its-time-is-on-a-scheduled-one-the-audio-clock-and-its-epoch-a-live-one-the-pages)).
+Under
+[DEC-223](#dec-223--a-control-belongs-to-the-hand-on-it-until-that-lets-go) a
+drawing that takes a pointer is a button, hears every finger and tells them
+apart by `id`, and its keys and a screen reader press under `id` -1.
+[DEC-213](#dec-213--a-message-reaches-only-what-the-author-wrote-and-a-drawing-that-does-not-return-is-stopped)
+says which functions of a script or a drawing a message reaches.
+
 **Owner:** [`drawing.ts`](../packages/kernel/src/message/drawing.ts),
 [`script-module.ts`](../packages/kernel/src/message/script-module.ts),
 [`parameter-pad.ts`](../packages/kernel/src/module/parameter-pad.ts) and
@@ -11162,6 +11400,12 @@ copy every recording to it and be refused by some pages' policies.
 **Consequences:** a miss is heard of some 80 ms and an output latency later
 than before. `nextTask` and the picture of a reading are additive.
 
+**Refinement (2026-12-24):** under
+[DEC-208](#dec-208--a-judge-grades-a-press-by-when-it-was-made-and-waits-while-its-note-may-still-come)
+a judge learns from its message clock which audio it keeps time for, so rule 1
+holds in a project and in a mounted component as in code, and an `extra` waits
+for its window as a miss does.
+
 **Owner:** [`timing.ts`](../packages/kernel/src/message/timing.ts),
 [`tick.ts`](../packages/kernel/src/tick.ts) and
 [`drawing.ts`](../packages/kernel/src/message/drawing.ts).
@@ -11200,6 +11444,11 @@ script's code decides.
 takes its messages on the audio thread and is not covered: its host can read
 which words its code compares.
 
+**Refinement (2026-12-24):** under
+[DEC-213](#dec-213--a-message-reaches-only-what-the-author-wrote-and-a-drawing-that-does-not-return-is-stopped)
+a word for which the Worker itself has a function goes to `anything` or is
+told of as unused, which settles item 2 for such words.
+
 **Owner:** [`graph-module.ts`](../packages/kernel/src/module/graph-module.ts),
 [`module-plugin.ts`](../packages/kernel/src/module/module-plugin.ts) and
 [`script.ts`](../packages/kernel/src/message/script.ts).
@@ -11234,42 +11483,66 @@ no longer heard as a second tick.
 
 **Verification:** Kernel's `message-modules` suite.
 
-## DEC-192 — A scheduled note names the audio clock and the epoch it was scheduled in
+## DEC-192 — A note names the clock its time is on: a scheduled one the audio clock and its epoch, a live one the page's
 
-**Recorded:** 2026-12-16
+**Recorded:** 2026-12-16; amended 2026-12-24
 
-**Context:** A note event says which clock its time is on and in which of the
+**Context:** A note event says which clock its time is on, and in which of the
 Session's scheduling epochs it was made, so that a consumer can drop what a
-seek, a pause or a start made stale. `NoteMaker` and the sequencers said both.
-A score player's `scored` output and `KeySource` named an axis of their own,
-`context`, and always gave epoch 0. A `SoundModule` refuses that axis, so a
-score's notes connected to one were silent, and a script took the time of the
-delivery for the time of the note. A script that waits for an epoch later than
-the one it knew, as after asking for a seek, waited for ever. A component
-loaded as a Web Audio Module named the right axis and still gave epoch 0: once
-its inner Session had been played or moved, its sound modules dropped every
-note the host sent.
+seek, a pause or a start made stale. A producer that names an axis of its own,
+or always gives epoch 0, breaks that. A `SoundModule` refuses its notes or
+drops them, a script takes the time of the delivery for the time of the note,
+and a script that waits for a later epoch, as after asking for a seek, waits
+for ever. A live gesture is another case: nothing schedules it, and what the
+Session does must not end a key that is still held.
 
-**Decision:** An event on a scheduled axis carries the producer's Session's
-`scheduling.epoch` as it stands when the event is sent, and 0 without a
-Session. Times on the audio clock are named `audio-context-seconds`. The score
-player, `KeySource` and the Web Audio Module wrapper follow this. Live input on
-`performance-seconds` is played at once whatever its epoch, and is unchanged.
+**Decision:**
+
+1. An event on a scheduled axis carries the producer's Session's
+   `scheduling.epoch` as it stands when the event is sent, and 0 without a
+   Session. Times on the audio clock are named `audio-context-seconds`.
+   `NoteMaker`, the sequencers, the score player and the Web Audio Module
+   wrapper follow this.
+2. A live gesture is on `performance-seconds`, with the time it was made,
+   whatever it is played on: a MIDI keyboard, the computer's keyboard
+   (`KeySource`) or a key on the screen (`<score-note-input>`). It is played
+   at once whatever its epoch, and sounds until its own `off`, whatever the
+   Session does.
+3. Whoever sets a note's time against the audio clock places it by its axis: a
+   live one through the context's input clock, one on `session-seconds`
+   through the Session. A judge refuses an axis it cannot place, with an error
+   that names it. A script and a drawing (DEC-185, DEC-188) are handed the
+   time on the audio clock, and a hosted Web Audio Module plays a scheduled
+   note at its time.
+4. A plugin cannot take back what it was sent. A note that was sent to one is
+   ended once and never before it begins, also when the Session pauses, stops
+   or goes faster before it, and the end of a note that was not sent is not
+   sent.
+5. A consumer keeps the notes of its sources apart by the port they come
+   through. `sourceId` is a label, and two sources may use the same.
 
 **Alternatives considered:** accepting `context` as a second name in each
 consumer, which leaves the missing epoch; having consumers ignore epoch 0,
-which is a valid epoch and would let stale notes sound.
+which is a valid epoch and would let stale notes sound; keeping a computer key
+on the audio clock with a mark that it is live, which gives one fact two names
+and every consumer two things to read.
 
-**Consequences:** no signature changes. Code that compared `event.axis` with
-`context` must compare it with `audio-context-seconds`.
+**Consequences:** code that compared `event.axis` with `context` compares it
+with `audio-context-seconds` for a score's notes. `KeySource.press` takes a
+time in milliseconds of the page's clock. How the times of gestures are read
+is DEC-209, and how a judge grades them DEC-208.
 
 **Owner:** [`note-port.ts`](../packages/kernel/src/module/note-port.ts),
+[`note-time.ts`](../packages/kernel/src/module/note-time.ts),
 [`timing.ts`](../packages/kernel/src/message/timing.ts),
-[`score-module.ts`](../packages/score/src/play/headless/score-module.ts) and
-[`wam.ts`](../packages/bridge/src/component/wam.ts).
+[`score-module.ts`](../packages/score/src/play/headless/score-module.ts),
+[`wam.ts`](../packages/kernel/src/module/wam.ts) of Kernel, which hosts a
+module, and [`wam.ts`](../packages/bridge/src/component/wam.ts) of Bridge,
+which is one.
 
-**Verification:** Score's `score-session-scheduling`, Kernel's `timing` and
-Bridge's `component-wam` suites.
+**Verification:** Score's `score-session-scheduling`, `sound-module` and
+`note-input-routing`, Kernel's `timing`, `timing-judge`, `script`, `drawing`,
+`processor-module` and `wam`, and Bridge's `component-wam` suites.
 
 ## DEC-193 — Continuous pitch, sample voices and numerical drawings share explicit units
 
@@ -11295,6 +11568,15 @@ A host can choose how a voice responds to a bend. The host supplies MIDI
 messages, resolves polyphony and chooses the measurement tolerances.
 The spectral test cannot isolate two partials in the same analysis bin.
 
+**Refinement (2026-12-24):** `MpeZone` follows the MPE specification for bend
+ranges, which all members share, for notes on the manager's channel, which are
+heard one at a time, and for what a channel keeps between its notes. It is not
+a complete MPE receiver. It reads no configuration message. Key pressure and a
+channel mode message act on the member they come on, and a channel mode
+message on the manager acts on the whole zone. A glide of a ratio sequence may
+outlast its room by a microsecond of rounding, and is trimmed to join the
+next.
+
 **Owners.** [Score playback](../doc/src/content/docs/score/api/play.mdx),
 [Audio analysis](../doc/src/content/docs/audio/api/analyze.mdx),
 [Kernel messages](../doc/src/content/docs/kernel/api/message.mdx)
@@ -11306,37 +11588,1879 @@ component gestures. Physical and audible acceptance uses P17.
 
 ## DEC-194 — Native tempo detection derives its search from the recording
 
-**Date / status:** 2026-12-22, implemented for review.
+**Date / status:** 2026-12-22, amended 2026-12-24, implemented for review.
 
-**Decision.** The native offline detector, PCM tracker and microphone
-follower infer candidate periods from observed attack spacings. An omitted
-`minBpm` or `maxBpm` imposes no bound on that side. Explicit limits must be
-positive, finite and ordered. They constrain both the fitted path and the
-reported tempo. Existing signatures and the zero-confidence fallback stay
-in place.
+**Decision.**
 
-**Reason.** A fixed search band can force a perfectly regular pulse into
-half time. A bar's secondary accent, a change of timbre, a bass line or a
-recurring weak subdivision can distinguish readings of the same sequence.
-The estimator can use those cues without knowing the score.
+1. `detectTempo` follows every tempo from 18 to 420 BPM from attack to attack
+   through a recording, and judges each path in its own beats: whether the
+   beats are played, whether the music comes back after a beat and after bars
+   of beats, and where the notes between the beats lie.
+2. Between levels of one metre that the music supports alike it reports the
+   one nearest to an ordinary pace. This preference is broad, centred on 115
+   BPM, and excludes no tempo. It chooses the level of a metre, not the metre:
+   three notes to a slow beat are counted in pairs only if the pairs explain
+   the music better.
+3. A lone line of even notes keeps the pulse that is played. Its notes are
+   numbered through rests of whole notes, so that all phrases show their
+   accents together, and a free pause keeps the level before it. Louder notes
+   can make several notes one beat. Notes two, three or four times as long
+   make a rhythm, which is read like other music.
+4. Two registers, crossing figures or accents that repeat without exception
+   show the beat by themselves, at any tempo, where the pattern comes back. In
+   a performance of pitched notes that never repeats exactly, the strength of
+   the notes and the way they divide the beat decide, and the pace only parts
+   equals. Without drums the low notes are on the beat, however loud the
+   chords between them are. Bars start on low sounds, and a later section is
+   asked for the metre of the first.
+5. An omitted `minBpm` or `maxBpm` leaves its side open. Explicit limits must
+   be positive, finite and ordered. They choose among the readings of the same
+   music and do not change how these are judged.
+6. A confidence below 0.3 means that no beat was found, and an analysis job
+   then reports none (DEC-225). Silence and sounds with too few attacks give
+   an even grid at 120 BPM with zero confidence. An engine that does not exist
+   rejects with `RangeError`.
 
-**Alternatives considered.** Widening the preset band would still exclude
-slower and faster pulses. Always choosing the shortest regular lag counts
-ornaments and subdivisions as beats.
+The PCM tracker and the microphone follower hear only what has sounded so far.
+They choose their level by DEC-228.
 
-**Consequences.** For the previous search limits, supply both
-`minBpm: 40` and `maxBpm: 240`. Very close attacks may merge. Short
-recordings and evenly divided notes may admit several interpretations.
-Ambiguous single-timbre runs use measured spacings and recent pulse
-evidence without preferring any absolute tempo. The live follower may
-wait for more evidence before publishing its first forecast.
-The microphone worklet reports a broadband flag with each attack.
+**Reason.** The attacks of most music support several levels of one metre
+equally well, and only an ordinary pace tells which of them people tap.
+Without that preference the same evidence names another level for many drum
+loops and band mixes whose tempo is known.
 
-**Owners.** [Native tempo](../doc/src/content/docs/audio/api/analyze.mdx#tempo)
-and [streaming tempo](../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#streaming-tempo).
+**Alternatives considered.** A fixed search band forces a regular pulse
+outside it into half or double time; a caller who wants a band can pass
+limits. Comparing the ratios of attack spacings without preferring any tempo
+misses the tempo of most drum loops and band mixes. A preference that always
+decides reads a metronome at 40 BPM as 80. One that also decides between
+metres counts triplets on a slow beat in pairs, at one and a half times the
+tempo. Reading each phrase of a line by itself gives phrases of one line
+different levels. One period for the whole recording loses the beat when the
+tempo moves by more than about a tenth.
 
-**Verification.** Test mono and stereo mixtures, both pickup phases,
-secondary accents, swung and irregular subdivisions, real tempo changes
-and rests. Compare cold starts in the recording against the MIDI timeline
-only after measuring. The private runner exposes the individual readings
-and replay controls in D1 and D2.
+**Consequences.** The result can be half or double the tempo in a score or on
+a label. A recording usually keeps its level at a slightly different speed,
+and usually changes it at half or twice the speed. Patterns of several voices
+outside about 50 to 200 BPM are usually read at a level inside, and some full
+kits at 180 BPM at 90. Callers who know the style pass limits about a factor
+of two apart. The clicks of a metronome, short and equally loud, keep their
+pulse up to 420 BPM. An even line of sounding notes is in part counted in
+pairs or fours from about 280 BPM. Even hi-hats with a rare kick, or an
+arpeggio with a rare bass note, can count as a lone line. Attacks less than 55
+ms apart usually merge. Short excerpts, unaccompanied lines and a sudden large
+change of tempo remain the weakest cases. About one in four recordings of a
+single instrument stays below a confidence of 0.3. Bar starts are a guess:
+about one in three short loops has them where they are written. The microphone
+worklet reports a broadband flag with each attack.
+
+**Owners.** [Native
+tempo](../doc/src/content/docs/audio/api/analyze.mdx#tempo) and [streaming
+tempo](../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#streaming-tempo).
+
+**Verification.** Audio's `tempo-accuracy` suite asserts how many ordinary
+grooves and windows of the recording are read right, so a loss of accuracy
+fails even where every single case passes. `tempo-evidence` covers even lines
+up to 420 BPM in several sounds, with unequal levels and through rests,
+accents of a metronome, figures without an accent in pairs and in triplets,
+low notes on the beat and on the bar, moving tempos and sounds without a beat.
+`tempo` and `tempo-mix` cover rests, mono and stereo mixtures, both pickup
+phases and swung subdivisions. Compare cold starts in the recording against
+the MIDI timeline only after measuring. The private runner exposes the
+individual readings and replay controls in D1 and D2.
+
+## DEC-195 — What follows a Session reads the passes it plays, and a message acts at its own time
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. A Session lends what it plays as passes. `MusicalTimeSource.passes(from)`
+   gives one `TransportPass` for each time round the loop, from a clock time
+   on, and `timeAt` is the time in the pass that plays now. A listener is
+   called once for each command, with what it was and the clock time it is
+   for.
+2. One reader in Kernel, `transport-reader`, finds the next beat, line, event
+   or end, in this pass or a later one. Sequences, metronomes, timers on a
+   note value, the MIDI clock, drawings, a `Quantizer`, an app's `at` and an
+   arrangement that is lent its time all use it and keep no loop arithmetic of
+   their own. A loop shorter than a millisecond is not followed.
+3. Each place comes once in a pass. A Session keeps its seconds when the tempo
+   changes, so the music moves against them. A place that a faster tempo
+   passes over by up to 0.1 s comes late. One that a slower tempo puts ahead
+   again by a moment does not come twice; a moment is half the way to the next
+   place, at least 0.05 and at most 0.1 s. A reader that is called more than
+   0.1 s late goes on from now and plays no backlog.
+4. A command that a message brings acts at the time of the message, and not
+   when the message is delivered, up to 50 ms before. `pause` takes a `when`
+   that has passed or comes within 0.1 s, and stands at the place playback has
+   then. `seek` takes one that comes within 0.1 s, `setTempo` takes `at`, and
+   `play` takes any time ahead. No command acts for an earlier time than the
+   one before it.
+5. A pause, a stop, a seek, a tempo and a loop that come by message are told
+   to the Session up to 40 ms before their time, so that what begins on the
+   bar is taken back before it sounds. After "when bar 3 begins, pause" the
+   Session stands exactly on bar 3 and plays on past it. Playback goes on
+   through a rate, which is therefore told once its time has come, within some
+   15 ms, and a loop for the moment of a jump waits for the jump. A `play`
+   that comes by message for a time by which the Session plays already changes
+   nothing.
+6. A start, and playback after a seek, begin at the time that was named as
+   long as a quarter of the lead-in, 15 ms, is left and every participant
+   schedules from the shared anchor. Otherwise they begin after the whole
+   lead-in.
+7. What waits for a line waits for the line, not for the clock time the line
+   had. A `Quantizer` and an action with `at` come with the next line of the
+   grid, wherever a seek, a tempo, a rate or a loop puts it. A pause holds
+   them, and a stop or the Session's end drops them. The line at a loop's end
+   is the one the next pass begins on. Where no line will come they act at
+   once.
+8. A note's source is in charge of it. A sequence and `makenote` follow the
+   Session themselves, and their notes say `follows`. Where playback goes on,
+   at another rate or in another loop, an instrument keeps such a note, begun
+   or not (`staysScheduled`), and its source ends it, moves its end or takes
+   it back. Where the Session stops, starts or is put somewhere else,
+   everything scheduled is withdrawn, as the notes of any other source are at
+   every command. What is to begin within 20 ms of a change, or is moved by no
+   more than that, begins as it was to. A key is let go before it is struck
+   again, and a `cancel` is for its note alone.
+9. A sequence ends in each pass that reaches its end. Its own loop, switched
+   off, ends with the repetition that plays.
+10. A drawing is given the place that is heard. At a loop's jump it stays in
+    the pass before until the new one has reached the ear.
+
+**Reason.** The Session's clock counts on through a loop, so a place in the
+loop has one clock time for each pass. A reader that takes the time of the
+first pass for all of them falls silent, sends a burst or schedules without
+end. A message is delivered early so that sound can be scheduled: a command
+done on delivery stands short of its bar, and one done at the bar lets the
+bar's first notes be heard. A MIDI device and a hosted plug-in cannot take a
+note back, so nothing may be handed to them twice.
+
+**Alternatives considered.** Lending the segments between two times, the form
+the domain schedulers ask for: a reader that looks for its next place does not
+know how far to ask, and a short loop fills any window. Beginning again from a
+call at each jump, which comes too late for sound that is scheduled ahead.
+Telling a rate ahead as well: what plays natively has one anchor and would
+jump by up to 40 ms. Handing every note out again after a command.
+
+**Consequences.** `timeAt`, the calls a listener gets, the end of a sequence
+whose loop is switched off and what a sink is told differ from `0.4.0`; the
+release notes list them. An instrument of one's own that withdraws what it
+scheduled keeps the notes for which `staysScheduled` is true. Where a bar
+pauses the Session, its snapshot says paused up to 40 ms before the bar, with
+the bar's position, and what sounds up to the bar ends that much earlier.
+`setRate` and `setLoop` take no `when`, and only `play` can be armed further
+ahead than 0.1 s. This refines DEC-064, DEC-077, DEC-095, DEC-143 and DEC-145.
+
+**Owners.** [Sequences](design/SEQUENCES.md), [App
+layer](design/APP-LAYER.md#p7-time-for-interaction),
+[`transport-reader.ts`](../packages/kernel/src/module/transport-reader.ts),
+[`musical-time.ts`](../packages/kernel/src/module/musical-time.ts),
+[`note-port.ts`](../packages/kernel/src/module/note-port.ts),
+[`timed-commands.ts`](../packages/kernel/src/message/timed-commands.ts) and
+[`grid-wait.ts`](../packages/kernel/src/message/grid-wait.ts).
+
+**Verification.** Kernel's `session-loop`, `transport-reader`, `notes-heard`,
+`sequence`, `timing`, `app-layer`, `session` and `wam-session` suites, Score's
+`metronome-element`, `midi-control-source` and `score-session-scheduling`,
+Audio's `session-scheduling`, Bridge's `app` and `arrangement`. How a command
+on a bar sounds belongs to the manual acceptance.
+
+## DEC-196 — A Session waits for its sound, and follows a stream
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. A Session that was asked to play and cannot be heard yet is waiting. Its
+   snapshot says `waiting` beside `paused`, the position stands still and
+   nothing is skipped. So it is from `play()` until the start is armed, and
+   again whenever a member that must be heard has run out of data.
+2. A player shows a Session that waits as playing, so that one press starts
+   and the next one gives the start up. After a quarter of a second it shows
+   its busy state.
+3. No command queues behind a start that waits. A pause, a stop and a newer
+   play end it. A seek, a rate or a loop is carried out at once, and the start
+   begins anew with it (DEC-199).
+4. `play()` asks every participant and every pending source for sound
+   (`unlock`) inside the call, before anything is awaited.
+5. A media element is followed and not scheduled. Alone it leads the Session,
+   which goes by its position. Beside others it is moved once after a start, a
+   move or a new rate, and once for each time it falls 0.1 s or more behind at
+   once. While it has no data everybody stands.
+6. A queue in the Session of an `<audio-player>` goes on to its next entry in
+   the same way. The Session goes to where the entry begins in one seek, as
+   soon as it can be heard, and all begin there from one origin.
+
+**Reason.** A browser grants sound only inside the press, WebKit for about
+five seconds. A file, an analysis or samples may need longer, so a player that
+asks after its preparation can stay silent for good. The clock of a media
+element is coarse and late by an amount that differs between browsers:
+corrected at every check, it is paused and moved again and again. A Session
+that does not know of a stall runs on and skips music.
+
+**Alternatives considered.** A wider tolerance alone ends the tearing and
+keeps the skipped sound. Decoding every file gives up long recordings and live
+streams. Saying `paused: false` during a wait tells every reader that the
+position moves.
+
+**Consequences.** `paused` keeps its meaning: the position stands. Whoever
+draws a play button shows playing while `!paused || waiting`. An unknown
+length is `null` and a live one `Infinity`. A move or a loop pass of a stream
+costs a moment of silence; only decoded clips loop without a gap. Beside other
+members a stream is heard within about 0.05 s of them. A host's own transport
+that streams says so with `waiting` and `running`, and gives its `latency`.
+One that says nothing is sampled with a tolerance of 0.1 s; one that stays
+more than 1 s away does not follow and is reported. This extends DEC-018 and
+DEC-064.
+
+**Owners.** [Session](../doc/src/content/docs/kernel/api/session.mdx), [Shared
+clock](design/SHARED-CLOCK-INJECTION.md), [Audio
+Play](design/AUDIO-PLAY-COMPONENTS.md) and [Bridge
+contracts](design/BRIDGE-CONTRACTS.md).
+
+**Verification.** Kernel, Audio, Score and Bridge tests put a source that is
+late, stalls, tells no length or breaks off beside members that keep to the
+clock. Recordings in Chromium, Firefox and WebKit compare what is heard with
+the file. Listening in Safari and on a device belongs to the manual
+acceptance.
+
+## DEC-197 — Each start tells its end once, and a failed member is in nobody's way
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. The notice by which a Session withdraws what is scheduled names its cause.
+   The causes `end` and `waiting` join the commands.
+2. The notice of an end is given while the clock still runs. An engine that
+   has played to its own end by then tells it, unless its browser has done so
+   already. A command that finds an end before the browser does is followed by
+   that end.
+3. The Session looks for its end on every tick. A seek, a rate or a loop that
+   leaves nothing to play ends it as well.
+4. A member is not started behind its end by a seek, a rate, a loop or a
+   resume, and tells nothing then. Its end is the length it told or, with
+   `endPolicy: 'participant'`, where it says that it has ended.
+5. A stream ends with its media and not with the length it told, and the queue
+   of an `<audio-player>` with its last entry. A queue that has played out
+   opens nothing again until it is asked for something. One that a host
+   registers through Bridge's `registerAudioParticipant` takes part as its
+   selected entry alone, and a Session that plays nothing else ends with that.
+6. A member whose engine leaves the schedule by itself is silent and makes no
+   command fail. When nothing else sounds the Session pauses, and the next
+   play prepares the member again.
+
+**Reason.** The Session and the browser find the same end at slightly
+different times. If the one that comes second takes the source away, or starts
+it again at its very end, `end` is lost or told several times. A member that
+fails should not stop the others for its own fault.
+
+**Alternatives considered.** Waiting for the browser's own event would hold
+the Session up for a time nobody can name, and a source that was taken away
+never sends it. Leaving a failed member in the schedule keeps a player that
+says it plays and is silent.
+
+**Consequences.** `statechange {playing: false}` comes before `end`. A play
+where everything is over begins anew (DEC-198). A queue goes on when an entry
+ends while it is paused. The error of a failed member is told once, by its
+owner (DEC-200). This refines DEC-064.
+
+**Owners.** [Session](../doc/src/content/docs/kernel/api/session.mdx), [Shared
+clock](design/SHARED-CLOCK-INJECTION.md) and [Audio
+Play](design/AUDIO-PLAY-COMPONENTS.md).
+
+**Verification.** Tests place the end before and after the browser's own
+event, in each engine, in documents, queues, mixes and scores, and let a
+processor die and a context close alone and beside others. Ends of clips,
+streams, queues and mixes are recorded in Chromium, Firefox and WebKit.
+
+## DEC-198 — Play at the end begins anew, and a member at its own end rests
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. A player that is told to play at its end begins at 0, whatever loop is set,
+   and whether it has played there or a seek has put it there. `seconds`
+   equals `duration` until then.
+2. A Session begins anew, at 0 or at the start of its range, only when nothing
+   is left of any member. A Session loop has no such place, and neither has a
+   Session whose next source is still to come.
+3. A length of 0 or `null` tells no end. A stream does not know its own length
+   before it loads, and starts at the place that was chosen.
+4. Beside others that go on, a member at or behind its own end is not started,
+   sought or corrected. It counts as started. The first command that takes the
+   Session back before its end brings it in again.
+5. A seek to the end while something plays ends it, and the end is told once
+   (DEC-197).
+6. A queue goes on from an entry left at its end to the next one. Its last
+   entry begins again.
+7. A member that ends by itself calls `refresh()`, and the Session looks at
+   once whether everything is over.
+
+**Reason.** The end is a position like any other. A start that takes the
+current position finds nothing there: a clip stays silent, and a slice of a
+stream plays on into the rest of its file. A member that is over is not a
+member that failed.
+
+**Alternatives considered.** Moving the playhead back to 0 at the end hides
+that the piece is over and loses the place. Starting every member at every
+start repeats what has been heard.
+
+**Consequences.** A host's own member with `endPolicy: 'participant'` tells
+its end through `ended` and `refresh()`. Without `refresh()` the Session
+notices at its next check. This refines DEC-068.
+
+**Owners.** [Session
+API](../doc/src/content/docs/kernel/api/session.mdx#where-nothing-is-left-to-play),
+[Audio engines](../doc/src/content/docs/audio/headless/play/engines.mdx),
+[Audio Play](design/AUDIO-PLAY-COMPONENTS.md) and [Score
+Play](design/PLAY-COMPONENTS.md).
+
+**Verification.** The owning workspaces test each engine, the mixer, the
+playlist, the Rack, both player Elements and the presets at their end, by
+playing and by a seek. Browser runs repeat short clips and count sounds and
+ends.
+
+## DEC-199 — A start that still waits takes along what is chosen meanwhile
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.** Only a pause, a stop or a disposal gives a waiting start up, and
+a newer play takes its place. A place, a rate and a loop that are chosen
+meanwhile are what it starts with, and of several places the last one counts.
+A start time that was named is kept. A loop set behind the playhead of a
+decoded clip that plays starts the sound anew at the folded place, so that the
+place told is the place heard.
+
+**Reason.** A start may wait for a context to resume, a synth to load or a
+document to be prepared. Whoever drags a slider meanwhile still wants to hear
+the piece.
+
+**Alternatives considered.** Dropping the start asks the listener for a second
+press. Starting at the old place and seeking afterwards sounds twice.
+
+**Consequences.** Quick drags of a slider leave a player playing. In a Session
+the same holds for its own waiting start (DEC-196).
+
+**Owners.** [Audio
+engines](../doc/src/content/docs/audio/headless/play/engines.mdx),
+[ScorePlayer](../doc/src/content/docs/score/headless/play/score-player.mdx)
+and [Audio Play](design/AUDIO-PLAY-COMPONENTS.md).
+
+**Verification.** Audio's `document-binding` and `buffer-engine` suites and
+Score's `headless-audio` and `score-session-waiting`. Random commands in
+Chromium, Firefox and WebKit compare the place told with the sound.
+
+## DEC-200 — A Session that an audio player owns counts one source at a time
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. Another source on a Session that the player owns starts at zero after an
+   end, a pause or a stop. If the last one sounded, the new one plays on from
+   zero. The same clip keeps its place over another engine, a move in the
+   page, a destination or a context, and a given `AudioPlayer` brings the
+   place it stands at. In a Session that another owner lends, a source joins
+   the timeline where that stands.
+2. From the assignment of a source until it has joined, the Session knows that
+   one is to come. Commands given meanwhile, in any order, act on it.
+3. While the next `src` loads, the last source sounds on, and `play()` waits
+   for the next one. A `seek()` given with the `src` is where that one starts.
+   Later it moves what sounds or, once nothing sounds, the next source. A
+   source that is taken away or fails takes along what it was told, and the
+   last one stays as it was. A streamed source takes the place at once.
+4. The newest `play()` says when a Session begins: one with a time puts the
+   start off, one without starts at once. A source that takes the place of
+   another one before then waits for the same time.
+5. A clip's end is its start again: `play()` at or after `webaudio:end` starts
+   over, and a `seek()` rests where it leads.
+6. A Session that a player or a desk owns rests at zero without a source,
+   unless another one joins in the same turn.
+7. A queue is one source whose entries change below it. It tells its Session
+   that another entry is current, that it is asked to play and still silent,
+   that it has no entry, and that it stopped by itself. A Session with nothing
+   else in it rests and starts with the queue; other members play on, and go
+   along to the start of each entry. The commands of a linked
+   `<audio-playlist>` go to its player, which sets the rate. The queue keeps
+   its own loop, and the player's `loop` does not reach the Session while a
+   queue plays.
+8. A desk registers its mix once for one mixer and one Session, whatever the
+   order of members, context, connection and moves.
+9. A failure is told once, by the Element whose source it is. The others in
+   its Session, whose preload and start meet it too, say nothing. That the
+   audio context closes, does not start or cannot be made is one failure for
+   all of them, whoever finds it out. A new start tries again and tells again
+   what fails; a file is not loaded again for that.
+
+**Reason.** An `<audio-player>` plays its clip in a Session of its own
+(DEC-068), and that Session counts the seconds of one clip. If the next clip
+joins where the last one left off, it begins at 3:00 or is over before it is
+heard. If the Session does not know that a clip is to come, a `play()` in
+between moves the position and nothing sounds.
+
+**Alternatives considered.** Keeping the position leaves every page to call
+`stop()` between two songs. A queue of commands in the Element doubles the one
+the Session has. Giving every seek during a load to the next source sends the
+drag of a person who moves the song that sounds to the wrong one.
+
+**Consequences.** A page that switches between two takes at the same second
+says so with `seek()`. The Headless `AudioPlayer`, and Sessions lent by a
+provider, keep their rules. `AudioPlayerTransport` has the optional `waiting`
+and `empty`, and `onTrackChange` tells whether the queue has stopped.
+`ModuleAudioEnvironment.prepare()` refuses with the same error for as long as
+the reason is the same.
+
+**Owners.**
+[`audio-player.ts`](../packages/audio/src/play/element/audio-player.ts),
+[`session-watch.ts`](../packages/audio/src/play/element/internal/session-watch.ts),
+[`failure-log.ts`](../packages/audio/src/play/element/internal/failure-log.ts),
+[`audio-mixer.ts`](../packages/audio/src/play/element/audio-mixer.ts),
+[`playlist.ts`](../packages/audio/src/play/headless/playlist.ts),
+[`session.ts`](../packages/kernel/src/session.ts),
+[`context.ts`](../packages/kernel/src/module/context.ts) and [Audio
+Play](design/AUDIO-PLAY-COMPONENTS.md).
+
+**Verification.** Audio's `player-next-clip`, `session-owner`,
+`playlist-session`, `playlist`, `mixer-members` and `failure-events` suites
+judge by what a simulated audio context sounds. Kernel's `session` suite
+covers commands that wait while a member joins, and which of several starts
+sets the time; `module-foundation` covers the one error of an audio
+environment that refuses.
+
+## DEC-201 — Another engine takes over from the one that sounds
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. When the `engine` of an `<audio-player>` changes while it plays, the engine
+   that sounds stays the player's until the next one can take over. The next
+   one is prepared beside it for the same clip, without loading a URL again.
+   It joins the Session as a second member and plays unheard into the same
+   output chain, so analysers, ports, effects and a desk's strip stay.
+2. It takes over by a short crossfade once it is heard in the same place. A
+   stream has to keep that place for a second, for its line may still run dry
+   and its Session may still move it.
+3. `.player` and `.clock` stay those of the last engine until then.
+   `webaudio:playerchange` and `webaudio:loaded` tell the change, and the
+   clip's end is told once.
+4. An engine that cannot be prepared, gives no sound or cannot be put where
+   the clip is leaves the last one in place, and one `webaudio:error` says
+   why. The next source asks for the chosen engine again.
+5. The change waits while a hand holds the clip in a scrub and while the audio
+   context does not run. It is immediate when nothing sounds.
+
+**Reason.** The stretch engine analyses the whole clip before its first sound,
+which for a song takes from about a second to more than ten, by the browser. A
+stream says that it plays before it is heard. A change that lets go of the
+last engine first leaves that time silent, and leaves nothing at all where the
+next engine cannot play the clip.
+
+**Alternatives considered.** A loading sign over the silence leaves the hole.
+Handing over at a stream's first sound leaves one where its line runs dry just
+after it. A faster analysis shortens the silence of one engine and does not
+help the others.
+
+**Consequences.** For the time of a change two engines hold memory. In a page
+that the browser holds back a stream may fail to prove itself, and WebKit may
+refuse one that no gesture started; the last engine then stays, with an error.
+
+**Owners.**
+[`engine-change.ts`](../packages/audio/src/play/element/internal/engine-change.ts),
+[`unheard-stream.ts`](../packages/audio/src/play/element/internal/unheard-stream.ts),
+[`audio-player.ts`](../packages/audio/src/play/element/audio-player.ts) and
+[Audio Play](design/AUDIO-PLAY-COMPONENTS.md).
+
+**Verification.** Audio's `player-engine-change` suite, with streams that are
+late, run dry, cannot be moved or give no sound. In Chromium, Firefox and
+WebKit a long clip goes from the engine `buffer` to `stretch` while it plays,
+and what is heard is recorded.
+
+## DEC-202 — A scrub holds the Session of a player that is alone in it
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. An `<audio-player>` whose decoded clip is the only source of its own
+   Session holds that Session for the gesture of DEC-027. The engine's scratch
+   session sounds, and is silent until the hand moves.
+2. After the release the clip runs into its own speed within 0.28 s, and the
+   Session goes on at the place that is heard, playing or at rest as before.
+3. `play()`, `pause()`, `stop()` and `seek()`, told to the player or to its
+   Session, end the gesture at the place that is heard. A rate or a loop does
+   not. Another source ends it and starts at zero.
+4. Everything else stays position-only: a stream without samples, a document,
+   a queue, a mix, a Session with other members or lent by a provider, and a
+   player whose next source loads. `beginScratch()` returns `undefined` there.
+
+**Reason.** DEC-027 lets a drag in scrub mode hold playback, sound the
+movement and restore the state at its release. An `<audio-player>` plays in a
+Session (DEC-068), which conducts its engine, so the gesture has to hold the
+Session as well. Other members of a Session cannot follow a hand backwards.
+
+**Alternatives considered.** Moving the whole Session with the hand would have
+to sound a score, a stream or another clip backwards. Giving the sound up for
+an `<audio-player>` leaves DEC-027 out of the player most pages use.
+
+**Consequences.** `.playing` is false while the clip is held. A host that
+calls `beginScratch()` on a mounted player gets a session and has to end it.
+
+**Owners.**
+[`session-scratch.ts`](../packages/audio/src/play/element/internal/session-scratch.ts),
+[`player.ts`](../packages/audio/src/play/headless/player.ts), [Audio
+Play](design/AUDIO-PLAY-COMPONENTS.md) and [Audio
+View](design/AUDIO-VIEW-COMPONENTS.md).
+
+**Verification.** Audio's `player-session-scratch` suite, and mouse drags over
+the demo's own markup in Chromium, Firefox and WebKit.
+
+## DEC-203 — A queue goes on past an entry it cannot play
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. An entry fails when it does not load, cannot be prepared or started, or
+   breaks off. It gets the status `error` and one `error` event.
+2. An entry that fails while it is only fetched ahead shows that by its
+   status. It is tried again when its turn comes, and is told then.
+3. With `skipFailed`, which is the default, the queue tries the next entry,
+   each one once for a request. Without it the queue rests at the failed one.
+4. `trackchange` tells an entry once: when it is ready to start, or at once
+   when it is selected at rest. A place that was asked for in a failed entry
+   is not given to the next one.
+5. A start that the browser refuses for want of a press, or a closed context,
+   is no entry's fault.
+6. In a Session the start succeeds with the first entry that plays. A queue
+   that rests at a failed entry pauses the Session when it is alone in it.
+
+**Reason.** A broken file in a list should cost its own turn and nothing more.
+Whoever shows the list needs one notice for it, at the time it matters.
+
+**Alternatives considered.** Stopping at the first error whatever `skipFailed`
+says contradicts the option. Trying a failed entry again and again can loop
+for ever. Telling a failure at the prefetch alone would leave the turn itself
+without a reason.
+
+**Consequences.** A pass in which every entry fails ends at the last entry. A
+list marks its rows by `statuschange`, not by `error`.
+
+**Owners.**
+[AudioPlaylist](../doc/src/content/docs/audio/headless/play/audio-playlist.mdx)
+and [Audio Play](design/AUDIO-PLAY-COMPONENTS.md).
+
+**Verification.** Audio's `playlist-failures` suite covers entries that fail
+to load, to start and midway, fetched ahead or not, with and without
+`skipFailed`, alone and in a Session. `playlist` counts the announcements.
+
+## DEC-204 — A streamed clip keeps its pitch by default
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.** `preservesPitch` is true by default for streams in every player:
+`AudioClipPlayer`, `AudioPlayer` and `<audio-player>`, like the browser's own
+`<audio>`. Decoded playback on the buffer engine always transposes. The
+stretch engine is the way to keep the pitch of a decoded clip.
+
+**Reason.** The players share one option and should share its default. Whoever
+slows a stream down to practise expects to hear the same notes.
+
+**Alternatives considered.** Turning it off everywhere changes
+`AudioClipPlayer` and differs from the browser's own player.
+
+**Consequences.** A host of `0.4.0` that relied on the transposition of
+`AudioPlayer` or `<audio-player>` sets the option to false. WebKit keeps the
+pitch of a stream in any case.
+
+**Owners.**
+[AudioPlayer](../doc/src/content/docs/audio/headless/play/audio-player.mdx)
+and
+[audio-player](../doc/src/content/docs/audio/element/play/audio-player.mdx).
+
+**Verification.** Audio's tests of both facades and of the Element. The pitch
+of a tone at another rate is measured in Chromium, Firefox and WebKit.
+
+## DEC-205 — An edited document plays on its Session's schedule like a clip, and its pieces fade into each other
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. The player of an edited document takes its passes from the Session's
+   scheduling binding. It reports `shared-anchor` and the engine `'sequence'`,
+   and refuses direct transport commands while it follows a Session, whose
+   rate and loop are its own.
+2. An edit, a failed revision or a disposed editor pauses the Session of an
+   `<audio-player>`, whose place stays where the Session stands. A Headless
+   host decides that itself, and calls `refresh()` when the length has
+   changed.
+3. A document is refused under any option it cannot be played with. The
+   `AudioDocumentApplicationError` with the code `unsupported-option` names
+   the options, and nothing has changed by then.
+4. A document plays as a row of audio sources of `chunkFrames` each, 16,384 by
+   default. A piece goes on for 64 frames into what is heard after it, over a
+   loop's return as well, and fades out there while the next one fades in on
+   the same frames. The two add up to the document, also where a piece or a
+   loop is shorter than that. Eight silent frames follow, in which a browser's
+   filter rings out. The first piece after a start begins in full, and nothing
+   fades before the document's own end or before silence.
+5. Without a Session a document begins 30 ms after `play()`, so that its first
+   pieces join.
+
+**Reason.** The samples of a document are in memory, so it can be scheduled
+like a clip. Followed as a stream is, it begins every pass of a loop late. A
+browser that resamples does so for each source alone, and each one treats the
+edges in its own way: Firefox cuts off what its filter still has to give where
+a source is stopped, while Chromium and WebKit begin a source on the next
+whole frame and can play the last sample of one that ends by itself twice.
+
+**Alternatives considered.** Correcting a follower more often makes more
+holes. Ignoring the options, and saying so in a getter, leaves a host with a
+sound it did not ask for. Stopping a piece at its last frame clicks in Firefox
+at every joint it resamples, and letting it end by itself doubles a sample in
+Chromium and WebKit. Choosing by the browser ties the engine to today's
+versions. One worklet for the whole document needs a second way of reading,
+seeking and rendering.
+
+**Consequences.** DEC-053 and DEC-086 still say what an edit does. A document
+renders offline whole in every browser (DEC-207). A prepared piece holds 72
+frames more than `chunkFrames`, which count against `preparedBytesLimit`, and
+two sources sound during a joint.
+
+**Owners.**
+[AudioPlayer](../doc/src/content/docs/audio/headless/play/audio-player.mdx#shared-session-scheduling)
+and [Audio Play](design/AUDIO-PLAY-COMPONENTS.md).
+
+**Verification.** Audio's `document-session` suite checks that no piece begins
+or ends on a level of its own and that the sum is level at every moment;
+`document-binding` covers options, edits and commands. In Chromium, Firefox
+and WebKit the player is compared with one single source, by itself, in loops
+and in a Session.
+
+## DEC-206 — Live stretching plays attacks from the recording and never restarts a running sound
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. The live stretch engine reads each separated attack once from the
+   recording, on its own output frame, in the channels that have it. Matched
+   grains carry the background.
+2. The background goes on underneath an attack when it has a clear period and
+   the whole attack, added to it, stays within 1 dB of the louder of the two.
+   Otherwise it fades out over the last 5 ms before the attack and pauses
+   until just after the onset.
+3. A new speed, loop or pitch setting never restarts the sound, whether it
+   comes from the player or from a Session. A command counts from the time at
+   which it was given, and a stroke that the sound has begun to lead into
+   still sounds. A jump is crossed by a short fade, in direct resampling too.
+4. A loop keeps its scheduled length, and grains cross its end. Whether the
+   ends of a loop fit is judged on the recording as well as on the background.
+   An attack opens every pass only where the loop starts on it or up to a
+   millisecond behind it, or where the ends fit; elsewhere the passes after
+   the first leave out the rest of that attack, 10 to 20 ms. An attack that
+   the loop ends less than half a millisecond into is left out before the
+   seam.
+5. At native speed and pitch the output is the recording.
+
+**Reason.** An attack that is taken out of a recording and added to a
+background from another place joins two different waveforms: it comes out too
+loud, or leaves silence before the next one. A grain that begins anew at every
+command clicks. A held bass is elsewhere in its cycle when a stroke comes, so
+a shorter fade clicks before soft strokes.
+
+**Alternatives considered.** One gain for each attack over a mirrored
+background corrects the mean level and not the waveform. A limit of 2 dB for
+the sum makes the clicks before soft strokes rarer but hardly softer, and
+costs headroom. A limit against the loudest sample of the whole recording
+raises loud masters. A special crossfade at the end of a loop fails when a
+pass lasts only a few milliseconds. Restarting with a fade at every command
+repeats or drops strokes.
+
+**Consequences.** Grains may stand up to 18.5 ms off the transport while
+attacks are on time. In dense music an attack can be found a few milliseconds
+late, and what comes before it can sound early or twice. Attacks closer than
+20 ms count as one. A stroke due within 5 ms, or 10 ms an octave lower, keeps
+its time when a command leads past it, and a further command waits up to 8 ms
+for a running fade. Direct resampling catches up within 0.2 s. A member of a
+Session plays on for 0.1 s at most until its new anchor comes. Notes below
+27.5 Hz may change their pitch. In direct resampling and at native speed a
+loop keeps the cut that its material has, and a loop of about 14 ms or less
+over an attack may still click. Offline, a clip that ends in a held sound
+continues with its last cycles for the analysis.
+
+**Owners.** [Live time
+stretching](../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#live-time-stretching)
+and [offline time
+stretching](../doc/src/content/docs/audio/api/play.mdx#offline-time-stretching).
+
+**Verification.** Audio's `stretch-attack-music`, `stretch-continuity`,
+`stretch-loops`, `stretch-low-notes`, `stretch-ends` and `stretch-renderer`
+suites cover attacks, headroom, late commands, Sessions, seams, low notes and
+clip ends. Steps, dips, levels and pitch are compared in Chromium, Firefox and
+WebKit. Listening with Arabesque No. 1 belongs to the manual acceptance.
+
+## DEC-207 — An offline render has everything that was asked for, or is refused
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. A scheduler that can meet an offline render takes the tick source of its
+   module environment, or names its context to `createTickSource`. The render
+   ticks it in rendered time.
+2. The render waits, before it starts and at each step, for what it was asked
+   to hold for (`holdOfflineRender`): a worklet's answer that a message has
+   arrived, or the next entry of a queue.
+3. Where a browser cannot stop a render on its way, an Audio player schedules
+   all of it before the start. `render()` rejects when a scheduler still runs,
+   a timed message is still to come or an `onStep` is given. Work that only
+   tidies up, such as letting go of what a `TransitionInsertChain` has faded
+   out, takes no ticks there and refuses nothing.
+4. Where a render can be stopped, 64 passes of a looped clip, and at least 0.2
+   s of it, are scheduled at a time.
+
+**Reason.** An offline render passes minutes in moments. The page's timers say
+nothing of rendered time, a message to a worklet takes real time, and Firefox
+has no `OfflineAudioContext.suspend`, by which a render is stopped on its way.
+A file that is cut short without a word is worse than none. This extends
+DEC-068 and DEC-186.
+
+**Alternatives considered.** A fixed delay before the render depends on the
+machine. Handing over the part that was scheduled is the fault itself.
+Scheduling every pass before the start makes a long render of a short loop
+slow, because a browser looks at each waiting source in every block.
+
+**Consequences.** Processor worklets answer `sync` with `synced`. The protocol
+version stays 1, and a worklet file from `0.4.0`, which gives no answer,
+delays a render once by up to 2 s. Notes of a synth that must be told in time,
+and later entries of a queue, fall on the render's steps. A `tickSeconds`
+above a scheduler's lookahead leaves gaps. Each step costs more in Safari the
+longer the render is.
+
+**Owners.** [Module API](../doc/src/content/docs/kernel/api/module.mdx),
+[Modular composition](design/MODULAR-COMPOSITION.md) and [Processor
+modules](design/PROCESSOR-MODULES.md).
+
+**Verification.** Kernel's `offline-module-graph` and `processor-offline`
+suites and Audio's `offline-players` render with a context that can be stopped
+and with one that cannot. In Chromium and WebKit, random Session commands at
+the steps of a render are compared sample by sample with the Session's clock.
+
+## DEC-208 — A judge grades a press by when it was made, and waits while its note may still come
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. A message clock says how early it calls and which audio it keeps time for:
+   `MessageClock.lookahead` and `MessageClock.context`, both optional. A clock
+   that passes its calls on to another passes these on too. Where there is a
+   context with an output, a judge waits for what is heard, and 30 ms more for
+   the page to hear of a gesture. A clock without one is taken as exact.
+2. A press is graded at once against the nearest note of its lane that is
+   announced by then and inside the widest window. One that finds none waits.
+   The earliest press that waits takes a note as it is announced. When the
+   widest window after a press is over on the clock that announces, the press
+   is an `extra`, with the time it was made. An extra counts in no total.
+3. When a pause, a start, a rate or a loop remakes the Session's schedule, a
+   note that is announced and has not begun is withdrawn without a result,
+   unless it still comes at its time, or its source follows the Session and
+   says so itself (DEC-195). It is expected where it comes then. A source
+   takes back a note that has not begun with `cancel`, as a sequence does at a
+   change of tempo.
+4. A note is judged once each time the music plays it. One that was played
+   before it was withdrawn keeps its result, wherever it comes in that pass of
+   the Session's loop. One that has begun stays expected until its window
+   ends. If the music goes back to it, as a slower tempo does, it is expected
+   again. Where it comes again within the widest window, one press is for
+   both, and counts from the nearest of its times.
+5. While the Session is paused the window stands still with the music. Nothing
+   is missed that the music has not finished, and a press counts from when the
+   note was heard before the pause, or from where it goes on after it.
+6. A source says which note it announces: `noteId` is its own name for the
+   note, the same each time. A score gives the note's ID, a sequence its
+   track, event and pass. A note without a name is known by its pitch and its
+   place. Sources are told apart by the port they come through, also when two
+   use one label, and a port that is made in the place of one that has gone is
+   the same source.
+7. A seek and `reset` drop the notes expected and the presses that wait,
+   without a result, and start the count again; a `reset` in the middle of a
+   chord leaves nothing of it. A stop drops them and keeps the count to be
+   read. At the end of the music the last windows run out. Playing again after
+   a stop or the end starts the count again.
+8. An `on` that takes a note up in its middle says `continued: true`, as a
+   score player's does after a pause or a seek and where a loop begins inside
+   a note. It is not expected.
+
+**Reason.** DEC-189 lets a judge wait until its window is over as heard. In a
+project and in a mounted component the clock is lent through a wrapper, so the
+judge has to be told which audio it keeps time for. A sequence announces a
+note 50 ms ahead and the widest window opens 120 ms ahead, so a press may come
+before its note is known. A tempo moves the music, because the Session keeps
+its place in seconds: a note that was played comes again at another time, and
+its time alone does not say that it is the same one.
+
+**Alternatives considered.** Announcing every note earlier widens what a pause
+must take back and would have to follow every window an author sets. Holding
+every result until its window is over takes the immediate answer from the
+player. Looking for the audio clock's class behind a wrapper fails at the next
+wrapper. Reckoning a note's place on the new tempo map from its place on the
+old one is wrong for a sequence that does not begin where the Session does,
+and cannot tell two notes of one pitch apart. Letting a window run out in a
+pause counts a miss while nothing plays.
+
+**Consequences.** The nearest note is the nearest one announced, so a result
+can differ from `judgeTiming` where two notes of a lane are closer than the
+window. An extra follows results of later times. A miss of a note that had
+begun at a pause comes when the music goes on, so totals read in the pause do
+not count it. A host that wraps the message clock passes `lookahead` and
+`context` on. A source that announces its notes ahead names them; one without
+names that a change of tempo moves further than the widest window is judged
+again. This refines DEC-143 and DEC-189.
+
+**Owners.** [`message.ts`](../packages/kernel/src/module/message.ts),
+[`note-port.ts`](../packages/kernel/src/module/note-port.ts),
+[`timing.ts`](../packages/kernel/src/message/timing.ts) and the [App
+layer](design/APP-LAYER.md#p7-time-for-interaction).
+
+**Verification.** Kernel's `timing-judge` suite gives judges in code, in a
+project and on a lent clock the same presses from early to late, compares them
+with `judgeTiming`, and changes the tempo and pauses around a note. Score's
+`score-session-scheduling` suite plays a score through a pause, a change of
+rate, a loop and an edit that moves a note. Playing along by ear belongs to
+the manual acceptance.
+
+## DEC-209 — What a browser says is heard has one reading, in Kernel
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. `outputStampOf(context)` of Kernel `/transport` gives a context's output
+   timestamp one meaning: the context time that leaves the speakers at a time
+   of the page's clock. It tells what each browser means by the numbers and
+   not by the browser's name, and counts `outputLatency` in where the pair
+   leaves it out. `reportedOutputDelay(context)`, `baseLatency` and
+   `outputLatency` together, serves where there is no pair. A latency of ten
+   seconds or more counts as not reported.
+2. The input clock, Audio's player position and its tempo tracker read these.
+   Nothing else reckons with the browser's timestamp.
+3. A gesture has one time however late in a task it is asked for. A pair that
+   a browser dates by the moment of asking, while `currentTime` moves on only
+   between tasks, is dated by the freshest reading of the last seconds.
+4. `gestureTime(event)` is an event's time on the page's clock. A time still
+   to come, one ten seconds old or none at all is of another clock, and counts
+   as now.
+5. The device's offset of DEC-143 stays, for what no browser reports.
+
+**Reason.** Browsers do not mean the same by `getOutputTimestamp()`. Chromium
+counts the output latency into the pair. Firefox moves both of its times back
+by it, so that it cancels out. WebKit gives what it rendered last and reports
+the latency beside it, and for the first moments of a context a latency of
+days. Read as one, a tap on the beat is dated late, by much of a `perfect`
+window, and a player's position runs ahead of its sound.
+
+**Alternatives considered.** Choosing by the browser's name breaks without a
+sign when a browser changes. The reported latencies alone lose what Chromium's
+pair knows better. Leaving the difference to the measured offset leaves it in
+for most people, who never measure.
+
+**Consequences.** Chromium's times are as they were. An offset measured in
+Firefox or WebKit with an earlier version holds the part that is now counted,
+and has to be measured again.
+
+**Owners.** [`input-clock.ts`](../packages/kernel/src/input-clock.ts) and
+[`output-latency.ts`](../packages/audio/src/core/time/output-latency.ts).
+
+**Verification.** Kernel's `timing` and Audio's `output-latency` suites, with
+the numbers each browser gives. Real speakers in Safari and wireless
+headphones belong to the manual acceptance.
+
+## DEC-210 — A key for what has the focus is its own, wherever the focus is
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.** `isTyping(event)` of Kernel `/element` is the one answer for
+`KeySource`, an app's page keys and a mounted component's bindings. It looks
+where the event began, the first entry of its composed path.
+
+1. A text field, a `<textarea>`, a `<select>` and editable text take every
+   key.
+2. A control takes the keys that work it and leaves the others to the page. A
+   slider takes the arrows, Home, End and the page keys; a button, a check box
+   or a switch takes Space and Enter; a radio button, a tab or an item of a
+   menu, a list, a tree or a grid takes both; a link takes Enter. An input's
+   type says which it is, else the element's `role` or its name, so a control
+   that is drawn is treated as the browser's own.
+3. A drawn control names further keys that it takes in `aria-keyshortcuts`.
+   One that moves a mark among its parts, with `aria-activedescendant`, takes
+   the keys that move and those that press.
+4. A closed shadow tree shows nothing of itself. A key that appears to come
+   from a custom element without a `tabindex` was pressed on something inside
+   it, and is that element's own.
+
+**Reason.** Keys that play lanes, run a page's actions or move a control are
+heard from the whole page. An event that leaves a shadow tree names the tree's
+host as its `target`, so a password or a tempo typed into a field of a
+component looks like keys pressed on the page. A slider that a component draws
+looks like a part of the page as well, and an arrow would move it and play a
+lane.
+
+**Alternatives considered.** Hearing lanes only from the component silences
+them whenever the focus is elsewhere in the page. Taking every custom element
+for a field silences lanes in a component that takes the focus to be played.
+Leaving every key whose default was prevented silences the lanes of a page
+that keeps Space and the arrows from scrolling it.
+
+**Consequences.** A letter pressed on a focused slider reaches a component's
+key bindings, and Space plays and pauses after a slider was moved. A button
+that was clicked keeps the focus in most browsers, so a page whose lanes are
+on Space or Enter takes it away. A control whose role does not say what the
+arrows do to it shares them with the page. A custom element with a closed tree
+and a `tabindex` looks the same with and without a field in it: it gives its
+tree open, or stops the event inside. This refines DEC-142.
+
+**Owners.** [`typing.ts`](../packages/kernel/src/typing.ts) and the [element
+page](../doc/src/content/docs/kernel/api/element.mdx).
+
+**Verification.** Kernel's `typing` and `timing` suites and Bridge's `app` and
+`component-bindings` suites. A password and a tempo are typed into fields of
+components in Chromium, Firefox and WebKit.
+
+## DEC-211 — One message has a budget for all that it sets off
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. Everything that one message from outside sets off is one cascade, however
+   many messages the module it reaches sends for it. It may make 200,000
+   deliveries (`MAX_MESSAGE_DELIVERIES`) and nest 512 deep, or until the call
+   stack is full.
+2. A cascade that leads back into itself, or has made more than 1,000
+   deliveries, is also over once it has held the page for two seconds.
+3. A message counts for the atoms and the text it carries. A reported failure
+   counts as 20 and a command to the Session as 1,000, whoever gives it.
+4. What the Session says of a command before the page has had a turn, and a
+   clock event less than a millisecond away, go on with what is left of the
+   cascade that set them. What comes later has a whole budget and keeps its
+   descent, which ends when 100,000 of its events wait
+   (`MAX_WAITING_MESSAGES`).
+5. What passes a limit is reported once, as a `MessageStackOverflowError`
+   whose `limit` names it, on the module where it was cut.
+6. The next message finds the graph as it was. None from outside is refused
+   for those that came before it, unless as many as may wait do so already in
+   the module or for the thread it goes to (DEC-212).
+7. A metronome and a ramp keep at least 1 ms between two events.
+
+**Reason.** With two cords back into itself, each level of a graph delivers
+twice as often as the one above. A limit on nesting alone, as in DEC-075,
+which this amends, leaves a number of deliveries that never ends. The mistake
+is ordinary while editing, and it takes the page and all unsaved work with it.
+
+**Alternatives considered.** A limit on time alone makes what a graph delivers
+depend on the machine, and cuts honest work on a slow one. Delivering in
+microtasks loses the depth-first order. Refusing a graph with a cycle forbids
+the loops that take time, such as an echo of notes. Refusing messages while
+the page waits for its turn cannot tell a loop of promises from a backlog of
+packets, and drops both.
+
+**Consequences.** Ordinary heavy work arrives whole: ten thousand messages
+through ten boxes, or a list of five thousand steps. Counting costs a message
+a few tens of nanoseconds at each box. A loop of one cord that takes time is
+no error and goes on. A metronome that ticks into a loop reports one error for
+each tick.
+
+**Owners.** [Limits on what one message sets
+off](design/MESSAGE-OBJECTS.md#limits-on-what-one-message-sets-off), [Kernel
+modules](../doc/src/content/docs/kernel/api/module.mdx#what-one-message-may-set-off)
+and [`cascade.ts`](../packages/kernel/src/module/cascade.ts).
+
+**Verification.** Kernel's `cascade` suite and Bridge's `app` suite. Loops of
+every kind are mounted in Chromium, WebKit and Firefox, with the page's
+longest silence measured.
+
+## DEC-212 — What waits between the page and another thread is counted at both ends
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. The page and a thread that runs an author's code each count what the other
+   has not taken. Such a thread is the Worker of a script or a drawing, or a
+   processor on the audio thread.
+2. When 100,000 wait, of which a long message counts for more, the exchange is
+   cut. What waits is dropped, one `MessageStackOverflowError` with the
+   `limit` `waiting` is reported, and both ends begin again once the thread
+   has come to the end of its queue. A message that alone holds as much is
+   refused.
+3. The page takes what arrives for 100 ms at a time and then has 25 ms to
+   itself. After one flood upon another the exchange rests, for five seconds
+   at most.
+4. A processor gets at once, and in order with its notes and the Session's
+   time, all that the graph sends of itself. Only what comes of what a thread
+   said waits on the page, and in an offline render nothing does.
+5. A processor and its page count only for one that does so too. The page says
+   it in the node's options, the processor in the first thing it posts, so a
+   worklet file and a page of different builds work together as before.
+
+**Reason.** The threads do not wait for each other. Code that sends without
+end fills the page's queue faster than the page empties it, and a graph that
+sends to code that never returns fills the thread's.
+
+**Alternatives considered.** Asking the thread for each message costs a round
+trip each time. Blocking the sender on shared memory needs a cross-origin
+isolated page. A new protocol version refuses worklet files already built.
+Holding everything back for a processor lets a note sound before the table it
+plays, and a render begin without one.
+
+**Consequences.** `outlet` and `post` throw in a script whose queue is full.
+After one flood upon another the next message may be up to five seconds late.
+Reports of an insert or an instrument beyond the limit are dropped without a
+word, for their `onError` means that the processor stopped. This refines
+DEC-075.
+
+**Owners.** [Processor modules](design/PROCESSOR-MODULES.md),
+[scripts](../doc/src/content/docs/kernel/api/message.mdx#scripts) and
+[`thread-link.ts`](../packages/kernel/src/thread-link.ts).
+
+**Verification.** Kernel's `worker-link` and `processor-exchange` suites, and
+pages and worklet files of different builds together in three browsers.
+
+## DEC-213 — A message reaches only what the author wrote, and a drawing that does not return is stopped
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. A message to a script or a drawing calls a function of the author's code
+   alone. A word for which the Worker has a function of its own goes to
+   `anything` or is reported as unused, which settles item 2 of DEC-190 for
+   such words. A drawing is not sent the names it calls itself, such as `draw`
+   and `pointer`.
+2. A drawing that has owed an answer for five seconds is stopped. `error` says
+   so, and a waiting `read()` resolves with `undefined`. New code starts it
+   again in a new Worker, with all it was given; where new code already waits,
+   that happens after one second.
+3. An error of a drawing is over with the next frame that is drawn well.
+4. `read()` answers with the words of which a part shows, the last 400 where
+   there are more. This amends item 2 of DEC-186. A word keeps the clip it was
+   written in, whatever its shape, and goes when it was cleared or painted
+   over.
+
+**Reason.** A message named `close` would end a Worker for good without an
+error. A test that reads a drawing would wait for ever for code that loops,
+and should not be told words that no person sees.
+
+**Alternatives considered.** A list of forbidden words misses those of the
+next browser. A time limit for scripts as well ends code that computes for
+long on purpose; a drawing's page waits for each picture, a script's does not.
+
+**Consequences.** A stopped drawing has another `surface`, which needs a
+canvas of its own; the UI Kit's canvas control lends one. No function may be
+named `eval`. A stroke, a filled `Path2D` and a filled path of more than 100
+steps are taken to hide no word. This refines DEC-146, DEC-186, DEC-188 and
+DEC-190.
+
+**Owners.** [Scripts and
+drawings](../doc/src/content/docs/kernel/api/message.mdx#scripts),
+[`script.ts`](../packages/kernel/src/message/script.ts),
+[`drawing.ts`](../packages/kernel/src/message/drawing.ts) and
+[`drawn-text.ts`](../packages/kernel/src/message/drawn-text.ts).
+
+**Verification.** Kernel's `script`, `ignored`, `drawing-code` and
+`drawn-text` suites, and readings compared with the pixels in three browsers.
+
+## DEC-214 — A length that takes memory has a maximum every browser holds
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.** A reverb's tail is 60 seconds at most, a delay 179 and a named
+buffer 3600. What asks for more, by code, an attribute or a saved project,
+gets the maximum, as other values out of range do.
+
+**Reason.** A reverb of an hour ends the tab, and a browser refuses a delay of
+180 seconds or more with an error that names no module.
+
+**Alternatives considered.** Refusing the project closes a saved work for one
+value that a person can turn down.
+
+**Consequences.** Lengths within the limits sound as before.
+
+**Owners.** [Effects](../doc/src/content/docs/kernel/api/effect.mdx) and
+[Audio Play](../doc/src/content/docs/audio/api/play.mdx).
+
+**Verification.** Kernel's `effect-recipes` suite and Audio's `buffer-modules`
+suite. The longest of each is mounted in three browsers.
+
+## DEC-215 — A mounted project runs with the rights of the site
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.** The packages promise no sandbox. A project's scripts, drawings
+and processors are code of the page's origin. The pages that teach how to
+mount, restore or import a project say so, and show the isolation that holds:
+a frame with `sandbox="allow-scripts"` alone, which gives its page an origin
+of its own, served from a domain that holds nothing else.
+
+**Reason.** A Worker made by the page can send requests with the visitor's
+session and read what the site stores in the browser. Removing names such as
+`fetch` from it is a convenience and not a boundary.
+
+**Alternatives considered.** Removing more names from the Worker looks like a
+protection and is none, since a script can load modules and start a Worker of
+its own.
+
+**Consequences.** `mountComponent`, `defineComponentElement` and `mountApp`
+refuse a project that is malformed, not one that means harm. A host that shows
+the work of strangers shows it in such a frame.
+
+**Owners.** [Mount only projects you
+trust](../doc/src/content/docs/bridge/components.mdx#mount-only-projects-you-trust).
+
+**Verification.** The frame is tried in Chromium, WebKit and Firefox: storage,
+session, microphone and MIDI are out of reach, and the component plays.
+
+## DEC-216 — A project is opened paused, and saves what was set and not what was running
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. Running state is what a module is doing now and nobody set. A parameter
+   says so with `saved: false` in its descriptor. A project neither saves it
+   nor sets it when it opens, a file that has it is read without it, and a
+   preset leaves it as it is. Whether a Session plays, a judge's count and a
+   measured latency are running state. Position, rate, loop and tempo are not,
+   and neither is a metronome that was switched on, which ticks again
+   (DEC-191).
+2. Opening does not start the Session. The host starts it with `play: true`,
+   or the project itself with a load bang that says `play`.
+3. A module's own option names win over the saved record: an option it can
+   hold is saved, also when it is empty, or it is not in the file. Keys a host
+   keeps beside them stay.
+4. What a project cannot hold is said. A text over `TEXT_FIELD_SAVED`
+   characters is saved empty and reported.
+
+**Reason.** A project, an app's document or a Web Audio Module that is saved
+while the music plays should stand still when somebody opens it. A module
+leaves an empty option out of what it exports: if the older record is kept
+beneath that, a text, a plot or a grid that a person has cleared comes back.
+
+**Alternatives considered.** Pausing once more after the restore is undone
+again by a binding or a cord. A list of parameter names to leave out is one
+that a host's plugin cannot join. Keeping the older text when the new one is
+too long saves something nobody wrote.
+
+**Consequences.** A project of `0.4.0` holds no playing state and opens as
+before. A host that wants a project to play as it opens passes `play: true`. A
+module of a host that leaves an option out of what it exports no longer finds
+the older value in the file.
+
+**Owners.**
+[`module-plugin.ts`](../packages/kernel/src/module/module-plugin.ts),
+[`parameter.ts`](../packages/kernel/src/module/parameter.ts),
+[`session-control.ts`](../packages/kernel/src/message/session-control.ts) and
+[`values.ts`](../packages/kernel/src/message/values.ts).
+
+**Verification.** Kernel's `running-state` and `saved-options` suites;
+Bridge's `app-document`, `component-wam` and `saved-options` suites.
+
+## DEC-217 — A box's saved form has a version, and one reader knows the form before it
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. `COMPONENT_PLUGIN_VERSION` names the form in which the boxes of official
+   components are saved. It is `2.0.0`; `0.4.0` saved `1.0.0`.
+2. `readComponentProject` in Bridge `/component` reads either and gives
+   today's. It knows the two identifiers that followed their tags (DEC-169),
+   what `0.4.0` did where a file says nothing, the four displays that left the
+   meter (DEC-165, DEC-167) as the boxes that draw them now, and the size of a
+   box that says none and draws itself at another now, in the room it has.
+   Each renamed style variable gets its new name in the box or the theme that
+   set it.
+3. Everything that takes a component's project reads it with this. The former
+   words stay in the file.
+4. A change that renames or moves anything a box saves raises the version and
+   extends the reader in the same change.
+
+**Reason.** A saved project holds identifiers, settings and variables by name.
+When one is renamed or a default changes, such a file opens without an error,
+with boxes missing and others in the default colours.
+
+**Alternatives considered.** Reading both names in every Element spreads the
+former words over the packages for good. Giving the boxes their former
+identifiers back repairs only those. A migration command leaves a file broken
+until somebody runs it.
+
+**Consequences.** `0.4.0` leaves the official boxes of a project saved now
+unresolved. A host's own plugin has a version of its own, not this constant. A
+file that says `1.0.0` over boxes of today's form is told apart by what it
+holds, its boxes first, and only gets the version. This replaces
+`migrateBufferViews` of DEC-081, whose name stays as a deprecated alias.
+
+**Owners.** [A project saved by
+0.4.0](../doc/src/content/docs/bridge/api/component.mdx#a-project-saved-by-040)
+and [Styling](design/STYLING.md).
+
+**Verification.** Bridge's `component-saved-form` suite opens files that the
+published `0.4.0` wrote, compares every setting, colour and size, and saves
+and reopens them. The drawn rectangles are compared with `0.4.0` in Chromium,
+WebKit and Firefox.
+
+## DEC-218 — A project's microphone opens with a press in it
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.** A `webmusic.microphone` module is restored closed, and the host
+says what opens it with the option `microphone`, which is given each closed
+`MicrophoneInput`. `mountComponent` without the option opens it with the first
+press in the component: a pointer, a tap, or a key that is no modifier and
+does not move through the page. It asks once and reports a refusal with the
+module's ID. A runtime of a host's own without the option leaves the module
+unresolved and says why.
+
+**Reason.** A project may be somebody else's. Mounting one should not ask for
+the microphone, nor open it without a word where the browser was once allowed
+to, and the project should play while the browser waits for an answer.
+
+**Alternatives considered.** A button drawn beside every such component puts
+an interface into the author's work. Opening at mount only where the
+permission is already given is the case that does the harm. Leaving it to
+every host leaves the projects of `0.4.0` silent.
+
+**Consequences.** `ready` does not wait for the prompt. A press outside the
+component does not open it. An installation in which nobody presses anything
+passes `input => input.connect()`. This refines DEC-077.
+
+**Owners.** [The microphone of a
+project](../doc/src/content/docs/bridge/api/component/element.mdx#the-microphone-of-a-project)
+and [Audio Play](../doc/src/content/docs/audio/api/play.mdx).
+
+**Verification.** Bridge's `component-sources` suite counts what is asked and
+when, for a key, a tap, a click, a scroll and a script, a refusal, and a
+component destroyed while the browser still asks.
+
+## DEC-219 — A project's fonts have names of their own on a page
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.** `loadStyleFonts` adds each family of `layout.fonts` to the
+document under a name of the component's own. What is drawn is a copy of the
+project whose rules, skins, tokens, decorations and app page say those names;
+what is saved says the author's. `ComponentHandle.withFonts(css)` gives the
+names to a page that means to set its own text in one. This replaces the faces
+that DEC-101 shared between components.
+
+**Reason.** A document has one list of faces. A project that calls its font
+Helvetica would draw every text that the page sets in Helvetica with it, for
+as long as it is shown.
+
+**Alternatives considered.** Refusing a family the page uses cannot work,
+since a page may set a text later. Sharing one face between components that
+bring the same file saves only what the browser's cache saves already.
+
+**Consequences.** A page that named a project's family by itself no longer
+reaches it. Markup an app adopted says these names only while the app is
+shown, and gets the author's words back when it goes. An idle display is drawn
+again when its font arrives.
+
+**Owners.** [Styling](design/STYLING.md) and the [component
+reference](../doc/src/content/docs/bridge/api/component.mdx).
+
+**Verification.** Bridge's `component-skins` and `app-style` suites hold where
+a name is changed and where it is not, two components with one file, an app's
+page, and markup that an app adopts, loads into again and leaves. Widths of
+page and project text are measured in Chromium, Firefox and WebKit before,
+during and after.
+
+## DEC-220 — An app holds its page, and a document replaces it whole or not at all
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. An app's root holds the page. It contains layout, paint and style and
+   scopes the names of its anchors. The script writes that on the root itself,
+   so it holds on a site whose policy takes no style element, and wherever the
+   root is mounted or moved. A page that is nothing but the app lifts it with
+   one `!important` rule, as an exported page does. Where a policy takes no
+   style element, the page's other rules stand in a sheet made by the script.
+2. An app's text and ground are its theme's. They follow the tokens for
+   foreground, surface and font that its components follow, by a rule without
+   weight of its own; without them they are those of what holds the app. An
+   exported page has the theme before its script runs, and its ground fills
+   the window.
+3. A page's style sheet is read once, as CSS Syntax has it, for the check and
+   for what is written. What cannot be placed with certainty is refused, and
+   so is what no root holds back. Before a sheet is used, the rules the
+   browser made of it are looked at as well. A sheet is refused whole, and the
+   host is told why.
+4. A document is a transaction. It is read whole, every take decoded, before
+   the open app is let go. One that does not become ready brings the earlier
+   app back, paused. Of two loads the newer stands with its own takes, however
+   far the other has come. A load ends as `committed` or `superseded`, or
+   rejects with an `AppDocumentError` written for the person who asked. What
+   was asked of an app before a load is answered by that app. A document that
+   does not come about leaves nothing in the audio environment.
+5. A list of actions keeps what was made. What stands after a document action
+   in a page's list is done once that has come about, after `open` and `new`
+   to the document they mounted, and not at all when it fails or is cancelled.
+   What a project sends as it starts asks for no document, since the one it
+   opened would ask again without end.
+6. The host's stays the host's. Its element is given back as it was found. Its
+   own buffers are no part of a document, and have their samples again when a
+   document that wrote over them, or declares their name, goes. The buffers
+   keep this themselves: a module that declares a name, and a take that a
+   document brings, lie over what the name held and give it back as they go.
+   So an app also leaves another app or a component beside it what that one
+   declares.
+7. Written markup belongs to its page. Only the first mount of the very page
+   it was written for adopts it.
+8. A project's listeners are told of new modules before those act, and again
+   afterwards, so nothing sent while a project loads is lost. The host hears
+   what is wrong with a page once the page stands, and may end the app or open
+   another document there and then.
+
+**Reason.** A page may be anyone's, and the site that shows it must be able to
+rely on it staying in its place. A check that reads a sheet in another way
+than the browser lets something out, a rule in a style sheet alone is refused
+by some sites, and it stays behind when an element is moved. What a person
+made in an app must not be lost to a wrong file or a full storage. Only the
+store of the buffers knows what lay under a name, however the one above it
+ends.
+
+**Alternatives considered.** A shadow root round the page, which its
+components and its exported markup do not share (DEC-155). Layout containment
+without paint, which lets a node be drawn over the site. Renaming keyframes
+and font faces, whose names also stand in custom properties, where they cannot
+be told from other words. Keeping the first of two loads, against what the
+person asked for last. Starting the actions of a list without waiting, which
+starts anew though the save failed. Having the app remember what the names
+held and put it back, which overwrites what another app or a component has
+declared since.
+
+**Consequences.** Shadows, tooltips and cards of a page end at the app's edge,
+so component menus and an arrangement's cards open inside. What is wider is
+cut, so a wide box scrolls by itself, and an app has no baseline. A few CSS
+features are refused in a page. The names of keyframes and font faces stay the
+document's, and a node may be a snap stop of a page that snaps. What a host or
+another app writes into a buffer while a document is mounted counts as that
+document's take. A buffer's name holds again what was there before a module
+declared it. A host's own module type that takes a name as it is made listens
+to `request.signal`, as the buffer does, if it is to let go at once. A
+listener of a project runtime is called once more than in `0.4.0`. This
+refines DEC-077, DEC-092, DEC-142, DEC-146 and DEC-155.
+
+**Owners.** [App layer](design/APP-LAYER.md) for the page and its document,
+[Music and audio objects](design/MUSIC-AUDIO-OBJECTS.md) for what a buffer's
+name holds, and [Message objects](design/MESSAGE-OBJECTS.md) for the order in
+which a project acts.
+
+**Verification.** Bridge's `app-style`, `app-document`, `app-load` and `app`
+suites, Audio's `buffer-modules` suite for what a name holds, and Kernel's for
+the order. Hostile sheets, selectors and conditions are generated and tried in
+Chromium, Firefox and WebKit, and random sequences of loads, failures,
+recordings and ends are compared with a model. File dialogs on a device,
+touch, a screen reader and what is heard belong to the manual acceptance.
+
+## DEC-221 — An Element stands under any tag of a page's, beside its own
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.** Kernel's `defineOnce` registers every Element of the packages.
+The first tag a class is given gets the class. A further tag gets a subclass
+of the same name, whoever registered the first one. Bridge's
+`defineComponentElement` makes a class for each tag it is given, and registers
+that itself. No other place in a package calls `customElements.define`, and
+`check:architecture` refuses it. What a package looks for in a page it knows
+by its class, by what it can do or by the tag its declaration names, not by
+the official tag of what holds it.
+
+**Reason.** A browser takes a class once. A page that keeps a former tag
+registers the class under it, and `/auto`, `defineAll…` and `mountComponent`
+must still work after that, in either order.
+
+**Alternatives considered.** Registering the former tags in the packages would
+keep a second name for every renamed Element. An order the page must keep
+cannot be kept where a component is mounted later. Skipping a class that has a
+tag leaves the official tag empty.
+
+**Consequences.** `customElements.get()` may answer a subclass. `instanceof`,
+static members and the style contract hold for every tag. A rule or a query
+that names a tag covers that tag alone.
+
+**Owners.** [Kernel elements](../doc/src/content/docs/kernel/api/element.mdx).
+
+**Verification.** Tests in Kernel, Audio, Score and Bridge register every
+renamed Element before and after its family. The former tags are compared with
+the official ones in three browsers.
+
+## DEC-222 — The focus has one outline, which a page colours or replaces
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. Whatever the keyboard reaches is outlined by one line, two pixels wide.
+   `--wm-focus` is its colour and `--wm-focus-ring` replaces it whole.
+2. It lies inside the edge of a control and of a view that takes the focus
+   itself, and outside a slider, a small handle and a handle filled with ink.
+   On an inverted face it is drawn two pixels further in, in the colour
+   written there, and as far in on a box framed in ink. A plot without a
+   frame, which a page may invert, has it as far in too, in the colour of its
+   curve.
+3. An editor whose fields are hidden, such as the envelope and the EQ, is
+   outlined whole, and its filled handle says which field has the focus. A
+   surface that scrolls is outlined as well, since some browsers let the
+   keyboard reach it by themselves. The place of a mounted component, whose
+   boxes reach its edge, has the line round it. A scroll region, which holds a
+   page's own contents, has it on its edge, half of it on either side.
+4. What a presenter or a view holds, a canvas or a layer that stays in place
+   included, lies under the outline. What a stage, a list or a ribbon of chips
+   holds is lowered under it only while the focus is on the surface itself.
+5. A keyboard that scrolls brings the marked key into view when the keyboard
+   moves it.
+
+**Reason.** If each object draws its own, a page can colour some and not
+others, and a ring of ink on a face of ink cannot be seen. The browser's ring
+round a view is cut off by its frame or covered by what the view draws.
+Safari's engine gives a wheel over a scroller in a lowered layer to the
+surface round it, so a surface that is lowered all the time loses its sideways
+wheel.
+
+**Alternatives considered.** A line of the ground's colour at the edge of an
+inverted cell only makes the cell look smaller. The browser's own ring takes
+nothing from the page. An outline outside every control is cut off in a strip
+that fills its frame. Lowering what a page's scroll region holds would draw
+its rows over a head that stays in place.
+
+**Consequences.** A page that sets one of the two tokens sees it on every
+object. A stage of the UI Kit and an `<audio-view>` are stacking contexts of
+their own. A rule that asks a box whether the focus is in it names that box
+first, since a browser asks every element of the page a `:has()` that names
+none. In a scroll region, positioned contents cover the inner half of the
+line. This refines DEC-101.
+
+**Owners.** [Visual design](design/VISUAL-DESIGN.md) and
+[Theming](../doc/src/content/docs/uikit/theming.mdx).
+
+**Verification.** A source test in UI Kit, Score, Audio and Bridge refuses
+another outline, and one in UI Kit, Score and Audio refuses a `:has()` that
+names no element. The contract tests check each part the keyboard reaches for
+ink on ink, a clip, a canvas over it and a line of its own. Parts of the kit
+and the views, and wheels over scrolling surfaces, are measured in three
+browsers. How it looks belongs to the manual acceptance.
+
+## DEC-223 — A control belongs to the hand on it until that lets go
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. A press belongs to the pointer that began it until that one lifts, is
+   cancelled or loses its capture. Another pointer on the same control is not
+   heard. A pointer whose lift nobody heard ends its press with the next one,
+   which is heard as another.
+2. What has several places to hold follows a finger on each: the keys of a
+   piano, the points of a curve, the cells of a modulation matrix and the
+   regions of a timeline. A drawing hears every finger and tells them apart by
+   `id`.
+3. The page does not scroll in the direction in which a control is dragged,
+   and the drag selects none of its text.
+4. What can be held, a button with `release`, a piano key or a pad, tells one
+   press from the first finger, key or screen reader's press on it to the end
+   of the last. Space and Enter hold it while they are down. A screen reader's
+   press, a click that names no pointer, holds it for 120 ms.
+5. A control that is disabled or destroyed lets go at once, and does not take
+   the drag up again when it is enabled. An editor that is made read-only does
+   the same. One that is moved in the page or taken out of it lets go at the
+   latest when the finger or the key comes up.
+6. A drawing that takes a pointer is a button. The arrow keys move a point,
+   and Space, Enter or a screen reader presses there, together one press under
+   `id` -1. Its code hears all of them in `pointer(event)`.
+7. A text that is being typed is not written over. It is told when the field
+   is left, and a text set meanwhile is shown then, unless the person changed
+   theirs. A region of a timeline keeps its button, and with it a drag and the
+   focus, while it is in the lane. An object that is destroyed hears nothing
+   more.
+
+**Reason.** A second hand, a message of the graph and a screen reader act on a
+control while a person uses it. Without one rule for all controls a second
+finger ends a sound, and a message empties the undo of a text field. Browsers
+also differ in what they tell: Chromium counts no click for a finger whose
+press the control took, and Safari and Firefox tell only the page of a key
+that comes up after its control was moved.
+
+**Alternatives considered.** Following the newest finger takes a value away
+from the hand that holds it. Writing a set text at once and restoring the
+caret keeps the place and loses the undo.
+
+**Consequences.** The code of a drawing may get `kind: 'keyboard'` with `id`
+-1. A text field tells its text when it is left, not at each change. Several
+values at once need several controls, or one with several points, such as the
+modulation matrix. Two sliders or dials do not serve yet, because their
+surface hears the primary pointer alone. This refines DEC-114, DEC-122,
+DEC-145, DEC-146, DEC-186 and DEC-188.
+
+**Owners.** [Values](../doc/src/content/docs/uikit/values.mdx), [Drawn
+controls](../doc/src/content/docs/uikit/drawn.mdx), [Kernel
+messages](../doc/src/content/docs/kernel/api/message.mdx) and [Editing
+contracts](design/EDIT-COMPONENTS.md).
+
+**Verification.** UI Kit's `held`, `one-finger` and `controls` suites hold the
+rule for every control, and the editors' suites for the grid, the sheet and
+the clip. Touch on a device, an input method and a screen reader belong to the
+manual acceptance.
+
+## DEC-224 — A small display says less instead of cutting its words
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.** A meter display or a readout writes its words most important
+first: the reading, then what names it, then the scale. A word that has no
+place in the frame, whole and clear of the words beside it, is left out. A
+readout uses a short name where the whole one would touch the lines beside its
+cell, and keeps the first readings where not all fit. The loudness display
+draws its bars beside the reading only where at least 72 px is left for them,
+and otherwise under it.
+
+**Reason.** A figure that is cut off reads as another figure. Offsets fixed
+for each display fail with another frame and another font.
+
+**Alternatives considered.** Scaling the whole drawing makes its type too
+small to read. A least width for the host breaks pages whose displays are
+narrow.
+
+**Consequences.** A narrow display shows fewer words than a wide one. An
+author who needs its scale gives it the room. This refines DEC-163 and
+DEC-166.
+
+**Owners.** [`draw.ts`](../packages/audio/src/analyze/render/draw.ts) and
+[`meter-display.ts`](../packages/audio/src/analyze/render/meter-display.ts).
+
+**Verification.** Audio's `display-frames` suite paints every display in
+frames from 48 px and refuses a word or a mark that is cut or meets another.
+
+## DEC-225 — A broken sample is silence, and an analysis reports only what it found
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. A sample that is NaN, infinite or beyond 2^40 counts as silence for every
+   estimator, session, job, Worker, transcription engine, tempo tracker and
+   live reader. Kernel holds the rule, and it is applied where the samples
+   enter. The caller's channels stay as they are.
+2. What measures a live signal takes the samples of the window from the
+   analyser and never the analyser's own spectrum. Kernel's `AnalyserMeter`
+   computes that from the samples, as the Web Audio specification defines it.
+3. `verifyPitchCurve` reports a broken sample instead, because it judges a
+   rendering.
+4. A task that a sample rate cannot support leaves out its result or refuses
+   by name, and the tasks beside it still answer. A setting that cannot be
+   used is a `RangeError` that names the option.
+5. An estimate that was not found has confidence 0, and a tempo below 0.3 is
+   no beat (DEC-194). A job then sends no beat, bar line or key, its result
+   says zeros or `none`, and a summary shows a dash.
+
+**Reason.** A NaN never leaves a filter or a running sum. One damaged sample
+silences a drawing for the rest of a piece, and fails analyses that have
+nothing to do with it. The smoothing of a browser's analyser is such a sum:
+Safari and Firefox give no spectrum after a NaN, and every browser gives a
+false one for seconds after a huge number. A graph that receives a beat cannot
+know that it was invented.
+
+**Alternatives considered.** Refusing the recording loses all of it for one
+sample. Interpolating the sample invents one. Changing the analyser's
+`fftSize` and back clears its smoothing, but retunes a node that may be
+borrowed. Reading the node's own spectrum until a sample breaks it cannot tell
+when it is whole again. A confidence that follows the events comes too late
+for a drawing.
+
+**Consequences.** A live spectrum costs one Fourier transform on the calling
+thread, and all meters of one analyser share one smoothing. Levels are
+measured from float samples. A session whose tasks leave out `loudness`
+reports `truePeakDb` as NaN, because the search between the samples is its
+dearest part. Drum hits carry a strength and no confidence, and steady noise
+still reads as kicks. This refines DEC-144.
+
+**Owners.** [`samples.ts`](../packages/kernel/src/processor/samples.ts),
+[`meter.ts`](../packages/kernel/src/meter.ts),
+[`analysis-input.ts`](../packages/audio/src/core/dsp/analysis-input.ts),
+[`analysis-messages.ts`](../packages/audio/src/analyze/core/analysis-messages.ts)
+and [Audio analysis](../doc/src/content/docs/audio/api/analyze.mdx).
+
+**Verification.** Kernel's `analyser-meter` suite; Audio's `analysis-input`,
+`analysis-job`, `key`, `chroma-chords`, `mix-tasks`, `transcribe`,
+`tempo-stream`, `live`, `microphone-element`, `recorder-lifecycle` and
+`analysis-summary` suites; Bridge's `measures-signal` suite.
+
+## DEC-226 — Every call to a Worker ends
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.** A Worker of a package answers each request with its result or
+with the reason why there is none, also when the answer cannot be made or
+posted. A client rejects everything that waits when its Worker fails or an
+answer cannot be read. `postAnswer` and `onWorkerFailure` in
+`@webmusic/kernel/worker` hold the two halves, and the Workers of Audio and
+Score use them. A client without a Worker keeps the same promises: a clip
+stays edited, calls are answered in order, and `dispose()` rejects what is in
+flight. Audio's `createAnalysisWorker` analyzes on the calling thread when the
+caller's factory gives no Worker.
+
+**Reason.** A result too large to copy leaves its caller waiting for ever, and
+the same calls must not give other numbers with a Worker than without one.
+
+**Alternatives considered.** A time limit cannot tell a long analysis from a
+lost one.
+
+**Consequences.** Score's `createAnalysisWorker` passes on the error of a
+factory that throws, as its reference says.
+
+**Owners.** [`worker.ts`](../packages/kernel/src/worker.ts),
+[`worker-client.ts`](../packages/audio/src/analyze/headless/worker-client.ts)
+and [Kernel worker](../doc/src/content/docs/kernel/api/worker.mdx).
+
+**Verification.** Kernel's `worker-answers` suite and the `worker` suites of
+Audio and Score.
+
+## DEC-227 — The tuner listens through a window of its own
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.** While `type="tuner"` is shown, the meter adds one `AnalyserNode`
+behind the analyser it has, its own or a borrowed one. The window holds at
+least 80 ms. Ordinary notes are read from its newest half and low notes from
+all of it. The meter takes the node away again when the tuner is no longer
+shown. `fft-size` has no effect on the tuner.
+
+**Reason.** The meter's own window of 1024 samples holds too few periods of a
+bass string to name the note.
+
+**Alternatives considered.** A longer `fft-size` for the whole meter changes
+every other display, and cannot be set on a borrowed analyser. Reading every
+note from the long window answers an ordinary note later.
+
+**Consequences.** There is one more node and one more output edge while a
+tuner is shown. A host that drives `AudioMeterDisplay` itself offers the
+window through `readLongWindow`. Without it the tuner reads what the analyser
+holds. This refines DEC-164.
+
+**Owners.** [`meter.ts`](../packages/audio/src/analyze/headless/meter.ts),
+[`meter-display.ts`](../packages/audio/src/analyze/headless/meter-display.ts)
+and [Audio
+meter](../doc/src/content/docs/audio/headless/analyze/audio-meter.mdx).
+
+**Verification.** Audio's `meter-display`, `meter-controller` and
+`audio-meter-element` suites. Real instruments belong to the manual
+acceptance.
+
+## DEC-228 — The live beat is the level the last seconds support
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. The streaming tracker and the microphone tracker weigh every metrical level
+   over the last 24 seconds of attacks. They change to another level only when
+   it has been clearly better for at least three beats. Tempos near 115 BPM
+   are preferred a little, and no tempo between `minBpm` and `maxBpm` is ruled
+   out.
+2. A lone even line keeps its own pulse at any tempo, and a pitched solo is
+   followed by its articulation.
+3. An attack counts when it stands above the quiet moments of the last six
+   seconds. Until enough speaks for music, no tempo is shown.
+4. When the last eight seconds twice in a row repeat at a distance that does
+   not fit the remembered beat, the earlier evidence is dropped.
+5. A clip that follows the input relates it to a third, a half, one, two or
+   three of its own beats, keeps that relation and limits each change of
+   speed.
+
+**Reason.** A follower that judges each attack anew moves between the beat and
+a third of it on quiet noise or small differences in level. Speech or another
+song before the music spoils the reading for minutes. A clip that believes
+every reading changes to a half or a third of its speed at once.
+
+**Alternatives considered.** More rules for single patterns repeat the fault
+with other music. A fixed tempo range excludes slow and fast pulses. Smoothing
+the reported tempo delays real changes and keeps a wrong level.
+
+**Consequences.** A groove below about 50 or above about 210 BPM can be
+reported at a neighbouring level. A page that knows the range of its music
+says it with `minBpm` and `maxBpm`. Very dense music needs about four seconds
+before its first tempo. After a real change of tempo a clip reaches the new
+speed over several beats. The offline detector chooses its level by DEC-194.
+
+**Owners.** [Streaming
+tempo](../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#streaming-tempo)
+and [following live
+beats](../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#following-live-beats).
+
+**Verification.** Audio tests cover generated grooves with human timing, tempo
+ramps, metronomes with noise and accents, rooms without music, held chords,
+sound before the music, songs without a pause, and a clip whose input jumps to
+a half, a third and back. The recorded performance is played at several
+speeds. Listening with real microphones belongs to the manual acceptance.
+
+## DEC-229 — A microphone's delay is measured only on request and kept for its route, and a player follows a beat by its rate alone
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. `createMicrophoneTempoTracker` opens nothing and asks for no permission
+   before `start()`. Starting never makes a sound.
+2. `calibrate()` measures the whole path on request. After 120 ms of stable
+   input it plays five quiet sweeps of 18 ms over about 3.1 seconds, looks for
+   each return up to 500 ms later, and needs at least three within 3 ms of the
+   median. No beat is reported meanwhile, and a fresh input timeline begins
+   afterwards. Calls at the same time share one promise. When both one-way
+   delays are fixed it rejects before any sound, and it gives up after eight
+   seconds. A failed repeat keeps the last good result.
+3. Only the round trip is measured. Its two sides are an estimate: a fixed
+   side wins, then the output delay the browser reports, then the metadata of
+   the capture. Without any of them all of it counts as input.
+4. `autoRecalibrate` is off by default. It measures again after a change of
+   the route, and after a suspension where a calibration was in force, never
+   at the first start. Its failures go to `onCalibrationError`, while a
+   requested measurement rejects.
+5. `persistCalibration` is off by default. It keeps one versioned record for
+   each route in the origin's `localStorage`, or in a storage the host gives,
+   for 30 days unless `maxAgeSeconds` says otherwise. The record holds a tag
+   of the route, times and numbers, but no device ID, no label and no sound.
+   Devices the browser does not identify, custom outputs and streams from an
+   audio graph need a `key` of the application. Storage that is missing,
+   blocked or full never stops the tracker.
+6. A route is the input, the output, their sample rates, the channels, the
+   voice processing and the fixed delays. Another route withdraws the timing
+   and drops the delay. A record saved for the new route comes into force
+   without a sound and is marked `approximate`, because every start connects
+   the input anew (DEC-230). `clearCalibration()` forgets it.
+7. `syncToBeat(target)` of `AudioClipPlayer` and `AudioPlayer` changes the
+   playback rate and nothing else. It follows the nearest beat, spreads an
+   error of phase over four beats and, while it is locked, limits the change
+   of the rate for each beat. It returns whether the rate changed. It does
+   nothing below a confidence of 0.2, for a prediction that is over, without a
+   stretch engine and a grid, and for a player that is borrowed or follows a
+   Session, whose rate is not its own.
+
+**Reason.** A beat heard through a microphone arrives late by the delay of the
+input, and a click that should meet it leaves late by the delay of the output.
+Browsers report these delays in part or not at all, and none knows the way
+through the air. Measuring them takes a sound from the speakers, and keeping
+the result takes storage. A page may do neither unless a person asked for it.
+
+**Alternatives considered.** Measuring at the first start would sound without
+a request. Adding up the delays the browser reports leaves out the way through
+the air, and fails where a browser reports none. One record for the whole
+origin would use the delay of one device for another. Seeking to the beat
+would cut the sound at every correction.
+
+**Consequences.** A host explains the sweeps before it offers the measurement.
+One loop cannot tell the two one-way delays apart, so what depends on one side
+alone stays an estimate. A player keeps its last rate when the tracker stops.
+
+**Owners.** [Realtime
+analyzer](../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx)
+for the measurement, the routes and the storage;
+[AudioClipPlayer](../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx)
+for following a beat.
+
+**Verification.** Audio's `microphone-tempo`, `calibration-store`,
+`tempo-calibration`, `tempo-worklet` and `stretch-engine` suites. The delays
+of real devices and how loud the sweeps are belong to the manual acceptance
+(STATUS VERIFY-01).
+
+## DEC-230 — A calibration belongs to one connection of the input
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.**
+
+1. After every suspension of its context the microphone tempo tracker connects
+   the input by a new source node and goes on with the same run. The
+   calibration in force stays in use, is marked `approximate` and goes to
+   `onCalibration` once more with its former source. With `autoRecalibrate` it
+   is measured again. A calibration restored from storage is always
+   approximate, also within the run that measured it.
+2. After a pause the tracker keeps tempo and grid, but gives no next beat and
+   no confidence until an attack confirms the beat. Attacks count from the new
+   connection on, the first 150 ms of it excepted, and none that is fainter
+   than a tenth of the loudest one in the two seconds before the pause.
+3. The pulse of a live input is given up if no attack confirms it by the third
+   beat after the last one heard. A borrowed stream without a device keeps its
+   pulse: the tracker hears a whole beat and goes by the strongest attack in
+   it.
+
+**Reason.** A source node keeps what it buffered while its context stood still
+and stays late by that: some tens of milliseconds in Chromium, the whole pause
+in WebKit. A new node starts with the present, but its delay can differ by
+some milliseconds from the measured one. A performer plays on during the
+pause, so the old phase can be up to half a beat wrong. A borrowed stream can
+be a digital loop, which stands still with the context, or a player that goes
+on, and nothing but its attacks tells which.
+
+**Alternatives considered.** Keeping the old node is exact only for a digital
+loop on one context, which the tracker cannot tell from other loops. Dropping
+the calibration loses a value that is right within about ten milliseconds.
+Moving the forecast by the wall clock alone predicts with confidence what
+nobody has heard. Stepping back by whole beats to stay inside the forecast
+keeps the tempo as well, but moves the bars.
+
+**Consequences.** A page that needs exact timing offers a new measurement when
+a result is approximate. A page schedules nothing from a snapshot without
+`nextBeat`. The bars of a borrowed stream can be wrong after a pause of whole
+beats or beyond the forecast, until new accents show them. A pause of less
+than 40 ms, as a browser makes to change the speakers, leaves the pulse alone,
+while confidence can sink for a beat. A gap of up to 20 ms or a short change
+of the channel count, as browsers make when they connect a source, does not
+restart the analysis.
+
+**Owners.** [Streaming
+tempo](../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#suspended-audio).
+
+**Verification.** Audio's `microphone-tempo` and `tempo-worklet` suites play
+performers on through pauses of several lengths begun anywhere in the beat,
+pauses in a row, a last beat that is told of only after the pause, faint
+noises, a busy page, and a page that suspends and resumes in one go. Synthetic
+inputs are run in Chromium, Firefox and WebKit. Real microphones belong to the
+manual acceptance.
+
+## DEC-231 — A processor that does not load rejects by name, never as a cancellation
+
+**Date / status:** 2026-12-24, implemented for review.
+
+**Decision.** Every worklet module that the packages load rejects with
+Kernel's `ProcessorUnavailableError` (`kernel-processor-unavailable`) when it
+does not load, with the browser's error as its `cause`. For a processor
+carried as text the message names the Blob URL and the policy it needs.
+`AbortError` is left to a cancellation: by the page, or of a calibration whose
+audio route changed or whose context was suspended. A Web Audio Module that
+does not load leaves its module unresolved.
+
+**Reason.** Chromium and Firefox report a refused module as an `AbortError`,
+and Chromium writes nothing to the console. A page that ignores cancellations
+then shows a start that never happened.
+
+**Alternatives considered.** Documenting the browser's names leaves every page
+to tell a refusal from its own cancellation by the text of a message.
+
+**Consequences.** Code that looks at the browser's error from
+`prepareProcessor()` or `Sound.soundfont2()` reads `cause`.
+
+**Owners.** [Kernel
+processors](../doc/src/content/docs/kernel/api/processor.mdx) and [Kernel
+modules](../doc/src/content/docs/kernel/api/module.mdx).
+
+**Verification.** Kernel, Audio and Score tests load a module that is refused.
+A page with a strict policy is run in Chromium, Firefox and WebKit.
