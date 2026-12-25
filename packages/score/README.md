@@ -792,7 +792,7 @@ A browser IIFE with built-in playback and UI ships at `dist/play/auto.global.js`
 registers every playback element and exposes the `WebMusicScorePlay` global:
 
 ```html
-<script src="https://unpkg.com/@webmusic/score/dist/play/auto.global.js"></script>
+<script src="https://unpkg.com/@webmusic/score@0.5.0/dist/play/auto.global.js"></script>
 
 <score-player src="/midi/Arabesque%20No.1.mid"></score-player>
 <score-note-input layout="piano" keyboard></score-note-input>
@@ -802,6 +802,9 @@ registers every playback element and exposes the `WebMusicScorePlay` global:
   console.log(WebMusicScorePlay);
 </script>
 ```
+
+Keep the version in the address: without one a CDN serves the newest release, and
+the page changes on the day another is published.
 
 The same file resolves from the `@webmusic/score/play/global` subpath for
 tooling that wants it by name. Bundler users should prefer

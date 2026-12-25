@@ -99,10 +99,10 @@ export interface ScorePlayerPlaybackSnapshot extends ScorePlayerTimeUpdateEventD
  * `<score-player>` — a self-contained transport widget.
  *
  * ```html
- * <score-player src="song.mid"></score-player>
- * <score-player src="song.musicxml" format="musicxml"></score-player>
- * <score-player src="song.mid" sound-font="https://cdn/{midi}.mp3"></score-player>
- * <score-player src="song.mid" volume="0.5" rate="0.8" pan="-1" loop></score-player>
+ * <score-player src="/midi/Arabesque%20No.1.mid"></score-player>
+ * <score-player src="/mxl/Arabesque%20No.1.mxl" format="mxl"></score-player>
+ * <score-player src="/midi/Arabesque%20No.1.mid" sound-font="https://cdn/{midi}.mp3"></score-player>
+ * <score-player src="/midi/Arabesque%20No.1.mid" volume="0.5" rate="0.8" pan="-1" loop></score-player>
  * ```
  *
  * `volume` / `rate` / `pan` / `loop` apply live, without rebuilding the player.

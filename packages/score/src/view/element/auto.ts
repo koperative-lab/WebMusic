@@ -4,12 +4,12 @@
 // element at its default tag, so the custom elements work on a page with zero
 // JS wiring:
 //
-//   <script type="module" src="https://cdn.jsdelivr.net/npm/@webmusic/score/dist/view/element/auto.js"></script>
+//   <script type="module" src="https://cdn.jsdelivr.net/npm/@webmusic/score@0.5.0/view/auto/+esm"></script>
 //   <score-view type="piano-roll" src="/midi/Arabesque%20No.1.mid"></score-view>
 //
 // or, classic (non-module) script:
 //
-//   <script src="https://cdn.jsdelivr.net/npm/@webmusic/score/dist/view/auto.global.js"></script>
+//   <script src="https://cdn.jsdelivr.net/npm/@webmusic/score@0.5.0/dist/view/auto.global.js"></script>
 //
 // `@webmusic/score/view/global` is the package-export name for that browser
 // IIFE. It has no ESM/CommonJS exports; use `@webmusic/score/view/auto` for a

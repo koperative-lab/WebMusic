@@ -70,19 +70,22 @@ The fastest path: load a prebuilt capability IIFE from a CDN and **every element
 
 ```html
 <!-- registers <audio-player> and the other Play tags -->
-<script src="https://cdn.jsdelivr.net/npm/@webmusic/audio/dist/play/auto.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@webmusic/audio@0.5.0/dist/play/auto.global.js"></script>
 
-<script src="https://cdn.jsdelivr.net/npm/@webmusic/audio/dist/analyze/auto.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@webmusic/audio@0.5.0/dist/analyze/auto.global.js"></script>
 <audio-player id="session" src="/wav/Arabesque%20No.1.wav" controls></audio-player>
 <audio-meter input="#session"></audio-meter>
 ```
 
+Keep the version in the address. Without one a CDN serves the newest release, so
+the page changes, and may break, on the day another is published.
+
 Add the view and analysis elements the same way — each capability has its own bundle under the package's `dist` directory:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@webmusic/audio/dist/play/auto.global.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@webmusic/audio/dist/view/auto.global.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@webmusic/audio/dist/analyze/auto.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@webmusic/audio@0.5.0/dist/play/auto.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@webmusic/audio@0.5.0/dist/view/auto.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@webmusic/audio@0.5.0/dist/analyze/auto.global.js"></script>
 
 <audio-player id="p" src="/wav/Arabesque%20No.1.wav" controls></audio-player>
 ```
@@ -95,9 +98,9 @@ global carrying its exports plus its capability's register-all function (`define
 The three work together on one page: a view or an analysis of one bundle follows
 an `<audio-player>` of another, inside it or by `input`.
 
-`<audio-view>` is deliberately bring-your-own-data: registering it does not decode
-the player's `src` or compute a waveform. Assign its `.peaks` property as shown in
-[Visualize](#visualize) before expecting a waveform.
+`<audio-view>` draws the recording of the player it names with `input`, or that of
+its own `src`, and decodes it by itself. Assign `.peaks` only for a waveform that was
+computed elsewhere, as shown in [Visualize](#visualize).
 
 For ES modules, use the [bundler setup](#with-a-bundler) below. The ESM output
 retains package imports that a plain browser module URL cannot resolve by itself.
@@ -383,7 +386,10 @@ const viz = renderWaveformVisualizer(document.querySelector("#wave")!, peaks, {
 Or hand the same peaks to the `<audio-view>` element through its `.peaks` property:
 
 ```ts
-const view = document.querySelector("audio-view")!;
+import { computePeaks } from "@webmusic/audio/analyze";
+import type { AudioViewElement } from "@webmusic/audio/view/element";
+
+const view = document.querySelector<AudioViewElement>("audio-view")!;
 view.peaks = computePeaks(clip.channels()!, clip.sampleRate);
 ```
 

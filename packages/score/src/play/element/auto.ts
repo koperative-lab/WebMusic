@@ -3,12 +3,12 @@
 // prebuilt global bundle via a <script> tag) registers EVERY play element at its
 // default tag, so you can use the custom elements on a page with zero JS wiring:
 //
-//   <script type="module" src="https://cdn.jsdelivr.net/npm/@webmusic/score/dist/play/element/auto.js"></script>
+//   <script type="module" src="https://cdn.jsdelivr.net/npm/@webmusic/score@0.5.0/play/auto/+esm"></script>
 //   <score-player src="/midi/Arabesque%20No.1.mid"></score-player>
 //
 // or, classic (non-module) script:
 //
-//   <script src="https://cdn.jsdelivr.net/npm/@webmusic/score/dist/play/auto.global.js"></script>
+//   <script src="https://cdn.jsdelivr.net/npm/@webmusic/score@0.5.0/dist/play/auto.global.js"></script>
 //   <score-player src="/midi/Arabesque%20No.1.mid"></score-player>
 //
 // `@webmusic/score/play/global` is the package-export name for that browser IIFE. It

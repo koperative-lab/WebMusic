@@ -4,12 +4,12 @@
 // at its default tag, so you can use the custom elements on a page with zero JS
 // wiring:
 //
-//   <script type="module" src="https://cdn.jsdelivr.net/npm/@webmusic/audio/analyze/auto"></script>
+//   <script type="module" src="https://cdn.jsdelivr.net/npm/@webmusic/audio@0.5.0/analyze/auto/+esm"></script>
 //   <audio-spectrum input="#deck"></audio-spectrum>
 //
 // or, classic (non-module) script:
 //
-//   <script src="https://cdn.jsdelivr.net/npm/@webmusic/audio/analyze/global"></script>
+//   <script src="https://cdn.jsdelivr.net/npm/@webmusic/audio@0.5.0/dist/analyze/auto.global.js"></script>
 //
 // Need custom tags, tree-shaking, or to wire elements by hand? Skip this entry
 // and import the individual `define*` functions from `@webmusic/audio/analyze/element`.
