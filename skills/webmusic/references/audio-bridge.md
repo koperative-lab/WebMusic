@@ -1,8 +1,8 @@
 # Audio and Bridge
 
 Audio adds decoded-clip playback, recording, waveform/spectral views and
-analysis. Bridge puts Score and Audio under one Session and runs components
-and apps. Both use the same Components, Headless and API + UI choices and
+analysis. Bridge puts Score and Audio under one Session and runs
+components. Both use the same Components, Headless and API + UI choices and
 resource-ownership workflow as the rest of the WebMusic Skill, and the same
 lookup commands:
 

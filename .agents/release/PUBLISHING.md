@@ -46,6 +46,12 @@ If a version change is needed, follow the preparation steps in
 [RELEASING.md](RELEASING.md#version-policy). Use a clean reviewed release
 commit, including its lockfile, and record its SHA before validation.
 
+The same commit makes the release's documents final. The changelog's heading
+"Unreleased" becomes `x.y.z (date)`, and its first lines and those of the release
+notes no longer speak of a preparation or say that nothing is published. What
+follows from the publication itself waits for it
+([after the publication](#after-the-publication)).
+
 ## Release gates
 
 A release passes three gates, in this order, on one clean commit. Publication
@@ -153,7 +159,8 @@ npm pack --dry-run
 
 Check the result against the manifest's `files` and `exports`, including all
 worker/facade and declaration targets. The intended content is `dist/`,
-`README.md`, `LICENSE` and the npm-provided `package.json`. Cross-package
+`README.md`, `LICENSE`, `NOTICE` and the npm-provided `package.json`; in Score,
+Audio and Bridge `dist/` also has `THIRD_PARTY_NOTICES.txt`. Cross-package
 references must be the reviewed registry semver ranges, not local `file:`
 links. The UI package has no dependency on the domain packages or kernel;
 Score and Audio declare Kernel as a required peer and UI as an optional visual
@@ -208,6 +215,15 @@ Publishing a package, creating a tag and deploying documentation are separate
 operations. The manual procedure does not restore archived release workflows
 or deploy the documentation site.
 
+## After the publication
+
+In commits of their own, once the registry and the tag are verified:
+
+1. Record the commit, the date and the registry's answers in the release notes.
+2. In [STATUS](../STATUS.md) name the published release and close its release row;
+   in the [release guides](README.md) mark its notes as the current release.
+3. Move the Agent Toolkit, as below.
+
 ## Move the Agent Toolkit to the release
 
 The Agent Toolkit describes the last published release, so it moves in a
@@ -222,7 +238,8 @@ commit of its own after the tag, not in the release commit:
    and the version in the skill, its references and evals, the Agent Toolkit
    pages and their tests. `git grep -l "<last version>" -- skills doc` lists the files;
    a page that tells how something behaved in an earlier release keeps that
-   release's number.
+   release's number. Check the names the skill uses against the release: for
+   `0.5.0`, `score-pitch-view` becomes `score-pitch`, and Bridge also runs apps.
 4. Run `npm test -w webmusic-doc` and `npm run docs:build`.
 
 Until that commit the site's Agent Toolkit compares the checkout with the

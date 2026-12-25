@@ -19,6 +19,8 @@ say what a host upgrading from `0.4.0` has to know.
 
 **Changed:**
 
+- The examples name the version in the address of a CDN bundle. A page with an
+  address of its own that names none gets this release when it is published.
 - A `part` attribute names `<presenter>-<role>` beside the short name.
 - A page's rule wins over the stylesheet of any object or Element: their
   selectors are in `:where()`.
@@ -540,6 +542,10 @@ say what a host upgrading from `0.4.0` has to know.
 - `parseMIDI` and `loadScore` refuse what is no MIDI file, or a damaged one, with an
   `Error` that says so. They threw a string.
 - Names in MIDI files are read and written as UTF-8.
+- `MidiInputLike` fits a browser's `MIDIInput` in strict TypeScript, and an event
+  without data is passed over. `MidiMessageHandler.handle` takes `data: null` too.
+- Score loads in Safari 15. One expression in the MusicXML writer was a syntax error
+  before Safari 16.4.
 - An SFZ file and an ABC score are read in a time that grows with their length.
 
 ### Audio

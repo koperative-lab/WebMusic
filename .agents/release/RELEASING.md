@@ -39,11 +39,14 @@ alone does not establish that the number is available.
 - each publishable manifest declares `publishConfig.access: "public"` and a
   Git `repository` object with a non-empty URL and matching package directory;
 - in GitHub Actions, repository URLs match `GITHUB_REPOSITORY`; locally,
-  the publishable packages agree on one URL.
+  the publishable packages agree on one URL;
+- Bridge's `BRIDGE_VERSION`, and every address of a package on a CDN in the
+  READMEs, the sources and the documentation pages, name the same version.
 
 Prepare a chosen version with `npm run release:prepare -- <x.y.z>`, then run
 `npm install --package-lock-only`, review the manifest and lockfile changes,
-and include both in the release commit. This prepares metadata; it does not
+and include both in the release commit. It also writes `BRIDGE_VERSION` and the
+CDN addresses. This prepares metadata; it does not
 publish, reserve a version, or create a Git tag. The checks require repository
 metadata suitable for provenance but do not themselves create or verify a
 registry provenance attestation.
