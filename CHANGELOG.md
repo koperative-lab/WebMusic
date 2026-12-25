@@ -393,7 +393,7 @@ say what a host upgrading from `0.4.0` has to know.
 - A region of a timeline keeps its button, and with it the focus, when it is
   selected or another one changes.
 - In Safari a drag on a timeline, an envelope, an EQ, a keyboard, a grid or an audio
-  clip marks no text.
+  clip marks none of its text.
 - A drag on a multislider, nodes or an EQ selects no text of the page in Safari,
   and Firefox no longer ends it to drag selected text.
 - An envelope, and whatever scrolls, shows the page's outline while it has the

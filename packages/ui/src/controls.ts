@@ -144,8 +144,6 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control--dial) { flex-direction: column; align-items: center; gap: .25rem; }
 :where(.wui-control__readout) { color: ${MUTED}; font-size: ${CAPTION_SIZE}; font-variant-numeric: tabular-nums; white-space: nowrap; }
 :where(.wui-control__caption) { flex: none; max-width: 100%; overflow: hidden; color: ${MUTED}; font-size: ${CAPTION_SIZE}; line-height: 1.25; letter-spacing: var(--wm-caption-spacing, .08em); text-transform: var(--wm-caption-transform, uppercase); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
-/* A press is on the button, whose picture is drawn anew by it: Safari looks for the next stop of Tab from what was pressed. */
-:where(.wui-control--button .wui-control__cell > *, .wui-control--toggle .wui-control__cell > *) { pointer-events: none; }
 :where(.wui-control--message .wui-control__cell) { justify-content: flex-start; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 :where(.wui-control--menu) { width: 100%; }
 :where(.wui-control--menu .wui-control__cell) { flex: 1 1 auto; justify-content: space-between; gap: .5rem; min-width: 0; }

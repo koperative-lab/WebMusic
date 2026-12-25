@@ -515,7 +515,7 @@ export function arrangeForGuitar(score: Score, options: GuitarArrangementOptions
         const tie = ties.get(key) ?? [key];
         const placed = tie.map((part) => positions.get(part) ?? positions.get(standsFor.get(part) ?? ''));
         // Let go of, a tie sounds no more, whatever is written of it after.
-        if (tie.some((part, index) => index > 0 && placed[0] && !placed[index] && (startOf.get(part) ?? Infinity) <= now)) continue;
+        if (tie.some((part, index) => !placed[index] && placed.slice(0, index).some(Boolean) && (startOf.get(part) ?? Infinity) <= now)) continue;
         const parts = placed.filter((part): part is GuitarPosition => part !== undefined);
         // A tie counts from where it was struck, and stands where its part of this moment is written: on another string, from there.
         const reached = Math.max(now, (startOf.get(tie[0]!) ?? 0) + 1e-6);
