@@ -164,7 +164,7 @@ instrument or resets playback.
 
 <ModularModulationDemo />
 
-1. Play the phrase, or use the keyboard. The input borrows the nearest module's
+1. Play the opening, or use the keyboard. The input borrows the nearest module's
    instrument automatically; its events are still available for observation.
 2. Edit Attack, Decay, Sustain or Release, then play another note. Each voice
    captures its own envelope at onset. Releasing during attack or decay starts
@@ -180,7 +180,7 @@ instrument or resets playback.
    independent additive mapping. Turning a base knob or macro replaces the
    pending automation for the parameters it edits.
 
-The demo owns one Sound and one short Score. It creates no audio context until
+The demo owns one Sound and plays the opening of Arabesque No. 1. It creates no audio context until
 play, live input, LFO start or a sweep explicitly prepares audio. On navigation
 it stops/removes the player and disposes the Sound. The second panel is only
 another view, so it never owns the instrument's DSP.
@@ -217,9 +217,10 @@ keeps its declared callback timing and does not silently become audio-rate.
 ## Save and edit a project
 
 This example uses the same module and parameter contracts without Elements.
-A short generated Score and an Audio pulse feed a master bus. The melody's
-explicit replacement route passes through a filter; the pulse and filter use
-their context's normal routes. A Session-relative sweep controls filter frequency,
+The opening of Arabesque No. 1 feeds a master bus from two sources: its melody
+as a Score, its accompaniment as a recording. The melody's explicit replacement
+route passes through a filter; the recording and the filter use their context's
+normal routes. A Session-relative sweep controls filter frequency,
 and a Session LFO adds a 20-cent vibrato to the melody.
 
 <ModularProjectDemo />
@@ -239,7 +240,7 @@ and a Session LFO adds a 20-cent vibrato to the melody.
 4. **Export JSON**, then use **Import JSON** with that file. The document stores
    plugin versions, asset references, parameter bases, routes, modulation,
    automation and Session state, including its unwrapped position across loop
-   iterations. The displayed position remains folded into the loop. This demo supplies the generated assets by URI;
+   iterations. The displayed position remains folded into the loop. This demo supplies the two passages by URI;
    importing an unrelated asset URI fails visibly and keeps the previous graph.
    Import only a file you trust: the scripts of a project [run as it is
    restored](/bridge/components/#mount-only-projects-you-trust).

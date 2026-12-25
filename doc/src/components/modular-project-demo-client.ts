@@ -1,26 +1,25 @@
-import {createAudioClip} from '@webmusic/audio';
-import {createWebMusicProjectPlugins} from '@webmusic/bridge';
+import {createWebMusicProjectPlugins, renderScoreToClip} from '@webmusic/bridge';
 import {
   ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry,
   createProjectEditorBinding, parseModuleProject, serializeModuleProject,
   type ConnectionLease, type ModuleProject,
 } from '@webmusic/kernel/module';
-import {Duration, MeasureId, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
 import {mountDemos} from './demo-lifecycle';
+import {arabesqueExcerpt, loadArabesqueScore} from './headless/arabesque-score';
 
-const storageKey = 'webmusic-modular-project-demo-v1';
+const storageKey = 'webmusic-modular-project-demo-v2';
 const missingPlugin = {id: 'demo.optional-filter', version: '1.0.0'};
 
 function makeProject(): ModuleProject {
   return parseModuleProject({
     schema: 'webmusic.module-project', version: 1, id: 'modular-studio-demo',
     contexts: [{id: 'root'}, {id: 'voices', parentId: 'root', ownerModuleId: 'master'}],
-    assets: [{id: 'melody', uri: 'demo:melody-v1'}, {id: 'pulse', uri: 'demo:pulse-v1'}],
+    assets: [{id: 'melody', uri: 'demo:arabesque-melody'}, {id: 'accompaniment', uri: 'demo:arabesque-accompaniment'}],
     modules: [
       {id: 'master', plugin: {id: 'webmusic.audio-bus', version: '1.0.0'}, contextId: 'root', label: 'Master bus', config: {gain: 0.7}},
       {id: 'lead', plugin: {id: 'webmusic.score-player', version: '1.0.0'}, contextId: 'voices', label: 'Score melody', config: {waveform: 'sawtooth'},
         assets: {source: 'melody'}, params: {gain: 0.12, attackSeconds: 0.02, decaySeconds: 0.15, sustainLevel: 0.45, releaseSeconds: 0.08}},
-      {id: 'pulse', plugin: {id: 'webmusic.audio-player', version: '1.0.0'}, contextId: 'voices', label: 'Audio pulse', config: {}, assets: {source: 'pulse'}, params: {volume: 0.35}},
+      {id: 'accompaniment', plugin: {id: 'webmusic.audio-player', version: '1.0.0'}, contextId: 'voices', label: 'Accompaniment recording', config: {}, assets: {source: 'accompaniment'}, params: {volume: 0.35}},
       {id: 'filter', plugin: {id: 'webmusic.effect', version: '1.0.0'}, contextId: 'voices', label: 'Moving filter',
         config: {type: 'filter', options: {type: 'lowpass', frequency: 600, Q: 0.7}}},
       {id: 'vibrato', plugin: {id: 'webmusic.lfo', version: '1.0.0'}, contextId: 'voices', label: 'Session vibrato', config: {frequency: 3, phase: 0, waveform: 'sine', loop: 'repeat'}},
@@ -28,44 +27,28 @@ function makeProject(): ModuleProject {
     connections: [{id: 'melody-filter', kind: 'audio', from: {moduleId: 'lead', port: 'output'}, to: {moduleId: 'filter', port: 'input'}, mode: 'replace'}],
     modulations: [{id: 'vibrato-pitch', source: {moduleId: 'vibrato', port: 'output'}, target: {moduleId: 'lead', param: 'detune'}, depth: 20}],
     macros: [{id: 'mix', label: 'Mix level', value: 0.5, targets: [
-      {moduleId: 'master', param: 'gain', min: 0.4, max: 1}, {moduleId: 'pulse', param: 'volume', min: 0.2, max: 0.5},
+      {moduleId: 'master', param: 'gain', min: 0.4, max: 1}, {moduleId: 'accompaniment', param: 'volume', min: 0.2, max: 0.5},
     ]}],
     automation: [{id: 'filter-motion', target: {moduleId: 'filter', param: 'frequency'}, loop: 'repeat', points: [
       {type: 'set', timeSeconds: 0, value: 600}, {type: 'linear', timeSeconds: 2, value: 3200}, {type: 'linear', timeSeconds: 4, value: 600},
     ]}],
     session: {positionSeconds: 0, rate: 1, loop: {startSeconds: 0, endSeconds: 4}},
     layout: {modules: [
-      {moduleId: 'lead', x: 24, y: 24}, {moduleId: 'pulse', x: 24, y: 360},
+      {moduleId: 'lead', x: 24, y: 24}, {moduleId: 'accompaniment', x: 24, y: 360},
       {moduleId: 'filter', x: 304, y: 24}, {moduleId: 'master', x: 584, y: 24},
       {moduleId: 'vibrato', x: 304, y: 360},
     ]},
   });
 }
 
-function makeAssets() {
-  const builder = new ScoreBuilder();
-  const part = builder.addPart({id: PartId('project-melody'), name: 'Melody'});
-  builder.addTempo({atQuarters: Rational.ZERO, bpm: 120});
-  for (let bar = 0; bar < 2; bar++) builder.addMeasure({
-    id: MeasureId(`project-bar-${bar}`), number: bar + 1,
-    onsetQuarters: new Rational(bar * 4), durationQuarters: new Rational(4),
-    timeSignature: {numerator: 4, denominator: 4},
-  });
-  ['C4', 'E4', 'G4', 'B4', 'A4', 'G4', 'E4', 'D4'].forEach((pitch, index) => builder.addNote(part, {
-    id: builder.newNoteId(), voice: VoiceId('voice'), pitch: Pitch.parse(pitch),
-    onsetQuarters: new Rational(index), duration: Duration.quarter(),
-  }));
-  const sampleRate = 24000;
-  const samples = new Float32Array(sampleRate * 4);
-  for (let index = 0; index < samples.length; index++) {
-    const time = index / sampleRate;
-    const beatTime = time % 0.5;
-    samples[index] = Math.sin(2 * Math.PI * 220 * time) * Math.min(1, beatTime / 0.004) * Math.exp(-18 * beatTime) * 0.3;
-  }
-  return new Map<string, unknown>([
-    ['demo:melody-v1', builder.build()],
-    ['demo:pulse-v1', createAudioClip({sampleRate, channelData: [samples]})],
-  ]);
+/** The opening of Arabesque No. 1 in two sources: its melody as a score, its accompaniment rendered as a recording. */
+async function loadAsset(uri: string): Promise<unknown> {
+  const opening = arabesqueExcerpt(await loadArabesqueScore());
+  const [melody, accompaniment] = opening.parts;
+  if (!melody || !accompaniment) throw new Error('Arabesque No. 1 needs its two parts.');
+  if (uri === 'demo:arabesque-melody') return opening.withoutPart(accompaniment.id);
+  if (uri === 'demo:arabesque-accompaniment') return renderScoreToClip(opening.withoutPart(melody.id));
+  throw new Error(`This demo cannot resolve asset ${uri}. The melody and the accompaniment of Arabesque No. 1 are the supported assets.`);
 }
 
 mountDemos('[data-project-demo]', (root, scope) => {
@@ -81,7 +64,6 @@ mountDemos('[data-project-demo]', (root, scope) => {
   const report = (error: unknown) => { if (scope.active) feedback.textContent = error instanceof Error ? error.message : String(error); };
   const audio = new ModuleAudioEnvironment();
   scope.add(() => audio.dispose());
-  const assets = makeAssets();
   const plugins = new ProjectPluginRegistry();
   const factories = createWebMusicProjectPlugins();
   const registrations = factories.map(factory => plugins.register(factory));
@@ -89,10 +71,11 @@ mountDemos('[data-project-demo]', (root, scope) => {
   let optional: ConnectionLease | undefined;
   scope.add(() => optional?.release());
   const runtime = new ModuleProjectRuntime({audio, plugins,
-    resolveAsset(asset, signal) {
+    async resolveAsset(asset, signal) {
       signal.throwIfAborted();
-      if (!assets.has(asset.uri)) throw new Error(`This demo cannot resolve asset ${asset.uri}. Its generated melody and pulse are the supported assets.`);
-      return assets.get(asset.uri);
+      const loaded = await loadAsset(asset.uri);
+      signal.throwIfAborted();
+      return loaded;
     },
     onCleanupError: report,
   });
@@ -119,7 +102,8 @@ mountDemos('[data-project-demo]', (root, scope) => {
     initialize.disabled = ready || busy;
     recover.disabled = !ready || busy || !runtime.snapshot().modules.some(module => module.record.plugin.id === missingPlugin.id && module.status === 'unresolved');
     if (!state) return;
-    if (!movingSeek) seek.value = String(Math.min(4, state.position));
+    seek.max = String(state.durationSeconds && Number.isFinite(state.durationSeconds) ? state.durationSeconds : 4);
+    if (!movingSeek) seek.value = String(state.position);
     find<HTMLOutputElement>('position').value = `${state.position.toFixed(2)} s`;
     rate.value = String(state.rate);
     loop.checked = Boolean(state.loop);
@@ -164,7 +148,7 @@ mountDemos('[data-project-demo]', (root, scope) => {
       await context.resume();
       if (!scope.active || runtime.session) return;
       await runtime.restore(makeProject(), {signal: scope.signal});
-    }, 'Ready. Play the melody and pulse; the filter sweep and vibrato follow the same Session.');
+    }, 'Ready. Play the melody and its accompaniment; the filter sweep and vibrato follow the same Session.');
   });
   scope.listen(find('play'), 'click', () => run(async () => {
     await (audio.prepare() as AudioContext).resume();
@@ -219,7 +203,7 @@ mountDemos('[data-project-demo]', (root, scope) => {
     link.href = url; link.download = 'webmusic-modular-project.json'; link.click();
     const revoke = window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     scope.add(() => { window.clearTimeout(revoke); URL.revokeObjectURL(url); });
-  }, 'Exported the project document. It references the generated assets, without embedding audio samples.'));
+  }, 'Exported the project document. It names the two passages by address, without embedding audio samples.'));
   const file = find<HTMLInputElement>('import');
   scope.listen(file, 'change', () => run(async () => {
     const selected = file.files?.[0];

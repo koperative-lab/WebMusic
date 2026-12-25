@@ -1,19 +1,20 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-const boundaries = vi.hoisted(() => ({runtime: vi.fn(), binding: vi.fn()}));
-vi.mock('@webmusic/audio', () => ({createAudioClip: vi.fn(() => ({}))}));
-vi.mock('@webmusic/bridge', () => ({createWebMusicProjectPlugins: () => []}));
+const boundaries = vi.hoisted(() => ({runtime: vi.fn(), binding: vi.fn(), render: vi.fn(), load: vi.fn()}));
+vi.mock('@webmusic/bridge', () => ({createWebMusicProjectPlugins: () => [], renderScoreToClip: boundaries.render}));
+vi.mock('../src/components/headless/arabesque-score', async (importOriginal) => ({...await importOriginal<object>(), loadArabesqueScore: boundaries.load}));
 vi.mock('@webmusic/kernel/module', async (importOriginal) => ({
   // Domain cores create capability keys at load time; keep the real ones.
   createCapabilityKey: (await importOriginal<typeof import('@webmusic/kernel/module')>()).createCapabilityKey,
   ModuleAudioEnvironment: class {dispose = vi.fn();},
   ProjectPluginRegistry: class {register = vi.fn();},
-  ModuleProjectRuntime: class {constructor() {return boundaries.runtime();}},
+  ModuleProjectRuntime: class {constructor(options: unknown) {return boundaries.runtime(options);}},
   createProjectEditorBinding: () => boundaries.binding(),
   parseModuleProject: (value: unknown) => value,
   serializeModuleProject: JSON.stringify,
 }));
+import {Duration, MeasureId, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
 import '../src/components/modular-project-demo-client';
 
 const flush = async () => {for (let index = 0; index < 12; index++) await Promise.resolve();};
@@ -149,6 +150,28 @@ describe('modular project demo command focus', () => {
     pending.resolve(); await flush();
     expect(document.activeElement).toBe(outside);
     expect(runtime.dispose).toHaveBeenCalledOnce();
+  });
+});
+
+describe('modular project demo music', () => {
+  it('plays the melody of the shared Arabesque passage and a recording of its accompaniment', async () => {
+    // Two parts of a bar, in place of the piece the demos load.
+    const builder = new ScoreBuilder();
+    for (const [name, pitch] of [['upper', 'E5'], ['lower', 'A2']] as const) {
+      const part = builder.addPart({id: PartId(name), name});
+      builder.addNote(part, {id: builder.newNoteId(), voice: VoiceId('voice'), pitch: Pitch.parse(pitch), onsetQuarters: Rational.ZERO, duration: Duration.whole()});
+    }
+    builder.addMeasure({id: MeasureId('bar'), number: 1, onsetQuarters: Rational.ZERO, durationQuarters: new Rational(4), timeSignature: {numerator: 4, denominator: 4}});
+    boundaries.load.mockResolvedValue(builder.build());
+    boundaries.render.mockResolvedValue('recording');
+    await mount();
+    const {resolveAsset} = boundaries.runtime.mock.calls[0]![0] as {resolveAsset(asset: {uri: string}, signal: AbortSignal): Promise<unknown>};
+    const {signal} = new AbortController();
+    const parts = (score: unknown) => (score as {parts: readonly {id: string}[]}).parts.map(part => part.id);
+    expect(parts(await resolveAsset({uri: 'demo:arabesque-melody'}, signal))).toEqual(['upper']);
+    expect(await resolveAsset({uri: 'demo:arabesque-accompaniment'}, signal)).toBe('recording');
+    expect(parts(boundaries.render.mock.calls[0]![0])).toEqual(['lower']);
+    await expect(resolveAsset({uri: 'demo:other'}, signal)).rejects.toThrow('cannot resolve asset demo:other');
   });
 });
 

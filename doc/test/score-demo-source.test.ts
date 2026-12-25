@@ -1,4 +1,4 @@
-import {readFileSync} from 'node:fs';
+import {readdirSync, readFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {Rational} from '@webmusic/score';
@@ -9,6 +9,13 @@ import {arabesqueExcerpt, arabesqueUrl} from '../src/components/headless/arabesq
 const publicRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../public');
 
 describe('shared Arabesque No. 1 demo source', () => {
+  it('is the only music a demo has: none writes notes of its own', () => {
+    const components = fileURLToPath(new URL('../src/components', import.meta.url));
+    const sources = (readdirSync(components, {recursive: true}) as string[]).filter(file => /\.(?:astro|tsx?)$/.test(file));
+    expect(sources.length).toBeGreaterThan(50);
+    expect(sources.filter(file => /\bnew ScoreBuilder\b/.test(readFileSync(resolve(components, file), 'utf8')))).toEqual([]);
+  });
+
   it('uses browser-safe paths for the two available Score formats', () => {
     expect(arabesqueUrl('midi')).toMatch(/midi\/Arabesque%20No\.1\.mid$/);
     expect(arabesqueUrl('mxl')).toMatch(/mxl\/Arabesque%20No\.1\.mxl$/);

@@ -16,10 +16,10 @@ import LiveDemoCanvas from './LiveDemoCanvas.astro';
 </section>
 
 <script>
-  import {Duration, MeasureId, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
   import {Sound} from '@webmusic/score/play/headless';
   import {defineAllScorePlayElements, type ScorePlayerElement, type SynthPanelElement} from '@webmusic/score/play/element';
   import {mountDemos} from './demo-lifecycle';
+  import {arabesqueExcerpt, loadArabesqueScore} from './headless/arabesque-score';
 
   defineAllScorePlayElements();
 
@@ -35,15 +35,6 @@ import LiveDemoCanvas from './LiveDemoCanvas.astro';
       report(detail.error);
     });
 
-    const builder = new ScoreBuilder();
-    const part = builder.addPart({id: PartId('modulation-voice'), name: 'Shared instrument'});
-    builder.addTempo({atQuarters: Rational.ZERO, bpm: 100});
-    builder.addMeasure({id: MeasureId('modulation-bar'), number: 1,
-      onsetQuarters: Rational.ZERO, durationQuarters: new Rational(4),
-      timeSignature: {numerator: 4, denominator: 4}});
-    builder.addNote(part, {id: builder.newNoteId(), voice: VoiceId('voice'),
-      pitch: Pitch.parse('C4'), onsetQuarters: Rational.ZERO, duration: Duration.whole()});
-
     const sound = Sound.oscillator({type: 'sawtooth', gain: 0.12, cutoff: 1200,
       attackSeconds: 0.08, decaySeconds: 0.3, sustainLevel: 0.45, releaseSeconds: 0.4});
     scope.add(() => sound.dispose());
@@ -53,7 +44,8 @@ import LiveDemoCanvas from './LiveDemoCanvas.astro';
     player.setAttribute('time-control', 'full');
     player.setAttribute('data-modulation-player', '');
     player.sound = sound;
-    player.score = builder.build();
+    // The opening of Arabesque No. 1; the keyboard plays the instrument before it is there.
+    scope.run(loadArabesqueScore().then((score) => { if (scope.active) player.score = arabesqueExcerpt(score); }).catch(report));
     player.innerHTML = `
       <score-note-input keyboard start="48" end="71" data-modulation-input></score-note-input>
       <div class="modulation-demo__panels">
