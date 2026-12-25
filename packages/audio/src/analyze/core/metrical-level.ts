@@ -362,13 +362,14 @@ function weigh(notes: Pulse[], minBpm: number, maxBpm: number): Evidence | undef
     if (x > most) { most = x; best = period; }
   }
   // Even notes over a bass come back after two or three of them as well as after the beat. The low notes
-  // come back with the beat alone. Those of a drum often come once in a bar: with drums they do not decide.
+  // come back with the beat alone. A kick often comes once in a bar: with drums they decide only for a beat
+  // that is quicker than a bar is.
   const rivals = [2 / 3, 3 / 4, 4 / 3, 3 / 2].map(q => strongest(value, q * best))
     .filter(r => r.value > .75 * most && r.period >= shortest && r.period <= longest);
-  const lows = rivals.length && !drums && tempogram(line.map(p => ({...p, strength: p.strength * p.bass})));
+  const lows = rivals.length && tempogram(line.map(p => ({...p, strength: p.strength * p.bass})));
   if (lows) {
     const below = (period: number) => strongest(p => supportOf(lows, p), period).value, own = below(best);
-    for (const r of rivals.sort((a, b) => a.value - b.value)) if (below(r.period) > 1.5 * own + .1) best = r.period;
+    for (const r of rivals.sort((a, b) => a.value - b.value)) if ((!drums || r.period < .98) && below(r.period) > 1.5 * own + .1) best = r.period;
   }
   if (!best || .75 * span < 5 * best) return;
   return {line, best, layered, drums, needed: layered ? .35 + .8 / span : .4 + 1.6 / span, support, value};

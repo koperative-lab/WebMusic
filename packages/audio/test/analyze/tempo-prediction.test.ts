@@ -702,6 +702,12 @@ describe('the beat of clear attacks', () => {
     expect(bpm).toBeCloseTo(110, 0);
   });
 
+  it.each([[86, 'a hat', (i: number) => i % 3 ? {strength: .6, bass: .03} : {strength: .7, bass: .5, broadband: true}],
+    [66, 'kick and snare', (i: number) => i % 3 ? {strength: .6, bass: .03} : i % 6 ? {bass: .3, broadband: true} : {bass: .6}]] as const)(
+    'keeps the beat of triplets over a bass at %d BPM with %s on it', (beat, _, hit) => {
+      expect(read(every(20 / beat, 120), hit).bpm).toBeCloseTo(beat, 0);
+    });
+
   it('keeps the beat of a fast waltz on drums, whose kick comes once in a bar', () => {
     const {bpm} = read(every(1 / 6, 150), i => i % 6 ? {strength: i % 2 ? .1 : .5, bass: .05, broadband: true} : {bass: .9});
     expect(bpm).toBeCloseTo(180, 0);
