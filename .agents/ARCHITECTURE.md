@@ -476,6 +476,11 @@ declare registration effects, guarded by `dedicatedWorkerScope()` so SSR and
 main-thread imports register no worker handler. Other public entries remain free
 of import-time side effects.
 
+Kernel is compiled to ES2022 class syntax, and its library stays ES2020, so no
+newer function of the browser can be called. A static field written after its
+class is a statement that a bundler has to keep, and those statements brought the
+module system into every page. The other packages are compiled to ES2020.
+
 Packages use composite TypeScript projects, with root solution references matching
 workspace dependencies. tsup builds the artifacts; family `moduleEntries` map
 source to output. Kernel, Score and Audio split both their ESM and CJS passes so

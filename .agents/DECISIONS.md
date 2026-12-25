@@ -13039,6 +13039,14 @@ tag leaves the official tag empty.
 static members and the style contract hold for every tag. A rule or a query
 that names a tag covers that tag alone.
 
+**Additions (2026-12-25):** the Elements of several copies of a package on one
+page work together too, as the script-tag bundles each carry their own. The
+packages' capability keys are the same in every copy, by a name with the
+owner's prefix (`createCapabilityKey(name, {shared: true})`), and the page keeps
+one table of who lends. A key of an application stays its own unless it asks
+for `shared`. What passes between copies is known by what it can do, not by its
+class.
+
 **Owners.** [Kernel elements](../doc/src/content/docs/kernel/api/element.mdx).
 
 **Verification.** Tests in Kernel, Audio, Score and Bridge register every
