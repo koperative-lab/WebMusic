@@ -1530,6 +1530,23 @@ describe('the end of the whole', () => {
     expect(other.session.snapshot).toMatchObject({paused: true, ended: true});
   });
 
+  it.each([['after its start', 0.19, false], ['after its start', 0.19, true], ['at its start', 0, false], ['at its start', 0, true]] as const)(
+    'is reached %s by a stream whose last data come late, before it is heard to go on (%s s played, beside another: %s)', async (_, played, beside) => {
+      const w = world(), source = w.stream(0.02 + played);
+      source.data = played;
+      if (beside) w.scheduled(0.5);
+      w.session.register(source, {axis: 'clip-seconds', durationSeconds: source.length, endPolicy: 'position'});
+      const {playing} = await w.start();
+      await w.advance(1);
+      expect(w.session.snapshot).toMatchObject({paused: true, waiting: true, ended: false});
+      source.feed();
+      await w.advance(0.2);
+      await playing;
+      expect(w.session.snapshot).toMatchObject(beside ? {paused: false, waiting: false, ended: false} : {paused: true, waiting: false, ended: true});
+      await w.advance(0.5);
+      expect(w.session.snapshot).toMatchObject({paused: true, waiting: false, ended: true});
+    });
+
   it('does not move a stream any more that plays on behind the length it told', async () => {
     const w = world(), longer = w.stream(1.2);
     longer.delay = 0.14;

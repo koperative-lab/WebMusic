@@ -1217,7 +1217,8 @@ export class TransportGroup {
         this.#observeReconciliation('waiting', async () => { this.#master.hold!(Math.max(0, at + ahead)); });
         return;
       }
-      if (transport.running === false && !this.#silent(record, this.position)) {
+      // As one that stops while it plays, it may have come to its end between two looks at it.
+      if (transport.running === false && !this.#silent(record, this.position) && !record.reach?.behind(this.#folded(this.position) + STREAM_END)) {
         if (held.asked || !this.#stands(held, transport, telling)) return;
         record.failed = true;
         if (start) { start.reject(new Error('Follower transport did not start.')); return; }
