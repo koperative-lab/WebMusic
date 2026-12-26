@@ -59,15 +59,15 @@ const PARTIALS = [0, 12, 19, 24];
 
 /**
  * @internal The classes as they sound when each of `notes` is played: every
- * partial of a note half as strong as the one below. A chroma holds the partials
+ * partial of a note `overtone` times as strong as the one below. A chroma holds the partials
  * of a sound and not its notes, and the third one of a note is the fifth above
  * it. Compared with the bare notes, music reads a fifth too high, F major as
  * C major, and a major chord as the minor one on its third.
  */
-export function sounding(notes: ArrayLike<number>): Float64Array {
+export function sounding(notes: ArrayLike<number>, overtone = 0.5): Float64Array {
   const classes = new Float64Array(12);
   for (let note = 0; note < 12; note++) {
-    PARTIALS.forEach((above, partial) => { classes[(note + above) % 12] += notes[note]! * 0.5 ** partial; });
+    PARTIALS.forEach((above, partial) => { classes[(note + above) % 12] += notes[note]! * overtone ** partial; });
   }
   return classes;
 }

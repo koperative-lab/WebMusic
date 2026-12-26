@@ -118,6 +118,33 @@ describe('detectAudioKey', () => {
     }
   });
 
+  it('reads a minor key in minor, whatever the partials of its sound', () => {
+    // A minor key shares its notes with a major one, and its chords decide.
+    const sr = 11025, length = 5512;
+    const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const partials = {pure: [1], soft: [1, .3, .1], odd: [1, 0, 1 / 3, 0, 1 / 5, 0, 1 / 7], full: [1, .5, .33, .25, .2, .17]};
+    const phrases = {
+      'i VI VII i': [[45, 57, 60, 64], [41, 57, 60, 65], [43, 55, 59, 62], [45, 57, 60, 64]],
+      'i VII VI V i': [[45, 57, 60, 64], [43, 55, 59, 62], [41, 57, 60, 65], [40, 56, 59, 64], [45, 57, 60, 64]],
+    };
+    for (const [sound, levels] of Object.entries(partials)) {
+      for (const [phrase, chords] of Object.entries(phrases)) {
+        for (let up = 0; up < 12; up += 5) {
+          const pcm = Float32Array.from({length: chords.length * length}, (_, i) => {
+            const at = i % length / sr;
+            let sum = 0;
+            for (const midi of chords[Math.floor(i / length)]!) {
+              levels.forEach((level, k) => { sum += level * Math.sin(2 * Math.PI * midiToHz(midi + up) * (k + 1) * at); });
+            }
+            return .1 * sum * Math.exp(-2 * at);
+          });
+          const {tonic, mode} = detectAudioKey([pcm], sr);
+          expect(`${sound}, ${phrase}: ${tonic} ${mode}`).toBe(`${sound}, ${phrase}: ${names[(up + 9) % 12]} minor`);
+        }
+      }
+    }
+  });
+
   it('reads a low register at 96 kHz as at 48 kHz, also in an analysis of several tasks', async () => {
     // A minor below middle C: 2048 samples at 96 kHz hold 21 ms, in which neighbouring notes are one peak.
     const chords = [[33, 45, 48, 52], [38, 41, 45, 50], [40, 44, 47, 52], [33, 45, 48, 52]];
