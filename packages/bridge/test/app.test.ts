@@ -1193,6 +1193,20 @@ describe('a tempo that follows a score (DEC-143, APPS-A10)', () => {
     expect(map.barsBeatsTicksAt(8)).toEqual({bar: 4, beat: 1, tick: 0});
     expect(map.nextLine(8.5, 'bar')).toBe(11);
   });
+
+  it('begins bar 1 behind the pickup, at the tempo in force there, and again behind a bar of another length', () => {
+    const builder = new ScoreBuilder();
+    // A pickup of one quarter, then bars of four, of two and of four.
+    for (const [index, [onset, length]] of [[0, 1], [1, 4], [5, 2], [7, 4]].entries()) builder.addMeasure({
+      id: builder.newMeasureId(), number: index, onsetQuarters: new Rational(onset), durationQuarters: new Rational(length),
+      ...(index ? {} : {timeSignature: {numerator: 4, denominator: 4}, tempo: {bpm: 60}}), ...(index === 1 ? {tempo: {bpm: 120}} : {}),
+    });
+    const map = scoreTempoMap(builder.build());
+    expect([map.tempo.bpm, map.anchor, map.changes]).toEqual([120, 1, [{at: 4, beatsPerBar: 4, beatUnit: 4}]]);
+    expect([1, 3, 4].map(at => map.barsBeatsTicksAt(at))).toEqual([1, 2, 3].map(bar => ({bar, beat: 1, tick: 0})));
+    expect(map.nextLine(0, 'bar')).toBe(1);
+    expect(map.nextLine(3.1, 'bar')).toBe(4);
+  });
 });
 
 describe('an analysis becomes a tempo and a chart (DEC-144)', () => {
