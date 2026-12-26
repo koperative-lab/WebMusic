@@ -158,7 +158,7 @@ below is a source conflict.
 | 3 | `.score` | The transport and the audio graph, over a `Score` you already parsed. |
 | 4 | `src` | All of the above, plus the fetch and parse. |
 
-`src` is loaded through the sibling [`@webmusic/score/io`](/score/api/io/) capability, imported on demand so callers who only ever assign `.score` never pull the parser stack into their bundle. The format is taken from `format`, else from what the bytes show, else from the file extension. A failed load publishes an error through `.playback`. Native replacement releases the previous owner first, so loading and error snapshots carry no stale Score. Reassigning a source retries.
+`src` is loaded through the sibling [`@webmusic/score/io`](/score/api/io/) capability, imported on demand so callers who only ever assign `.score` never pull the parser stack into their bundle. The format is taken from `format`, else from what the bytes show, else from the file extension. A failed load publishes an error through `.playback`. Native replacement releases the previous owner first, so loading and error snapshots carry no stale Score. Reassigning a source retries. Another `src` begins at its start, wherever the last one was: when that one played, the next one plays as soon as it is loaded, and otherwise it waits for `play()`. The Session of the player waits there meanwhile, with every member in it. A player nested in another one's Session joins where that stands.
 
 Switching source at runtime is supported: assign a new one and the element tears the previous transport down before mounting the next. Only the latest render survives, so a fast sequence of changes cannot leave a stale player scheduling in the background.
 
