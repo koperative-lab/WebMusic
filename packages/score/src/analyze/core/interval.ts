@@ -4,7 +4,8 @@ import {
   type Part,
   type Score,
 } from "../../core";
-import { inspectedPitch, isHeardPitch, isPercussionPart } from "./inspection-notes";
+import { inspectedPitch, isHeardPitch } from "./inspection-notes";
+import { isPercussionPart } from "../../core/query/note-kind";
 
 export type IntervalPitchMode = "written" | "sounding";
 

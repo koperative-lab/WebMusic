@@ -71,7 +71,7 @@ Score mode defaults to `grouping="beat"`: each half-open metrical pulse collects
 
 Complete triads and supported seventh chords are matched by spelling; doublings are allowed, but missing roots, omitted tones and enharmonic reinterpretations are not invented. Unmatched sets show their pitch names, and a rest shows `—`. The bass is the lowest collected pitch, not an inferred harmonic bass. `key="C major"` or `key="A minor"` adds a scale-relative Roman degree with quality and inversion figure; minor degrees use the natural-minor reference. The [API method reference](/score/api/analyze/#inspect-elementary-chord-structure) explains the evidence and its limits.
 
-Live mode (`mode="live"`) names the notes the input player holds. MIDI carries no spelling, so `spelling` and the key choose it. Live mode reads no score and has no seek; on `track` it shows the held chord alone. `webscore:chordchange` waits for a named chord to hold still for `stability-ms`; changing notes, a reset or a new source cancels it.
+Live mode (`mode="live"`) names the notes the input player holds, without the drums of its score. MIDI carries no spelling, so `spelling` and the key choose it. Live mode reads no score and has no seek; on `track` it shows the held chord alone. `webscore:chordchange` waits for a named chord to hold still for `stability-ms`; changing notes, a reset or a new source cancels it.
 
 ## Binding and lifetime
 
@@ -133,7 +133,7 @@ All emitted events bubble and are composed.
 | --- | --- | --- |
 | `webscore:seek` | `AnalysisSeekDetail`: `{quarters, seconds}` | A display with a time axis moved the playhead; quarter notes and nominal score seconds. |
 | `webscore:error` | `AnalysisErrorDetail`: `{operation, error}` | `src` did not load, or the canvas or a seek failed; `operation` is `score-chord` and `error` an `Error`. |
-| `webscore:chordchange` | `{chord, midis}` | Live mode: a named held chord stayed still for `stability-ms`. Score mode: the chord under the playhead changed, once per change as frames are painted; `chord` is undefined where the collected notes have no name, and `midis` are the notes the player holds then. |
+| `webscore:chordchange` | `{chord, midis}` | Live mode: a named held chord stayed still for `stability-ms`. Score mode: the chord under the playhead changed, once per change as frames are painted; `chord` is undefined where the collected notes have no name, and `midis` are the pitched notes the player holds then. |
 
 The canvas stage is an image named by `aria-label` (or the type's name) followed by its current reading, such as `Chord name: G7 dominant seventh, V7`; passive playback changes the name without announcing it. Loading, waiting for a score and errors show the shared status over the display and are described to screen readers. A display with a time axis is the UI Kit's surface slider: it takes focus, the arrow keys move the playhead one beat, Page Up and Page Down a tenth of the piece, Home and End to the ends, and a click seeks to the point under it. Its value is nominal seconds and its value text the reading.
 

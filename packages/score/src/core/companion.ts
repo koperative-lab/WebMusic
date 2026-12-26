@@ -18,6 +18,9 @@ import {
 export interface ScoreCompanionNote {
   readonly midi: number;
   readonly startTime?: number;
+  /** The note and part of the owner's score, given by a native source. */
+  readonly noteId?: string;
+  readonly partId?: string;
 }
 
 /** Cursor coordinates the owner supplies; never a follower clock. */
@@ -275,7 +278,7 @@ export function followScoreCompanion(
       for (const [id, note] of delivered) {
         if (reset || !notes.has(id)) {
           delivered.delete(id);
-          handlers.noteOff?.({midi: note.midi, startTime: note.nominalStartSeconds});
+          handlers.noteOff?.(companionNote(note));
         }
         if (!valid()) return;
       }
@@ -296,7 +299,7 @@ export function followScoreCompanion(
       for (const [id, note] of notes) {
         if (!delivered.has(id)) {
           delivered.set(id, note);
-          handlers.noteOn?.({midi: note.midi, startTime: note.nominalStartSeconds});
+          handlers.noteOn?.(companionNote(note));
         }
         if (!valid()) return;
       }
@@ -334,6 +337,10 @@ export function seekCompanionOwner(
   if (owner?.seekNominal) return owner.seekNominal(seconds);
   if (owner?.seek) return owner.seek(seconds / rate);
   if (owner) throw new Error('The player does not support seeking.');
+}
+
+function companionNote({midi, nominalStartSeconds: startTime, noteId, partId}: ScorePlaybackNote): ScoreCompanionNote {
+  return {midi, startTime, noteId, partId};
 }
 
 function normalizeTime(detail: OwnerTimeDetail): ScoreCompanionTime {

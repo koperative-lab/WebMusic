@@ -1,5 +1,6 @@
 import {Part, Score, type Note} from '../../core';
-import {inspectedPitch, isPercussionPart} from './inspection-notes';
+import {inspectedPitch} from './inspection-notes';
+import {isPercussionPart} from '../../core/query/note-kind';
 
 const concertParts = new WeakMap<Part, Part>();
 const concertScores = new WeakMap<Score, Score>();

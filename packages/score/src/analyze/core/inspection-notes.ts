@@ -1,4 +1,5 @@
 import {isPitchedNote, Pitch, type Note, type Part, type PitchedNote, type Score, type Step} from '../../core';
+import {isPercussionPart} from '../../core/query/note-kind';
 import type {IntervalEvidence, IntervalPitchMode, IntervalSelection} from './interval';
 
 /** Note provenance shared by the basic theory inspections. */
@@ -12,14 +13,6 @@ export interface InspectionNote {
 
 export function validatePitchMode(value: IntervalPitchMode): void {
   if (value !== 'written' && value !== 'sounding') throw new RangeError('Unknown inspection pitch mode');
-}
-
-/** General MIDI's percussion channel, counted from 0: its key numbers name drums, not pitches. */
-const PERCUSSION_CHANNEL = 9;
-
-/** @internal True for a part whose notes are drums and other struck instruments without a pitch. */
-export function isPercussionPart(part: Part): boolean {
-  return part.midiChannel === PERCUSSION_CHANNEL;
 }
 
 /** @internal True for a note with a pitch that is heard: a cue note is silent. */

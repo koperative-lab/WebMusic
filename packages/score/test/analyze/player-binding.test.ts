@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import type {Score, ScorePlaybackSnapshot, ScorePlaybackSource} from '../../src/core';
+import {ScoreBuilder, type Score, type ScorePlaybackSnapshot, type ScorePlaybackSource} from '../../src/core';
 import {
   bindAnalysisPlayer,
   resolveAnalysisPlayer,
@@ -32,7 +32,7 @@ function player(id = 'player') {
     rate: 2, playing: false, activeNotes: [] as Array<{midi: number}>,
   };
   element.id = id;
-  element.resolvedScore = {id} as unknown as Score;
+  element.resolvedScore = new ScoreBuilder().build();
   element.score = undefined;
   element.getPlaybackSnapshot = () => ({...state});
   document.body.append(element);
