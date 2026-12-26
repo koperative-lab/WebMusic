@@ -48,6 +48,8 @@ describe('ABC clefs, transposition and octaves', () => {
 
   it('keeps transpose= as the transposition of the part', () => {
     expect(parseABC('X:1\nK:C transpose=-2\nC|').parts[0].transpose).toEqual({chromatic: -2});
+    // A later directive takes the place of that of the header: the second note sounds an octave higher.
+    expect(pitches('X:1\n%%MIDI transpose -12\nK:C\nC|\n%%MIDI transpose 0\nC|')).toBe('C4 C5');
   });
 });
 
@@ -108,6 +110,10 @@ describe('ABC bar lines and repeats', () => {
     ['|:C4:|:D4:|', 'C C D D'],
     ['C4::D4:|', 'C C D D'],
     ['|::C4::|', 'C C C'],
+    ['|:C4|[1,3 D4:|[2 E4:|F4|]', 'C D C E C D F'],
+    // Without `|:` a repeat goes back to where the endings before it were over.
+    ['|:C4|1 D4:|2 E4||F4|[1-3 G4:|4 A4|]', 'C D C E F G F G F G F A'],
+    ['|:C4|1 D4:|2 E4|F4|1 G4:|2 A4|]', 'C D C E F G F A'],
   ])('plays %s', (body, expected) => {
     const played = expandRepeats(parseABC(HEADER + body));
     expect(played.parts[0].notes.filter((note) => !note.rest).map((note) => note.pitch!.step).join(' ')).toBe(expected);
@@ -147,6 +153,17 @@ describe('ABC note lengths', () => {
     ]);
   });
 
+  it('ties grace notes to the note behind them, and no other', () => {
+    const ties = (body: string) => parseABC(`${HEADER}${body}|`).parts[0].notes.map((note) => `${said(note)}${note.tie ? ` ${note.tie}` : ''}`);
+    expect(ties('C{c-}c')).toEqual(['C4@0+1', 'gC5@1+0 start', 'C5@1+1 stop']);
+    expect(ties('A{[A-c]}A')).toEqual(['A4@0+1', 'gA4@1+0 start', 'gC5@1+0', 'A4@1+1 stop']);
+    expect(ties('A{g-}A')).toEqual(['A4@0+1', 'gG5@1+0', 'A4@1+1']);
+  });
+
+  it('keeps grace notes before their note where a broken rhythm follows them, and no rests among them', () => {
+    expect(read(`${HEADER}A{g}<B {z}c|`)).toBe('A4@0+1/2 gG5@1/2+0 B4@1/2+3/2 C5@2+1');
+  });
+
   it('plays the voices of an overlay together', () => {
     expect(read(`${HEADER}C2 E2 & G4|c4|`)).toBe('C4@0+2 G4@0+4 E4@2+2 C5@4+4');
   });
@@ -174,6 +191,8 @@ describe('ABC words and marks', () => {
     const {metadata, parts} = parseABC('X:1\nT:Fran\\ccois caf\\\'e \\u266f &amp; AT&eacute;\nC:Trad.\nK:C\nV:1 name="Fl\\"ote"\nC|');
     expect(metadata).toMatchObject({title: 'François café ♯ & ATé', composer: 'Trad.'});
     expect(parts[0].name).toBe('Flöte');
+    // Once only: this is a backslash and an n.
+    expect(parseABC('X:1\nV:1 name="\\\\new"\nK:C\nC|').parts[0].name).toBe('\\new');
   });
 });
 
@@ -203,6 +222,14 @@ describe('ABC voices and tunes', () => {
     expect(score.metadata.title).toBe('One');
     expect(notesOf(score)).toBe('C4@0+4 D4@4+4');
     expect(diagnostics.map(({code}) => code).sort()).toEqual(['abc-additional-tunes-ignored', 'abc-empty-lines-inside-tune']);
+  });
+
+  it('takes the lines behind an old H: for its text, not for music', () => {
+    const score = parseABC('X:1\nT:Old\nH:Found in a barn\nby a cat | and a dog.\nM:6/8\nL:1/8\nK:D\ndef|');
+    expect(notesOf(score)).toBe('D5@0+1/2 E5@1/2+1/2 F#5@1+1/2');
+    expect(score.measures[0].timeSignature).toMatchObject({numerator: 6});
+    // Without a `K:` behind it, music is what it was.
+    expect(read('X:1\nH:Found\nL:1/4\nCD|')).toBe('C4@0+1 D4@1+1');
   });
 
   it('takes comments, line continuations and directives for no music', () => {

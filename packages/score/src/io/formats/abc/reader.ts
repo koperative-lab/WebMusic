@@ -132,6 +132,8 @@ interface Voice {
   /** The last event of each overlay layer; ties go on from it. */
   readonly layers: Map<number, ReadEvent>;
   last?: ReadEvent;
+  /** Grace notes tied to the note behind them, by letter and octave. */
+  readonly graceTies: Map<string, ReadNote>;
   /** The other half of a broken rhythm, for the next event. */
   broken?: Rational;
   tuplet?: Tuplet;
@@ -222,6 +224,8 @@ class AbcReader {
   private meter: AbcMeter = {signature: {numerator: 4, denominator: 4}, grouped: false};
   private unit?: Rational;
   private staff: AbcStaffProperties = {};
+  /** What `%%MIDI transpose` says before a voice is named: a voice may say another. */
+  private midiTranspose = 0;
   private tempo?: string;
   private braces: string[][][] = [];
   private accidentalScope: 'pitch' | 'octave' | 'not' = 'pitch';
@@ -264,6 +268,9 @@ class AbcReader {
   private tune(lines: readonly string[], start: number): void {
     let index = start;
     let numbered = false;
+    let history = false;
+    /** The line that ends the header, looked for once. */
+    let key: number | undefined;
     this.openBlocks.clear();
     for (; index < lines.length; index += 1) {
       const line = lines[index]!;
@@ -281,8 +288,14 @@ class AbcReader {
       const code = withoutAbcComment(line);
       if (code.length < line.length) this.comment();
       const field = FIELD.exec(code);
+      history = field ? field[1] === 'H' : history;
       if (!field) {
         if (code.trimStart().startsWith('+:')) continue;
+        // Before `+:` a history went on over the lines behind its `H:`; music cannot begin before `K:`.
+        if (history && this.inHeader) {
+          key ??= lines.findIndex((next, at) => at > index && /^\s*[KX]:/.test(next));
+          if (/^\s*K:/.test(lines[key] ?? '')) continue;
+        }
         if (this.inHeader) this.endHeader();
         try {
           this.music(code);
@@ -360,8 +373,8 @@ class AbcReader {
         voice.channel ??= value - 1;
         return;
       } else if (words[0] === 'transpose' && Math.abs(value) <= 60) {
-        for (const each of voice ? [voice] : []) each.midiTranspose = value;
-        if (!voice) this.staff = {...this.staff, transpose: value};
+        if (voice) voice.midiTranspose = value;
+        else this.midiTranspose = value;
         return;
       }
     }
@@ -520,8 +533,8 @@ class AbcReader {
     this.countToken();
     if (this.voices.size >= MAX_VOICES) throw new ABCParseLimitError(`ABC resource limit exceeded: more than ${MAX_VOICES} voices`);
     const voice: Voice = {
-      id, declared, staff: {}, midiTranspose: 0, key: this.key, meter: this.meter, unit: this.unit ?? new Rational(1, 2),
-      bars: [], bar: newBar(), next: {}, layer: 0, cursor: Rational.ZERO, length: Rational.ZERO, accidentals: new Map(), layers: new Map(),
+      id, declared, staff: {}, midiTranspose: this.midiTranspose, key: this.key, meter: this.meter, unit: this.unit ?? new Rational(1, 2),
+      bars: [], bar: newBar(), next: {}, layer: 0, cursor: Rational.ZERO, length: Rational.ZERO, accidentals: new Map(), layers: new Map(), graceTies: new Map(),
       slurStarts: 0, slurs: [], decorations: {articulations: [], ornaments: []}, directions: [], wedge: false,
       written: false, barred: false, lyricNotes: [],
     };
@@ -569,7 +582,7 @@ class AbcReader {
       else if (char === '[') at = this.bracket(voice, line, at);
       else if (/[zxZX]/.test(char)) at = this.rest(voice, line, at);
       else if (char === 'y') { at += 1; while (/[\d/]/.test(line[at] ?? '')) at += 1; }
-      else if (char === '-') { this.tie(voice.last); at += 1; }
+      else if (char === '-') { if (voice.grace) this.tieGrace(voice); else this.tie(voice.last); at += 1; }
       else if (char === '>' || char === '<') at = this.brokenRhythm(voice, line, at);
       else if (char === '(') at = this.open(voice, line, at);
       else if (char === ')') { this.closeSlur(voice); at += 1; }
@@ -697,6 +710,7 @@ class AbcReader {
   /** Put a note, chord or rest at the cursor and move on by the length of its first note. */
   private addEvent(voice: Voice, notes: ReadNote[], lengths: Rational[]): void {
     if (voice.grace) {
+      if (notes[0]!.rest) { this.skipped('z'); return; }
       notes.forEach((note, index) => { note.grace = voice.grace; note.chord = index > 0 || undefined; voice.bar.notes.push(note); });
       return;
     }
@@ -713,10 +727,12 @@ class AbcReader {
       const length = lengths[index]!.isZero() ? lengths[0]! : lengths[index]!;
       note.written = this.within(voice.unit.mul(broken ? length.mul(broken) : length));
       if (index > 0) note.chord = true;
-      const tied = previous?.ties.get(tieKey(note));
+      let tied = previous?.ties.get(tieKey(note));
+      if (!tied || tied.linked) tied = voice.graceTies.get(tieKey(note));
       if (tied && !note.rest && tied.alter === note.alter && !tied.linked) { note.tieFrom = tied; tied.linked = true; }
       voice.bar.notes.push(note);
     });
+    voice.graceTies.clear();
     const [first] = notes;
     if (!first!.rest || voice.decorations.ornaments.includes('fermata')) {
       if (voice.decorations.articulations.length) first!.articulations = [...new Set(voice.decorations.articulations)];
@@ -749,6 +765,19 @@ class AbcReader {
     for (const note of event.notes) if (!note.rest) { note.tied = true; event.ties.set(tieKey(note), note); }
   }
 
+  /** A tie behind a grace note or chord leads to the note that follows the grace notes. */
+  private tieGrace(voice: Voice): void {
+    const {notes} = voice.bar;
+    let index = notes.length - 1;
+    while (notes[index]?.grace && notes[index]!.chord) index -= 1;
+    for (const note of notes.slice(Math.max(0, index))) if (note.grace === voice.grace) this.holdGrace(voice, note);
+  }
+
+  private holdGrace(voice: Voice, note: ReadNote): void {
+    note.tied = true;
+    voice.graceTies.set(tieKey(note), note);
+  }
+
   private brokenRhythm(voice: Voice, line: string, at: number): number {
     let end = at;
     while (line[end] === line[at]) end += 1;
@@ -762,7 +791,12 @@ class AbcReader {
     const longest = voice.length.eq(voice.cursor);
     for (const note of event.notes) note.written = this.within(note.written.mul(mine));
     voice.broken = others;
+    const graces = voice.cursor;
     voice.cursor = event.start.add(lengthOf(event.notes[0]!));
+    // Grace notes may stand before the sign, as in `A{g}<B`: they go with the note behind it.
+    for (let index = voice.bar.notes.length - 1; index >= 0 && voice.bar.notes[index]!.grace && voice.bar.notes[index]!.at.eq(graces); index -= 1) {
+      voice.bar.notes[index]!.at = voice.cursor;
+    }
     voice.length = longest && line[at] === '<' ? this.barLength(voice) : later(voice.length, voice.cursor);
     return end;
   }
@@ -829,6 +863,7 @@ class AbcReader {
     voice.layer += 1;
     voice.cursor = Rational.ZERO;
     voice.accidentals.clear();
+    voice.graceTies.clear();
     voice.broken = undefined;
     voice.last = undefined;
     if (voice.tuplet) this.endTuplet(voice);
@@ -878,7 +913,11 @@ class AbcReader {
     const factor = this.factor(outer[1]!, outer[2]!, outer[3]!);
     if (notes.length) {
       this.addEvent(voice, notes, lengths.map((length) => length.mul(factor)));
-      if (!voice.grace) for (const note of tied) { note.tied = true; voice.last?.ties.set(tieKey(note), note); }
+      for (const note of tied) {
+        if (voice.grace) { this.holdGrace(voice, note); continue; }
+        note.tied = true;
+        voice.last?.ties.set(tieKey(note), note);
+      }
       for (; slurEnds > 0; slurEnds -= 1) this.closeSlur(voice);
     }
     return LENGTH.lastIndex;
@@ -1215,10 +1254,12 @@ class AbcReader {
     };
     grid.forEach((bar, index) => {
       if (bar.repeatStart) { closeEnding(index, false); start = index; open = true; }
-      if (bar.volta) { closeEnding(index, true); ending = {numbers: bar.volta, from: index}; }
+      // Another first ending is that of the next repeat, whose bars began behind the last ending of this one.
+      if (bar.volta) { closeEnding(index, !bar.volta.includes(1)); ending = {numbers: bar.volta, from: index}; }
       if (bar.repeatTimes) {
         // Without `|:` a repeat goes back to the end of the one before, or to the start of the tune.
-        if (!open && !ending?.numbers.some((number) => number > 1)) grid[start]!.repeatStart = true;
+        // Behind an ending of a later time it belongs to the repeat that is being played.
+        if (!open && (!ending || ending.numbers.includes(1))) grid[start]!.repeatStart = true;
         open = false;
         closeEnding(index + 1, true);
         start = Math.max(start, index + 1);

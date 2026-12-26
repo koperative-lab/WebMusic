@@ -102,6 +102,8 @@ function staffWords(words: Iterable<FieldWord>): {staff: AbcStaffProperties; res
   };
   for (const word of words) {
     const {name, value} = word;
+    // Text in quotes has been decoded with them.
+    const text = word.quoted ? value : decodeAbcText(value);
     if (name === undefined) {
       const clef = word.quoted ? undefined : clefWord(value);
       // One capital letter is a key, not a clef; `none` says both.
@@ -116,8 +118,8 @@ function staffWords(words: Iterable<FieldWord>): {staff: AbcStaffProperties; res
     else if (name === 'middle' || name === 'm') {
       const match = /^([A-Ga-g])([,']{0,8})$/.exec(value);
       if (match) staff.middle = abcSteps(match[1]!, match[2]!);
-    } else if (name === 'name' || name === 'nm') staff.name = decodeAbcText(value);
-    else if (name === 'subname' || name === 'sname' || name === 'snm') staff.abbreviation = decodeAbcText(value);
+    } else if (name === 'name' || name === 'nm') staff.name = text;
+    else if (name === 'subname' || name === 'sname' || name === 'snm') staff.abbreviation = text;
     else rest.push(word);
   }
   return {staff, rest};
