@@ -23,6 +23,7 @@ import {createRequestTracker, onWorkerFailure, type WorkerLike} from '@webmusic/
 import {
   assertScoreInputByteLength,
   formatFromExtension,
+  formatOfFile,
   loadScoreDetailed,
   readScoreResponse,
   resolveLoadScoreLimits,
@@ -278,7 +279,7 @@ export function createParserWorker(workerOrFactory?: WorkerLike | (() => WorkerL
       // Worker route may transfer it without violating caller ownership.
       return requestParse(
         buffer,
-        format ?? formatFromExtension(url) ?? 'auto',
+        format ?? formatOfFile(new Uint8Array(buffer), formatFromExtension(url)),
         options,
         true,
         operation,

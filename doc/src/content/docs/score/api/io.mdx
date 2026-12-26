@@ -58,10 +58,14 @@ cannot always be pre-empted, but its cancelled result is suppressed.
 `loadScoreDetailed(input, options)` and `loadScoreFromUrlDetailed(url, options)`
 return `{score, diagnostics}`. Their score-only counterparts return `Score`.
 Input is a string, `ArrayBuffer`, or the exact range of a `Uint8Array`; text
-bytes are decoded as UTF-8. `format` overrides detection. URL loading next uses
-the extension (ignoring query and fragment), then sniffs bytes. Detection checks
-MIDI/ZIP magic or a leading XML `<` after whitespace/BOM; remaining text is
-treated as ABC. It is not validation of the detected document.
+bytes are decoded as UTF-8. `format` overrides detection. Otherwise the bytes
+decide, by MIDI/ZIP magic or a leading XML `<` after whitespace/BOM, so a file
+with the wrong extension still loads. Where they show nothing, URL loading uses
+the extension (ignoring query and fragment). What is left is ABC if it is text
+with an information field such as `K:`, or a URL that ends in `.abc`; an empty
+file, a web page and any other bytes reject with an error that says so. A string
+that is not XML is always read as ABC, and `detectFormat` alone names a format
+without judging the document.
 
 ## Parse and serialize directly
 

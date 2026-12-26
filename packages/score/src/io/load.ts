@@ -82,6 +82,28 @@ export function detectFormat(input: ArrayBuffer | Uint8Array | string): ScoreFor
 }
 
 /**
+ * The format of a file's bytes. What they show goes before what the file is
+ * called: a download is often misnamed. ABC shows nothing, and taking whatever
+ * is left for it would make a silent score of an error page, a recording or an
+ * empty file, so its bytes must at least be text with a field such as `K:`,
+ * or be named `.abc`. @internal
+ */
+export function formatOfFile(bytes: Uint8Array, named?: ScoreFormat): ScoreFormat {
+  if (bytes.length === 0) throw new Error('The score file is empty');
+  const shown = detectFormat(bytes);
+  if (shown === 'musicxml' && /^\uFEFF?\s*<(?:!doctype\s+)?html\b/i.test(new TextDecoder().decode(bytes.subarray(0, 1024)))) {
+    throw new Error('This is a web page, not a score: check the address of the file');
+  }
+  if (shown !== 'abc') return shown;
+  if (named !== undefined && named !== 'abc') return named;
+  const text = new TextDecoder().decode(bytes.subarray(0, 1024 * 1024));
+  if (text.includes('\0') || named === undefined && !/^[A-Za-z]:/m.test(text)) {
+    throw new Error('These bytes are not a score: WebMusic reads MIDI, MusicXML, compressed MusicXML (.mxl) and ABC');
+  }
+  return 'abc';
+}
+
+/**
  * Parse any supported score input into a Score, auto-detecting the format
  * unless one is given explicitly. Always async since .mxl decoding is.
  */
@@ -120,7 +142,7 @@ async function parseScoreDetailed(
 ): Promise<ScoreParseResult> {
   const limits = resolveLoadScoreLimits(opts);
   assertScoreInputByteLength(scoreInputByteLengthAtMost(input, limits.maxInputBytes), limits.maxInputBytes, 'input');
-  const format = opts.format ?? detectFormat(input);
+  const format = opts.format ?? (typeof input === 'string' ? detectFormat(input) : formatOfFile(input instanceof Uint8Array ? input : new Uint8Array(input)));
   switch (format) {
     case 'midi':
       return parseMIDIDetailed(toArrayBuffer(input), {
@@ -153,8 +175,8 @@ async function parseScoreDetailed(
 
 /**
  * Fetch a score file from a URL and parse it. The format is taken from
- * `opts.format`, otherwise inferred from the file extension, otherwise sniffed
- * from the bytes. Used by the `src` attribute of WebScore custom elements.
+ * `opts.format`, otherwise from what the bytes show, otherwise from the file
+ * extension. Used by the `src` attribute of WebScore custom elements.
  */
 export async function loadScoreFromUrl(url: string, opts: LoadScoreOptions = {}): Promise<Score> {
   return (await loadScoreFromUrlDetailed(url, opts)).score;
@@ -183,7 +205,7 @@ export async function loadScoreFromUrlDetailed(
     cancellation.throwIfAborted();
     const result = await raceWithScoreAbort(
       Promise.resolve().then(() =>
-        parseScoreDetailed(buffer, {...opts, format: opts.format ?? formatFromExtension(url)}),
+        parseScoreDetailed(buffer, {...opts, format: opts.format ?? formatOfFile(new Uint8Array(buffer), formatFromExtension(url))}),
       ),
       cancellation.signal,
     );
