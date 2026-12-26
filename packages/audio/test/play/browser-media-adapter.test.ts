@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {createAudioClip} from '../../src/core';
+import {MediaEngine} from '../../src/play/headless/engines/media-engine';
 import {browserMediaAdapterFactory} from '../../src/play/element/internal/browser-media-adapter';
 
 /** What the browser allows at the moment: sound at all, as inside a press. */
@@ -142,6 +144,14 @@ describe('the browser adapter of a streamed clip', () => {
     await waiting;
     media.say('error', {error: {code: 3, message: ''}});
     expect(onerror).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses the preparation of a stream that fails under it, also where the engine gives the adapter up at once', async () => {
+    const clip = createAudioClip({sampleRate: 44_100, length: 0, numberOfChannels: 2, sourceUrl: '/a.mp3'});
+    const engine = new MediaEngine(context(), clip, {adapterFactory: browserMediaAdapterFactory});
+    const refused = expect(engine.prepare()).rejects.toThrow('The audio stream cannot be played: the browser does not know its format');
+    elements[0]!.say('error', {error: {code: 4, message: ''}});
+    await refused;
   });
 
   it('says it in the same words where the start is refused before the error is told', async () => {
