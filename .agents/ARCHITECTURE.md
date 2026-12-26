@@ -45,7 +45,7 @@ boundary is not necessarily a separate npm package.
 | `doc` | Astro documentation app with its own page shell (`src/site/`, DEC-070); content is organized under `kernel/`, `uikit/`, `bridge/`, `score/` and `audio/`. |
 | `doc/shared` | Shared documentation `ui.css`, `ui.ts` and `ui-catalog.ts`; not a separate workspace package. |
 | `scripts/` | Package, source, component, documentation and release-manifest checks. |
-| `test/` | Helpers the workspaces' tests share: a stand-in Web Audio graph, readers of a style contract and of an Element held to one, and a short notation for module records. It holds no test of its own; each workspace keeps its tests in its own `test/`. No package source imports it and nothing publishes it. |
+| `test/` | Helpers the workspaces' tests share: a stand-in Web Audio graph, readers of a style contract and of an Element held to one, and a short notation for module records. `test/music/` holds openly licensed music in every format the packages read, with its catalogue, credits and reference facts. It holds no test of its own; each workspace keeps its tests in its own `test/`. No package source imports it and nothing publishes it. |
 | `.agents/` | Development documentation, dated records, the archived release pipeline and the project's agent toolkit; no package or application reads it. |
 
 Under DEC-072, `doc/` is the only application in this public repository.
