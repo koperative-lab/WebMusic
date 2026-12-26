@@ -34,6 +34,9 @@ interface Column {
   slurEnds: number;
 }
 
+/** A grace note, and whether it is held into the note behind it. */
+interface GraceNote { readonly note: Note; readonly holds: boolean }
+
 interface ColumnNote {
   readonly pitch: Pitch;
   /** Whether the note before it is held into this one, and this one into the next. */
@@ -52,7 +55,7 @@ interface Layer {
   readonly first: boolean;
   readonly gaps: 'z' | 'x';
   readonly columns: Column[];
-  readonly graces: Map<string, Note[]>;
+  readonly graces: Map<string, GraceNote[]>;
   readonly clefs: readonly {at: Rational; clef: Clef}[];
   readonly marks: Mark[];
   /** Whether the layer stands for a part without notes. */
@@ -130,11 +133,11 @@ class AbcWriter {
     this.placeTempi(layers);
     const {title, composer, lyricist, copyright, source} = score.metadata;
     const first = this.bars[0];
-    const lines = ['X:1', `T:${encodeAbcText(title ?? '') || 'Untitled'}`];
-    if (composer) lines.push(`C:${encodeAbcText(composer)}`);
+    const lines = ['X:1', `T:${fieldText(title ?? '') || 'Untitled'}`];
+    if (composer) lines.push(`C:${fieldText(composer)}`);
     if (lyricist) lines.push(`C:Words: ${encodeAbcText(lyricist)}`);
     if (copyright) lines.push(`C:Copyright: ${encodeAbcText(copyright)}`);
-    if (source) lines.push(`S:${encodeAbcText(source)}`);
+    if (source) lines.push(`S:${fieldText(source)}`);
     const meter = first?.meter ?? score.timeMap.timeSignatureAt(Rational.ZERO);
     lines.push(`M:${meter.numerator}/${meter.denominator}`, `L:1/${4 * this.unit.den}`, `Q:${tempoText(score.timeMap.tempoAt(Rational.ZERO))}`);
     const named = score.parts.length > 1 || layers.length > 1 || score.parts.some((part) => part.id !== 'abc' || part.name !== 'ABC' || part.transpose || part.midiProgram !== undefined || part.midiChannel !== undefined);
@@ -152,7 +155,7 @@ class AbcWriter {
         if (layers.length > 1 && layers[index]!.silent) return;
         const {music, lyrics} = writer.line(from, to);
         lines.push(`${named ? `[V:${layers[index]!.id}] ` : ''}${music}`);
-        if (layers[index]!.lyrics) lines.push(`w:${lyrics}`);
+        if (layers[index]!.lyrics) lines.push(`w:${lyrics.replace(/^:/, ' :')}`);
       });
     }
     return {data: lines.join('\n'), diagnostics: this.diagnostics.toArray()};
@@ -197,8 +200,11 @@ class AbcWriter {
       if (voice.length === 0) addLayer(voice, note.staff ?? 1);
     }
     if (layers.length === 0) addLayer([], 1, true);
+    /** The notes that grace notes are tied to. */
+    const mains = new Map<Note, Note>();
     for (const chain of tieChains(part)) {
       const notes = chain.filter((note) => !note.grace);
+      for (const note of chain) if (note.grace && notes.length) mains.set(note, notes[0]!);
       if (notes.length === 0) continue;
       const spans = notes.map((note) => ({note, start: times.at(note.onsetQuarters), end: times.end(note)})).filter(({start, end}) => start.lt(end));
       if (spans.length === 0) {
@@ -221,7 +227,7 @@ class AbcWriter {
       });
     }
     for (const note of part.notes) {
-      if (note.grace) this.placeGrace(layersOf(note), note);
+      if (note.grace) { if (note.pitch) this.placeGrace(layersOf(note), note, mains.get(note)); }
       else if (note.rest) {
         const layer = layersOf(note)[0];
         const [start, end] = [times.at(note.onsetQuarters), times.end(note)];
@@ -241,16 +247,18 @@ class AbcWriter {
   }
 
   /** Grace notes stand before the note at their place, in whichever line of their voice has one there. */
-  private placeGrace(voice: readonly Layer[], note: Note): void {
+  private placeGrace(voice: readonly Layer[], note: Note, main?: Note): void {
     const at = this.times.at(note.onsetQuarters);
-    const layer = voice.find((each) => startsAt(each.columns, at)) ?? voice.find((each) => boundary(each.columns, at) || columnIndex(each.columns, at) === each.columns.length);
+    const held = main && voice.find((each) => each.columns[columnIndex(each.columns, at)]?.sources.includes(main));
+    const layer = held ?? voice.find((each) => startsAt(each.columns, at)) ?? voice.find((each) => boundary(each.columns, at) || columnIndex(each.columns, at) === each.columns.length);
     if (!layer) {
       this.diagnostics.add('abc-grace-notes-skipped', 'Grace notes during a held note of their voice were not written');
       return;
     }
     const notes = layer.graces.get(key(at));
-    if (notes) notes.push(note);
-    else layer.graces.set(key(at), [note]);
+    const grace = {note, holds: held !== undefined};
+    if (notes) notes.push(grace);
+    else layer.graces.set(key(at), [grace]);
   }
 
   private placeDirections(part: Part, layers: readonly Layer[]): void {
@@ -561,6 +569,9 @@ function slurMarks({slur}: Note): readonly SlurMark[] {
 
 // --- Header ---
 
+/** The text of a field. A colon or a bar line behind `C:` would make a note of the letter. */
+const fieldText = (value: string) => encodeAbcText(value).replace(/^[:|]/, '\\$&');
+
 function tempoText({bpm, unit = 1}: {bpm: number; unit?: number}): string {
   const beat = Rational.from(unit).div(new Rational(4));
   return `${beat.num}/${beat.den}=${Number(bpm.toFixed(4))}`;
@@ -653,14 +664,15 @@ class LayerWriter {
     let text = '';
     if (measure?.repeat?.start) text += '|: ';
     else if (measure?.barlineStart === 'heavy-light') text += '[| ';
-    if (measure?.volta?.length && !(sameEnding(before, bar) && !before?.measure?.repeat?.end)) text += `[${measure.volta.join(',')} `;
+    // A double bar line or a repeat sign inside an ending closes it, so that it is opened again.
+    if (measure?.volta?.length && !(sameEnding(before, bar) && !measure.repeat?.start && !/^(?::+\||\|\||\|\])$/.test(endBarline(before!, bar)))) text += `[${measure.volta.join(',')} `;
     if (this.meter && (this.meter.numerator !== bar.meter.numerator || this.meter.denominator !== bar.meter.denominator)) {
       text += `[M:${bar.meter.numerator}/${bar.meter.denominator}]`;
       this.meter = bar.meter;
     }
     if (measure?.keySignature) text += this.changeKey(measure.keySignature);
     const rehearsal = this.rehearsals && (measure?.rehearsal ?? this.rehearsals.get(key(bar.start)));
-    if (rehearsal) text += `[P:${encodeAbcText(rehearsal).replace(/\]/g, ')')}]`;
+    if (rehearsal) text += `[P:${fieldText(rehearsal).replace(/\]/g, ')')}]`;
     return `${text}${this.pieces(bar, after === undefined)} ${endBarline(bar, after)}`;
   }
 
@@ -785,7 +797,7 @@ class LayerWriter {
   private syllable(column: Column): string {
     const lyric = column.sources.find((note) => note.lyric)?.lyric;
     if (!lyric) return '*';
-    const goesOn = lyric.length > 1 && lyric.endsWith('-');
+    const goesOn = /\S\s*-$/.test(lyric);
     const text = encodeAbcText(goesOn ? lyric.slice(0, -1) : lyric).replace(/~/g, '&#126;').replace(/[-_*|]/g, '\\$&').replace(/ /g, '~');
     return `${text || '*'}${goesOn ? '-' : ''}`;
   }
@@ -818,14 +830,14 @@ class LayerWriter {
     const notes = this.layer.graces.get(key(at));
     if (!notes) return '';
     this.layer.graces.delete(key(at));
-    const chords: Note[][] = [];
-    for (const note of notes) {
-      if (note.chord && chords.length) chords[chords.length - 1]!.push(note);
-      else chords.push([note]);
+    const chords: GraceNote[][] = [];
+    for (const grace of notes) {
+      if (grace.note.chord && chords.length) chords[chords.length - 1]!.push(grace);
+      else chords.push([grace]);
     }
-    const slash = notes.some((note) => typeof note.grace === 'object' && note.grace.slash);
+    const slash = notes.some(({note}) => typeof note.grace === 'object' && note.grace.slash);
     return `{${slash ? '/' : ''}${chords.map((chord) => {
-      const texts = chord.map((note) => this.pitch(note.pitch!));
+      const texts = chord.map(({note, holds}) => `${this.pitch(note.pitch!)}${holds ? '-' : ''}`);
       return texts.length > 1 ? `[${texts.join('')}]` : texts[0];
     }).join('')}}`;
   }
@@ -885,9 +897,11 @@ function sameEnding(a: Bar | undefined, b: Bar): boolean {
 
 /** The barline behind a bar. An ending that is over needs a sign that closes it. */
 function endBarline({measure}: Bar, after: Bar | undefined): string {
-  if (measure?.repeat?.end) return `${':'.repeat(Math.max(1, Math.min(8, (measure.repeat.times ?? 2) - 1)))}|`;
+  // `:|` plays a passage twice at least: one that is played once ends with a double bar line.
+  const once = measure?.repeat?.end && (measure.repeat.times ?? 2) < 2 && !measure.volta;
+  if (measure?.repeat?.end && !once) return `${':'.repeat(Math.max(1, Math.min(99, (measure.repeat.times ?? 2) - 1)))}|`;
   const style = measure?.barlineEnd;
-  if (style === 'light-heavy') return '|]';
+  if (style === 'light-heavy' || once) return '|]';
   if (style === 'light-light' || (measure?.volta?.length && after && !after.measure?.volta?.length)) return '||';
   return style === 'dotted' ? '.|' : style === 'none' ? '[|]' : style === 'heavy-light' ? '[|' : '|';
 }

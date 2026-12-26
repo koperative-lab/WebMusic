@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId, expandRepeats, tieChains, type Note, type Score} from '../../src/core';
+import {Duration, MeasureId, PartId, Pitch, Rational, ScoreBuilder, VoiceId, expandRepeats, tieChains, type MeasureData, type Note, type Score} from '../../src/core';
 import {parseABC, parseABCDetailed, serializeABC, serializeABCDetailed} from '../../src/io/formats/abc';
 
 const HEADER = 'X:1\nM:4/4\nL:1/4\nK:C\n';
@@ -291,6 +291,51 @@ describe('ABC that a score is written as', () => {
       .toEqual(once.parts.map((part) => [part.name, part.midiProgram, part.notes.map((note) => [said(note), note.staff, note.lyric])]));
     expect(back.parts).toHaveLength(2);
     expect(back.parts[0].notes.map(said)).toEqual(['F#5@0+4', 'B4@0+4', 'G3@0+4']);
+  });
+
+  /** Bars of a whole note each, with their repeats and endings. */
+  const barsOf = (...each: Array<Pick<MeasureData, 'repeat' | 'volta' | 'barlineEnd'>>) => {
+    const builder = new ScoreBuilder();
+    builder.addPart({id: PartId('abc'), name: 'ABC'});
+    each.forEach((bar, index) => {
+      const onsetQuarters = new Rational(4 * index);
+      builder.addMeasure({id: MeasureId(`m${index}`), number: index + 1, onsetQuarters, durationQuarters: new Rational(4), ...bar});
+      builder.addNote(PartId('abc'), {
+        id: builder.newNoteId(), voice: VoiceId('v'), pitch: new Pitch('CDEFGAB'[index] as 'C', 0, 4), onsetQuarters, duration: new Duration({base: new Rational(4)}),
+      });
+    });
+    return builder.build();
+  };
+  const order = (score: Score) => expandRepeats(score).parts[0].notes.map((note) => note.pitch!.step).join('');
+
+  it.each([
+    ['a double bar line inside an ending', 'CDECF', [{repeat: {start: true}}, {volta: [1], barlineEnd: 'light-light'}, {volta: [1], repeat: {end: true}}, {volta: [2]}]],
+    ['a passage played once', 'CD', [{repeat: {start: true, end: true, times: 1}}, {}]],
+    ['a passage played twelve times', 'C'.repeat(12), [{repeat: {start: true, end: true, times: 12}}]],
+  ] as const)('writes %s so that it is played alike', (_name, expected, each) => {
+    const score = barsOf(...each);
+    expect(order(score)).toBe(expected);
+    const back = parseABC(serializeABC(score));
+    expect(order(back)).toBe(expected);
+    expect(back.measures.map(({volta}) => volta?.join())).toEqual(score.measures.map(({volta}) => volta?.join()));
+  });
+
+  it('writes the ties of grace notes, and passes over grace notes without a pitch', () => {
+    expect(written(`${HEADER}C {c-}c z2 |`)).toBe('K:C\nC {c-}c z2 |');
+    const builder = new ScoreBuilder();
+    builder.addPart({id: PartId('abc'), name: 'ABC'});
+    const note = {voice: VoiceId('v'), onsetQuarters: Rational.ZERO};
+    builder.addNote(PartId('abc'), {...note, id: builder.newNoteId(), rest: true, grace: true, duration: new Duration({base: Rational.ZERO})});
+    builder.addNote(PartId('abc'), {...note, id: builder.newNoteId(), pitch: Pitch.parse('C4'), duration: new Duration({base: new Rational(4)})});
+    expect(read(serializeABC(builder.build()))).toBe('C4@0+4');
+  });
+
+  it('writes text that begins like a bar line as text', () => {
+    const score = parseABC(`X:1\nT:\\:a\nC:\\|b\nL:1/4\nK:C\n[P:\\:c]C4|\nw:\\:d`);
+    const back = parseABC(serializeABC(score));
+    expect(back.metadata).toMatchObject({title: ':a', composer: '|b'});
+    expect(back.measures[0].rehearsal).toBe(':c');
+    expect(back.parts[0].notes.map((note) => [said(note), note.lyric])).toEqual([['C4@0+4', ':d']]);
   });
 
   it('keeps tempo changes and the titles', () => {
