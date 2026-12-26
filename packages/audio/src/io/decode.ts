@@ -12,7 +12,7 @@
 import type {AudioFormat} from '../core';
 import {parseAiff} from './aiff';
 import {audioStart, firstFrame, formatToDecode, mpegFrameLength} from './format-detect';
-import {oggCodec, opusHeader, wholeOggPages} from './ogg';
+import {oggCodec, oggRecordings, opusHeader, wholeOggPages} from './ogg';
 import {parseWav} from './wav';
 
 /** Result of any decode: deinterleaved float channels + the sample rate. */
@@ -130,8 +130,7 @@ async function decodeWithWasm(format: AudioFormat | undefined, data: Uint8Array)
     case 'ogg': {
       const codec = oggCodec(data);
       if (codec === 'speex') throw new Error('No decoder available for Speex, the codec of this Ogg file.');
-      if (codec === 'flac') return decodeFlac(data);
-      return codec === 'opus' || !codec && format === 'opus' ? decodeOpus(data) : decodeVorbis(data);
+      return decodeRecordings(oggRecordings(data), codec === 'flac' ? decodeFlac : codec === 'opus' || !codec && format === 'opus' ? decodeOpus : decodeVorbis);
     }
     case undefined:
       throw new Error(
@@ -177,6 +176,39 @@ async function decodeFlac(data: Uint8Array): Promise<DecodedAudio> {
   return {sampleRate, channelData: bitDepth && bitDepth <= 24 ? channelData.map((channel) => exactPcm(channel, bitDepth)) : channelData};
 }
 
+/**
+ * The recordings of an Ogg file in a row. Each gets a decoder of its own: a
+ * peer goes on with the tables of the first, and makes noise of the second.
+ * One without sound, or in another rate or number of channels, is left out.
+ */
+async function decodeRecordings(recordings: Uint8Array[], decode: (data: Uint8Array) => Promise<DecodedAudio>): Promise<DecodedAudio> {
+  if (recordings.length === 1) return decode(recordings[0]);
+  const decoded: DecodedAudio[] = [];
+  let failure: unknown;
+  for (const recording of recordings) {
+    try {
+      const next = await decode(recording), first = decoded[0] ?? next;
+      if (next.sampleRate === first.sampleRate && next.channelData.length === first.channelData.length) decoded.push(next);
+    } catch (error) {
+      failure ??= error;
+    }
+  }
+  if (!decoded.length) throw failure;
+  const frames = decoded.reduce((sum, {channelData}) => sum + channelData[0].length, 0);
+  return {
+    sampleRate: decoded[0].sampleRate,
+    channelData: decoded[0].channelData.map((_, ch) => {
+      const channel = new Float32Array(frames);
+      let at = 0;
+      for (const {channelData} of decoded) {
+        channel.set(channelData[ch], at);
+        at += channelData[ch].length;
+      }
+      return channel;
+    }),
+  };
+}
+
 async function decodeVorbis(data: Uint8Array): Promise<DecodedAudio> {
   const mod = await importPeer<{OggVorbisDecoder: new () => WasmDecoderLike}>('@wasm-audio-decoders/ogg-vorbis', 'ogg');
   const decoder = new mod.OggVorbisDecoder();
@@ -194,6 +226,8 @@ async function decodeOpus(data: Uint8Array): Promise<DecodedAudio> {
   const extra = decoded.channelData[0].length - header.frames;
   const channelData = extra > 0 && extra <= header.skip && header.frames > 0
     ? decoded.channelData.map((channel) => channel.slice(0, header.frames)) : decoded.channelData;
+  // The level the header asks for, which every player gives and the peer does not.
+  if (header.gain !== 1) for (const channel of channelData) for (let i = 0; i < channel.length; i++) channel[i] *= header.gain;
   // Only mapping family 1 has the channels of Vorbis.
   const whole = {sampleRate: decoded.sampleRate, channelData};
   return header.family === 1 ? inWaveOrder(whole) : whole;

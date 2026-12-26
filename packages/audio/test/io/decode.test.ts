@@ -27,6 +27,25 @@ const SURROUND_OPUS = 'T2dnUwACAAAAAAAAAAAAAAAAAAAAAEhkT7EBG09wdXNIZWFkAQY4AYC7A
   '+LN7KkAAYTLpkYdA4DYonUtcx5Ks3fyBQAqfAwL//v/+//4YDgL8fkWcxGKS9u73bZHAewOfAxRhvKsV1vcgIcvjNZbeQJD19prSCmHkqylWjDAMv+ryX6wUWTbsVmCqYe' +
   'pT91LmwMDQ+kRqkYNpsyn5YiKfAwL//v/+//4YDQKeLMOM2AvXBba9ENJ7Aw==';
 
+/** An Ogg file with its pages changed and their checksums made right again. */
+function oggPages(file: Uint8Array, change: (page: Uint8Array, index: number) => void): Uint8Array {
+  const bytes = file.slice();
+  for (let at = 0, index = 0; at < bytes.length; index++) {
+    const segments = bytes[at + 26], end = bytes.subarray(at + 27, at + 27 + segments).reduce((sum, size) => sum + size, at + 27 + segments);
+    const page = bytes.subarray(at, end);
+    change(page, index);
+    page.fill(0, 22, 26);
+    let sum = 0;
+    for (const byte of page) {
+      sum ^= byte << 24;
+      for (let bit = 0; bit < 8; bit++) sum = sum << 1 ^ (sum < 0 ? 0x04c11db7 : 0);
+    }
+    page.set(le32(sum), 22);
+    at = end;
+  }
+  return bytes;
+}
+
 describe('the format behind an ID3 tag', () => {
   it('is that of the stream, not MP3', () => {
     expect(detectAudioFormat(buffer(id3(), text('fLaC'), [0, 0, 0, 34]))).toBe('flac');
@@ -109,6 +128,30 @@ describe('the optional decoders', () => {
     expect(channelData.map((channel) => channel.length)).toEqual(Array(6).fill(4800));
     const levels = channelData.map((channel) => Math.max(...channel.map(Math.abs)));
     expect(levels.indexOf(Math.max(...levels))).toBe(1);
+  });
+
+  it('play Opus at the level its header asks for', async () => {
+    const plain = (await decodeAudio(base64(SURROUND_OPUS))).channelData[1];
+    // The output gain, in 1/256 dB, stands at the 16th byte of the packet.
+    const quiet = oggPages(base64(SURROUND_OPUS), (page, index) => { if (!index) page.set(le16(-6 * 256), 27 + page[26] + 16); });
+    const {channelData} = await decodeAudio(quiet);
+    expect(Math.max(...channelData[1])).toBeCloseTo(Math.max(...plain) * 10 ** (-6 / 20), 6);
+  });
+
+  it('decode each of the recordings that follow each other in an Ogg file', async () => {
+    // As a recorded radio stream has them: every song is a stream of its own, with its own number and headers.
+    const song = (file: Uint8Array, serial: number) => [...oggPages(file, (page) => page.set(le32(serial), 14))];
+    for (const file of [base64(SURROUND_OPUS), base64(OGG_FLAC)]) {
+      const {channelData} = await decodeAudio(file), twice = await decodeAudio(buffer(song(file, 1), song(file, 2)));
+      expect(twice.channelData.map((channel) => channel.length)).toEqual(channelData.map((channel) => channel.length * 2));
+      twice.channelData.forEach((channel, i) => {
+        expect(channel.subarray(0, channelData[i].length)).toEqual(channelData[i]);
+        expect(channel.subarray(channelData[i].length)).toEqual(channelData[i]);
+      });
+    }
+    // One that is cut before its sound takes nothing from the others.
+    const {channelData} = await decodeAudio(buffer(song(base64(SURROUND_OPUS), 1), song(base64(SURROUND_OPUS), 2).slice(0, 60)));
+    expect(channelData[0]).toHaveLength(4800);
   });
 
   it('refuse an Ogg file without a whole page', async () => {
