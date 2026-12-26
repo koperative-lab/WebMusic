@@ -103,7 +103,7 @@ export interface StaffNotationProjection {
 const MAX_MEASURES = 16384;
 const MAX_DURATION_FRAGMENTS = 256;
 /** General MIDI plays its drum kit on channel 10. */
-const PERCUSSION_CHANNEL = 9;
+export const PERCUSSION_CHANNEL = 9;
 const DEFAULT_METER: TimeSignature = Object.freeze({numerator: 4, denominator: 4});
 const KEY_FIFTHS = [0, -5, 2, -3, 4, -1, 6, 1, -4, 3, -2, 5];
 const DURATION_BASES = [8, 4, 2, 1, 1 / 2, 1 / 4, 1 / 8, 1 / 16, 1 / 32, 1 / 64];

@@ -7,7 +7,8 @@ import {stylePlayhead} from '@webmusic/ui/stage';
 import type {Score} from '../../../core';
 import {arrangeForGuitar, type GuitarArrangement, type GuitarPosition} from '../../core/guitar-arrangement';
 import {metricGroupAt} from '../../core/staff-beaming';
-import {staffMeasureGrid} from '../../core/staff-notation';
+import {isPerformedTimeline, writePerformedRhythm} from '../../core/performed-rhythm';
+import {staffMeasureGrid, type StaffNotationMeasure} from '../../core/staff-notation';
 import {secondsToQuarters} from '../../core/note-sequence';
 import type {ScoreNoteSequence, ScoreSequenceNote, TabRenderOptions} from '../../core/types';
 import {BaseVisualizer, makeClipped, makeScrollable, readLeftToRight, ScrollType, setExplicitSize, SVG_NS, SCROLL_BOX_ATTRIBUTE} from './base';
@@ -28,6 +29,8 @@ export interface TabRhythm {
 /** One moment of the tablature: the notes struck together and where they are drawn. */
 export interface TabColumn {
   readonly quarter: number;
+  /** Its written place, which differs from `quarter` where a performed score plays beside the beat. */
+  readonly written: number;
   /** Logical x, before the view's scale. */
   readonly x: number;
   readonly positions: readonly GuitarPosition[];
@@ -134,6 +137,17 @@ function spreadLetters(letters: readonly TabLetter[]): TabLetter[] {
   });
 }
 
+/** Where the notes of a score that only has times are written, by the arrangement's keys. */
+function writtenPlaces(score: Score, measures: readonly StaffNotationMeasure[], arrangement: GuitarArrangement): Map<string, number> {
+  const places = new Map<string, number>();
+  const keys = new Map(score.parts.flatMap((part) => part.notes.map((note) => [note, `${part.id}/${note.id}`] as const).filter(([, key]) => arrangement.positions.has(key))));
+  if (!isPerformedTimeline(score.measures.length > 0, [...keys.keys()])) return places;
+  for (const event of writePerformedRhythm([...keys.keys()], measures)) {
+    if (!event.continuedFromPrevious) for (const note of event.notes) places.set(keys.get(note)!, event.onsetQuarters.toFloat());
+  }
+  return places;
+}
+
 const labelWidth = (label: string): number => label.length * FONT * 0.6;
 /** Room a column's widest label needs beside its neighbour's, and a bend's arrow after it. */
 function columnRoom(group: readonly GuitarPosition[]): {width: number; bend: boolean} {
@@ -143,9 +157,12 @@ function columnRoom(group: readonly GuitarPosition[]): {width: number; bend: boo
 /** Bars and columns of a score's guitar arrangement, spaced by time with room for every fret number. */
 export function layoutGuitarTab(score: Score, arrangement: GuitarArrangement): TabLayout {
   const strings = arrangement.tuning.length;
-  const placed = [...arrangement.positions.values()].sort((a, b) => a.startQuarters - b.startQuarters || a.string - b.string);
   // The bars of the staff: a score without measures of its own, such as a MIDI file, still has metres.
-  const measures = staffMeasureGrid(score).map((measure) => ({number: measure.number, start: measure.startQuarters.toFloat(),
+  const grid = staffMeasureGrid(score);
+  const places = writtenPlaces(score, grid, arrangement);
+  const placed = [...arrangement.positions].map(([key, position]) => ({position, at: places.get(key) ?? position.startQuarters}))
+    .sort((a, b) => a.at - b.at || a.position.startQuarters - b.position.startQuarters || a.position.string - b.position.string);
+  const measures = grid.map((measure) => ({number: measure.number, start: measure.startQuarters.toFloat(),
     stop: measure.endQuarters.toFloat(), meter: measure.timeSignature}));
   const bars: TabBar[] = [];
   let x = HEADER + 4;
@@ -155,12 +172,14 @@ export function layoutGuitarTab(score: Score, arrangement: GuitarArrangement): T
     const shown = index === 0 || measure.meter.numerator !== meter.numerator || measure.meter.denominator !== meter.denominator;
     meter = {numerator: measure.meter.numerator, denominator: measure.meter.denominator};
     const lastMeasure = index === measures.length - 1;
-    const groups: GuitarPosition[][] = [];
-    while (at < placed.length && (placed[at]!.startQuarters < measure.stop - 1e-9 || lastMeasure)) {
-      const position = placed[at]!;
+    const groups: {at: number; positions: GuitarPosition[]}[] = [];
+    while (at < placed.length && (placed[at]!.at < measure.stop - 1e-9 || lastMeasure)) {
+      const {position, at: written} = placed[at]!;
       const group = groups[groups.length - 1];
-      if (group && near(group[0]!.startQuarters, position.startQuarters)) group.push(position);
-      else groups.push([position]);
+      // A string plays one note at a time, however near two strokes on it are.
+      if (group && near(group.at, written) && (near(group.positions[0]!.startQuarters, position.startQuarters) ||
+        !group.positions.some((other) => other.string === position.string))) group.positions.push(position);
+      else groups.push({at: written, positions: [position]});
       at += 1;
     }
     const left = x + BAR_PAD + (shown ? METER : 0);
@@ -168,13 +187,13 @@ export function layoutGuitarTab(score: Score, arrangement: GuitarArrangement): T
     let previous = -Infinity;
     let before = {width: 0, bend: false};
     groups.forEach((group, column) => {
-      const quarter = group[0]!.startQuarters;
-      const next = groups[column + 1]?.[0]!.startQuarters ?? Math.max(measure.stop, quarter);
-      const room = columnRoom(group);
+      const quarter = group.at;
+      const next = groups.find((other, index) => index > column && other.at > quarter)?.at ?? Math.max(measure.stop, quarter);
+      const room = columnRoom(group.positions);
       const wide = room.width > FONT || before.width > FONT;
       const gap = Math.max(wide ? WIDE_GAP : MIN_GAP, (room.width + before.width) / 2 + 7) + (before.bend ? 10 : 0);
       const spaced = Math.max(left + (quarter - measure.start) * QUARTER, previous + gap);
-      columns.push({quarter, x: spaced, positions: group, rhythm: tabRhythm(next - quarter)});
+      columns.push({quarter: Math.min(...group.positions.map((position) => position.startQuarters)), written: quarter, x: spaced, positions: group.positions, rhythm: tabRhythm(next - quarter)});
       previous = spaced;
       before = room;
     });
@@ -182,7 +201,7 @@ export function layoutGuitarTab(score: Score, arrangement: GuitarArrangement): T
     bars.push({number: measure.number, start: measure.start, stop: measure.stop, x, end, meter, meterShown: shown, columns});
     x = end;
   });
-  const raised = placed.some(({technique}) => technique?.bend || technique?.vibrato || technique?.palmMute || technique?.letRing);
+  const raised = placed.some(({position: {technique}}) => technique?.bend || technique?.vibrato || technique?.palmMute || technique?.letRing);
   const top = TOP + (raised ? SYMBOL_ROOM : 0);
   return {strings, width: x + 8, height: top + GAP * (strings - 1) + BOTTOM, top, bars};
 }
@@ -194,7 +213,7 @@ export function beamGroups(bar: TabBar): TabColumn[][] {
   const groups: TabColumn[][] = [];
   let beatIndex = -1;
   for (const column of bar.columns) {
-    const index = beatAt(column.quarter - bar.start);
+    const index = beatAt(column.written - bar.start);
     const group = groups[groups.length - 1];
     if (column.rhythm.beams > 0 && group && group[0]!.rhythm.beams > 0 && index === beatIndex) group.push(column);
     else groups.push([column]);

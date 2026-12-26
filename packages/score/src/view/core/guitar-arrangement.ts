@@ -2,8 +2,9 @@
 // note, chosen across the whole piece so the hand holds shapes and moves as
 // little as it can (DEC-129). A geometry, not a teaching of fingers.
 
-import {isPitchedNote, tieChains, type GuitarTechnique, type Note, type Part, type Score, type SlurMark} from '../../core';
+import {isPitchedNote, tieChains, type GuitarTechnique, type Note, type Part, type PitchedNote, type Score, type SlurMark} from '../../core';
 import {STANDARD_VIEW_TUNING} from './pitch-readout';
+import {PERCUSSION_CHANNEL} from './staff-notation';
 
 /** The instrument `arrangeForGuitar` arranges for. */
 export interface GuitarArrangementOptions {
@@ -189,6 +190,11 @@ function authoredPlace(technique: GuitarTechnique | undefined, midi: number, tun
   return fret >= 0 && fret <= Math.max(frets, technique.fret ?? 0) ? {string, fret} : undefined;
 }
 
+/** What a guitar can play of a part: a MIDI drum part's numbers name instruments, not pitches. */
+function isPlayable(part: Part, note: Note): note is PitchedNote {
+  return isPitchedNote(note) && !note.grace && (part.midiChannel !== PERCUSSION_CHANNEL || note.guitar !== undefined);
+}
+
 /** A note's slur endpoints, each with its number. */
 function slurMarks(note: Note): {type: string; number: number}[] {
   const value = note.slur;
@@ -202,7 +208,7 @@ function voicesOf(score: Score): {part: Part; groups: Note[][]}[] {
   const voices: {part: Part; groups: Note[][]}[] = [];
   for (const part of score.parts) {
     const byVoice = new Map<string, Note[]>();
-    for (const note of part.notes) if (isPitchedNote(note) && !note.grace) byVoice.set(String(note.voice), [...byVoice.get(String(note.voice)) ?? [], note]);
+    for (const note of part.notes) if (isPlayable(part, note)) byVoice.set(String(note.voice), [...byVoice.get(String(note.voice)) ?? [], note]);
     for (const list of byVoice.values()) {
       list.sort((a, b) => a.onsetQuarters.cmp(b.onsetQuarters));
       const groups: Note[][] = [];
@@ -280,7 +286,7 @@ export function arrangeForGuitar(score: Score, options: GuitarArrangementOptions
   /** The strings the score itself gives to the notes that start at a time, by note. */
   const writtenAt = new Map<number, Map<string, number>>();
   for (const part of score.parts) for (const note of part.notes) {
-    const place = isPitchedNote(note) && !note.grace ? placeOf(part, note) : undefined;
+    const place = isPlayable(part, note) ? placeOf(part, note) : undefined;
     if (!place) continue;
     const start = note.onsetQuarters.toFloat();
     writtenAt.set(start, (writtenAt.get(start) ?? new Map<string, number>()).set(keyOf(part, note), place.string));
@@ -299,7 +305,7 @@ export function arrangeForGuitar(score: Score, options: GuitarArrangementOptions
       if (written && ![...writtenAt.get(first.onsetQuarters.toFloat()) ?? []].some(([key, string]) => key !== head && string === written.string)) givenByTie.set(head, written);
     }
     for (const note of part.notes) {
-      if (!isPitchedNote(note) || note.grace) continue;
+      if (!isPlayable(part, note)) continue;
       const key = keyOf(part, note);
       const start = note.onsetQuarters.toFloat();
       const end = Math.max(start, note.offsetQuarters.toFloat());
