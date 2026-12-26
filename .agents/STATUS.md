@@ -221,6 +221,7 @@ Nothing here is accepted for the build that joins it all.
 | E | E1–E4 | Kernel's and Bridge's entries at work together |
 | F | F1–F8 | The corrections made in preparing `0.5.0` |
 | G | G1–G5 | Guitar: written values, the hand on the fretboard, the tab and its signs |
+| H | H1–H3 | Music other than the demo piece, from `test/music`: scores and recordings of every format heard, read and analysed |
 | K | K1–K16, K18–K30 | The UI Kit's objects, the transports, recorders, desks, playlist, note input and panels built from them, and the shared way of drawing; the outline of the focus on every object and on the views of Score and Audio, in both schemes, in Safari and Firefox too; and in Safari a piano roll and a tab lower than their drawing moved sideways by trackpad, alone and in a mounted component |
 | L | L1–L2 | Notes drawn as they are played |
 | M | M1–M3 | Audio Analyze of a recording and of a mix of the owner's |
@@ -235,7 +236,7 @@ Nothing here is accepted for the build that joins it all.
 
 Run D1, D2, B7–B13, B16, B17, P8 and P9 again, also where an earlier build passed
 them: tempo analysis, live tempo and the stretch engine have changed. For what
-group C lists nobody has listened to the sound yet, or used Safari itself, a
+groups C and H list nobody has listened to the sound yet, or used Safari itself, a
 phone, a real microphone, a MIDI device or a screen reader.
 
 Three acceptances were given to earlier builds: T1–T7 and V1–V8 on
