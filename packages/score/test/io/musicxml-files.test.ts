@@ -49,6 +49,13 @@ describe('what MusicXML programs write', () => {
     expect(levels(again(score))).toEqual(levels(score));
   });
 
+  it('reads the music of a file whose loudness or meter is left blank, as before', () => {
+    const blank = attributes('', '<time><beats></beats><beat-type></beat-type></time>');
+    const score = parseMusicXML(file([bar(`${blank}<sound dynamics=""/>${note('C4', 2, '', ' dynamics="loud"')}<sound dynamics="x"/>${note('D4', 2, '', ' dynamics=""')}`)]));
+    expect(score.timeMap.meters[0].timeSignature).toEqual({numerator: 4, denominator: 4});
+    expect(score.notes.map((each) => [each.pitch.toString(), each.velocity])).toEqual([['C4', 80], ['D4', 80]]);
+  });
+
   it('keeps the syllables of a word together', () => {
     const lyric = (text: string, syllabic: string, number = 1) => `<lyric number="${number}"><syllabic>${syllabic}</syllabic><text>${text}</text></lyric>`;
     const {score, diagnostics} = parseMusicXMLDetailed(file([bar(attributes()

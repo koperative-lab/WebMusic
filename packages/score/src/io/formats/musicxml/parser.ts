@@ -354,7 +354,8 @@ function parsePartNotes(
       if (event.kind === 'tempo') { tempos.add(measureStartQuarters.add(event.atQuarters), event.bpm); return; }
       if (event.kind === 'sound') {
         const {attributes} = event;
-        if (attributes.dynamics != null) levels.sound(measureStartQuarters.add(event.atQuarters), requireNumber(attributes.dynamics, '<sound dynamics>'));
+        const percent = loudness(attributes);
+        if (percent !== undefined) levels.sound(measureStartQuarters.add(event.atQuarters), percent);
         if (['dacapo', 'dalsegno', 'tocoda', 'fine'].some((jump) => attributes[jump] != null)) {
           diagnostics.warn('musicxml-jump-ignored', 'D.C., D.S., coda and fine are not followed when repeats are expanded', {measureNumber});
         }
@@ -412,7 +413,8 @@ function parsePartNotes(
         `Part ${partId} has several verses; the first is kept`, {partId: String(partId), measureNumber});
       const dynamic = notationChildren(event.node, 'dynamics').flatMap(childrenOf).map(tagOf);
       if (dynamic.length > 0) levels.mark(common.onsetQuarters, dynamic);
-      if (attrsOf(event.node).dynamics != null) levels.note(common.id, requireNumber(attrsOf(event.node).dynamics, '<note dynamics>'));
+      const percent = loudness(attrsOf(event.node));
+      if (percent !== undefined) levels.note(common.id, percent);
       notes.push({
         ...common,
         pitch: pitch.pitch,
@@ -1069,6 +1071,12 @@ function parseClef(node: OrderedXmlNode): Clef | undefined {
     if (change !== 0) clef.octaveChange = change;
   }
   return clef;
+}
+
+/** The `dynamics` in percent of a sound or a note. One that is no number is no reason to refuse the music. */
+function loudness({dynamics}: Record<string, unknown>): number | undefined {
+  const percent = String(dynamics ?? '').trim() === '' ? NaN : Number(dynamics);
+  return Number.isFinite(percent) ? percent : undefined;
 }
 
 function parseGrace(node: OrderedXmlNode): GraceNote | true {
