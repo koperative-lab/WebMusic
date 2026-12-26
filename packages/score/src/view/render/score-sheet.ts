@@ -5,8 +5,7 @@ import {
 import {getPartNoteLookup} from '../../core/model/Part';
 import type {Step} from '../../core/types/pitch';
 import {scoreToNoteSequence, secondsToQuarters} from '../core/note-sequence';
-import {projectStaffNotation} from '../core/staff-notation';
-import {staffOf} from '../core/edit-notation';
+import {projectStaffNotation, staffOf} from '../core/staff-notation';
 import type {ScoreViewEditing} from '../headless/score-editing';
 import {STAFF_SYSTEM_INDENT, StaffSVGVisualizer} from './renderers/staff';
 import {mountButton, mountMenu, mountToggle, type ControlGlyph, type ControlHandle} from '@webmusic/ui/controls';
@@ -237,7 +236,7 @@ function buildLanes(score: Score): Map<string, Lane> {
     const groups = new Map<string, Map<string, Note[]>>();
     for (const note of part.notes) {
       if (note.grace) continue;
-      const key = JSON.stringify([part.id, staffOf(note, part), note.voice]);
+      const key = JSON.stringify([part.id, staffOf(note, part, score), note.voice]);
       const lane = groups.get(key) ?? new Map<string, Note[]>();
       const at = note.onsetQuarters.toString();
       lane.set(at, [...lane.get(at) ?? [], note]);
@@ -462,7 +461,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
 
   function laneOfNote(note: Note): Lane | undefined {
     const part = committed()?.parts.find((candidate) => candidate.notes.some((other) => other.id === note.id));
-    return part ? lanes.get(laneKey(part.id, staffOf(note, part), note.voice)) : undefined;
+    return part ? lanes.get(laneKey(part.id, staffOf(note, part, committed()!), note.voice)) : undefined;
   }
 
   // ---- engraving
@@ -952,7 +951,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     const events = new Map<string, Note[]>();
     for (const note of notes) {
       const part = source.parts.find((candidate) => candidate.notes.includes(note))!;
-      const key = JSON.stringify([part.id, staffOf(note, part), note.voice, note.onsetQuarters.toString()]);
+      const key = JSON.stringify([part.id, staffOf(note, part, source), note.voice, note.onsetQuarters.toString()]);
       events.set(key, [...events.get(key) ?? [], note]);
     }
     const operations: ScoreEditOperation[] = [];
@@ -1011,7 +1010,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     const note = selectedNotes()[0];
     if (note) {
       const part = source.parts.find((candidate) => candidate.notes.includes(note))!;
-      cursor = {partIndex: source.parts.indexOf(part), staff: staffOf(note, part), voice: String(note.voice), quarter: note.onsetQuarters};
+      cursor = {partIndex: source.parts.indexOf(part), staff: staffOf(note, part, source), voice: String(note.voice), quarter: note.onsetQuarters};
       return;
     }
     const lane = [...lanes.values()].sort((a, b) => a.partIndex - b.partIndex || a.staff - b.staff)[0];
@@ -1087,7 +1086,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
       select([note.id]);
       if (settings.inputMode) {
         const part = source.parts.find((candidate) => candidate.notes.includes(note))!;
-        cursor = {partIndex: source.parts.indexOf(part), staff: staffOf(note, part), voice: String(note.voice), quarter: note.onsetQuarters};
+        cursor = {partIndex: source.parts.indexOf(part), staff: staffOf(note, part, source), voice: String(note.voice), quarter: note.onsetQuarters};
         paintCursor();
       } else if (!note.rest && has('pitch')) {
         drag = {pointerId: event.pointerId, note, y: event.clientY, steps: 0, revision: editing!.state.document.documentRevision};

@@ -4,7 +4,7 @@ import type {StaffNotationHead, StaffNotationMeasure} from './staff-notation';
 /** What the staff draws for some notes that begin together, or for a silence, inside one measure. */
 export interface PerformedEvent {
   measure: number;
-  /** Empty for a silence: no note of the source stands for it. */
+  /** For a silence, the rests of the source that lie in it, mostly none. */
   notes: readonly Note[];
   voice: string;
   onsetQuarters: Rational;
@@ -22,6 +22,8 @@ const Q = 6720;
 const SHORTEST = Q / 16;
 /** Onsets this close sound as one: a chord that is not struck quite together. */
 const TOGETHER = Q / 32;
+/** The fingers of a player fall further apart, but each note then goes on for many times the delay. */
+const ROLLED = Q / 12;
 const EPS = 1e-6;
 
 /** Ways to divide a beat, with the notes a tuplet stands in place of, and how much evidence each one needs. */
@@ -44,18 +46,49 @@ const SPREAD = .035;
 
 interface Beat {start: number; length: number; compound: boolean; division: Division}
 interface Bar {start: number; length: number; beats: Beat[]; /** The meter's own beats, also where one is divided part by part. */ meter: readonly Beat[]; /** Where a bar of an even number of beats divides. */ middle?: number}
+/** A note with the length it sounds for, which ties can add to. */
+type Lengths = ReadonlyMap<Note, number>;
 interface Chord {start: number; end: number; notes: Note[]}
-interface Voice {id: string; chords: Chord[]}
+interface Voice {id: string; /** The voice of its notes in the source, which may be drawn as several. */ source: string; chords: Chord[]}
+
+/** Marks that only a writer of music gives a note. */
+function isEngraved(note: Note): boolean {
+  return !!(note.beams || note.stem || note.dynamic || note.slur || note.articulations?.length);
+}
+
+/** Whether a length is none that music is written in, such as the 455 ticks a sequencer gives a quarter note of 480. */
+function isUnwritten(duration: Duration): boolean {
+  return duration.dots === 0 && 16 % duration.quarters.den !== 0 && !(duration.base.num === 1 && (duration.base.den === 32 || duration.base.den === 64));
+}
+
+/** Whether a voice begins a note while an earlier one still sounds, which one written voice cannot. */
+function hasOverlaps(notes: readonly Note[]): boolean {
+  const last = new Map<string, {onset: Rational; end: Rational}>();
+  return [...notes].sort((a, b) => a.onsetQuarters.cmp(b.onsetQuarters)).some((note) => {
+    const key = JSON.stringify([note.voice, note.staff ?? 1]);
+    const onset = note.onsetQuarters;
+    const end = note.offsetQuarters;
+    const before = last.get(key);
+    if (before && !before.onset.eq(onset) && onset.lt(before.end)) return true;
+    last.set(key, {onset, end: before?.onset.eq(onset) && before.end.gt(end) ? before.end : end});
+    return false;
+  });
+}
 
 /**
- * Whether a score only says when its notes sound, as a performed MIDI file
- * does: it has no measures of its own or keeps the times of a performance, and
- * none of these notes says anything about how it is written.
+ * Whether the notes of a part only say when they sound, as those of a MIDI
+ * file or a recording do, so that their rhythm must be read from their times.
+ * Editing such a part writes a few of its notes (a dotted one, a rest, a tie)
+ * and must not turn the others into written ones: what decides is whether the
+ * part has times that nobody writes, and what its performed notes say.
  */
 export function isPerformedTimeline(hasMeasures: boolean, notes: readonly Note[]): boolean {
-  return notes.length > 0 && (!hasMeasures || notes.some((note) => note.performed)) && notes.every((note) => !note.rest && !note.grace && !note.tie && !note.tupletId && !note.chord &&
-    !note.beams && !note.stem && !note.dynamic && !note.slur && !note.articulations?.length && note.duration.dots === 0 &&
-    note.duration.tuplet[0] === note.duration.tuplet[1]);
+  if (notes.every((note) => note.rest) || notes.some((note) => note.grace || note.tupletId || note.duration.tuplet[0] !== note.duration.tuplet[1])) return false;
+  const performed = notes.filter((note) => note.performed);
+  if (performed.length ? !performed.some((note) => isEngraved(note) || note.chord || note.duration.dots > 0)
+    // Plain notes without bars; one that says more was written, with the silences around it.
+    : !hasMeasures && !notes.some((note) => isEngraved(note) || note.chord || note.duration.dots > 0 || note.rest || note.tie)) return true;
+  return (performed.length > 0 || !notes.some(isEngraved)) && (notes.some((note) => isUnwritten(note.duration)) || hasOverlaps(notes));
 }
 
 /**
@@ -75,17 +108,21 @@ export function writePerformedRhythm(
     return {start, length, beats, meter: [...beats], middle: beats.length >= 4 && beats.length % 2 === 0 ? length / 2 : undefined};
   });
   if (!bars.length) return [];
-  const placed = placeChords(notes, bars);
-  const voices = [...new Set(notes.map((note) => String(note.voice)))].flatMap((voice) => {
+  const lengths = joinSlivers(notes.filter((note) => !note.rest));
+  const sounding = [...lengths.keys()];
+  const rests = notes.filter((note) => note.rest);
+  const placed = placeChords(lengths, bars);
+  const voices = [...new Set(sounding.map((note) => String(note.voice)))].flatMap((voice) => {
     const chords = placed.flatMap((chord) => {
       const own = chord.notes.filter((note) => String(note.voice) === voice);
       return own.length ? [{...chord, notes: own}] : [];
     });
-    return options.percussion ? [{id: voice, chords: holdHits(chords, bars)}] : separate(voice, chords, bars);
+    const silences = rests.filter((rest) => String(rest.voice) === voice).map((rest) => placeOf(rest.onsetQuarters.toFloat() * Q, bars)).sort((a, b) => a - b);
+    return options.percussion ? [{id: voice, source: voice, chords: holdHits(chords, silences, bars)}] : separate(voice, chords, silences, lengths, bars);
   });
   const events: PerformedEvent[] = [];
   for (const voice of voices) for (const chord of voice.chords) write(chord, voice.id, bars, measures, events);
-  writeRests(voices, bars, measures, events);
+  writeRests(voices, rests, bars, measures, events);
   if (!options.percussion) return events;
   return events.map((event) => event.rest ? event : {...event, heads: event.notes.map((note) => drumHead(note.pitch.midi))});
 }
@@ -124,14 +161,36 @@ function beatAt(bars: readonly Bar[], at: number): {bar: Bar; beat: Beat; start:
   return {bar, beat, start: bar.start + beat.start};
 }
 
+/**
+ * The notes in order, with their lengths. A file that ties a note over a bar
+ * line it misses by a few ticks leaves a piece shorter than any written value:
+ * such a piece belongs to the note it is tied to.
+ */
+function joinSlivers(notes: readonly Note[]): Lengths {
+  const lengths = new Map<Note, number>();
+  const tied = new Map<string, Note>();
+  for (const note of [...notes].sort((a, b) => a.onsetQuarters.cmp(b.onsetQuarters))) {
+    const key = JSON.stringify([note.voice, note.pitch.midi]);
+    const length = note.duration.quarters.toFloat() * Q;
+    const before = note.tie === 'stop' || note.tie === 'continue' ? tied.get(key) : undefined;
+    const sounded = before && lengths.get(before)!;
+    const joins = sounded !== undefined && Math.min(sounded, length) < SHORTEST - EPS && Math.abs(before!.onsetQuarters.toFloat() * Q + sounded - note.onsetQuarters.toFloat() * Q) < 1;
+    const head = joins ? before! : note;
+    lengths.set(head, joins ? sounded! + length : length);
+    if (note.tie === 'start' || note.tie === 'continue') tied.set(key, head); else tied.delete(key);
+  }
+  return lengths;
+}
+
 /** Notes that begin together, each at its place on the division its beat was found to have. */
-function placeChords(notes: readonly Note[], bars: readonly Bar[]): Chord[] {
-  const ordered = [...notes].sort((a, b) => a.onsetQuarters.cmp(b.onsetQuarters));
+function placeChords(lengths: Lengths, bars: readonly Bar[]): Chord[] {
   const struck: Array<{at: number; notes: Note[]}> = [];
-  for (const note of ordered) {
+  for (const [note, length] of lengths) {
     const at = note.onsetQuarters.toFloat() * Q;
     const last = struck[struck.length - 1];
-    if (last && at - last.at <= TOGETHER && !last.notes.some((other) => other.pitch.midi === note.pitch.midi)) last.notes.push(note);
+    const delay = last ? at - last.at : Infinity;
+    const together = delay <= TOGETHER || delay <= ROLLED && length >= 4 * delay && last!.notes.every((other) => lengths.get(other)! >= 5 * delay);
+    if (last && together && !last.notes.some((other) => other.pitch.midi === note.pitch.midi)) last.notes.push(note);
     else struck.push({at, notes: [note]});
   }
   const chords: Chord[] = [];
@@ -156,6 +215,13 @@ function placeChords(notes: readonly Note[], bars: readonly Bar[]): Chord[] {
     first = next;
   }
   return chords;
+}
+
+/** The place nearest to a time on the division its beat was found to have. */
+function placeOf(time: number, bars: readonly Bar[]): number {
+  const {beat, start} = beatAt(bars, time);
+  const step = beat.length / beat.division.parts;
+  return start + Math.max(0, Math.round((time - start) / step)) * step;
 }
 
 /** The simplest division of a beat, or of its parts one by one, that explains where its notes fall. */
@@ -203,7 +269,6 @@ function plainLength(length: number): number | undefined {
   const halves = Math.round(length / Q * 2);
   return halves > 2 && Math.abs(length - halves * Q / 2) < Q * .005 ? halves * Q / 2 : undefined;
 }
-const lengthOf = (note: Note): number => note.duration.quarters.toFloat() * Q;
 
 /** Where notes that begin at `start` and sound for `length` are written to end, at most at `limit`, where the next one begins. */
 function writtenEnd(start: number, length: number, limit: number, bars: readonly Bar[]): number {
@@ -231,11 +296,14 @@ function writtenEnd(start: number, length: number, limit: number, bars: readonly
   return Math.min(end, limit);
 }
 
+/** Where the first rest of a voice after a note begins, up to which the note can be held. */
+const after = (silences: readonly number[], start: number): number => silences.find((at) => at > start + EPS) ?? Infinity;
+
 /** A drum hit has no length of its own: it is written up to the next hit or the end of its beat. */
-function holdHits(chords: Chord[], bars: readonly Bar[]): Chord[] {
+function holdHits(chords: Chord[], silences: readonly number[], bars: readonly Bar[]): Chord[] {
   chords.forEach((chord, index) => {
     const {beat, start} = beatAt(bars, chord.start);
-    chord.end = Math.min(start + beat.length, chords[index + 1]?.start ?? Infinity);
+    chord.end = Math.min(start + beat.length, chords[index + 1]?.start ?? Infinity, after(silences, chord.start));
   });
   return chords;
 }
@@ -245,13 +313,14 @@ function holdHits(chords: Chord[], bars: readonly Bar[]): Chord[] {
  * free voice nearest to it in pitch; with none free, the nearest held note is
  * written up to here, because more voices than a staff has room for cannot be read.
  */
-function separate(voice: string, chords: readonly Chord[], bars: readonly Bar[]): Voice[] {
+function separate(voice: string, chords: readonly Chord[], silences: readonly number[], lengths: Lengths, bars: readonly Bar[]): Voice[] {
+  const lengthOf = (note: Note): number => lengths.get(note)!;
   const voices: Voice[] = [];
   const last = (item: Voice): Chord => item.chords[item.chords.length - 1];
   const pitch = (chord: Chord): number => chord.notes.reduce((sum, note) => sum + note.pitch.midi, 0) / chord.notes.length;
   const scoreEnd = bars[bars.length - 1].start + bars[bars.length - 1].length;
   chords.forEach((chord, index) => {
-    const next = chords[index + 1]?.start ?? scoreEnd;
+    const next = Math.min(chords[index + 1]?.start ?? scoreEnd, after(silences, chord.start));
     const reach = next - chord.start;
     const isHeld = (note: Note) => lengthOf(note) - reach > Math.max(Q * .12, Math.min(lengthOf(note) * .2, Q / 2));
     const parts = [chord.notes.filter((note) => !isHeld(note)), chord.notes.filter(isHeld)].filter((own) => own.length);
@@ -274,7 +343,7 @@ function separate(voice: string, chords: readonly Chord[], bars: readonly Bar[])
       // The voice that has just ended goes on.
       const latest = Math.max(...free.map((item) => last(item).end));
       let target = free.length ? nearest(free.filter((item) => last(item).end >= latest - EPS)) : undefined;
-      if (!target && voices.length < room) { target = {id: voices.length ? `${voice}+${voices.length}` : voice, chords: []}; voices.push(target); }
+      if (!target && voices.length < room) { target = {id: voices.length ? `${voice}+${voices.length}` : voice, source: voice, chords: []}; voices.push(target); }
       if (!target) {
         const open = voices.filter((item) => last(item).start < chord.start - EPS);
         if (open.length) { target = nearest(open); last(target).end = chord.start; }
@@ -308,9 +377,17 @@ function write(chord: Chord, voice: string, bars: readonly Bar[], measures: read
   }
 }
 
-/** Rests where no voice of the staff sounds; a voice's own silences are clear from what the others play. */
-function writeRests(voices: readonly Voice[], bars: readonly Bar[], measures: readonly StaffNotationMeasure[], events: PerformedEvent[]): void {
+/**
+ * Rests where no voice of the staff sounds; a voice's own silences are clear
+ * from what the others play. A rest of the source that lies there is drawn by
+ * them, and one that others sound over by itself, where its voice has room.
+ */
+function writeRests(voices: readonly Voice[], sources: readonly Note[], bars: readonly Bar[], measures: readonly StaffNotationMeasure[], events: PerformedEvent[]): void {
   const sounding = voices.flatMap((voice) => voice.chords.map((chord) => ({start: chord.start, end: chord.end, voice: voice.id}))).sort((a, b) => a.start - b.start);
+  const written = sources.map((note) => ({note, start: units(note.onsetQuarters), end: units(note.offsetQuarters)})).sort((a, b) => a.start - b.start);
+  const drawn = new Set<Note>();
+  const covered = (start: number, end: number): Note[] => written.filter((rest) => Math.min(rest.end, end) - Math.max(rest.start, start) > Math.min(end - start, rest.end - rest.start) / 2)
+    .map(({note}) => { drawn.add(note); return note; });
   let cursor = 0;
   let reached = -Infinity;
   bars.forEach((bar, index) => {
@@ -326,14 +403,29 @@ function writeRests(voices: readonly Voice[], bars: readonly Bar[], measures: re
       reached = Math.max(reached, span.end);
     }
     if (at < end - EPS) gaps.push([at, end]);
-    const rest = {notes: [], voice: voice ?? voices[0]?.id ?? '1', rest: true, continuedFromPrevious: false, continuesToNext: false};
+    const rest = {voice: voice ?? voices[0]?.id ?? '1', rest: true, continuedFromPrevious: false, continuesToNext: false};
     for (const [from, to] of gaps) {
       if (from === bar.start && to === end) {
         const length = measures[index].endQuarters.sub(measures[index].startQuarters);
-        push({start: 0, end: bar.length, duration: new Duration({base: length})}, bar, index, measures, rest, events);
-      } else for (const piece of spell(bar, from - bar.start, to - bar.start, true)) push(piece, bar, index, measures, rest, events);
+        push({start: 0, end: bar.length, duration: new Duration({base: length})}, bar, index, measures, {...rest, notes: covered(from, to)}, events);
+      } else for (const piece of spell(bar, from - bar.start, to - bar.start, true)) push(piece, bar, index, measures,
+        {...rest, notes: covered(bar.start + piece.start, bar.start + piece.end)}, events);
     }
   });
+  for (const {note, start, end} of written) {
+    if (drawn.has(note)) continue;
+    const source = String(note.voice);
+    const from = placeOf(start, bars);
+    const to = Math.max(placeOf(end, bars), from + SHORTEST);
+    const own = voices.filter((item) => item.source === source);
+    const free = own.find((item) => !item.chords.some((chord) => chord.start < to - EPS && chord.end > from + EPS));
+    if (own.length && !free) continue;
+    for (let index = barAt(bars, from); index < bars.length && bars[index].start < to - EPS; index += 1) {
+      const bar = bars[index];
+      for (const piece of spell(bar, Math.max(0, from - bar.start), Math.min(bar.length, to - bar.start), true)) push(piece, bar, index, measures,
+        {notes: [note], voice: free?.id ?? source, rest: true, continuedFromPrevious: false, continuesToNext: false}, events);
+    }
+  }
 }
 
 /** Written values for a span of a bar that show its beats, tied together by the caller. */

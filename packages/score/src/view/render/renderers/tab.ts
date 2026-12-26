@@ -137,11 +137,12 @@ function spreadLetters(letters: readonly TabLetter[]): TabLetter[] {
   });
 }
 
-/** Where the notes of a score that only has times are written, by the arrangement's keys. */
+/** Where the notes of the parts that only have times are written, by the arrangement's keys. */
 function writtenPlaces(score: Score, measures: readonly StaffNotationMeasure[], arrangement: GuitarArrangement): Map<string, number> {
   const places = new Map<string, number>();
-  const keys = new Map(score.parts.flatMap((part) => part.notes.map((note) => [note, `${part.id}/${note.id}`] as const).filter(([, key]) => arrangement.positions.has(key))));
-  if (!isPerformedTimeline(score.measures.length > 0, [...keys.keys()])) return places;
+  const keys = new Map(score.parts.filter((part) => isPerformedTimeline(score.measures.length > 0, part.notes))
+    .flatMap((part) => part.notes.map((note) => [note, `${part.id}/${note.id}`] as const).filter(([, key]) => arrangement.positions.has(key))));
+  if (!keys.size) return places;
   for (const event of writePerformedRhythm([...keys.keys()], measures)) {
     if (!event.continuedFromPrevious) for (const note of event.notes) places.set(keys.get(note)!, event.onsetQuarters.toFloat());
   }

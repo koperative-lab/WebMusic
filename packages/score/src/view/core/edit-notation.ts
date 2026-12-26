@@ -7,6 +7,7 @@ import {Pitch} from '../../core/primitives/Pitch';
 import {Rational} from '../../core/primitives/Rational';
 import {transpositionSemitones} from '../../core/query/transposition';
 import {NoteId} from '../../core/types/ids';
+import {staffCount, staffOf} from './staff-notation';
 
 function unsupported(message: string): never { throw new ScoreEditError('unsupported-structure', message); }
 
@@ -16,11 +17,6 @@ export function assertSoundingPitch(part: Part, pitch: Pitch): void {
   if (!Number.isSafeInteger(midi) || midi < 0 || midi > 127) {
     throw new ScoreEditError('invalid-command', `Sounding pitch in part ${part.id} must be in MIDI range 0 to 127`);
   }
-}
-
-/** The staff a note is drawn on: authored, or the lower staff for low notes in a multi-staff part. */
-export function staffOf(note: Note, part: Part): number {
-  return note.staff ?? ((part.staves ?? 1) > 1 && !note.rest && note.pitch.midi < 60 ? 2 : 1);
 }
 
 function assertSimple(note: Note): void {
@@ -56,7 +52,7 @@ export function applyNotationEntry(score: Score, entry: ScoreNotationEntry, affe
   if (!part) throw new ScoreEditError('unknown-part', `Unknown part: ${entry.partId}`);
   if (score.getNote(entry.id)) throw new ScoreEditError('duplicate-id', `Duplicate note ID: ${entry.id}`);
   const staff = entry.staff ?? 1;
-  const maxStaff = part.notes.reduce((maximum, note) => Math.max(maximum, note.staff ?? 1), part.staves ?? 1);
+  const maxStaff = part.notes.reduce((maximum, note) => Math.max(maximum, note.staff ?? 1), staffCount(score, part));
   if (staff > maxStaff) unsupported('Staff entry cannot add a new staff');
   const onset = Rational.from(entry.onsetQuarters);
   const duration = new Duration(entry.duration);
@@ -71,7 +67,7 @@ export function applyNotationEntry(score: Score, entry: ScoreNotationEntry, affe
   if (score.timeMap.meters.some((meter) => meter.atQuarters.gt(measure.onsetQuarters) && meter.atQuarters.lt(measure.offsetQuarters))) {
     unsupported('Staff entry cannot repair a meter change inside an authored measure');
   }
-  const notes = part.notes.filter((note) => note.voice === entry.voice && staffOf(note, part) === staff &&
+  const notes = part.notes.filter((note) => note.voice === entry.voice && staffOf(note, part, score) === staff &&
     note.onsetQuarters.lt(measure.offsetQuarters) &&
     (note.offsetQuarters.gt(measure.onsetQuarters) || note.onsetQuarters.gte(measure.onsetQuarters)));
   let previousEnd = measure.onsetQuarters;

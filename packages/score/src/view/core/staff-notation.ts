@@ -40,7 +40,7 @@ export interface StaffNotationHead {
 export interface StaffNotationEvent {
   /**
    * Original immutable model objects, including rests and hidden notes. Empty
-   * for a silence between the notes of a score that has no written measures.
+   * for a silence between performed notes, where the source has no rest.
    */
   notes: readonly Note[];
   onsetQuarters: Rational;
@@ -118,11 +118,15 @@ export function projectStaffNotation(score: Score, options: StaffNotationOptions
   const diagnostics: StaffNotationDiagnostic[] = [];
   const measures = measureGrid(score, options.defaultKey, diagnostics);
   const layers: StaffNotationLayer[] = [];
-  const timeline = isPerformedTimeline(score.measures.length > 0, score.parts.flatMap((part) => part.notes));
+  const hasMeasures = score.measures.length > 0;
+  const timelines = score.parts.map((part) => isPerformedTimeline(hasMeasures, part.notes));
   score.parts.forEach((part, partIndex) => {
     if (options.instruments?.length && !options.instruments.includes(partIndex)) return;
     const byStaff = new Map<number, Note[]>();
-    const staves = part.staves ?? (part.midiChannel !== PERCUSSION_CHANNEL && isPerformedTimeline(score.measures.length > 0, part.notes) && needsGrandStaff(part.notes) ? 2 : 1);
+    const staves = staffCount(score, part);
+    // The staves of an empty part say so with rests where the other parts are performed.
+    const performed = timelines[partIndex] || !part.notes.length && timelines.includes(true);
+    const percussion = performed && part.midiChannel === PERCUSSION_CHANNEL;
     // Keep explicitly declared empty staves: an all-rest voice still belongs
     // in a grand staff, and silence does not erase source structure.
     const partMeasures = part.keyChanges ? withPartKeys(measures, part.keyChanges) : measures;
@@ -133,17 +137,13 @@ export function projectStaffNotation(score: Score, options: StaffNotationOptions
       for (const direction of part.directions ?? []) if (!byStaff.has(direction.staff ?? 1)) byStaff.set(direction.staff ?? 1, []);
     }
     for (const note of part.notes) {
-      const staff = options.splitStaves === false ? 1 : note.staff ?? (
-        staves > 1 && !note.rest && note.pitch.midi < 60 ? 2 : 1
-      );
+      const staff = options.splitStaves === false ? 1 : staffOf(note, part, score);
       let notes = byStaff.get(staff);
       if (!notes) byStaff.set(staff, notes = []);
       notes.push(note);
     }
     for (const [staff, notes] of [...byStaff].sort(([a], [b]) => a - b)) {
       const voiceMaps = measures.map(() => new Map<string, RhythmEvent[]>());
-      const performed = notes.length ? isPerformedTimeline(score.measures.length > 0, notes) : timeline;
-      const percussion = performed && part.midiChannel === PERCUSSION_CHANNEL;
       if (performed) {
         const end = measures[measures.length - 1].endQuarters;
         const placed = notes.filter((note) => note.onsetQuarters.lt(end));
@@ -181,6 +181,25 @@ export function projectStaffNotation(score: Score, options: StaffNotationOptions
     }
   });
   return {measures, layers, diagnostics};
+}
+
+const inferredStaves = new WeakMap<Part, {hasMeasures: boolean; count: number}>();
+
+/** The staves a part is drawn on: those it declares, or the two that a keyboard's performance needs. */
+export function staffCount(score: Score, part: Part): number {
+  if (part.staves !== undefined) return part.staves;
+  const hasMeasures = score.measures.length > 0;
+  const known = inferredStaves.get(part);
+  if (known?.hasMeasures === hasMeasures) return known.count;
+  const count = part.midiChannel !== PERCUSSION_CHANNEL && isPerformedTimeline(hasMeasures, part.notes) &&
+    (part.notes.some((note) => note.staff === 2) || needsGrandStaff(part.notes.filter((note) => !note.rest))) ? 2 : 1;
+  inferredStaves.set(part, {hasMeasures, count});
+  return count;
+}
+
+/** The staff a note is drawn on: its own, or the lower staff for low notes in a part of several. */
+export function staffOf(note: Note, part: Part, score: Score): number {
+  return note.staff ?? (!note.rest && note.pitch.midi < 60 && staffCount(score, part) > 1 ? 2 : 1);
 }
 
 /** The bars as a part with keys of its own writes them. */

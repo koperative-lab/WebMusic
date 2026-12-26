@@ -74,11 +74,15 @@ initial snapshots, replacements and borrowed lifetimes.
 
 The notation projection retains stored `Rational` onsets and durations of written
 music; it does not round them through seconds or a 1/16-quarter grid.
-A score without stored measures whose notes carry no notation, such as a MIDI
-import, is written by [performed rhythm](../../packages/score/src/view/core/performed-rhythm.ts):
-it chooses a division for every beat by its cost and by how far the onsets lie
+A part whose notes only say when they sound, as those of a MIDI file or a
+recording do, is written by [performed rhythm](../../packages/score/src/view/core/performed-rhythm.ts),
+also when the score has measures and keys. `isPerformedTimeline` decides it for each part: by
+`performed` notes without engraving marks, or by lengths that nobody writes and
+notes that overlap in one voice. The few notes that an edit writes (a dotted one, a rest, a tie) do
+not turn the others into written ones. The rhythm
+is read so: it chooses a division for every beat by its cost and by how far the onsets lie
 from it, holds legato notes to the next onset, separates overlapping lines into
-voices and generates the rests, which have no source note. Drum channels take
+voices and generates the rests, which have no source note unless an edit made one there. Drum channels take
 the places of a kit. The Score and the playback sequence keep their exact times. Sounding/performed timing
 does not determine the written glyph. Source rests, hidden spacing notes,
 spelling, voices, beam marks, tuplet ratios and up/down stem choices survive the
