@@ -32,7 +32,7 @@ describe.each(['audio-level', 'audio-spectrum', 'audio-oscilloscope', 'audio-tra
     source.dispatchEvent(new CustomEvent('webaudio:loadstatechange'));
     expect(feedback().hasAttribute('aria-busy')).toBe(false);
     expect(feedback().dataset.kind).toBe('error');
-    expect(feedback().textContent).toMatch(/could not be decoded|unavailable/i);
+    expect(feedback().textContent).toContain(source.loadError.message);
 
     source.loadError = undefined;
     source.dispatchEvent(new CustomEvent('webaudio:loadstatechange'));
