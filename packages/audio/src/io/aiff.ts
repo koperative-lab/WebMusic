@@ -4,7 +4,8 @@
 // the browsers whose `decodeAudioData` refuses it (Chromium and Firefox).
 // ============================================================================
 
-import {A_LAW, MU_LAW} from '../core/serialize/wav-codecs';
+import {A_LAW, MU_LAW, type AcceptSize} from '../core/serialize/wav-codecs';
+import {finiteSample} from '../core/serialize/wav';
 import type {DecodedAudio} from './decode';
 
 type SampleReader = (view: DataView, offset: number) => number;
@@ -15,6 +16,11 @@ type SampleReader = (view: DataView, offset: number) => number;
  * Throws a clear Error on a malformed header or another codec.
  */
 export function parseAiff(buffer: ArrayBuffer): DecodedAudio {
+  return readAiff(buffer);
+}
+
+/** `parseAiff`, with a caller that may refuse the size. */
+export function readAiff(buffer: ArrayBuffer, accept?: AcceptSize): DecodedAudio {
   const view = new DataView(buffer), end = buffer.byteLength;
   const kind = end >= 12 && tag(view, 0) === 'FORM' ? tag(view, 8) : '';
   if (kind !== 'AIFF' && kind !== 'AIFC') throw new Error('Not an AIFF file (missing "FORM" and "AIFF" or "AIFC")');
@@ -44,6 +50,7 @@ export function parseAiff(buffer: ArrayBuffer): DecodedAudio {
   const {channels, sampleRate} = common, [bytes, read] = sampleReader(common.codec, common.bits);
   const start = sound?.start ?? 0, frameSize = bytes * channels;
   const frames = Math.min(common.frames, Math.floor((sound?.length ?? 0) / frameSize));
+  accept?.(channels, frames);
   const channelData = Array.from({length: channels}, () => new Float32Array(frames));
   for (let ch = 0; ch < channels; ch++) {
     const channel = channelData[ch];
@@ -60,8 +67,8 @@ function sampleReader(codec: string, bits: number): [bytes: number, read: Sample
     case 'NONE': case 'twos': case 'in24': case 'in32': return [bytes, integer(bytes, false, codec)];
     case 'sowt': return [bytes, integer(bytes, true, codec)];
     case 'raw ': return [1, (v, o) => (v.getUint8(o) - 128) / 128];
-    case 'fl32': case 'FL32': return [4, (v, o) => v.getFloat32(o)];
-    case 'fl64': case 'FL64': return [8, (v, o) => v.getFloat64(o)];
+    case 'fl32': case 'FL32': return [4, (v, o) => finiteSample(v.getFloat32(o))];
+    case 'fl64': case 'FL64': return [8, (v, o) => finiteSample(v.getFloat64(o))];
     // Their COMM chunk may give the depth of the samples before they were packed.
     case 'ulaw': case 'ULAW': return [1, (v, o) => MU_LAW[v.getUint8(o)]];
     case 'alaw': case 'ALAW': return [1, (v, o) => A_LAW[v.getUint8(o)]];

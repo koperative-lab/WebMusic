@@ -43,12 +43,28 @@ export function wholeOggPages(bytes: Uint8Array): Uint8Array {
   return out;
 }
 
-/** What an Opus file says of itself, or `undefined` when it does not open with a header. */
-export function opusHeader(bytes: Uint8Array): {family: number; skip: number; frames: number} | undefined {
+/**
+ * The recordings in a file of whole pages, one after another: a recorded radio
+ * stream has one for each song. All streams of a recording begin before any
+ * goes on, so a stream that begins later begins the next recording.
+ */
+export function oggRecordings(bytes: Uint8Array): Uint8Array[] {
+  const starts: number[] = [];
+  let begun = false;
+  for (let at = 0, end = pageEnd(bytes, 0); end > 0; at = end, end = pageEnd(bytes, at)) {
+    const begins = (bytes[at + 5] & 2) !== 0;
+    if (begins && !begun) starts.push(at);
+    begun = begins;
+  }
+  return starts.length < 2 ? [bytes] : starts.map((from, i) => bytes.subarray(from, starts[i + 1]));
+}
+
+/** What an Opus file says of itself, or `undefined` when it does not open with a header. The gain is a factor. */
+export function opusHeader(bytes: Uint8Array): {family: number; skip: number; frames: number; gain: number} | undefined {
   // The first page is the header alone: 27 bytes and one segment length stand before "OpusHead".
   if (oggCodec(bytes.subarray(0, 36)) !== 'opus' || bytes.length < 47) return undefined;
-  const skip = bytes[38] | bytes[39] << 8;
-  return {family: bytes[46], skip, frames: lastGranule(bytes) - skip};
+  const skip = bytes[38] | bytes[39] << 8, decibels = (bytes[44] | bytes[45] << 8) << 16 >> 16;
+  return {family: bytes[46], skip, frames: lastGranule(bytes) - skip, gain: 10 ** (decibels / 256 / 20)};
 }
 
 /** The position at which the last whole page ends, in frames. */

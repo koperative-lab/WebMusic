@@ -81,6 +81,10 @@ Chrome's own entry is not from this trial), Firefox 140 and WebKit 26.
   short is mostly refused, since its index often stands at the end. The other
   formats give the music up to the cut.
 - Firefox refused one of the 16 WebM files, a mono one with Opus.
+- An Ogg file may hold several recordings in a row, as a recorded radio stream
+  does. Safari gives the first alone, and does not apply the output gain of an
+  Opus file. Chrome, Firefox and the decoder peers do both; the peers leave out
+  a later recording with another rate or number of channels.
 
 `decodeAudio` is the lower-level entry behind `loadClip`. WAV and AIFF bytes take the pure-JS path; otherwise, and for a WAV or AIFF codec that path does not read, it prefers a provided context's native `decodeAudioData` (hardware-accelerated, broad coverage), then falls back to the matching optional WASM decoder. The error of a file that nothing reads says why: the codec, the peer to install, or that the bytes hold no audio. When a context refused the file first, the message says so and `cause` holds the browser's own error. `decodeAudioChunked` is the streaming generator variant used by streaming-peaks call sites.
 
@@ -110,7 +114,7 @@ mistake rather than the input's.
 | Error | `code` | When |
 | --- | --- | --- |
 | `AudioInputLimitError` | `audio-input-limit` | The input, its declared `Content-Length` or the bytes streamed so far exceed `maxInputBytes`, before anything is copied or decoded. |
-| `AudioDecodeLimitError` | `audio-decode-limit` | Decoded audio exceeds `maxChannels`, `maxDecodedFrames` or `maxDecodedBytes`. |
+| `AudioDecodeLimitError` | `audio-decode-limit` | Decoded audio exceeds `maxChannels`, `maxDecodedFrames` or `maxDecodedBytes`. `loadClip` refuses a WAV or AIFF file before memory is taken for its samples; a compressed file, and any file in the decode worker, is measured after it is decoded. |
 | `AudioLoadTimeoutError` | `audio-load-timeout` | A fetch or a worker decode outlasts its `timeoutMs`; `timeoutMs` and the interrupted failure (`cause`) are kept. |
 | `AudioLoadAbortError` | `audio-load-aborted` | The `signal` aborted without an `Error` reason; its `name` is `AbortError`. A reason that is an `Error` is thrown as given. |
 
@@ -133,7 +137,7 @@ carries both.
 
 ## WAV — the pure-JS byte core
 
-`parseWav` / `serializeWav` are a dependency-free RIFF/WAVE codec that runs in Node, workers, and the main thread alike — which is why WAV is the byte-level fast path for `decodeAudio` (native `decodeAudioData` is only reachable on a thread with an `AudioContext`). Reads integer PCM up to 32 bits, 32- and 64-bit IEEE float, A-law, mu-law, and IMA and Microsoft ADPCM, with any channel count, also in the RF64 and BW64 forms for large files. A file in another codec is refused by its name, such as `Unsupported WAV codec: MP3 (format code 0x0055)`. It walks chunks by their RIFF size fields so `LIST` / `bext` metadata is skipped rather than misread. An odd-sized `data` chunk (for example 24-bit mono with an odd frame count) is followed by one zero RIFF pad byte, counted in the RIFF size but not in the `data` size; `clipToWav` and `clipToBlob` share this writer.
+`parseWav` / `serializeWav` are a dependency-free RIFF/WAVE codec that runs in Node, workers, and the main thread alike — which is why WAV is the byte-level fast path for `decodeAudio` (native `decodeAudioData` is only reachable on a thread with an `AudioContext`). Reads integer PCM up to 32 bits, 32- and 64-bit IEEE float, A-law, mu-law, and IMA and Microsoft ADPCM, with any channel count, also in the RF64 and BW64 forms for large files. A file in another codec is refused by its name, such as `Unsupported WAV codec: MP3 (format code 0x0055)`. It walks chunks by their RIFF size fields so `LIST` / `bext` metadata is skipped rather than misread. In a recording that was interrupted before its sizes were written, everything behind the header is sound. A float sample that is no finite number reads as 0. An odd-sized `data` chunk (for example 24-bit mono with an odd frame count) is followed by one zero RIFF pad byte, counted in the RIFF size but not in the `data` size; `clipToWav` and `clipToBlob` share this writer.
 
 ```ts
 import { parseWav, serializeWav, type DecodedWav } from '@webmusic/audio/io';

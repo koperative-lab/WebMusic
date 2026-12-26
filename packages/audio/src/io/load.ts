@@ -70,8 +70,8 @@ export async function loadClip(
   assertInputSize(buffer.byteLength, opts);
   const decodeOpts: DecodeOptions = {format: opts.format ?? formatFromBlob(input), context: opts.context};
   // Loaded with the first file: a page that defines an Element carries the loader, and may never decode one.
-  const {decodeAudio} = await import('./decode');
-  const decoded = await decodeAudio(buffer, decodeOpts);
+  const {decodeWithin} = await import('./decode');
+  const decoded = await decodeWithin(buffer, decodeOpts, (channels, frames) => assertDecodedDimensions(channels, frames, opts));
   throwIfAborted(opts.signal);
   assertDecodedSize(decoded.channelData, opts);
 

@@ -1,6 +1,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {loadClip, loadClipFromUrl} from '../../src/io/load';
 import {serializeWav} from '../../src/io/wav';
+import {createDecoderWorker} from '../../src/io/worker-client';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -34,6 +35,36 @@ describe('audio loading resource limits', () => {
       getChannelData: () => new Float32Array(1),
     } as unknown as AudioBuffer;
     await expect(loadClip(decoded, {maxChannels: 2})).rejects.toThrow(/maxChannels/);
+  });
+
+  it('refuses a WAV or AIFF file over a limit before it takes the memory for its samples', async () => {
+    const text = (value: string) => Array.from(value, (letter) => letter.charCodeAt(0));
+    const wav = (format: number, bits: number, blockAlign: number) => {
+      const bytes = new Uint8Array(serializeWav([new Float32Array(50_000)], 8_000)), view = new DataView(bytes.buffer);
+      view.setUint16(20, format, true);
+      view.setUint16(32, blockAlign, true);
+      view.setUint16(34, bits, true);
+      return bytes;
+    };
+    const aiff = new Uint8Array(100_054);
+    aiff.set([...text('FORM'), 0, 1, 0x86, 0xce, ...text('AIFFCOMM'), 0, 0, 0, 18, 0, 1, 0, 0, 0xc3, 0x50, 0, 16, 0x40, 0x0b, 0xfa, 0, 0, 0, 0, 0, 0, 0, ...text('SSND'), 0, 1, 0x86, 0xa8]);
+    const files = [wav(1, 16, 2), wav(1, 8, 1), wav(0x11, 4, 256), wav(2, 4, 256), aiff], NativeFloat32Array = Float32Array;
+    let largest = 0;
+    // Not only that it is refused: that it was refused first.
+    vi.stubGlobal('Float32Array', class extends NativeFloat32Array {
+      constructor(...given: [number]) {
+        super(...given);
+        largest = Math.max(largest, this.length);
+      }
+    });
+    const refused = {maxDecodedFrames: 1000};
+    const context = {decodeAudioData: vi.fn()} as unknown as BaseAudioContext;
+    for (const bytes of files) {
+      await expect(loadClip(bytes.buffer, {...refused, context})).rejects.toMatchObject({code: 'audio-decode-limit'});
+      await expect(createDecoderWorker(undefined, refused).decode(bytes)).rejects.toMatchObject({code: 'audio-decode-limit'});
+    }
+    expect(largest).toBe(0);
+    expect(context.decodeAudioData).not.toHaveBeenCalled();
   });
 
   it('rejects an oversized Content-Length without buffering the body', async () => {
