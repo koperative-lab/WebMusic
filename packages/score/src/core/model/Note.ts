@@ -153,6 +153,8 @@ export interface NoteData {
   pitch?: Pitch;
   /** True for non-pitched percussion; `pitch` is then its place on the staff. */
   unpitched?: boolean;
+  /** True for a note written to follow another player, or as a choice: it is silent. */
+  cue?: boolean;
   /** The General MIDI percussion key 0..127 an `unpitched` note sounds, such as 38 for a snare drum. */
   percussion?: number;
   /**
@@ -300,6 +302,7 @@ export class Note implements Readonly<NoteData> {
   readonly pitch!: Pitch;
   readonly unpitched?: boolean;
   readonly percussion?: number;
+  readonly cue?: boolean;
   readonly rest?: boolean;
   readonly restDisplay?: RestDisplay;
   readonly grace?: GraceNote | boolean;
@@ -369,6 +372,7 @@ export class Note implements Readonly<NoteData> {
     this.pitch = data.pitch!;
     this.unpitched = data.unpitched;
     this.percussion = data.percussion;
+    this.cue = data.cue;
     this.rest = data.rest;
     this.restDisplay = data.restDisplay && Object.freeze({...data.restDisplay});
     this.grace = snapshotGrace(data.grace);
@@ -439,6 +443,7 @@ export class Note implements Readonly<NoteData> {
       pitch: this.pitch?.toJSON(),
       unpitched: this.unpitched,
       percussion: this.percussion,
+      cue: this.cue,
       rest: this.rest,
       restDisplay: this.restDisplay,
       grace: this.grace,

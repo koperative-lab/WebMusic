@@ -100,7 +100,7 @@ export class ScoreTimeline {
     for (const part of this.score.parts) {
       for (const event of mergedTiedNotes(part)) {
         const first = event.first;
-        if (first.grace) continue;
+        if (first.grace || first.cue) continue;
         const start = noteOnsetSeconds(first, this.score);
         // Do not assume a recorded tie chain is monotonically timed. The
         // sounding event must survive until its furthest performed endpoint.

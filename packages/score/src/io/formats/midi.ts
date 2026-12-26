@@ -673,7 +673,7 @@ export function serializeMIDI(score: Score, opts: {ppq?: number} = {}): Uint8Arr
     const notes: {ticks: number; end: number; key: number; velocity: number; lyric?: string}[] = [];
     for (const event of mergedTiedNotes(part)) {
       const note = event.first;
-      if (note.grace) continue; // no inferred steal time for notation-only grace notes
+      if (note.grace || note.cue) continue; // silent, and no inferred steal time for notation-only grace notes
       // MIDI sources can carry a performed-time overlay that deliberately
       // differs from their notated position (human timing, swing, recording
       // capture). Convert that clock time through this score's tempo map so

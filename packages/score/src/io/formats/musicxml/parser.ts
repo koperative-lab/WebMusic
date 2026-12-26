@@ -406,6 +406,7 @@ function parsePartNotes(
         pitch: pitch.pitch,
         unpitched: pitch.unpitched || undefined,
         percussion: pitch.unpitched ? drumKey(event.node, drums) : undefined,
+        cue: childOf(event.node, 'cue') ? true : undefined,
         lyric: parseLyric(lyrics),
         dynamic: dynamic.length > 0 ? dynamic.join(' ') : undefined,
         grace: event.isGrace ? parseGrace(event.node) : undefined,

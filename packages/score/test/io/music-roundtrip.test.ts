@@ -7,7 +7,7 @@ const FILES = ['midi', 'musicxml', 'mxl'].flatMap(musicFiles);
 
 /** Every sound with its ties joined, by its exact place. */
 function sounds(score: Score, withPart: boolean): string[] {
-  return score.parts.flatMap((part, index) => mergedTiedNotes(part).filter(({first}) => !first.rest && !first.grace)
+  return score.parts.flatMap((part, index) => mergedTiedNotes(part).filter(({first}) => !first.grace && !first.cue)
     .map(({first, onsetQuarters, durationQuarters}) => [withPart ? index : '', soundingPitch(first, part).midi, onsetQuarters, durationQuarters, noteVelocity(first)].join(' '))).sort();
 }
 const time = (score: Score) => score.timeMap.tempi.map(({atQuarters, bpm}) => `${atQuarters} ${bpm.toFixed(6)}`);

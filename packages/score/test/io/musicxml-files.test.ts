@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {Rational, expandRepeats, scoreFromJSON, soundingPitch, type Score} from '../../src/core';
-import {parseMusicXML, parseMusicXMLDetailed, serializeMusicXML} from '../../src/io';
+import {ScoreTimeline} from '../../src/play/headless/score-timeline';
+import {parseMIDI, parseMusicXML, parseMusicXMLDetailed, serializeMIDI, serializeMusicXML} from '../../src/io';
 
 const pitch = (name: string) => `<pitch><step>${name[0]}</step>${name.length > 2 ? `<alter>${name.slice(1, -1)}</alter>` : ''}<octave>${name.at(-1)}</octave></pitch>`;
 const note = (name: string, duration: number, more = '', attributes = '') => `<note${attributes}>${pitch(name)}<duration>${duration}</duration>${more}</note>`;
@@ -27,6 +28,16 @@ describe('what MusicXML programs write', () => {
     const keys = (one: Score) => one.parts[0].notes.map((each) => soundingPitch(each, one.parts[0]).midi);
     expect(keys(score)).toEqual([36, 42]);
     expect(keys(again(score))).toEqual([36, 42]);
+  });
+
+  it('keeps a cue note on the page and does not play it', () => {
+    const cue = '<note><cue/><pitch><step>G</step><octave>5</octave></pitch><duration>4</duration><voice>2</voice></note>';
+    const score = parseMusicXML(file([bar(`${attributes()}${note('G4', 4, '<voice>1</voice>')}<backup><duration>4</duration></backup>${cue}`)]));
+    for (const one of [score, again(score), scoreFromJSON(JSON.parse(JSON.stringify(score)))]) {
+      expect(one.notes.map((each) => [each.pitch.toString(), each.cue])).toEqual([['G4', undefined], ['G5', true]]);
+    }
+    expect(new ScoreTimeline(score).prepare().map(({midi}) => midi)).toEqual([67]);
+    expect(parseMIDI(serializeMIDI(score).buffer as ArrayBuffer).notes).toHaveLength(1);
   });
 
   it('gives every voice the loudness written before it in time, not before it in the file', () => {

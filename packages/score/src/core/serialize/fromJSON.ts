@@ -201,6 +201,7 @@ function note(j: Json): Note {
   expectObject(j, 'note');
   expectString(j.id, 'note.id');
   expectOptionalBoolean(j.unpitched, `note ${j.id}: unpitched`);
+  expectOptionalBoolean(j.cue, `note ${j.id}: cue`);
   if (j.percussion !== undefined) {
     expectSafeInteger(j.percussion, `note ${j.id}: percussion`);
     if (j.percussion < 0 || j.percussion > 127) fail(`note ${j.id}: percussion must be an integer from 0 to 127`);
@@ -243,6 +244,7 @@ function note(j: Json): Note {
     pitch: j.pitch !== undefined ? pitch(j.pitch) : undefined,
     unpitched: j.unpitched,
     percussion: j.percussion,
+    cue: j.cue,
     rest: j.rest,
     restDisplay: j.restDisplay,
     grace: j.grace,

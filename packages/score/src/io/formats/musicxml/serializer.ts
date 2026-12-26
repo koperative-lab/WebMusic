@@ -541,6 +541,7 @@ function serializeNote(
     const slash = typeof note.grace === 'object' && note.grace.slash === true;
     children.push(element('grace', [], slash ? {slash: 'yes'} : undefined));
   }
+  if (note.cue) children.push(element('cue'));
   if (isChord) children.push(element('chord'));
   if (note.rest) {
     children.push(element('rest', note.restDisplay ? [leaf('display-step', note.restDisplay.step), leaf('display-octave', note.restDisplay.octave)] : []));

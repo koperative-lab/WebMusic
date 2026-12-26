@@ -48,7 +48,7 @@ export function createInteractiveSource(
     // same tie, grace, pitch and performed-end projection as ScoreTimeline.
     for (const event of mergedTiedNotes(part)) {
       const first = event.first;
-      if (first.grace) continue;
+      if (first.grace || first.cue) continue;
       const onsetBeatPosition = event.onsetQuarters.toFloat() / unit;
       const beat = Math.floor(onsetBeatPosition);
       const endBeatPosition = event.onsetQuarters.add(event.durationQuarters).toFloat() / unit;
