@@ -17,13 +17,18 @@ interface MeasureOccurrence {
   newOnset: Rational;
 }
 
+/** Bars that repeats may add to a score. A file can ask for a passage a thousand million times. */
+const MAX_REPEATED_MEASURES = 100_000;
+
 /**
  * Compute the playback order of measure indices, honouring forward/backward
  * repeat barlines (`MeasureData.repeat.start` / `.end`, play count
  * `repeat.times`, default 2) and volta brackets (`MeasureData.volta`: a
  * measure marked e.g. `[1]` is played only on pass 1 of the enclosing
  * repeat). A repeat with a third ending is played three times: after the
- * second ending it returns to its start as after the first.
+ * second ending it returns to its start as after the first. The music goes on
+ * behind the endings, also where the last one in time is not the last written,
+ * as in `[1,3 … :| [2 … :|`.
  *
  * Malformed structures degrade gracefully:
  * - a `start` with no matching `end` (or interrupted by another `start`)
@@ -65,13 +70,17 @@ function playbackOrder(measures: ReadonlyArray<Measure>): {order: number[]; chan
     else if (start >= 0 && !volta && returned >= 0 && i > returned) { start = -1; pass = 1; returned = -1; }
     const played = start < 0 || !volta || volta.includes(pass);
     if (played) order.push(i);
+    if (order.length > measures.length + MAX_REPEATED_MEASURES) {
+      throw new RangeError(`The repeats of the score play more than ${MAX_REPEATED_MEASURES.toLocaleString('en')} further measures`);
+    }
     if (!repeat?.end || start < 0) continue;
     const again = endingAfter(i, played ? pass + 1 : pass) || played && endingBefore(i, pass + 1);
     if (played ? pass < Math.max(1, repeat.times ?? 2) || again : pass < (repeat.times ?? 2) && !again) {
       pass += 1;
       returned = Math.max(returned, i);
       i = start - 1;
-    } else if (!endingAfter(i, pass)) { start = -1; pass = 1; returned = -1; }
+    // Up to the last bar line it returned from, the repeat has endings of earlier passes: they are passed over.
+    } else if (i >= returned && !endingAfter(i, pass)) { start = -1; pass = 1; returned = -1; }
   }
   return {order, changed: order.length !== measures.length || order.some((source, index) => source !== index)};
 }
@@ -247,6 +256,8 @@ function expandedNotation(part: Part, measures: readonly Measure[], occurrences:
  * If the score contains no well-formed repeats (or no measures), the
  * original Score instance is returned unchanged. Malformed repeat structures
  * fall back to no expansion for that span (see `playbackOrder`).
+ *
+ * @throws RangeError when the repeats add more than 100,000 measures.
  */
 export function expandRepeats(score: Score): Score {
   const src = score.measures;

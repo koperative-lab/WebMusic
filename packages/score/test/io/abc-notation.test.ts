@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId, expandRepeats, tieChains, type Note, type Score} from '../../src/core';
+import {Duration, MeasureId, PartId, Pitch, Rational, ScoreBuilder, VoiceId, expandRepeats, tieChains, type MeasureData, type Note, type Score} from '../../src/core';
 import {parseABC, parseABCDetailed, serializeABC, serializeABCDetailed} from '../../src/io/formats/abc';
 
 const HEADER = 'X:1\nM:4/4\nL:1/4\nK:C\n';
@@ -48,6 +48,8 @@ describe('ABC clefs, transposition and octaves', () => {
 
   it('keeps transpose= as the transposition of the part', () => {
     expect(parseABC('X:1\nK:C transpose=-2\nC|').parts[0].transpose).toEqual({chromatic: -2});
+    // A later directive takes the place of that of the header: the second note sounds an octave higher.
+    expect(pitches('X:1\n%%MIDI transpose -12\nK:C\nC|\n%%MIDI transpose 0\nC|')).toBe('C4 C5');
   });
 });
 
@@ -108,6 +110,10 @@ describe('ABC bar lines and repeats', () => {
     ['|:C4:|:D4:|', 'C C D D'],
     ['C4::D4:|', 'C C D D'],
     ['|::C4::|', 'C C C'],
+    ['|:C4|[1,3 D4:|[2 E4:|F4|]', 'C D C E C D F'],
+    // Without `|:` a repeat goes back to where the endings before it were over.
+    ['|:C4|1 D4:|2 E4||F4|[1-3 G4:|4 A4|]', 'C D C E F G F G F G F A'],
+    ['|:C4|1 D4:|2 E4|F4|1 G4:|2 A4|]', 'C D C E F G F A'],
   ])('plays %s', (body, expected) => {
     const played = expandRepeats(parseABC(HEADER + body));
     expect(played.parts[0].notes.filter((note) => !note.rest).map((note) => note.pitch!.step).join(' ')).toBe(expected);
@@ -147,6 +153,17 @@ describe('ABC note lengths', () => {
     ]);
   });
 
+  it('ties grace notes to the note behind them, and no other', () => {
+    const ties = (body: string) => parseABC(`${HEADER}${body}|`).parts[0].notes.map((note) => `${said(note)}${note.tie ? ` ${note.tie}` : ''}`);
+    expect(ties('C{c-}c')).toEqual(['C4@0+1', 'gC5@1+0 start', 'C5@1+1 stop']);
+    expect(ties('A{[A-c]}A')).toEqual(['A4@0+1', 'gA4@1+0 start', 'gC5@1+0', 'A4@1+1 stop']);
+    expect(ties('A{g-}A')).toEqual(['A4@0+1', 'gG5@1+0', 'A4@1+1']);
+  });
+
+  it('keeps grace notes before their note where a broken rhythm follows them, and no rests among them', () => {
+    expect(read(`${HEADER}A{g}<B {z}c|`)).toBe('A4@0+1/2 gG5@1/2+0 B4@1/2+3/2 C5@2+1');
+  });
+
   it('plays the voices of an overlay together', () => {
     expect(read(`${HEADER}C2 E2 & G4|c4|`)).toBe('C4@0+2 G4@0+4 E4@2+2 C5@4+4');
   });
@@ -174,6 +191,8 @@ describe('ABC words and marks', () => {
     const {metadata, parts} = parseABC('X:1\nT:Fran\\ccois caf\\\'e \\u266f &amp; AT&eacute;\nC:Trad.\nK:C\nV:1 name="Fl\\"ote"\nC|');
     expect(metadata).toMatchObject({title: 'François café ♯ & ATé', composer: 'Trad.'});
     expect(parts[0].name).toBe('Flöte');
+    // Once only: this is a backslash and an n.
+    expect(parseABC('X:1\nV:1 name="\\\\new"\nK:C\nC|').parts[0].name).toBe('\\new');
   });
 });
 
@@ -203,6 +222,14 @@ describe('ABC voices and tunes', () => {
     expect(score.metadata.title).toBe('One');
     expect(notesOf(score)).toBe('C4@0+4 D4@4+4');
     expect(diagnostics.map(({code}) => code).sort()).toEqual(['abc-additional-tunes-ignored', 'abc-empty-lines-inside-tune']);
+  });
+
+  it('takes the lines behind an old H: for its text, not for music', () => {
+    const score = parseABC('X:1\nT:Old\nH:Found in a barn\nby a cat | and a dog.\nM:6/8\nL:1/8\nK:D\ndef|');
+    expect(notesOf(score)).toBe('D5@0+1/2 E5@1/2+1/2 F#5@1+1/2');
+    expect(score.measures[0].timeSignature).toMatchObject({numerator: 6});
+    // Without a `K:` behind it, music is what it was.
+    expect(read('X:1\nH:Found\nL:1/4\nCD|')).toBe('C4@0+1 D4@1+1');
   });
 
   it('takes comments, line continuations and directives for no music', () => {
@@ -264,6 +291,72 @@ describe('ABC that a score is written as', () => {
       .toEqual(once.parts.map((part) => [part.name, part.midiProgram, part.notes.map((note) => [said(note), note.staff, note.lyric])]));
     expect(back.parts).toHaveLength(2);
     expect(back.parts[0].notes.map(said)).toEqual(['F#5@0+4', 'B4@0+4', 'G3@0+4']);
+  });
+
+  /** Bars of a whole note each, with their repeats and endings. */
+  const barsOf = (...each: Array<Pick<MeasureData, 'repeat' | 'volta' | 'barlineEnd'>>) => {
+    const builder = new ScoreBuilder();
+    builder.addPart({id: PartId('abc'), name: 'ABC'});
+    each.forEach((bar, index) => {
+      const onsetQuarters = new Rational(4 * index);
+      builder.addMeasure({id: MeasureId(`m${index}`), number: index + 1, onsetQuarters, durationQuarters: new Rational(4), ...bar});
+      builder.addNote(PartId('abc'), {
+        id: builder.newNoteId(), voice: VoiceId('v'), pitch: new Pitch('CDEFGAB'[index] as 'C', 0, 4), onsetQuarters, duration: new Duration({base: new Rational(4)}),
+      });
+    });
+    return builder.build();
+  };
+  const order = (score: Score) => expandRepeats(score).parts[0].notes.map((note) => note.pitch!.step).join('');
+
+  it.each([
+    ['a double bar line inside an ending', 'CDECF', [{repeat: {start: true}}, {volta: [1], barlineEnd: 'light-light'}, {volta: [1], repeat: {end: true}}, {volta: [2]}]],
+    ['a passage played once', 'CD', [{repeat: {start: true, end: true, times: 1}}, {}]],
+    ['a passage played twelve times', 'C'.repeat(12), [{repeat: {start: true, end: true, times: 12}}]],
+  ] as const)('writes %s so that it is played alike', (_name, expected, each) => {
+    const score = barsOf(...each);
+    expect(order(score)).toBe(expected);
+    const back = parseABC(serializeABC(score));
+    expect(order(back)).toBe(expected);
+    expect(back.measures.map(({volta}) => volta?.join())).toEqual(score.measures.map(({volta}) => volta?.join()));
+  });
+
+  it('keeps the key of a voice that is written in another', () => {
+    const keys = ({parts, measures}: Score) => [
+      parts.map((part) => part.keyChanges?.map((change) => `${change.keySignature.fifths}@${change.onsetQuarters}`).join(' ')), measures.map((bar) => bar.keySignature?.fifths),
+    ];
+    const {score, diagnostics} = parseABCDetailed('X:1\nL:1/4\nM:4/4\nV:1 transpose=-2\nV:2\nK:C\n[V:1][K:D]f4|[K:A]c4|\n[V:2]C4|[K:G]F4|');
+    expect(diagnostics).toEqual([]);
+    // The bars have the key that sounds, that of the voice which does not transpose.
+    expect(keys(score)).toEqual([['2@0 3@4', undefined], [0, 1]]);
+    const back = parseABC(serializeABC(score));
+    expect(keys(back)).toEqual(keys(score));
+    expect(notesOf(back)).toBe(notesOf(score));
+    expect(notesOf(back, 1)).toBe('C4@0+4 F#4@4+4');
+  });
+
+  it('keeps the drums that sound at places on the staff', () => {
+    const drums = ({parts}: Score) => parts.map((part) => part.notes.map((note) => [note.pitch?.toString(), note.unpitched, note.percussion]));
+    const score = parseABC('X:1\nL:1/4\nV:1\n%%MIDI channel 10\n%%MIDI drummap F 36\n%%MIDI drummap c 38\nV:2\nK:C\n[V:1]Fc|[V:2]Fc|');
+    expect(drums(score)).toEqual([[['F4', true, 36], ['C5', true, 38]], [['F4', undefined, undefined], ['C5', undefined, undefined]]]);
+    expect(drums(parseABC(serializeABC(score)))).toEqual(drums(score));
+  });
+
+  it('writes the ties of grace notes, and passes over grace notes without a pitch', () => {
+    expect(written(`${HEADER}C {c-}c z2 |`)).toBe('K:C\nC {c-}c z2 |');
+    const builder = new ScoreBuilder();
+    builder.addPart({id: PartId('abc'), name: 'ABC'});
+    const note = {voice: VoiceId('v'), onsetQuarters: Rational.ZERO};
+    builder.addNote(PartId('abc'), {...note, id: builder.newNoteId(), rest: true, grace: true, duration: new Duration({base: Rational.ZERO})});
+    builder.addNote(PartId('abc'), {...note, id: builder.newNoteId(), pitch: Pitch.parse('C4'), duration: new Duration({base: new Rational(4)})});
+    expect(read(serializeABC(builder.build()))).toBe('C4@0+4');
+  });
+
+  it('writes text that begins like a bar line as text', () => {
+    const score = parseABC(`X:1\nT:\\:a\nC:\\|b\nL:1/4\nK:C\n[P:\\:c]C4|\nw:\\:d`);
+    const back = parseABC(serializeABC(score));
+    expect(back.metadata).toMatchObject({title: ':a', composer: '|b'});
+    expect(back.measures[0].rehearsal).toBe(':c');
+    expect(back.parts[0].notes.map((note) => [said(note), note.lyric])).toEqual([['C4@0+4', ':d']]);
   });
 
   it('keeps tempo changes and the titles', () => {
