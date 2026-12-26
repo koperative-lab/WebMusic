@@ -10,7 +10,7 @@
 // `../module/transport-reader`, as for everything that follows a transport.
 //
 // It counts twice what it handed out. A message is gone once it is sent, and no
-// sink is sent one again. What a sink can take back it lets go of where the
+// sink is sent one again, also where playback stops before its time. What a sink can take back it lets go of where the
 // Session stops or is put somewhere else, and is handed again when playback
 // comes to it. Where playback goes on, at another tempo or rate or in another
 // loop, a sink that can `retime` keeps what sounds and what comes when it was to,
@@ -78,7 +78,8 @@ export interface SequenceSink {
    * events are, with its own time, before the events of the pass it begins.
    *
    * A sink without `invalidate` cannot take back what it was given, and is not
-   * given the same event again when a command finds it still ahead.
+   * given the same event again when a command finds it still ahead, a pause
+   * included. A seek, a stop, and another tempo set in the pause begin anew.
    */
   invalidate?(time: number): void;
   /**
@@ -237,6 +238,8 @@ export class SequencePlayer {
   #turned = Number.NEGATIVE_INFINITY;
   /** Where the transport stands, until something is handed out again, and how the sequence plays on from there. */
   #rest: Course & {readonly position: number} | undefined;
+  /** Where the transport stood as this was stopped: what was handed out ahead of that pause stays so while it stands there. */
+  #left: number | undefined;
 
   constructor(options: SequencePlayerOptions) {
     if (typeof options?.read !== 'function') throw new TypeError('A sequence player needs read().');
@@ -276,6 +279,9 @@ export class SequencePlayer {
     this.#running = true;
     this.#from = time ?? Number.NEGATIVE_INFINITY;
     this.#rest = undefined;
+    const {time: transport, clock} = this.#options, left = this.#left;
+    this.#left = undefined;
+    if (left !== undefined && (transport.playing() || !near(transport.position(), left))) this.#break(clock.now());
     this.#release = this.#options.time.subscribe((change, at) => { if (this.#running) this.#schedule(change ?? 'unknown', undefined, at); });
     this.#schedule('start');
   }
@@ -286,8 +292,9 @@ export class SequencePlayer {
     this.#running = false;
     this.#release?.(); this.#release = undefined;
     this.#cancel?.(); this.#cancel = undefined;
-    const now = this.#options.clock.now();
-    this.#break(time === undefined ? now : Math.max(now, time));
+    const {time: transport, clock} = this.#options, now = clock.now(), stands = !transport.playing();
+    this.#left = stands ? transport.position() : undefined;
+    this.#break(time === undefined ? now : Math.max(now, time), stands);
   }
 
   /** The sequence changed: schedule again from what `read()` returns now. Sounding events finish, and an event put where playback has been does not play. */
@@ -415,13 +422,13 @@ export class SequencePlayer {
   }
 
   /** The transport stands still. `moved` says that it was put there, and nothing at that place has played. */
-  #stand(now: number, at: number, moved: boolean): void {
+  #stand(now: number, at: number, moved: boolean, cause?: Cause): void {
     this.#disown();
     const position = this.#options.time.position(), come = moved ? undefined : this.#out.come(at);
     this.#break(now, !moved, at);
     this.#again = this.#again.map(item => item.time > now + SAME_MOMENT ? {...item, unheard: true} : item);
     this.#timeline = undefined;
-    const {turns, over, ended}: Course = this.#out.stop(at, position) ?? come ?? {turns: 1, over: position, ended: false};
+    const {turns, over, ended}: Course = this.#out.stop(at, position, cause === 'tempo' || cause === 'loop' ? cause : undefined) ?? come ?? {turns: 1, over: position, ended: false};
     if (moved || !this.#rest || !near(this.#rest.position, position)) this.#rest = {position, turns, over, ended};
   }
 
@@ -550,7 +557,7 @@ export class SequencePlayer {
     // A change is one at the time it is for, a moment ahead or ago: the new timeline is read from there on, and what
     // playback came to before it, and no clock has called for, it came to on the timeline before.
     const turned = changedAt(now, at, this.#late);
-    if (!time.playing()) { this.#stand(now, turned, moved); return; }
+    if (!time.playing()) { this.#stand(now, turned, moved, cause); return; }
     const layout = this.#layout();
     if (!layout) return;
 

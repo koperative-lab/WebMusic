@@ -21,6 +21,8 @@ say what a host upgrading from `0.4.0` has to know.
 
 **Changed:**
 
+- The examples name the version in the address of a CDN bundle. A page with an
+  address of its own that names none gets this release when it is published.
 - A `part` attribute names `<presenter>-<role>` beside the short name.
 - A page's rule wins over the stylesheet of any object or Element: their
   selectors are in `:where()`.
@@ -252,6 +254,9 @@ say what a host upgrading from `0.4.0` has to know.
 - A note of a sequence or of `NoteMaker` is heard once and whole when the tempo,
   the rate or the loop changes. It was cut or lost, and an event near the change
   could come twice.
+- A pause just before a beat no longer sends the tick of a `Metro` on a note value,
+  or a message of a sequence, twice, and a `NoteMaker` plays the note that was
+  asked for just before it when playback goes on.
 - `start`, `stop` and `loop` sent to a sequence act at their own time, not up to
   50 ms before it.
 - A Session finds its end within 25 ms, where it took up to 250.
@@ -391,11 +396,21 @@ say what a host upgrading from `0.4.0` has to know.
 - Only the first button of the mouse drags the handles of an envelope and an EQ.
 - A region of a timeline keeps its button, and with it the focus, when it is
   selected or another one changes.
+- In Safari a drag on a timeline, an envelope, an EQ, a keyboard, a grid or an audio
+  clip marks none of its text.
 - A drag on a multislider, nodes or an EQ selects no text of the page in Safari,
   and Firefox no longer ends it to drag selected text.
 - An envelope, and whatever scrolls, shows the page's outline while it has the
   focus, and nothing in it covers the line.
-- The target of a mapping overlay that is learning is inverted.
+- The target of a mapping overlay that is learning is inverted. The name of what
+  moves a mapped control stands on an ink tag, the part `mapping-source`, and is
+  readable over whatever it covers, in the contrast themes of Windows too.
+- `mountTooltips` goes from control to control inside a component, with the
+  pointer and with the keyboard. It names no field that shows its value, no dial
+  with its name printed under it, and nothing for the focus that a press gives.
+- In Safari, Tab and Shift+Tab leave a control in a component that was pressed
+  with the pointer. The focus stayed there for good. `letTabLeave` in `/stage`
+  gives this to a drawing of your own.
 
 ### Score
 
@@ -538,6 +553,15 @@ say what a host upgrading from `0.4.0` has to know.
   Song Position and Continue.
 - `recordNoteOutput` and `<score-recorder>` keep a held note when another one is
   taken back.
+- `<score-recorder>` records every note, also the first one in Safari and Firefox
+  and the first after a take was played. A note that it cannot sound is recorded
+  and told as `webscore:error`; `.input()` no longer throws for it.
+- The buttons of `<score-recorder>` and `<audio-recorder>` keep the focus of the
+  keyboard while a take or the microphone is prepared.
+- A `<score-player>` whose Session tells no length shows `/ —` and a seek slider
+  that is disabled, not `/ 0:00`.
+- The cursor of the LFO in `<score-synth-panel>` moves while the LFO runs on a
+  parameter of a module.
 - A drag in `<score-sheet>` that ends outside it is kept, where it stayed a draft.
   Escape, a change of the score and removing the sheet give it up.
 - `<score-sheet>`, `<score-grid>` and `<score-view>` show the page's outline while
@@ -552,6 +576,10 @@ say what a host upgrading from `0.4.0` has to know.
 - `parseMIDI` and `loadScore` refuse what is no MIDI file, or a damaged one, with an
   `Error` that says so. They threw a string.
 - Names in MIDI files are read and written as UTF-8.
+- A MIDI input of the browser fits `MidiInputLike` in strict TypeScript, and an
+  event without data is passed over.
+- Score loads in Safari 15. One expression in the MusicXML writer was a syntax error
+  before Safari 16.4.
 - An SFZ file and an ABC score are read in a time that grows with their length.
 
 ### Audio
@@ -743,8 +771,8 @@ say what a host upgrading from `0.4.0` has to know.
   longer for a beat before the loop.
 - `tempoGrid` of a player takes the length of a bar from the downbeats of its
   clip.
-- `<audio-playlist>` shows the length of a streamed entry once it is known, and
-  none until then.
+- `<audio-playlist>` shows the length of a streamed entry once it is known, also
+  after another entry became the current one, and none until then.
 - A live waveform is drawn in its colour, where Chromium and WebKit drew it
   black.
 - `<audio-meter>` lays out each display for the frame it has, where a small VU
@@ -757,7 +785,8 @@ say what a host upgrading from `0.4.0` has to know.
   and again, most of all in Firefox and Safari, and skipped what had not arrived.
 - In Safari a streamed `<audio-player>` is silent as soon as it is paused or stopped.
   At a rate above 1 it repeated its last quarter of a second for one to two and a
-  half seconds.
+  half seconds. Played again, it begins with the right place; it first let out up to
+  a quarter of a second from before the pause.
 - A stream of unknown length plays, and its length is shown as `—`.
 - A clip that plays in a Session sounds on when the speed or the loop changes. It
   paused for up to 5 ms, and in Firefox it went on up to 16 ms late.

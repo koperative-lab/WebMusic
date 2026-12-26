@@ -149,7 +149,7 @@ on from the same place. How a sink hears of it depends on what the sink has:
 | --- | --- |
 | `retime(time, until)` beside `invalidate` | It asks `until(played)` of everything it holds: the clock time the event ends at now, `Infinity` for one without a duration, or `undefined` where it lets go of it, for playback is no longer in it or comes to it at another time, and hands it out again then |
 | `invalidate(time)` alone | To let go of everything it holds. It is handed again what is still to begin and what had begun up to `catchUp` before |
-| Neither | Nothing: it cannot take anything back, so it is handed each event once |
+| Neither | Nothing: it cannot take anything back, so it is handed each event once, also where a pause comes between the call and the event's time |
 
 An event that was handed out ahead and lies up to 0.02 s sooner or later now
 begins as it was to, once, and lasts to its new end: nobody hears that, and a
@@ -159,7 +159,9 @@ Resuming where it paused repeats nothing but what began right at that place, so
 that a pause on a beat leaves no hole in the music. A [pause for a bar
 line](/kernel/api/session/#a-command-for-a-time-of-its-own) is told a moment before
 the bar, and a chord played a little ahead of it may be taken back before it
-sounds: it plays, as it was played, when playback goes on.
+sounds: it plays, as it was played, when playback goes on. A message that was
+sent just before a pause is not sent again, and neither is the end of the
+sequence; after a seek, a stop or another tempo in the pause it is.
 
 A Session keeps its position in seconds when the tempo changes, so the events
 move past it: one that a faster tempo passes over by up to 0.1 s plays late, and

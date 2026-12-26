@@ -97,7 +97,14 @@ Choose one feed path for each input:
 
 - `.input(midi, velocity, on)` monitors the note through the recorder's synth
   and captures it while recording. Assign it to a note input's `.onNote`, as
-  above, for live sound and recording together.
+  above, for live sound and recording together. The take does not depend on the
+  sound: a note is recorded also while the browser still starts the recorder's
+  AudioContext, up to half a second in Safari, or cannot sound it at all. A note
+  held meanwhile sounds once the context runs; one let go before that stays
+  silent. Record starts the context ahead of the first note. A recorder with a
+  `.source` or an `input`, or inside a provider, does so only once `.input()`
+  has been used. One that only a nested source or events feed starts it too:
+  nothing tells it apart before its first note.
 - `.source = eventTarget` subscribes to `webscore:noteon` / `webscore:noteoff`
   events while connected. This path only records; it leaves an input's existing
   `.onNote` sound callback intact. Use it when the input already has monitoring.
@@ -175,12 +182,14 @@ to it.
 | `.playing` | property (get) | Whether the last take is playing back. |
 | `webscore:recordingstart` | event | Bubbling and composed, no detail: a take began. |
 | `webscore:recorded` | event | Bubbling, composed `CustomEvent<ScoreRecorderRecordedDetail>` with `{score}` after a nonempty take stops. |
-| `webscore:error` | event | Bubbling, composed `CustomEvent<ScoreRecorderErrorDetail>` with `{operation: 'play', error}` on failed take playback or a failed presenter command. |
+| `webscore:error` | event | Bubbling, composed `CustomEvent<ScoreRecorderErrorDetail>` with `{operation: 'play', error}` on failed take playback, a note of `.input()` that cannot be sounded, or a failed presenter command. |
 
 The record icon button toggles recording and shows a stop icon while armed; the play icon button
 toggles take audition. Two download icon buttons, with the mono readouts `MIDI` and `XML`, export
 through `serializeMIDI` / `serializeMusicXML`. Playback
-and exports remain disabled until a take exists. A rejected playback request
+and exports remain disabled until a take exists. While a take is prepared for
+playback the exports wait and both toggles stay enabled, so the keyboard focus stays
+where it is: a second press on play calls the start off, and record begins a new take. A rejected playback request
 releases that playback and clears its playing state before reporting the error;
 the failure remains visible until a retry, new recording or playback reset.
 Late rejection from a replaced playback is ignored.

@@ -9,6 +9,7 @@ import {mountStatus, statusStyle, type StatusHandle, type StatusState} from '@we
 /** What the strip shows: the binding's state, read again on each notification. */
 export interface ScoreRecorderStripState {
   recording: boolean;
+  /** Something is under way: the exports wait for it, the toggles keep the focus and send each press on. */
   busy?: boolean;
   playing?: boolean;
   /** Input level, `0…1`; without it no meter is shown. */
@@ -207,6 +208,8 @@ export function mountScoreRecorderStrip(
     return result;
   };
 
+  // A button that is disabled loses the keyboard's focus, so a toggle stays as it is while its own press is carried out:
+  // the next press reaches the recorder, which stops what it began or knows that it is still beginning.
   const controls: ControlHandle[] = [];
   let level: SignalHandle | undefined;
   let feedback: StatusHandle | undefined;
@@ -215,14 +218,14 @@ export function mountScoreRecorderStrip(
   try {
     const common = {stylesheet: 'shared' as const, fill: true, onError: report};
     controls.push(mountToggle(recordHost, {
-      snapshot: () => ({on: state.recording === true, disabled: blocked()}),
-      setOn: () => (blocked() ? undefined : send(() => binding.toggleRecording())),
+      snapshot: () => ({on: state.recording === true, disabled: state.disabled === true}),
+      setOn: () => send(() => binding.toggleRecording()),
       subscribe,
     }, {...common, glyph: {off: 'record', on: 'stop'}, labels: {off: options.recordLabel ?? 'Record', on: options.stopRecordingLabel ?? 'Stop recording'}}));
     if (playHost) {
       const playLabel = options.playLabel ?? 'Play take';
       controls.push(mountToggle(playHost, {
-        snapshot: () => ({on: state.playing === true, disabled: blocked() || (state.playing !== true && !canPlay())}),
+        snapshot: () => ({on: state.playing === true, disabled: state.disabled === true || (state.playing !== true && !canPlay())}),
         setOn: () => send(() => binding.togglePlayback!()),
         subscribe,
       }, {...common, glyph: {off: 'play', on: 'stop'}, labels: {off: playLabel, on: options.stopPlaybackLabel ?? playLabel}}));

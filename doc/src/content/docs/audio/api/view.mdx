@@ -123,16 +123,16 @@ The editing contracts and the editor do not require the UI peer.
 ### Start from decoded audio
 
 ```ts
-import {createAudioClip} from '@webmusic/audio';
+import {loadClipFromUrl} from '@webmusic/audio/io';
 import {createAudioRangeProcessor} from '@webmusic/audio/view';
 import {createAudioClipEditor} from '@webmusic/audio/view/headless';
 import {exportAudioSequenceWav} from '@webmusic/audio/play';
 
-const clip = createAudioClip({sampleRate: 8000, channelData: [new Float32Array(8000)]});
+const clip = await loadClipFromUrl('/wav/Arabesque%20No.1.wav');
 const editor = createAudioClipEditor(clip, {processors: [createAudioRangeProcessor('normalize')]});
 const initial = editor.getSnapshot();
 editor.execute({version: 1, documentId: initial.documentId, expectedRevision: initial.documentRevision,
-  label: 'Append silence', operations: [{type: 'insert-silence', frame: 8000, length: 4000, id: 'pause'}]});
+  label: 'Append silence', operations: [{type: 'insert-silence', frame: clip.length, length: clip.sampleRate, id: 'pause'}]});
 const snapshot = editor.getSnapshot();
 const wav = await exportAudioSequenceWav(snapshot.content, snapshot.assets);
 console.log(wav.byteLength);
@@ -261,12 +261,10 @@ ID/revision and `documentCoordinates: true`. Use it to gate transport overlays
 and document-coordinate seeks; it does not issue a player command.
 
 ```ts
-import {createAudioClip} from '@webmusic/audio';
+import {loadClipFromUrl} from '@webmusic/audio/io';
 import {createAudioClipEditor, createAudioViewEditing} from '@webmusic/audio/view/headless';
 
-const editor = createAudioClipEditor(createAudioClip({
-  sampleRate: 48000, channelData: [new Float32Array(48000)],
-}));
+const editor = createAudioClipEditor(await loadClipFromUrl('/wav/Arabesque%20No.1.wav'));
 const view = createAudioViewEditing(editor, {editable: true});
 view.select({startFrame: 12000, endFrame: 36000});
 const result = view.execute('Keep selected audio', [{

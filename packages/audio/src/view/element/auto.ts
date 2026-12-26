@@ -4,12 +4,12 @@
 // at its default tag, so the custom elements work on a page with zero JS
 // wiring:
 //
-//   <script type="module" src="https://cdn.jsdelivr.net/npm/@webmusic/audio/view/auto"></script>
+//   <script type="module" src="https://cdn.jsdelivr.net/npm/@webmusic/audio@0.5.0/view/auto/+esm"></script>
 //   <audio-view type="waveform"></audio-view>
 //
 // or, classic (non-module) script:
 //
-//   <script src="https://cdn.jsdelivr.net/npm/@webmusic/audio/view/global"></script>
+//   <script src="https://cdn.jsdelivr.net/npm/@webmusic/audio@0.5.0/dist/view/auto.global.js"></script>
 //
 // Need custom tags, tree-shaking, or to wire elements by hand? Skip this entry
 // and import the individual `define*` functions from `@webmusic/audio/view/element`.

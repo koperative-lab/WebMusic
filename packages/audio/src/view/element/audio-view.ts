@@ -7,7 +7,7 @@ import {companionPlayer, observeCompanionSource} from '../../play/element/intern
 // What sounds now is measured, so live readings are Analyze's (`<audio-meter>`,
 // DEC-169); a live signal scrolling past is `<audio-live>`.
 //
-//   <audio-player id="p" src="song.mp3"></audio-player>
+//   <audio-player id="p" src="/mp3/Arabesque%20No.1.mp3"></audio-player>
 //   <audio-view input="#p" type="waveform" pixels-per-second="100" interactive></audio-view>
 //   <audio-view input="#p" type="spectrogram" color-map="magma" min-freq="20" max-freq="16000"></audio-view>
 //   <audio-view input="#p" type="pitch" min-pitch="48" max-pitch="84"></audio-view>

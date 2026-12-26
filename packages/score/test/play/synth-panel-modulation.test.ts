@@ -73,6 +73,32 @@ describe('attached parameter modulation controls', () => {
     expect(controller.snapshot().running).toBe(false);
   });
 
+  it('moves the cursor once a frame while the shared LFO runs, and asks for no frame otherwise', () => {
+    const frames = new Map<number, () => void>();
+    let next = 0;
+    vi.stubGlobal('requestAnimationFrame', (callback: () => void) => { frames.set(++next, callback); return next; });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => { frames.delete(id); });
+    try {
+      const {context, target, detune} = fixture(), element = panel(target, ['lfo']);
+      const phase = () => Number(element.shadowRoot!.querySelector<HTMLElement>('[data-phase]')!.dataset.phase);
+      const pass = (seconds: number) => { (context as {currentTime: number}).currentTime += seconds; const due = [...frames.values()]; frames.clear(); for (const run of due) run(); };
+      expect(frames.size).toBe(0);
+      element.lfo = {running: true, rate: 1};
+      pass(0.25);
+      expect(phase()).toBeCloseTo(0.25);
+      pass(0.5);
+      expect(phase()).toBeCloseTo(0.75);
+      element.lfo = {running: false};
+      pass(0.1);
+      expect(frames.size).toBe(0);
+      element.lfo = {running: true};
+      expect(frames.size).toBeGreaterThan(0);
+      element.remove();
+      expect(frames.size).toBe(0);
+      detune.dispose();
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('stops orphaned modulation when a backend releases its audio graph and can restart explicitly', () => {
     const {context, detune} = fixture();
     const controller = getParamLfoController(detune, context);

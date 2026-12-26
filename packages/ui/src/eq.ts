@@ -130,7 +130,7 @@ ${componentSurfaceCss('eq')}
   max-width: 100%;
   overflow: hidden;
   color: var(--wm-eq-text, var(--wm-foreground-muted, ${neutralColor('muted')}));
-  user-select: none;
+  -webkit-user-select: none; user-select: none;
 }
 /* The plot shares the component surface, with a hairline under it. It shows no
    figures (DEC-177): a page that wants the bands' values reads the binding and

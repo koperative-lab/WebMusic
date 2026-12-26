@@ -464,14 +464,18 @@ describe('<audio-recorder> passive source feedback', () => {
     expect(record.disabled).toBe(false);
     const pending = element.start();
     expect(feedback().dataset.kind).toBe('loading');
-    expect(record.disabled).toBe(true);
+    // A browser takes the focus from a button that is disabled: it stays as it is, and a press meanwhile asks for no second microphone.
+    expect(record.disabled).toBe(false);
+    record.click();
+    expect(getUserMedia).toHaveBeenCalledOnce();
     grant({getTracks: () => [{stop: vi.fn()}]} as unknown as MediaStream);
     await pending;
     expect(element.recording).toBe(true);
     expect(feedback().hidden).toBe(true);
     expect(record.disabled).toBe(false);
     feed(64);
-    await element.stop();
+    record.click();
+    await vi.waitFor(() => expect(element.recording).toBe(false));
     expect(feedback().hidden).toBe(true);
     expect(element.shadowRoot!.querySelector('[part~="audio-recorder-status"]')?.textContent).toContain('take 1');
   });

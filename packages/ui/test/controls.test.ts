@@ -425,6 +425,9 @@ describe('single-value controls', () => {
     expect(button.querySelector('path')!.getAttribute('d')).toBe('M8 5v14M16 5v14');
     // Without labels it says whether it is on, as before.
     const plain = mountToggle(host(), {snapshot: () => state.get(), setOn: on => state.set({on}), subscribe: state.subscribe});
+    // Enter held presses it once; the key's repeats are taken before the browser makes clicks of them.
+    const enter = (repeat: boolean) => { const event = new KeyboardEvent('keydown', {key: 'Enter', repeat, cancelable: true, bubbles: true}); plain.element.querySelector('button')!.dispatchEvent(event); return event.defaultPrevented; };
+    expect([enter(false), enter(true)]).toEqual([false, true]);
     expect(plain.element.querySelector('button')!.getAttribute('aria-pressed')).toBe('true');
     handle.destroy(); plain.destroy();
   });
@@ -564,6 +567,54 @@ describe('single-value controls', () => {
     expect(select).not.toHaveBeenCalled();
     handle.destroy();
     expect(handle.element.isConnected).toBe(false);
+  });
+
+  it('list brings its current row into view once it has a size, wherever it stands on the page, and leaves a scrolled one alone', () => {
+    const observed: {tell(): void; stopped: boolean}[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      private readonly seen: {tell(): void; stopped: boolean};
+      constructor(tell: () => void) { this.seen = {tell, stopped: false}; observed.push(this.seen); }
+      observe() {}
+      disconnect() { this.seen.stopped = true; }
+    });
+    let index = 9, height = 0;
+    const handle = mountList(host(), {snapshot: () => ({items: Array.from({length: 10}, (_, row) => `Row ${row}`), index}), select: () => undefined});
+    const list = handle.element;
+    Object.defineProperty(list, 'clientHeight', {get: () => height});
+    // Rows of 32 px in a list 200 px down the page, which is what they are placed in.
+    list.querySelectorAll('[role="option"]').forEach((row, at) => Object.defineProperties(row, {offsetTop: {value: 200 + at * 32}, offsetHeight: {value: 32}}));
+    handle.update();
+    expect([list.scrollTop, observed.length]).toEqual([0, 1]);
+    height = 96;
+    observed[0]!.tell();
+    expect([list.scrollTop, observed[0]!.stopped]).toEqual([224, true]);
+    list.scrollTop = 10;
+    observed[0]!.tell();
+    handle.update();
+    expect(list.scrollTop).toBe(10);
+    index = 0;
+    handle.update();
+    expect(list.scrollTop).toBe(0);
+    index = 4;
+    handle.update();
+    expect([list.scrollTop, observed.length]).toEqual([64, 1]);
+    // One that opens little by little waits until a whole row fits.
+    height = 0;
+    index = 9;
+    handle.update();
+    height = 1;
+    observed[1]!.tell();
+    expect(observed[1]!.stopped).toBe(false);
+    height = 96;
+    observed[1]!.tell();
+    expect([list.scrollTop, observed[1]!.stopped]).toEqual([288, true]);
+    // One that goes before it ever had a size stops waiting.
+    height = 0;
+    index = 8;
+    handle.update();
+    handle.destroy();
+    expect(observed.map(({stopped}) => stopped)).toEqual([true, true, true]);
+    vi.unstubAllGlobals();
   });
 
   it('list rows can be numbered, carry a detail and a mark, and leave choosing to a press (DEC-118)', () => {
@@ -824,13 +875,19 @@ describe('single-value controls', () => {
     state.set({...state.get(), active: true});
     const outline = handle.element.querySelector<HTMLButtonElement>('[data-target="f"]')!;
     expect(outline.getAttribute('aria-label')).toBe('Cutoff, mapped to CC 74');
-    expect(authored(outline, 'background')).toBe('transparent');
+    // Clear but for its edge, where the surface shows between the dashes; the source's name has a ground of its own.
+    expect(authored(outline, 'background')).toMatch(/transparent .* border-box/);
+    const source = outline.querySelector<HTMLElement>('[part~="mapping-source"]')!;
+    expect(source.textContent).toBe('CC 74');
+    expect(authored(source, 'background')).toMatch(/^var\(--wm-foreground,/);
+    expect(authored(source, 'color')).toMatch(/^var\(--wm-accent-foreground,/);
     outline.click();
     const learning = handle.element.querySelector<HTMLButtonElement>('[data-target="f"]')!;
     expect(learning.getAttribute('aria-pressed')).toBe('true');
     // The one that is learning is inverted: its face in ink, its text in the colour written on ink.
     expect(authored(learning, 'background')).toMatch(/^var\(--wm-foreground,/);
     expect(authored(learning, 'color')).toMatch(/^var\(--wm-accent-foreground,/);
+    expect(authored(learning.querySelector<HTMLElement>('[part~="mapping-source"]')!, 'background')).toBe('none');
     key(learning, 'Delete');
     expect(calls).toEqual(['learn f', 'unmap f']);
   });

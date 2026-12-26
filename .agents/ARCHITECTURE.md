@@ -298,9 +298,10 @@ Ticks wake schedulers. Score backends supporting future attacks and cancellation
 and the Audio buffer engine, can submit absolute timestamps to Web Audio.
 Readers, worker timers and UI events alone do not guarantee sample accuracy.
 Workers reduce main-thread timer throttling effects, but browser suspension,
-message delivery and preparation can still delay scheduling. Synchronized loops
-currently detect a boundary on a tick before rejoining; sample-accurate loop wrap
-is not an implemented guarantee.
+message delivery and preparation can still delay scheduling. Native participants
+place each pass of a Session's loop ahead; the wrap of one that only follows
+commands, such as a stream, is approximate
+([continuous time and loops](design/SHARED-CLOCK-INJECTION.md#continuous-time-and-loops)).
 
 ## Bridge conversion boundaries
 
@@ -540,4 +541,4 @@ change, identify the concrete consumer, keep the main Score behavior compatible,
 and verify the consumer and the shared contract. A renderer gesture, lifecycle or
 numeric-axis capability belongs in its existing owning entry when reusable;
 it does not justify a second application framework or a broader export surface.
-The public UI reference follows the canonical `/uikit` routes and six groups.
+The public UI reference follows the canonical `/uikit` routes and four families.

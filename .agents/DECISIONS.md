@@ -3949,12 +3949,14 @@ purpose into each menu tab's title, where it could only be read slowly.
   pointer, in an ink box (`--wm-foreground` fill, `--wm-accent-foreground`
   mono text, square, no shadow) just below and right of the pointer, shown at
   once and following it, in the top layer above modal cards. Keyboard focus
-  shows the same box under the focused control. It reaches open shadow roots,
-  so it serves every component on the page without each drawing its own.
+  shows the same box under the focused control, under all of a dial; a focus
+  that a press gives shows none. It reaches open shadow roots, and goes with the
+  pointer and the focus from control to control inside one, so it serves every component on the page without each drawing its own.
 - Only an element that shows no words (no letter or digit) is named: its
   `title`, or the `aria-label` of a control (button, link, tab, slider and the
   like) — every icon button. A card, a tab, a chip, a readout or a component
-  shows its own text and gets no box. While a box is shown, the element's
+  shows its own text and gets no box; nor does a field that shows its value, or
+  a dial with its whole name printed under it. While a box is shown, the element's
   `title` waits beside it, so the platform's tooltip never follows; an icon
   control whose title was its only name keeps that name meanwhile.
 - Help mode is one per document (`setHelp`, `help: true`). In it, an element's
@@ -7799,7 +7801,10 @@ holds a shape and plucks within it.
    still ringing on its string unless it must. Notes beyond
    the guitar move by octaves; what six strings cannot hold at once is
    reported, the bass and the top kept first. Runs played without moving the
-   hand within one bar are its shapes.
+   hand within one bar are its shapes. A tie is one held note: all its parts
+   have the string and fret it was struck on, and a part the hand cannot hold
+   on to is let go. `soundingAt` of the arrangement says what sounds, one place
+   to a string, the last struck, for the tablature and the fretboard alike.
 2. **The pitch view reads the score it follows.** When the followed player
    names its sounding notes and score, the staff draws each as written —
    value, dots, spelling, staff and voice, two voices stemmed apart — on a
@@ -7873,7 +7878,8 @@ the arrangement put it, struck plainly.
    kept on the string of the note before it. A slur joining two single notes
    of a voice that the arrangement puts on one string, legato and within four
    frets, is read as a hammer-on going up or a pull-off coming down — the
-   only technique the arrangement adds, as a guitarist plays a slur.
+   only technique the arrangement adds, as a guitarist plays a slur. It is not
+   read so when another voice strikes that string between the two notes.
 4. **The tablature writes the signs.** An arc with `H` or `P`, a slide's line
    with `sl.`, a bend's arrow with its amount and a release's arrow back, a
    wavy line, a natural harmonic's fret in angle brackets and `A.H.`, P.M. and
@@ -11696,7 +11702,12 @@ individual readings and replay controls in D1 and D2.
    passes over by up to 0.1 s comes late. One that a slower tempo puts ahead
    again by a moment does not come twice; a moment is half the way to the next
    place, at least 0.05 and at most 0.1 s. A reader that is called more than
-   0.1 s late goes on from now and plays no backlog.
+   0.1 s late goes on from now and plays no backlog. What was given out ahead
+   of a pause stays given, also when its source is begun again in the pause,
+   and `NoteMaker` plays the note such a message asked for when playback comes
+   to it. A seek, a stop, another tempo set in the pause and a loop that
+   changes the way past a jump begin anew. A reader that silences its sound
+   says so with `back` and is given the line again.
 4. A command that a message brings acts at the time of the message, and not
    when the message is delivered, up to 50 ms before. `pause` takes a `when`
    that has passed or comes within 0.1 s, and stands at the place playback has
@@ -11773,7 +11784,7 @@ layer](design/APP-LAYER.md#p7-time-for-interaction),
 [`grid-wait.ts`](../packages/kernel/src/message/grid-wait.ts).
 
 **Verification.** Kernel's `session-loop`, `transport-reader`, `notes-heard`,
-`sequence`, `timing`, `app-layer`, `session` and `wam-session` suites, Score's
+`pause-ahead`, `sequence`, `timing`, `app-layer`, `session` and `wam-session` suites, Score's
 `metronome-element`, `midi-control-source` and `score-session-scheduling`,
 Audio's `session-scheduling`, Bridge's `app` and `arrangement`. How a command
 on a bar sounds belongs to the manual acceptance.
@@ -13333,7 +13344,10 @@ acceptance.
    often comes only once in a bar, they do so only for a beat shorter than about
    a second.
 3. An attack counts when it stands above the quiet moments of the last six
-   seconds. Until enough speaks for music, no tempo is shown.
+   seconds. Until enough speaks for music, no tempo is shown. The beat is lost
+   after three periods without an attack, or after one more than the gaps that
+   the music keeps leaving. Where little speaks for any level, the last
+   confirmed one stays.
 4. When the last eight seconds twice in a row repeat at a distance that does
    not fit the remembered beat, the earlier evidence is dropped.
 5. A clip that follows the input relates it to a third, a half, one, two or

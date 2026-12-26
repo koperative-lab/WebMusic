@@ -144,3 +144,32 @@ test('a version named in source is checked against the manifests and written wit
   assert.equal(missing.status, 1, missing.output);
   assert.match(missing.output, /version\.ts is missing/);
 });
+
+test('an address of a package on a CDN names the release, and is written with it', (t) => {
+  const root = checkout(t, 'git@github.com:contributor/WebMusic.git');
+  const files = {
+    'packages/audio/README.md': '<script src="https://unpkg.com/@webmusic/audio@0.1.0/dist/play/auto.global.js"></script>\n',
+    'packages/audio/src/play/element/auto.ts': '// https://cdn.jsdelivr.net/npm/@webmusic/audio/play/auto/+esm\n',
+    'doc/src/content/docs/audio/index.mdx': 'first\n<script src="https://cdn.jsdelivr.net/npm/@webmusic/audio@0.0.9/dist/play/auto.global.js"></script>\n',
+    // An address the code completes, and one of another package, are left alone.
+    'packages/bridge/src/source.ts': 'const url = `https://cdn.jsdelivr.net/npm/@webmusic/bridge@${version}/app/+esm`; // https://unpkg.com/other/index.js\n',
+  };
+  const at = (file) => path.join(root, file);
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(path.dirname(at(file)), {recursive: true});
+    writeFileSync(at(file), text);
+  }
+  const stale = check(root);
+  assert.equal(stale.status, 1, stale.output);
+  assert.match(stale.output, /2 problem/);
+  assert.match(stale.output, /auto\.ts:1 .*@webmusic\/audio names no version, expected 0\.1\.0/);
+  assert.match(stale.output, /index\.mdx:2 .*@webmusic\/audio names version 0\.0\.9, expected 0\.1\.0/);
+
+  const prepared = check(root, ['--write', '0.2.0']);
+  assert.equal(prepared.status, 0, prepared.output);
+  assert.match(readFileSync(at('packages/audio/README.md'), 'utf8'), /@webmusic\/audio@0\.2\.0\/dist/);
+  assert.match(readFileSync(at('packages/audio/src/play/element/auto.ts'), 'utf8'), /@webmusic\/audio@0\.2\.0\/play/);
+  assert.equal(readFileSync(at('packages/bridge/src/source.ts'), 'utf8'), files['packages/bridge/src/source.ts']);
+  const consistent = check(root);
+  assert.equal(consistent.status, 0, consistent.output);
+});

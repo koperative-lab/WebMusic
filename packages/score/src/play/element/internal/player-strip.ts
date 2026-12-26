@@ -11,7 +11,10 @@ export interface PlayerStripState {
   /** Played part of the piece, `0…1`. */
   progress: number;
   seconds?: number;
+  /** Seconds; left out while the length is unknown. */
   duration?: number;
+  /** Whether there are places to choose from. Default true. */
+  seekable?: boolean;
   disabled?: boolean;
   /** Linear volume for the volume control. */
   volume?: number;
@@ -241,11 +244,12 @@ export function mountPlayerStrip(container: HTMLElement, binding: PlayerStripBin
     }, {...common, glyph: 'play', labels: {off: options.playLabel ?? 'Play', on: options.pauseLabel ?? 'Pause'}});
     handles.push(toggle);
     const clock = (fraction: number): string => {
-      const duration = Math.max(0, Number(read().duration) || 0);
-      return duration > 0 ? `${formatTime(fraction * duration)} of ${formatTime(duration)}` : `${Math.round(fraction * 100)}%`;
+      const state = read(), duration = Math.max(0, Number(state.duration) || 0);
+      if (duration > 0) return `${formatTime(fraction * duration)} of ${formatTime(duration)}`;
+      return state.seekable === false ? formatTime(Math.max(0, Number(state.seconds) || 0)) : `${Math.round(fraction * 100)}%`;
     };
     const seek = mountSlider(seekHost, {
-      snapshot: () => { const state = read(); return {value: clamp(state.progress), min: 0, max: 1, float: true, disabled: state.disabled === true}; },
+      snapshot: () => { const state = read(); return {value: clamp(state.progress), min: 0, max: 1, float: true, disabled: state.disabled === true || state.seekable === false}; },
       setValue: (value) => binding.seekFraction(clamp(value)),
       subscribe,
     }, {...common, label: `${label} seek`, orientation: 'horizontal', commit: 'release', valueText: clock});
@@ -282,7 +286,7 @@ export function mountPlayerStrip(container: HTMLElement, binding: PlayerStripBin
       const duration = Math.max(0, Number(state.duration) || 0);
       const seconds = Math.max(0, Number(state.seconds ?? clamp(state.progress) * duration) || 0);
       const elapsed = formatTime(seconds);
-      const total = `/ ${formatTime(duration)}`;
+      const total = `/ ${state.duration === undefined && state.seekable === false ? '—' : formatTime(duration)}`;
       if (timeElapsed.textContent !== elapsed) timeElapsed.textContent = elapsed;
       if (timeTotal.textContent !== total) timeTotal.textContent = total;
     };

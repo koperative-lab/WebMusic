@@ -154,7 +154,15 @@ its capability's elements and exposes its global on `window`; the three work
 together on one page, each registering its own tags once: a view or an analysis
 of one bundle follows a `<score-player>` of another, inside it or by `input`.
 This path needs no bundler, but the requested package version and its assets must be available
-from the CDN.
+from the CDN:
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/@webmusic/score@0.5.0/dist/play/auto.global.js"></script>
+<score-player src="/midi/Arabesque%20No.1.mid"></score-player>
+```
+
+Keep the version in the address. Without one a CDN serves the newest release, so
+the page changes, and may break, on the day another is published.
 
 The ESM entries retain package imports; a plain browser module URL needs an
 application-provided resolution strategy. Use the bundler setup above for the

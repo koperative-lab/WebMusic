@@ -311,7 +311,8 @@ yourself and pass `input` when the UI must report permission or device errors.
 | `onNote(midi, velocity)` | Optional callback in note mode; replaces the default `advance()` call. |
 
 `MidiInputLike` requires an assignable `onmidimessage` callback property (or
-`null`), with an event `{data: Uint8Array | number[]}`. Binding replaces
+`null`), with an event `{data: Uint8Array | number[] | null}`: a `MIDIInput`
+fits as it is. Binding replaces
 that property's previous callback; it is not a multiplexing subscription.
 
 **Message behavior**

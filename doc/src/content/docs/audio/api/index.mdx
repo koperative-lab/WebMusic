@@ -73,23 +73,22 @@ The package root never references `window`, `AudioContext`, or `AudioBuffer` (th
 
 ```ts
 import { createAudioClip, AudioClipId } from '@webmusic/audio';
+import { loadClipFromUrl } from '@webmusic/audio/io';
 
-// One second of a 440 Hz sine, stereo, at 48 kHz.
-const sampleRate = 48000;
-const left = new Float32Array(sampleRate);
-for (let i = 0; i < left.length; i++) left[i] = Math.sin((2 * Math.PI * 440 * i) / sampleRate);
-const right = left.slice();
+// The first second of a recording, from its samples.
+const recording = await loadClipFromUrl('/wav/Arabesque%20No.1.wav');
+const { sampleRate } = recording;
 
 const clip = createAudioClip({
-  id: AudioClipId('sine'),
+  id: AudioClipId('opening'),
   sampleRate,
-  channelData: [left, right],
-  metadata: { title: 'A440', artist: 'Audio' },
+  channelData: recording.channels()!.map((channel) => channel.slice(0, sampleRate)),
+  metadata: { title: 'Arabesque No. 1', artist: 'Claude Debussy' },
 });
 
 console.log({
   duration: clip.duration,          // 1 (seconds: length / sampleRate)
-  length: clip.length,              // 48000 (samples per channel)
+  length: clip.length,              // 44100 (samples per channel)
   channels: clip.numberOfChannels,  // 2
   hasSamples: clip.hasSamples,      // true
 });
@@ -133,7 +132,7 @@ import { createRegion, BeatGrid } from '@webmusic/audio';
 const middle = clip.slice(0.25, 0.75);
 
 const tagged = clip
-  .withMetadata({ album: 'Etudes' })                // shallow-merged onto existing tags
+  .withMetadata({ album: 'Deux arabesques' })       // shallow-merged onto existing tags
   .withRegions([createRegion({ label: 'hook', startSeconds: 0.2, endSeconds: 0.6 })])
   .withBeatGrid(BeatGrid.fromTempo(120, clip.duration));
 ```

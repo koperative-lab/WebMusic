@@ -14,6 +14,9 @@ class Media extends EventTarget {
   onended: (() => void) | null = null;
   src = '';
   plays = 0;
+  /** What has come of the file, as `[from, to]`. */
+  loaded: Array<[number, number]> = [[0, Infinity]];
+  get buffered() { return {length: this.loaded.length, start: (i: number) => this.loaded[i]![0], end: (i: number) => this.loaded[i]![1]}; }
   private granted = false;
   private place = 0;
   /** A place asked for before anything is known: the element begins there, also with the next file it is given. */
@@ -41,11 +44,18 @@ class Media extends EventTarget {
 
 const context = () => {
   const node = {connect: vi.fn(), disconnect: vi.fn()};
-  /** A gain that is at once where its last command leads. */
-  const lead = (value: number) => { gate.gain.value = value; };
-  const gate = {connect: vi.fn(), disconnect: vi.fn(), gain: {value: 1, cancelScheduledValues: vi.fn(), setValueAtTime: vi.fn(lead), linearRampToValueAtTime: vi.fn(lead)}};
-  return Object.assign(new EventTarget(), {currentTime: 5, state: 'running', node, gate, createMediaElementSource: vi.fn(() => node), createGain: vi.fn(() => gate)}) as unknown as BaseAudioContext & {
-    currentTime: number; state: string; node: typeof node; gate: typeof gate; createMediaElementSource: ReturnType<typeof vi.fn>};
+  /** A gain that has the value of the last command whose time has come. */
+  let plan: Array<[value: number, at: number]> = [];
+  const set = (value: number, at: number) => { plan = [...plan, [value, at] as [number, number]].sort((a, b) => a[1] - b[1]); };
+  const gain = {
+    get value() { return plan.filter(([, at]) => at <= made.currentTime).at(-1)?.[0] ?? 1; },
+    cancelScheduledValues: vi.fn((from: number) => { plan = plan.filter(([, at]) => at < from); }),
+    setValueAtTime: vi.fn(set), linearRampToValueAtTime: vi.fn(set),
+  };
+  const gate = {connect: vi.fn(), disconnect: vi.fn(), gain};
+  const made = Object.assign(new EventTarget(), {currentTime: 5, state: 'running', node, gate, createMediaElementSource: vi.fn(() => node), createGain: vi.fn(() => gate)});
+  return made as unknown as BaseAudioContext & {
+    currentTime: number; state: string; node: typeof node; gate: typeof gate; createGain: ReturnType<typeof vi.fn>; createMediaElementSource: ReturnType<typeof vi.fn>};
 };
 const settle = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
 
@@ -433,25 +443,128 @@ describe('the browser adapter of a streamed clip', () => {
     await adapter.play();
     expect(ctx.gate.gain.value).toBe(1);
     adapter.pause();
-    expect(ctx.gate.gain.value).toBe(0);
     // Without a click, and at once.
     expect(ctx.gate.gain.linearRampToValueAtTime.mock.calls).toEqual([[0, 5.01]]);
+    ctx.currentTime = 5.1;
+    expect(ctx.gate.gain.value).toBe(0);
     adapter.currentTime = 3;
     expect(ctx.gate.gain.value).toBe(0);
     await adapter.play();
+    ctx.currentTime = 5.5;
     expect(ctx.gate.gain.value).toBe(1);
-    // Its context stops and goes on: that is no pause of its own.
-    ctx.state = 'suspended';
-    ctx.dispatchEvent(new Event('statechange'));
-    adapter.pause();
-    await adapter.play();
-    expect(ctx.gate.gain.value).toBe(0);
-    ctx.state = 'running';
-    ctx.dispatchEvent(new Event('statechange'));
-    expect([media.paused, ctx.gate.gain.value]).toEqual([false, 1]);
+    // Its context stops and goes on: the graph holds an old sound then as well.
+    for (const again of [false, true]) {
+      ctx.state = 'suspended';
+      ctx.dispatchEvent(new Event('statechange'));
+      if (again) { adapter.pause(); await adapter.play(); }
+      ctx.state = 'running';
+      ctx.dispatchEvent(new Event('statechange'));
+      ctx.currentTime += 0.05;
+      expect([media.paused, ctx.gate.gain.value]).toEqual([false, 0]);
+      ctx.currentTime += 0.5;
+      expect([media.paused, ctx.gate.gain.value]).toEqual([false, 1]);
+    }
     adapter.disconnect!();
     expect(ctx.gate.disconnect).toHaveBeenCalledOnce();
     adapter.dispose!();
+  });
+
+  describe('a start after a pause in WebKit, whose graph first lets out what it still holds', () => {
+    beforeEach(() => { vi.useFakeTimers(); pressed = true; browser('webkitShowPlaybackTargetPicker'); });
+    afterEach(() => { vi.useRealTimers(); });
+    type Told = {rate?: number; step?: number; state?: Partial<Media>; during?: (media: Media, seconds: number, adapter: ReturnType<typeof browserMediaAdapterFactory>) => void};
+    /** Plays, stops and plays from 3 s; tells after how many seconds the gate opens. Meanwhile the element is as `during` says, and the timers run every `step` ms or never. */
+    const opens = async ({rate = 1, step = 5, state = {}, during}: Told = {}) => {
+      elements.length = 0;
+      const ctx = context(), adapter = browserMediaAdapterFactory(ctx, '/a.mp3'), media = elements[0]!;
+      adapter.connect({} as AudioNode);
+      media.say('canplay', {readyState: 3, duration: 40});
+      adapter.playbackRate = rate;
+      await adapter.play();
+      // The first start has nothing behind it.
+      expect(ctx.gate.gain.setValueAtTime).not.toHaveBeenCalled();
+      ctx.currentTime = 9;
+      media.run(4);
+      adapter.pause();
+      adapter.currentTime = 3;
+      ctx.currentTime = 10;
+      Object.assign(media, state);
+      await adapter.play();
+      let opened: number | undefined;
+      for (let ms = 0; ms <= 1500; ms += 5) {
+        ctx.currentTime = 10 + ms / 1000;
+        during?.(media, ms / 1000, adapter);
+        if (step && ms % step === 0) await vi.advanceTimersByTimeAsync(step);
+        if (ctx.gate.gain.value === 1) opened ??= ms / 1000;
+        else expect(opened).toBeUndefined();
+      }
+      adapter.dispose!();
+      expect(vi.getTimerCount()).toBe(0);
+      return opened;
+    };
+
+    it('opens the gate behind the old sound and before the new one, counted from when the element is at its place', async () => {
+      // As measured, in seconds of the recording: the old sound is over after 0.23, the new one comes after 0.25 at the earliest.
+      for (const rate of [0.5, 1, 1.5, 2, 4]) for (const seconds of [0, 0.05, 0.11]) {
+        const opened = await opens({rate, state: {seeking: seconds > 0}, during: (media, t) => { media.seeking = t < seconds; }}) as number;
+        // The timers and the clock of the test go in steps of 5 ms.
+        expect(opened - seconds).toBeGreaterThan(0.23 / rate - 0.0101);
+        expect(opened - seconds).toBeLessThan(0.25 / rate + 0.0001);
+      }
+      // Whatever its clock tells: it can stand while the stream is heard.
+      expect(await opens({during: (media, t) => { media.run(3 + Math.max(0, t - 0.1)); }})).toBeCloseTo(0.24, 2);
+    });
+
+    it('goes by the clock at a place that has to load, where the element says too early that it is there', async () => {
+      const state = {loaded: [[0, 2], [5, 9]]} as Partial<Media>;
+      for (const rate of [0.5, 1, 1.5, 2]) for (const stands of [0.05, 0.3, 0.6]) {
+        const opened = await opens({rate, state, during: (media, t) => { media.run(3 + Math.max(0, t - stands) * rate); }}) as number;
+        expect((opened - stands) * rate).toBeGreaterThan(0.1);
+        expect((opened - stands) * rate).toBeLessThan(0.14);
+      }
+      // It goes on with a jump: the sound has begun.
+      expect(await opens({state, during: (media, t) => { media.run(t < 0.6 ? 3 : 3 + t); }})).toBeCloseTo(0.6, 1);
+    });
+
+    it('opens by itself where no timer runs, before the new sound can come', async () => {
+      expect(await opens({step: 0})).toBeCloseTo(0.24, 2);
+      expect(await opens({step: 0, rate: 1.5})).toBeCloseTo(0.16, 2);
+      expect(await opens({step: 0, state: {loaded: []}})).toBeCloseTo(0.12, 2);
+    });
+
+    it('opens within a second whatever the element says, and whatever it is told meanwhile', async () => {
+      for (const state of [{loaded: []}, {seeking: true}, {readyState: 2}] as Partial<Media>[]) {
+        expect(await opens({state})).toBeCloseTo(1, 2);
+        // As a loop too short for the clock to come far, and another rate.
+        expect(await opens({state, during: (_, t, adapter) => { adapter.currentTime = 3; adapter.playbackRate = t < 0.3 ? 1 : 0.5; }})).toBeCloseTo(1, 2);
+      }
+    });
+
+    it('stays shut where the start is taken back before that', async () => {
+      const ctx = context(), adapter = browserMediaAdapterFactory(ctx, '/a.mp3'), media = elements[0]!;
+      adapter.connect({} as AudioNode);
+      media.say('canplay', {readyState: 3, duration: 40});
+      await adapter.play();
+      adapter.pause();
+      ctx.currentTime = 6;
+      await adapter.play();
+      ctx.currentTime = 6.05;
+      adapter.pause();
+      ctx.currentTime = 8;
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(ctx.gate.gain.value).toBe(0);
+      adapter.dispose!();
+    });
+  });
+
+  it('puts no gate behind the stream of another browser', () => {
+    for (const mark of [undefined, 'webkitAudioDecodedByteCount'] as const) {
+      if (mark) browser(mark);
+      const ctx = context(), out = {} as AudioNode, adapter = browserMediaAdapterFactory(ctx, '/a.mp3');
+      adapter.connect(out);
+      expect([ctx.createGain.mock.calls.length, ctx.node.connect.mock.calls]).toEqual([0, [[out]]]);
+      adapter.dispose!();
+    }
   });
 
   it('keeps the last sound in WebKit where it is paused at its end', async () => {

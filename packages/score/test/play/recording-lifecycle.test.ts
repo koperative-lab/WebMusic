@@ -77,6 +77,27 @@ describe('recorder input ownership', () => {
     expect(recorder.recordingActive).toBe(true);
   });
 
+  it('keeps the focus on the play toggle while a take is prepared, and lets the second press call that off', () => {
+    const recorder = document.createElement('lifecycle-score-recorder') as ScoreRecorderElement;
+    document.body.append(recorder);
+    recorder.record();
+    noteEvent(recorder, true);
+    noteEvent(recorder, false);
+    recorder.stop();
+    vi.spyOn(ScorePlayer.prototype, 'play').mockImplementation(() => new Promise<void>(() => {}));
+    const button = (part: string) => recorder.shadowRoot!.querySelector<HTMLButtonElement>(`[part~="score-recorder-${part}"] button`)!;
+    button('play').focus();
+    button('play').click();
+    // A browser takes the focus from a button that is disabled.
+    expect([recorder.playing, button('play').disabled, button('record').disabled, button('export').disabled]).toEqual([true, false, false, true]);
+    expect(recorder.shadowRoot!.activeElement).toBe(button('play'));
+    button('play').click();
+    expect([recorder.playing, button('play').disabled, button('export').disabled]).toEqual([false, false, false]);
+    button('play').click();
+    button('record').click();
+    expect([recorder.playing, recorder.recording]).toEqual([false, true]);
+  });
+
   it('discards old-source pending presses while retaining completed notes and the recording time origin', () => {
     let milliseconds = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => milliseconds);

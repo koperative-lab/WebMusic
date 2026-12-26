@@ -487,11 +487,11 @@ function readAction(value: unknown): AppAction {
 export function readInteraction(value: unknown): AppInteraction {
   if (!isObject(value) || typeof value.id !== 'string' || !ID.test(value.id)) throw new TypeError('An interaction needs an ID of its own.');
   const on = value.on;
-  if (!isObject(on)) throw new TypeError(`Interaction ${value.id} says what starts it.`);
+  if (!isObject(on)) throw new TypeError(`Interaction ${value.id} needs an "on" that says what starts it, such as {"press": "a node"}.`);
   const trigger: AppTrigger = typeof on.press === 'string' && ID.test(on.press) ? {press: on.press}
     : typeof on.release === 'string' && ID.test(on.release) ? {release: on.release}
       : typeof on.key === 'string' && /^[\w ]{1,24}$/.test(on.key) ? {key: on.key}
-        : on.event !== undefined ? {event: eventRef(on.event, `Interaction ${value.id}`)} : (() => { throw new TypeError(`Interaction ${value.id} starts on a press, a release, a key or an event.`); })();
+        : on.event !== undefined ? {event: eventRef(on.event, `Interaction ${value.id}`)} : (() => { throw new TypeError(`The "on" of interaction ${value.id} has a press, a release, a key or an event.`); })();
   let when: AppFilter | undefined;
   if (isObject(value.when)) {
     const word = typeof value.when.word === 'string' && value.when.word.length <= 64 ? value.when.word : undefined;
@@ -499,7 +499,8 @@ export function readInteraction(value: unknown): AppInteraction {
       ? {op: value.when.compare.op as NonNullable<AppFilter['compare']>['op'], value: value.when.compare.value} : undefined;
     if (word !== undefined || compare) when = {...(word !== undefined ? {word} : {}), ...(compare ? {compare} : {})};
   }
-  if (!Array.isArray(value.do) || value.do.length > LIMITS.actions) throw new RangeError(`Interaction ${value.id} does at most ${LIMITS.actions} actions.`);
+  if (!Array.isArray(value.do)) throw new TypeError(`Interaction ${value.id} needs a "do", the list of its actions.`);
+  if (value.do.length > LIMITS.actions) throw new RangeError(`Interaction ${value.id} does at most ${LIMITS.actions} actions.`);
   return {id: value.id, on: trigger, ...(when ? {when} : {}), do: value.do.map(readAction)};
 }
 

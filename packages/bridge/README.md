@@ -68,7 +68,8 @@ and device latency retain explicit limits. The
 [public factory reference](../../doc/src/content/docs/bridge/api/index.mdx)
 owns exact IDs, configuration and ports; the
 [runnable guide](../../doc/src/content/docs/bridge/modular-composition.mdx)
-shows save/load, missing-plugin recovery and keyboard-accessible graph editing.
+shows save and load, the recovery of a project with a missing plugin, and a route
+that is changed while it plays.
 
 ## Components and apps
 

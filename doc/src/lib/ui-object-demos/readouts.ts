@@ -157,13 +157,14 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
   const fretboard = mountFretboard(fretboardHost, {
     snapshot: (): FretboardState => {
       const at = span().stampStart;
-      const shape = arrangement.shapeAt(at);
+      const sounding = arrangement.soundingAt(at);
+      const resting = (arrangement.shapeAt(at)?.positions ?? []).filter((position, index, all) =>
+        all.findIndex((other) => other.string === position.string) === index && !sounding.some((other) => other.string === position.string));
       return {
         strings: STRINGS.length, firstFret: 'auto', fretCount: 5,
-        marks: (shape?.positions ?? []).map((position) => {
-          const sounding = position.startQuarters <= at && at < position.endQuarters;
+        marks: [...sounding, ...resting].map((position) => {
           const label = keyName(position.midi);
-          return {stringIndex: position.string, fret: position.fret, midi: position.midi, label, mark: markOf(label), active: true, weight: sounding ? 1 : .35};
+          return {stringIndex: position.string, fret: position.fret, midi: position.midi, label, mark: markOf(label), active: true, weight: sounding.includes(position) ? 1 : .35};
         }),
         stringLabels: STRINGS, inlays: INLAYS, now,
       };

@@ -621,8 +621,8 @@ and asks nothing more (DEC-100).
 
 A component with published parameters, audio ports and a note input has a
 plugin's shape. `createComponentWam(project, options?)` in Bridge
-`/component` is the component as a Web Audio Module, and
-`componentWamSource` writes a module that exports it.
+`/component/element` is the component as a Web Audio Module, and
+`componentWamSource` of `/component` writes a module that exports it.
 
 | The plugin's | Is the project's |
 |---|---|

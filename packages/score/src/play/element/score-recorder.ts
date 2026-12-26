@@ -14,7 +14,7 @@ import {downloadScoreRecorderTake} from './internal/score-recorder-export';
 import {PortPresses, ScoreRecorderSession, type ScoreRecorderRecordedDetail} from '../headless/recorder';
 import {recordedNotesToScore, SCORE_RECORDER_VOICE} from '../core/record';
 import {mountScoreRecorderStrip, type ScoreRecorderStripHandle} from './internal/recorder-strip';
-import {resumeAudioContext} from '@webmusic/kernel/audio-context';
+import {getAudioContextConstructor, resumeAudioContext} from '@webmusic/kernel/audio-context';
 import {observeModuleContext, observeModuleInput} from '@webmusic/kernel/element';
 import {
   AudioOutputPort,
@@ -88,6 +88,11 @@ export class ScoreRecorderElement extends HTMLElementBase {
   private readonly session = new ScoreRecorderSession();
   private readonly portPresses = new PortPresses(this.session);
   private live?: InteractivePlayer;
+  /** What is held and not heard yet, oldest first: the monitor's AudioContext is still starting. */
+  private waitingNotes: Array<{midi: number; velocity: number}> = [];
+  private monitorFailure?: string;
+  /** Notes have come through `.input()`. */
+  private monitored = false;
   private soundRef?: HeadlessSynth;
   private explicitContext?: AudioContext;
   private sourceRef?: EventTarget;
@@ -151,8 +156,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
     }
     this.detachSource();
     this.stopPlayback();
-    this.live?.dispose();
-    this.live = undefined;
+    this.releaseLive();
     this.releaseOutput();
     this.session.cancel();
     this.ui?.destroy();
@@ -190,8 +194,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
       // The monitor and audition follow the new scope's AudioContext and route.
       if (this.explicitContext) return;
       this.stopPlayback();
-      this.live?.dispose();
-      this.live = undefined;
+      this.releaseLive();
       this.releaseOutput();
     });
   }
@@ -275,8 +278,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
   set sound(sound: HeadlessSynth | undefined) {
     this.stopPlayback();
     this.soundRef = sound;
-    this.live?.dispose();
-    this.live = undefined;
+    this.releaseLive();
   }
   get sound(): HeadlessSynth | undefined {
     return this.soundRef;
@@ -286,8 +288,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
   set audioContext(context: AudioContext | undefined) {
     this.stopPlayback();
     this.explicitContext = context;
-    this.live?.dispose();
-    this.live = undefined;
+    this.releaseLive();
     this.releaseOutput();
   }
   get audioContext(): AudioContext | undefined {
@@ -352,14 +353,72 @@ export class ScoreRecorderElement extends HTMLElementBase {
 
   /** Feed and monitor a note directly; recording is conditional on being armed. */
   input = (midi: number, velocity: number, on: boolean): void => {
-    // A supplied Sound has one route. Live input takes precedence over take
-    // playback, so release the playback route before reconnecting monitoring.
-    if (this.playback) this.stopPlayback();
-    const live = this.ensureLive();
-    if (on) live.noteOn(SCORE_RECORDER_VOICE, midi, velocity, 3600);
-    else live.noteOff(SCORE_RECORDER_VOICE, midi);
+    // The take comes first: it holds what was played, whether or not that can be heard.
     if (this.session.capture(midi, velocity, on)) this.refresh();
+    try {
+      this.monitor(midi, velocity, on);
+    } catch (error) {
+      this.reportMonitorFailure(error);
+    }
   };
+
+  /**
+   * Sound a note, or end it. A new AudioContext takes a moment to start, and
+   * a browser starts none without a press: a note waits for it as long as it is
+   * held, and one let go before that is not heard any more.
+   */
+  private monitor(midi: number, velocity: number, on: boolean): void {
+    // A supplied Sound has one route. Live input takes precedence over take
+    // playback, so this releases the playback route before reconnecting monitoring.
+    const live = this.ensureLive();
+    this.monitored = true;
+    // Without Web Audio there is nothing to hear.
+    if (!this.explicitContext && !this.scope && !getAudioContextConstructor()) return;
+    if (!on) {
+      const waiting = this.waitingNotes.findIndex((note) => note.midi === midi);
+      if (waiting < 0) live.noteOff(SCORE_RECORDER_VOICE, midi);
+      else this.waitingNotes.splice(waiting, 1);
+      return;
+    }
+    if (this.monitorFailure !== undefined) {
+      this.monitorFailure = undefined;
+      this.refresh();
+    }
+    if (live.context.state === 'running') {
+      live.noteOn(SCORE_RECORDER_VOICE, midi, velocity, 3600);
+      return;
+    }
+    this.waitingNotes.push({midi, velocity});
+    // Asked for in the press itself, and again in each: the browser may grant now what it refused before.
+    void live.preload().then(() => {
+      if (this.live !== live) return;
+      for (const note of this.waitingNotes.splice(0)) live.noteOn(SCORE_RECORDER_VOICE, note.midi, note.velocity, 3600);
+    }).catch((error: unknown) => {
+      if (this.live !== live) return;
+      this.waitingNotes = [];
+      this.reportMonitorFailure(error);
+    });
+  }
+
+  /**
+   * Start the monitor's AudioContext ahead of the first note, in the press that
+   * arms the take: Safari needs up to half a second, and a short note would be
+   * over by then. A recorder that is fed another way is left without one until a
+   * note does come through `.input()`.
+   */
+  private prepareMonitor(): void {
+    const fedOtherwise = this.scope || this.sourceRef || this.assignedInput || this.hasAttribute('input') || this.hasAttribute('port');
+    if (!this.isConnected || fedOtherwise && !this.monitored) return;
+    // What fails here fails again for the note, and is reported then.
+    try { void this.ensureLive().preload().catch(() => {}); } catch { /* As above. */ }
+  }
+
+  private releaseLive(): void {
+    const live = this.live;
+    this.live = undefined;
+    this.waitingNotes = [];
+    live?.dispose();
+  }
 
   /** Arm a fresh take and discard the previously completed take. */
   record(): void {
@@ -367,6 +426,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
     this.session.start();
     this.takeScore = undefined;
     this.refresh();
+    this.prepareMonitor();
     // Capture began, as `<audio-recorder>` announces it (DEC-161).
     this.dispatchEvent(new CustomEvent('webscore:recordingstart', {bubbles: true, composed: true}));
   }
@@ -431,11 +491,10 @@ export class ScoreRecorderElement extends HTMLElementBase {
     // take player adopts the same borrowed timbre; the next input lazily
     // rebuilds monitoring after playback releases it.
     this.live?.allNotesOff();
-    this.live?.dispose();
-    this.live = undefined;
+    this.releaseLive();
 
     const generation = ++this.playbackGeneration;
-    this.playbackFailure = undefined;
+    this.playbackFailure = this.monitorFailure = undefined;
     let playback: ScorePlayer;
     const scope = this.explicitContext ? undefined : this.scope;
     let bus: GainNode | undefined;
@@ -489,6 +548,18 @@ export class ScoreRecorderElement extends HTMLElementBase {
 
   private reportPlaybackFailure(error: unknown): void {
     this.playbackFailure = error instanceof Error ? error.message : String(error);
+    this.reportFailure(error);
+  }
+
+  private reportMonitorFailure(error: unknown): void {
+    this.monitorFailure = error instanceof Error ? error.message : String(error);
+    this.reportFailure(error);
+  }
+
+  /** What the strip shows as an error. */
+  private get failure(): string | undefined { return this.playbackFailure ?? this.monitorFailure; }
+
+  private reportFailure(error: unknown): void {
     this.refresh();
     this.dispatchEvent(new CustomEvent<ScoreRecorderErrorDetail>('webscore:error', {
       detail: {operation: 'play', error},
@@ -499,7 +570,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
 
   /** Stop the take playing back; nothing happens while none plays. */
   stopPlayback(): void {
-    this.playbackFailure = undefined;
+    this.playbackFailure = this.monitorFailure = undefined;
     this.playbackGeneration += 1;
     this.playbackOff?.();
     this.playbackOff = undefined;
@@ -522,7 +593,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
         playing: this.takePlaying,
         busy: this.playbackPending,
         ...(this.playbackPending ? {status: 'Preparing take playback…'}
-          : this.playbackFailure ? {status: this.playbackFailure, statusKind: 'error' as const} : {}),
+          : this.failure ? {status: this.failure, statusKind: 'error' as const} : {}),
         recordedCount: this.session.noteCount,
         takeCount: this.takeScore
           ? this.takeScore.parts.reduce((sum, part) => sum + part.notes.length, 0)

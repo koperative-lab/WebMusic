@@ -3,6 +3,7 @@ import {NoteId, PartId, Pitch, Rational, ScoreEditError, VoiceId, makeId,
 import type {ScoreViewEditing} from '../headless/score-editing';
 import {mountButton, mountMenu, mountNumber, mountText, mountToggle, type ControlGlyph, type ControlHandle} from '@webmusic/ui/controls';
 import {mountKeyboard, type KeyboardHandle} from '@webmusic/ui/keyboard';
+import {letTabLeave} from '@webmusic/ui/stage';
 import {mountTimeline, type TimelineHandle, type TimelineTick} from '@webmusic/ui/timeline';
 
 /** Editing features a grid can offer. Selection is always available while editing. */
@@ -244,7 +245,7 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   const svg = owner.createElementNS(SVG, 'svg') as SVGSVGElement;
   svg.setAttribute('part', 'surface score-grid-surface');
   svg.setAttribute('aria-label', 'Piano roll grid, written pitch and quarter notes');
-  svg.style.cssText = 'position:absolute;left:0;top:0;display:block;touch-action:none;outline-offset:-2px;user-select:none';
+  svg.style.cssText = 'position:absolute;left:0;top:0;display:block;touch-action:none;outline-offset:-2px;-webkit-user-select:none;user-select:none';
   const layer = (part: string, css: string): HTMLDivElement => {
     const node = owner.createElement('div');
     node.setAttribute('part', `${part} score-grid-${part}`);
@@ -1329,6 +1330,7 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   }
   svg.addEventListener('pointerdown', down); svg.addEventListener('pointermove', move); svg.addEventListener('pointerup', up);
   svg.addEventListener('pointercancel', onPointerCancel); svg.addEventListener('lostpointercapture', onPointerCancel);
+  letTabLeave(svg);
   svg.addEventListener('blur', onCancel); svg.addEventListener('keydown', key); svg.addEventListener('dblclick', doubleClick);
   svg.addEventListener('wheel', wheel, {passive: false});
   svg.addEventListener('gesturestart', gestureStart);

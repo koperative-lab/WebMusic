@@ -7,6 +7,9 @@ export interface EvenLine {
   readonly step: number;
 }
 
+// Most peaks of steady noise exceed its quiet moments by less than this factor, and most notes exceed it.
+export const CLEAR = 3.5;
+
 /** The middle value, or the mean of the two in the middle. */
 export function median(values: number[]) {
   const sorted = [...values].sort((a, b) => a - b), mid = sorted.length >> 1;

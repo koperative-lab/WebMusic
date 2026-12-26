@@ -540,6 +540,11 @@ describe('control characters in names', () => {
     expect(() => parseMusicXML(xml)).not.toThrow();
   });
 
+  it('drops half a character and keeps a whole one', () => {
+    const xml = serializeMusicXML(singleNotePart('\uD83C\uDFB9 Piano \uDFB9\uD83C'));
+    expect(xml).toContain('<part-name>\uD83C\uDFB9 Piano </part-name>');
+  });
+
   it('leaves tab, newline and carriage return alone — they are legal XML', () => {
     expect(serializeMusicXML(singleNotePart('Grand\tPiano'))).toContain('Grand\tPiano');
   });

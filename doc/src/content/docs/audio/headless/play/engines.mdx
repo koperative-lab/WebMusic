@@ -179,6 +179,8 @@ an adapter over an `<audio>` element that has them all, corrects the media clock
 what each browser is known to be away from its sound, and stops the element with its
 context, where most browsers would let it play on unheard. In Safari it also closes a
 gain behind a paused element: at a rate above 1 its sound would go on for a second or two.
+The next start opens it when the new sound begins, because the element first lets out up
+to a quarter of a second that it still held from before the pause.
 
 A media element's own clock stands or jumps for up to half a second after a start, in
 Safari for a second and more after a move to a place that has not loaded, and every

@@ -31,7 +31,7 @@ const ctx = new AudioContext();
 const clip = await loadClip(bytes, { context: ctx, metadata: true });
 
 // Fetch + decode in one call (format inferred from the extension, then bytes).
-const fromUrl = await loadClipFromUrl('/track.flac', { context: ctx });
+const fromUrl = await loadClipFromUrl('/mp3/Arabesque%20No.1.mp3', { context: ctx });
 
 // Stream instead of fetching or decoding up front: the clip holds only sourceUrl. A
 // headless player also needs a host-provided mediaAdapterFactory (see below);
@@ -39,7 +39,7 @@ const fromUrl = await loadClipFromUrl('/track.flac', { context: ctx });
 const streamed = await loadClipFromUrl('/mp3/Arabesque%20No.1.mp3', { streaming: true });
 
 detectAudioFormat(bytes);              // 'wav' | 'mp3' | 'flac' | 'ogg' | 'opus' | 'aac' | 'm4a' | 'webm' | 'aiff' | undefined
-formatFromExtension('/song.opus');     // 'opus'
+formatFromExtension('/mp3/Arabesque%20No.1.mp3'); // 'mp3'
 ```
 
 | Format | Extensions | Decode path |
@@ -129,7 +129,7 @@ import { clipToBlob } from '@webmusic/audio/io';
 const blob = clipToBlob(clip, { bitDepth: 24 }); // or { bitDepth: 32, float: true }
 const a = document.createElement('a');
 a.href = URL.createObjectURL(blob);
-a.download = 'clip.wav';
+a.download = 'arabesque.wav';
 a.click();
 ```
 
@@ -153,7 +153,7 @@ const worker = createDecoderWorker();
 const clip = await worker.decodeClip(bytes); // format sniffed; or decodeClip(bytes, { format: 'mp3' })
 
 // Fetch on the main thread (cookies, relative URLs), decode in the worker.
-const fromUrl = await worker.decodeFromUrl('/track.flac');
+const fromUrl = await worker.decodeFromUrl('/mp3/Arabesque%20No.1.mp3');
 
 // Just the channels, no AudioClip:
 const { sampleRate, channelData } = await worker.decode(bytes);

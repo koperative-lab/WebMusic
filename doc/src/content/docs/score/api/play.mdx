@@ -231,7 +231,7 @@ const score = await loadScoreFromUrl('https://koperative-lab.github.io/WebMusic/
 // detectFormat(bytes); // 'midi' | 'mxl' | 'musicxml' | 'abc'
 
 // One-line sugar (parsers load lazily):
-// const player = await createScorePlayerFromUrl('song.mxl');
+// const player = await createScorePlayerFromUrl('/mxl/Arabesque%20No.1.mxl');
 console.log('loaded', score.notes.length, 'notes');`;
 
 `@webmusic/score/play` is the **playback** capability of the `@webmusic/score` package. It owns the playback engines, audio graph, interaction drivers and playback UI. MIDI, MusicXML, MXL and ABC import/export live exclusively in [`@webmusic/score/io`](/score/api/io/).
@@ -437,7 +437,7 @@ const parser = createParserWorker();
 const score = await parser.parse(buffer); // format sniffed; or parse(data, 'midi')
 
 // Fetch happens on the main thread (page cookies, relative URLs), parse in the worker.
-const fromUrl = await parser.loadFromUrl('/scores/sonata.mxl');
+const fromUrl = await parser.loadFromUrl('/mxl/Arabesque%20No.1.mxl');
 
 parser.dispose(); // terminate the worker when done
 ```

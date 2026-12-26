@@ -36,6 +36,16 @@ const WEBKIT = {LATENCY: 0.25, LEAD: 0.18, SETTLING: 0.65, BEHIND: 0.095, JUMP: 
 const CHROMIUM_AHEAD = 0.022;
 /** How long the gate of a paused stream takes to close, in seconds: too short to be heard as a sound, long enough not to click. */
 const CLOSING_SECONDS = 0.01;
+/**
+ * When a closed gate opens for a new start. WebKit first lets out up to a quarter of a second that its
+ * graph still holds from before the pause. Counted in seconds of the recording, as measured at rates from
+ * 0.5 to 4, that is over 0.23 s after the element is at its place with its data, and the new sound comes
+ * 0.25 s after it at the earliest: the gate opens ARRIVED in between. An element says too early that it is
+ * at a place which has to load first. There the clock tells: the old sound is over when it is 0.1 s past the
+ * start, and the new one comes when it is 0.14 s past it. That takes SECONDS at most, since some streams are
+ * heard before the clock moves. The element is asked every MS milliseconds.
+ */
+const OPENING = {ARRIVED: 0.24, PAST: 0.12, SECONDS: 1, MS: 10};
 /** How often WebKit is told to play again while its clock stands, and after how many milliseconds each. */
 const INSIST = {TIMES: 20, MS: 50};
 /** Whether this is the browser whose media elements alone have such a member. */
@@ -92,12 +102,16 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
   // and more after a pause. The gate stays connected, so that this runs out unheard
   // and is not kept for the next start.
   let gate: GainNode | undefined;
-  const setGate = (open: boolean) => {
+  /** When the gate was closed, until it opens again. */
+  let closedAt: number | undefined;
+  let opening: ReturnType<typeof setTimeout> | undefined;
+  const closeGate = () => {
+    clearTimeout(opening);
     if (!gate) return;
-    const {gain} = gate, at = context.currentTime;
+    const {gain} = gate, at = closedAt = context.currentTime;
     gain.cancelScheduledValues(at);
-    gain.setValueAtTime(open ? 1 : gain.value, at);
-    if (!open) gain.linearRampToValueAtTime(0, at + CLOSING_SECONDS);
+    gain.setValueAtTime(gain.value, at);
+    gain.linearRampToValueAtTime(0, at + CLOSING_SECONDS);
   };
   let endedListener: (() => void) | null = null;
   let errorListener: ((error: unknown) => void) | null = null;
@@ -159,6 +173,28 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
     readAt = at;
     return time;
   };
+  /** Whether the data at the place of the start was there before it. */
+  const loaded = () => {
+    const {buffered} = media;
+    return Array.from({length: buffered.length}, (_, i) => buffered.start(i) <= from + 1e-3 && from < buffered.end(i)).includes(true);
+  };
+  /**
+   * Opens a closed gate for the sound of a new start. The opening is always scheduled in the graph, as early
+   * as that sound can come, and put off while the element is not there yet: where nobody asks it, as in a page
+   * in the background, the gate opens by itself.
+   */
+  const openGate = (known = loaded(), started = now(), away = started) => {
+    clearTimeout(opening);
+    if (!gate || closedAt === undefined || disposed) return;
+    const at = now(), rate = media.playbackRate;
+    if (media.seeking || media.readyState < HAVE_FUTURE_DATA) away = at;
+    const opens = Math.min(started + OPENING.SECONDS, known ? away + OPENING.ARRIVED / rate : at + (OPENING.PAST - Math.max(0, read() - from)) / rate);
+    // What closes it may still be under way.
+    gate.gain.cancelScheduledValues(Math.max(at, closedAt + 2 * CLOSING_SECONDS));
+    gate.gain.setValueAtTime(1, Math.max(at, opens));
+    if (opens > at) opening = setTimeout(openGate, OPENING.MS, known, started, away);
+    else closedAt = undefined;
+  };
   let insisting: ReturnType<typeof setTimeout> | undefined;
   /** WebKit loses a start that comes while it still carries out a pause, such as that of a grant. Told once more, it goes. */
   const insist = (times = INSIST.TIMES) => {
@@ -218,7 +254,7 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
     if (webkit && heard !== undefined && heard !== media.currentTime) media.currentTime = heard;
     begin(heard ?? media.currentTime);
     heard = undefined;
-    setGate(true);
+    if (closedAt !== undefined) openGate();
     const started = media.play() as Promise<void> | undefined;
     void started?.then(() => {
       stage.granted = true;
@@ -240,6 +276,7 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
     if (halted()) {
       if (media.paused) return;
       stand();
+      closeGate();
       held = true;
     } else if (held) {
       held = false;
@@ -369,7 +406,7 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
       held = false;
       stand();
       // What has played out is only told to pause once more, and its last sound may still be on its way.
-      if (!media.ended) setGate(false);
+      if (!media.ended) closeGate();
     },
     connect(destination: AudioNode) {
       const online = context as BaseAudioContext & {
@@ -394,6 +431,7 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
     dispose() {
       if (disposed) return;
       disposed = true;
+      clearTimeout(opening);
       clearTimeout(insisting);
       clearTimeout(draining);
       endedListener = errorListener = null;

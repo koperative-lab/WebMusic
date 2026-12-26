@@ -397,8 +397,12 @@ do everything a decoded clip does.
   for a part of the file (HTTP ranges): from one that does not, Chrome starts any
   `<audio>` over at a seek.
 - **Rate.** Safari plays a stream unevenly at any `rate` but 1: the sound skips or
-  has gaps, and what is heard can be half a second or more from `.seconds`. A play
-  soon after a pause can repeat up to 0.3 s. Use `buffer` or `stretch` there.
+  has gaps, its pitch may be a little off, and what is heard can be half a second or
+  more from `.seconds`. Use `buffer` or `stretch` there.
+- **Play after a pause.** Safari still holds up to 0.25 s of the sound from before a
+  pause or stop and lets it out first. The player keeps that back until the new sound
+  begins. After a move to a place that has to load first, some of it can still be
+  heard, or the first 0.2 s there can be missing.
 - **End.** `webaudio:end` comes when the stream itself has ended, not when the length
   it told is reached, so its last sound is never cut off. In a loop that takes it
   back it does not come, as with a decoded clip.

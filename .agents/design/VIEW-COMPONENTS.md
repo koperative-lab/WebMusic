@@ -42,7 +42,7 @@ readiness, nominal position and active occurrences; legacy event targets remain
 available when native observation is absent or reports `unavailable`.
 A view with a different explicit Score never follows or seeks the native owner.
 
-`configure(ScoreViewConfiguration)` validates the three modes and their
+`configure(ScoreViewConfiguration)` validates the type and its
 compatible option keys before replacing them atomically; `showAnnotations` is
 a staff-only key. SheetView retains its separate
 explicit-data and event-following contract.
@@ -119,7 +119,8 @@ gesture contract belong to [Editing contracts](EDIT-COMPONENTS.md#score-grid-edi
 Staff, sheet, waterfall and tab have no editing capability. The tab draws
 the score's arrangement for guitar (DEC-129), the one the pitch view's
 fretboard plays, and writes each note's guitar technique (DEC-130) in the
-signs of tablature. On the grid, `editable`
+signs of tablature. What sounds is one place to a string, and a tie one held
+note: both surfaces light what the arrangement's `soundingAt` says. On the grid, `editable`
 without a ready editor reports unavailable instead of creating a private editor. Independent `.score`
 or `src` alongside an editor is a configuration conflict, reported before
 replacing a working binding. Without an editor, existing data precedence and
@@ -223,12 +224,12 @@ DEC-056; their Headless/API/render helpers remain available.
 
 ## Acceptance
 
-- Register exactly three View tags, with no compatibility duplicates.
+- Register exactly the tags of the table above, with no compatibility duplicates.
 - Switch each type while paused and playing, preserving score identity, held
   note counts and the player's cursor without duplicate subscriptions or loads.
 - Retain standalone Score use, native player-data borrowing, invalid/late/
   replaced target handling and cleanup.
-- Accept only the three types; draw annotations only on staff.
+- Accept only the types of the table; draw annotations only on staff.
 - Verify four directions with shared-player keyboards, pitch identity, upright
   labels, key alignment, narrow sizing, follow/scroll axes and resize cleanup.
 - Verify staff annotations default off in the Element, explicit opt-in and

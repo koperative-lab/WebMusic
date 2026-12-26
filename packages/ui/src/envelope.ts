@@ -180,7 +180,7 @@ ${componentSurfaceCss('envelope')}
   min-width: 0;
   max-width: 100%;
   color: var(--wm-envelope-foreground, var(--wm-foreground, ${neutralColor('foreground')}));
-  user-select: none;
+  -webkit-user-select: none; user-select: none;
 }
 /* In a box its host sized (DEC-104) the curve takes the whole box. It shows no figures (DEC-177): a page
    that wants them reads the binding and draws its own. */

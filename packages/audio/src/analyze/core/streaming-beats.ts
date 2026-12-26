@@ -1,13 +1,12 @@
 import {BeatGrid} from '../../core/time/BeatGrid';
 import {barPhase, type TrackedBeat} from './beat-tracking';
-import {evenRun, median, standOut} from './even-line';
+import {CLEAR, evenRun, median, standOut} from './even-line';
 import {comesBack, MetricalLevel} from './metrical-level';
 import {PlayedBeats} from './played-beats';
 import type {Pulse} from './tempo-onsets';
 
-// Most peaks of steady noise exceed its quiet moments by less than the first factor, and most notes
-// exceed it. By the second one a click or a drum exceeds them, but no noise.
-const CLEAR = 3.5, LOUD = 16;
+// By this factor a click or a drum exceeds the quiet moments, but no noise.
+const LOUD = 16;
 
 const loud = (p: Pulse) => (p.aboveFloor ?? Infinity) > LOUD;
 
@@ -172,6 +171,10 @@ export class StreamingBeats {
     this.tracked ||= this.heard.beats.length > 0;
   }
 
+  // The periods without an attack after which the pulse is lost. Music that strikes only every fourth beat
+  // of its level is still there after three.
+  private get horizon() { return this.level.steady ? Math.max(3, this.level.reach + 1) : 3; }
+
   private grid() {
     const {played, level, heard} = this, {steady} = level, {version} = heard;
     if (this.cached?.beats === heard.beats && this.cached.version === version) return this.cached;
@@ -188,7 +191,7 @@ export class StreamingBeats {
     // Project a triplet slowdown through one missed attack. Hold that
     // second interval for the last prediction. Neither extends the grid.
     const later = !steady && played.forecastPeriod ? this.constrain(period * period / played.period) : 0;
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < this.horizon; i++) {
       const interval = i && later ? later : this.constrain(period + i * pulse.change);
       forecast.push(forecast[i] + interval);
     }
@@ -216,7 +219,7 @@ export class StreamingBeats {
     const grid = index ? later : immediate;
     const phase = Math.max(0, (seconds - forecast[index]) / (nextBeat - forecast[index]));
     const distance = index + phase;
-    const confidence = this.heard.quality * Math.min(1, (3 - distance) / 1.75);
+    const confidence = this.heard.quality * Math.min(1, (forecast.length - 1 - distance) / 1.75);
     return {seconds, status: 'tracking' as const, bpm: grid.bpm, confidence, grid, beatsPerBar,
       phase, nextBeat};
   }

@@ -198,7 +198,7 @@ Use `ScoreProvider` directly when you want one shared score/player context and f
 
 ```tsx
 import type { Score } from '@webmusic/score';
-import { ScoreProvider } from '@webmusic/score/react';
+import { ScorePlayerControls, ScoreProvider } from '@webmusic/score/react';
 
 export function App({ score }: { score: Score }) {
   return (
@@ -216,7 +216,7 @@ export function App({ score }: { score: Score }) {
         },
       }}
     >
-      <CustomWorkspace />
+      <ScorePlayerControls />
     </ScoreProvider>
   );
 }

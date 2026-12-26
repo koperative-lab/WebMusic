@@ -99,6 +99,39 @@ export function fretLabel(position: GuitarPosition): string {
   return position.technique?.harmonic === 'natural' ? `<${position.fret}>` : String(position.fret);
 }
 
+/** Widths of the letters over the strings, in logical units, and the room between two at one place. */
+const LETTER_WIDTH: Record<string, number> = {H: 6, P: 6, 'sl.': 10, 'A.H.': 17};
+const LETTER_GAP = 1.5;
+
+/** One letter over the strings: where it belongs, the string it is for and what it says. */
+interface TabLetter {readonly x: number; readonly string: number; readonly value: string; readonly symbol: string}
+
+/** Letters in one row, none over another: the same letter at one place is written once, and others there stand side by side, the highest string's first. */
+function spreadLetters(letters: readonly TabLetter[]): TabLetter[] {
+  const groups: {letters: TabLetter[]; middle: number; width: number}[] = [];
+  for (const letter of [...letters].sort((a, b) => (near(a.x, b.x) ? b.string - a.string : a.x - b.x))) {
+    const last = groups[groups.length - 1];
+    if (last?.letters.some((other) => near(other.x, letter.x) && other.value === letter.value)) continue;
+    let group = {letters: [letter], middle: letter.x, width: LETTER_WIDTH[letter.value]!};
+    // A group too near the one before joins it, about the middle of both, which may bring it to the next.
+    for (let before = groups[groups.length - 1]; before && group.middle - before.middle < (group.width + before.width) / 2; before = groups[groups.length - 1]) {
+      groups.pop();
+      const joined = [...before.letters, ...group.letters];
+      group = {letters: joined, middle: joined.reduce((sum, each) => sum + each.x, 0) / joined.length, width: before.width + LETTER_GAP + group.width};
+    }
+    groups.push(group);
+  }
+  return groups.flatMap(({letters: row, middle, width}) => {
+    let left = middle - width / 2;
+    return row.map((letter) => {
+      const wide = LETTER_WIDTH[letter.value]!;
+      const x = left + wide / 2;
+      left += wide + LETTER_GAP;
+      return {...letter, x};
+    });
+  });
+}
+
 const labelWidth = (label: string): number => label.length * FONT * 0.6;
 /** Room a column's widest label needs beside its neighbour's, and a bend's arrow after it. */
 function columnRoom(group: readonly GuitarPosition[]): {width: number; bend: boolean} {
@@ -223,19 +256,20 @@ export class TabSVGVisualizer extends BaseVisualizer {
   public redrawAtTime(seconds: number, follow = true): number | null {
     if (this.disposed) return null;
     if (!Number.isFinite(seconds)) throw new RangeError('Score view time must be finite.');
-    const next = new Set<SVGElement>();
+    const quarter = secondsToQuarters(this.noteSequence.tempos, Math.max(0, seconds));
+    const sounding: string[] = [];
     const range = this.getActiveTimeCandidateRange(seconds);
     for (let i = range.start; i < range.end; i += 1) {
       const note = this.noteSequence.notes[i]!;
-      if (!(note.startTime <= seconds && seconds < note.endTime)) continue;
-      for (const paint of this.paints.get(`${note.partId}/${note.noteId}`) ?? []) next.add(paint);
+      if (note.startTime <= seconds && seconds < note.endTime) sounding.push(`${note.partId}/${note.noteId}`);
     }
+    // One fret to a string, by the rule the fretboard lights by.
+    const next = new Set(this.arrangement.soundingAt(quarter, sounding).flatMap(({partId, noteId}) => this.paints.get(`${partId}/${noteId}`) ?? []));
     for (const paint of this.active) if (!next.has(paint)) this.setActive(paint, false);
     for (const paint of next) if (!this.active.has(paint)) this.setActive(paint, true);
     this.active = next;
     this.position = seconds;
     this.followRequested = follow && seconds >= 0 && seconds <= this.noteSequence.totalTime;
-    const quarter = secondsToQuarters(this.noteSequence.tempos, Math.max(0, seconds));
     const x = this.xAtQuarter(quarter) * this.scale;
     if (this.followRequested) this.follow(x, quarter);
     this.paintViewport();
@@ -423,6 +457,17 @@ export class TabSVGVisualizer extends BaseVisualizer {
       return node;
     };
     const amount = (semitones: number) => ({0.5: '¼', 1: '½', 1.5: '¾', 2: 'full', 3: '1½', 4: '2'} as Record<number, string>)[semitones] ?? String(semitones / 2);
+    const letters: TabLetter[] = [];
+    // Artificial harmonics too close for their letters, three or more in a row: the letters once and a dashed line to the last.
+    const ruled = new Set<TabColumn>(), rules: {from: number; to: number}[] = [];
+    const stands = (column: TabColumn | undefined): column is TabColumn => !!column && column.positions.some((position) => position.technique?.harmonic === 'artificial') && !column.positions.some((position) => position.from);
+    for (let first = 0, end = 0; first < columns.length; first = Math.max(end, first) + 1) {
+      if (!stands(columns[first])) continue;
+      for (end = first; stands(columns[end + 1]) && columns[end + 1]!.x - columns[end]!.x < LETTER_WIDTH['A.H.']! + LETTER_GAP;) end += 1;
+      if (end - first < 2) continue;
+      for (let index = first + 1; index <= end; index += 1) ruled.add(columns[index]!);
+      rules.push({from: columns[first]!.x, to: columns[end]!.x});
+    }
     const last = new Map<number, {x: number; half: number; fret: number; column: number}>();
     columns.forEach((column, index) => {
       for (const position of column.positions) {
@@ -440,10 +485,10 @@ export class TabSVGVisualizer extends BaseVisualizer {
           } else if (joined) {
             path(`M${joined.x + 1} ${at - 6.5}Q${mid} ${at - 12.5} ${column.x - 1} ${at - 6.5}`, {'data-symbol': 'legato'});
           }
-          text(mid, rows.letters, position.from === 'hammer-on' ? 'H' : position.from === 'pull-off' ? 'P' : 'sl.', 'middle', position.from);
+          letters.push({x: mid, string: position.string, value: position.from === 'hammer-on' ? 'H' : position.from === 'pull-off' ? 'P' : 'sl.', symbol: position.from});
         }
         last.set(position.string, {x: column.x, half, fret: position.fret, column: index});
-        if (technique?.harmonic === 'artificial') text(column.x, rows.letters, 'A.H.', 'middle', 'artificial-harmonic');
+        if (technique?.harmonic === 'artificial' && !ruled.has(column)) letters.push({x: column.x, string: position.string, value: 'A.H.', symbol: 'artificial-harmonic'});
         if (technique?.bend) {
           const {semitones, preBend, release} = technique.bend;
           const tip = top - 21;
@@ -466,6 +511,19 @@ export class TabSVGVisualizer extends BaseVisualizer {
         }
       }
     });
+    const written = spreadLetters(letters);
+    for (const {x, value, symbol} of written) text(x, rows.letters, value, 'middle', symbol);
+    for (const {from, to} of rules) {
+      const start = written.reduce((best, letter) => letter.symbol === 'artificial-harmonic' && Math.abs(letter.x - from) < Math.abs(best - from) ? letter.x : best, Infinity) + LETTER_WIDTH['A.H.']! / 2 + 2;
+      // It leaves room for the letters on its way, and ends short of one that follows.
+      let d = '', at = start;
+      for (const {x, value} of [...written.filter((letter) => letter.x > start && letter.x < to + 6 + LETTER_WIDTH[letter.value]! / 2 + 2).sort((a, b) => a.x - b.x), {x: Infinity, value: ''}]) {
+        const half = (LETTER_WIDTH[value] ?? 0) / 2 + 2, end = Math.min(to + 6, x - half);
+        if (end - at >= 2.5) d += `M${at} ${rows.letters}H${end}`;
+        at = Math.max(at, x + half);
+      }
+      if (d) path(`${d}v3`, {'stroke-dasharray': '2.5 2', 'data-symbol': 'artificial-harmonic-line'});
+    }
     // P.M. and let ring hold over runs of columns: the words, a dashed line to the run's end and a tick.
     for (const [kind, words] of [['palmMute', 'P.M.'], ['letRing', 'let ring']] as const) {
       let run: TabColumn[] = [];

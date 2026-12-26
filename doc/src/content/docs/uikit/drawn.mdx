@@ -65,7 +65,9 @@ envelope, the EQ and the modulation matrix show no figures at all: a page
 that wants their values reads the binding and draws its own readout.
 `mountCurve` takes `columns` and `rows` (4 and 2), the divisions of its grid,
 which a point dragged with Shift held lands on; a curve's ends stay at the
-ends, and a point stays between its neighbours. `curveBend(part, bend)` is
+ends, and a point stays between its neighbours. `flush` runs it to both sides
+of its box, in line with a timeline over it, and cuts the handle at either end
+in half. `curveBend(part, bend)` is
 the curve a bend gives a segment, exported for a caller that samples the same
 shape. `mountPad` places each direction by its own range, by ratio where its
 `scale` is `logarithmic`, and draws `trace` under the point — a filter's
@@ -492,7 +494,7 @@ Every value and type the drawn controls use: their own from `@webmusic/ui/contro
 | Type | Kind | What it is |
 | --- | --- | --- |
 | `CurveBinding` | type | The binding `mountCurve` takes: `snapshot()`, `setPoints()` and `phase()`, and `subscribe()` to hear it change. |
-| `CurveOptions` | type | Options of `mountCurve`: those of `ControlOptions`, and `columns` and `rows`. |
+| `CurveOptions` | type | Options of `mountCurve`: those of `ControlOptions`, and `columns`, `rows` and `flush`. |
 | `CurvePointState` | type | One point of a drawn curve: its place on the unit square, and how the segment that leaves it is bent, −1 to 1. |
 | `CurveState` | type | What a `CurveBinding`'s `snapshot()` gives to draw: `points`, `most` and `disabled`. |
 | `EnvelopeBinding` | type | Structural presenter port; it owns no DOM or audio resource. |

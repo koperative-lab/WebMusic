@@ -7,6 +7,7 @@ import {controlHeight, focusRing} from './internal/control';
 import {followPresses, holdTogether, type Gesture} from './internal/press';
 import {neutralColor} from './internal/palette';
 import {onPixelRatioChange} from './internal/canvas-ink';
+import {letTabLeave} from './internal/tab';
 import {ICON_PATHS, iconMarkup, strokeIcon, visuallyHiddenDeclarations} from './internal/icons';
 import {createFader, faderStyle} from './fader';
 import {attachSkin} from './internal/skin';
@@ -250,6 +251,8 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__plot:focus-visible, .wui-control__pad:focus-visible) { outline: ${FOCUS}; outline-offset: -2px; }
 /* What is drawn keeps clear of the frame, so a handle at an edge is whole. */
 :where(.wui-control__plot-area) { position: absolute; inset: 7px; }
+:where(.wui-control__plot[data-flush="true"]) { overflow-x: clip; border-inline: 0; }
+:where(.wui-control__plot[data-flush="true"] > .wui-control__plot-area) { inset-inline: 0; }
 :where(.wui-control__plot-area > svg) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 /* The grid is dotted and recedes; the data is the one solid line. */
 /* The grid stays behind what it holds (DEC-177): sparse dots, lighter than the frame. */
@@ -288,6 +291,11 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__tag[data-align="start"][data-place="below"]) { transform: translate(-9px, 9px); }
 :where(.wui-control__tag[data-align="end"]) { transform: translate(calc(-100% + 9px), calc(-100% - 9px)); }
 :where(.wui-control__tag[data-align="end"][data-place="below"]) { transform: translate(calc(-100% + 9px), 9px); }
+/* At the sides of a flush plot, which are cut, a value stays inside. */
+:where(.wui-control__plot[data-flush="true"] .wui-control__tag[data-align="start"]) { transform: translate(0, calc(-100% - 9px)); }
+:where(.wui-control__plot[data-flush="true"] .wui-control__tag[data-align="start"][data-place="below"]) { transform: translate(0, 9px); }
+:where(.wui-control__plot[data-flush="true"] .wui-control__tag[data-align="end"]) { transform: translate(-100%, calc(-100% - 9px)); }
+:where(.wui-control__plot[data-flush="true"] .wui-control__tag[data-align="end"][data-place="below"]) { transform: translate(-100%, 9px); }
 :where(.wui-control--curve[data-fill="true"] .wui-control__plot, .wui-control--pad[data-fill="true"] .wui-control__plot, .wui-control--wavetable[data-fill="true"] .wui-control__plot) { min-width: 0; height: 100%; }
 :where(.wui-control--range) { width: 100%; min-width: 6rem; }
 :where(.wui-control__span) {
@@ -339,12 +347,20 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 }
 :where(.wui-control--mapping) { position: absolute; inset: 0; z-index: 15; display: block; pointer-events: none; }
 :where(.wui-control__target) {
-  position: absolute; display: flex; align-items: flex-start; justify-content: flex-end; margin: 0; padding: .25rem .375rem;
-  border: ${HAIR} dashed ${INK}; border-radius: var(--wm-control-radius, 0); background: transparent; color: ${INK};
+  position: absolute; display: flex; align-items: flex-start; justify-content: flex-end; margin: 0; padding: .25rem;
+  border: ${HAIR} dashed ${INK}; border-radius: var(--wm-control-radius, 0); color: ${INK};
+  /* The surface shows between the dashes: the frame lies on the edge of what it covers, whose own line would close them. */
+  background: linear-gradient(90deg, ${SURFACE} ${HAIR}, transparent ${HAIR} calc(100% - ${HAIR}), ${SURFACE} calc(100% - ${HAIR})) border-box,
+    linear-gradient(${SURFACE} ${HAIR}, transparent ${HAIR} calc(100% - ${HAIR}), ${SURFACE} calc(100% - ${HAIR})) border-box;
   font: inherit; font-size: .625rem; line-height: 1; cursor: pointer; pointer-events: auto;
 }
 :where(.wui-control__target[data-mapped="true"]) { border-style: solid; }
 :where(.wui-control__target[aria-pressed="true"]) { background: ${INK}; color: ${ON_INK}; }
+/* The source's name lies over whatever the target covers: a small ink tag, as a value's is, with a hair of the surface
+   round it where that is ink too. A target that learns is ink already. */
+:where(.wui-control__source) { padding: 2px 4px; outline: ${HAIR} solid ${SURFACE}; background: ${INK}; color: ${ON_INK}; }
+:where(.wui-control__source:empty) { display: none; }
+:where(.wui-control__target[aria-pressed="true"] > .wui-control__source) { outline: 0; background: none; color: inherit; }
 /* A target is framed in ink: the outline of the focus lies between the frame and the name, or it would only look like a thicker frame. */
 :where(.wui-control__target:focus-visible) { outline-offset: -4px; }
 /* Fill: the control takes its host's whole size; the host decides what that is. */
@@ -407,6 +423,10 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 @media (forced-colors: active) {
   :where(.wui-control__cell[aria-pressed="true"], .wui-control__cell[aria-checked="true"], .wui-control__cell[aria-selected="true"], .wui-control__cell[data-flash="true"], .wui-control__target[aria-pressed="true"]) {
     forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight;
+  }
+  :where(.wui-control__target:not([aria-pressed="true"])) {
+    background: linear-gradient(90deg, Canvas ${HAIR}, transparent ${HAIR} calc(100% - ${HAIR}), Canvas calc(100% - ${HAIR})) border-box,
+      linear-gradient(Canvas ${HAIR}, transparent ${HAIR} calc(100% - ${HAIR}), Canvas calc(100% - ${HAIR})) border-box;
   }
   :where(.wui-control--matrix .wui-control__cell[aria-pressed="true"]) { background: Canvas; color: CanvasText; border-color: CanvasText; }
   :where(.wui-control--matrix .wui-control__cell[aria-pressed="true"])::after { background: Highlight; }
@@ -506,6 +526,7 @@ function mountControl<B extends Subscribable>(
     : installStyle(document, 'controls', controlsStyle, options.stylesheet !== false);
   if (!claim.isCurrent()) return handle;
   mounted.built = build(root, report);
+  letTabLeave(root);
   if (style) host.append(style);
   host.append(root);
   update();
@@ -708,6 +729,8 @@ export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBindi
     // Text in place of a glyph, unless a glyph is asked for as well.
     const crossed = !readout || options.glyph === 'cross';
     button.addEventListener('click', () => command(report, () => binding.setOn(!binding.snapshot().on)));
+    // Enter that is held presses a button again and again: a switch goes over once.
+    button.addEventListener('keydown', event => { if (event.repeat && event.key === 'Enter') event.preventDefault(); });
     root.append(button);
     let shown: boolean | undefined;
     return {
@@ -1474,6 +1497,9 @@ export function mountList(host: HTMLElement | ShadowRoot, binding: ListBinding, 
     let rows: ListRow[] = [];
     let shown = '';
     let current = -2;
+    /** The current row is still to be brought into view: a list without a size, as in a host that is hidden, has none. */
+    let unseen = false;
+    let sized: ResizeObserver | undefined;
     /** The row the keyboard is on, when it is not the current one. */
     let focus = -1;
     const choose = (index: number) => command(report, () => binding.select(index));
@@ -1488,6 +1514,25 @@ export function mountList(host: HTMLElement | ShadowRoot, binding: ListBinding, 
       rows.forEach(({row}, index) => {
         row.tabIndex = index === active || (active < 0 && index === 0) ? 0 : -1;
       });
+    };
+    const reveal = () => {
+      const row = rows[current]?.row;
+      // A list that opens, as in a card whose height grows, has room for a part of the row at first.
+      if (root.clientHeight < (row?.offsetHeight || 1)) {
+        const Observer = document.defaultView?.ResizeObserver;
+        if (Observer && !sized) { sized = new Observer(() => { if (unseen) reveal(); }); sized.observe(root); }
+        if (root.clientHeight <= 0) return;
+      } else {
+        // Once: a list that a hand has scrolled since stays where it is.
+        unseen = false;
+        sized?.disconnect();
+        sized = undefined;
+      }
+      if (!row) return;
+      // From the first row: a row's own place counts from whatever is positioned round the list.
+      const top = row.offsetTop - rows[0]!.row.offsetTop, bottom = top + row.offsetHeight;
+      if (top < root.scrollTop) root.scrollTop = top;
+      else if (bottom > root.scrollTop + root.clientHeight) root.scrollTop = bottom - root.clientHeight;
     };
     const paint = () => {
       const state = binding.snapshot();
@@ -1565,12 +1610,9 @@ export function mountList(host: HTMLElement | ShadowRoot, binding: ListBinding, 
       // Keep a newly current row in view, inside the list only: never scroll the page.
       if (state.index !== current) {
         current = state.index;
-        const row = rows[state.index]?.row;
-        if (row && root.clientHeight > 0) {
-          if (row.offsetTop < root.scrollTop) root.scrollTop = row.offsetTop;
-          else if (row.offsetTop + row.offsetHeight > root.scrollTop + root.clientHeight) root.scrollTop = row.offsetTop + row.offsetHeight - root.clientHeight;
-        }
+        unseen = true;
       }
+      if (unseen) reveal();
     };
     // Leaving the list hands its tab stop back to the current row.
     const leave = (event: Event) => {
@@ -1580,7 +1622,7 @@ export function mountList(host: HTMLElement | ShadowRoot, binding: ListBinding, 
       try { roving(binding.snapshot()); } catch (error) { report(error); }
     };
     root.addEventListener('focusout', leave);
-    return {paint, destroy: () => root.removeEventListener('focusout', leave)};
+    return {paint, destroy: () => { root.removeEventListener('focusout', leave); sized?.disconnect(); }};
   });
 }
 
@@ -2335,7 +2377,9 @@ function valueTag(area: HTMLElement, kind: string): {show(x: number, y: number, 
       tag.textContent = text;
       tag.style.left = `${at(unit(x))}%`;
       tag.style.top = `${at(1 - unit(y))}%`;
-      tag.dataset.align = x < 0.2 ? 'start' : x > 0.8 ? 'end' : 'center';
+      // A flush plot is cut at its sides, and a narrow one has little room for half a tag.
+      const side = area.parentElement?.dataset.flush ? 0.3 : 0.2;
+      tag.dataset.align = x < side ? 'start' : x > 1 - side ? 'end' : 'center';
       tag.dataset.place = y > 0.72 ? 'below' : 'above';
       tag.hidden = false;
     },
@@ -2407,11 +2451,13 @@ export interface CurveBinding extends Subscribable {
   /** Optional: where something that plays the curve as a cycle is now, 0 to 1; read once a frame while it answers. */
   phase?(): number | undefined;
 }
-/** Options of `mountCurve`: those of `ControlOptions`, and `columns` and `rows`. */
+/** Options of `mountCurve`: those of `ControlOptions`, and `columns`, `rows` and `flush`. */
 export interface CurveOptions extends ControlOptions {
   /** How many divisions the grid has along and up; a point dragged with Shift held lands on a line. Defaults to 4 and 2. */
   columns?: number;
   rows?: number;
+  /** Run the curve to both sides of its box, in line with a timeline over it. The handle at either end is cut in half. Defaults to false. */
+  flush?: boolean;
 }
 
 /** How far along a bent segment the level has come at `part` of its length: the curve a bend of −1 to 1 gives. */
@@ -2430,6 +2476,7 @@ export function mountCurve(host: HTMLElement | ShadowRoot, binding: CurveBinding
     const document = root.ownerDocument;
     const {frame, area, svg} = plot(root, 'curve', options.label ?? 'Curve');
     frame.setAttribute('role', 'group');
+    if (options.flush) frame.dataset.flush = 'true';
     const columns = Math.max(1, Math.round(options.columns ?? 4)), rows = Math.max(1, Math.round(options.rows ?? 2));
     const grid = shape(svg, 'g', 'wui-control__plot-grid', 'grid curve-grid');
     for (let index = 1; index < columns; index++) { const line = document.createElementNS(SVG_NS, 'line'); line.setAttribute('x1', at(index / columns)); line.setAttribute('x2', at(index / columns)); line.setAttribute('y1', '0'); line.setAttribute('y2', '100'); grid.append(line); }
@@ -3291,7 +3338,11 @@ export function mountMappingOverlay(host: HTMLElement, binding: MappingOverlayBi
         outline.style.top = `${rect.top - origin.top + host.scrollTop}px`;
         outline.style.width = `${Math.max(16, rect.width)}px`;
         outline.style.height = `${Math.max(16, rect.height)}px`;
-        outline.textContent = state.learning === target.id ? '…' : target.mapped ?? '';
+        const source = root.ownerDocument.createElement('span');
+        source.className = 'wui-control__source';
+        setParts(source, 'source mapping-source');
+        source.textContent = state.learning === target.id ? '…' : target.mapped ?? '';
+        outline.append(source);
         outline.addEventListener('click', () => command(report, () => binding.learn(target.id)));
         outline.addEventListener('keydown', event => {
           if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); command(report, () => binding.unmap(target.id)); }

@@ -221,7 +221,7 @@ Kit:
 | `asset` | For a player: the project asset role its box loads (a Score or an AudioClip) and the Element property it is given to |
 | `attributes`, `locked` | Attributes the Element starts with in a graph, which a setting may replace; and those a setting never writes |
 | `width`, `fit` | Its natural width, and how it follows a resized box in place of the fit its Element declares as `hostFit` (DEC-094): a height token measured against a part, or its `height` attribute. Only `keys` gives one, for the piano layout its box is held to. A box too small for a component shows it scaled down (DEC-099) |
-| `scrolls` | Set when the Element shows music longer or wider than itself and scrolls it inside its own frame (DEC-099): `roll`, `sheet`, `view`, `clip` and the four analysis lanes. Every other component shows all of itself in its box and nothing in it scrolls |
+| `scrolls` | Set when the Element shows music longer or wider than itself and scrolls it inside its own frame (DEC-099): `roll`, `lanes`, `sheet`, `view` and `clip`. Every other component shows all of itself in its box and nothing in it scrolls |
 | `edits` | Set to `score` when the Element edits a Score through `.editor` and `editable`: its box is lent the document of the box its `source` cord comes from (DEC-086) |
 
 A port is carried by a public member the Element already has. An audio input
@@ -265,23 +265,25 @@ is.
 | `pads` | `<score-note-input layout="grid">`, its `map` thirty pads a semitone apart from C2 | `notes` note out, from `module` | none |
 | `chordpad` | `<score-note-input layout="chords">` | `notes` note out, from `module` | none |
 | `roll` | `<score-grid>` | `source` source in, to `inputModule` | `height` |
+| `lanes` | `<score-view type="waterfall">`, `lanes` of them (1–16, default 4) | `source` source in, to `inputModule` | `height` |
 | `scope` | `<audio-oscilloscope>` | `input` audio in, to `analyser` | `height` |
-| `meter` | `<audio-meter>` | `input` audio in, to `analyser` | `height` |
-| `spectrum` | `<audio-spectrum>` | `input` audio in, to `analyser` | `height` |
-| `level` | `<audio-level>` | `input` audio in, to `analyser` | `height` |
+| `meter` | `<audio-meter>` | `input` audio in, to `analyser`; `level` message out | `height` |
+| `spectrum` | `<audio-spectrum>` | `input` audio in, to `analyser`; `pitch` and `bands` message out | `height` |
+| `level` | `<audio-level>` | `input` audio in, to `analyser`; `level` message out | `height` |
 | `clip` | `<audio-clip>` | — (its optional `buffer` parameter names a shared buffer; unnamed, it binds nothing) | `height`, measured |
 | `sheet` | `<score-sheet>`, `layout="flow"` | `source` source in, to `inputModule` | `height` |
-| `view` | `<score-view>`; `type` staff, piano-roll or waterfall | `source` source in, to `inputModule` | `height` |
+| `view` | `<score-view>`; `type` staff, piano-roll, waterfall or tab | `source` source in, to `inputModule` | `height` |
 | `pitch` | `<score-pitch>`; `type` keyboard, staff or fretboard | `source` source in and `notes` note in, both to `inputModule` | none |
 | `played` | `<score-live>`; `type` piano-roll or waterfall | `source` source in and `notes` note in, both to `inputModule` | `height` |
-| `chords` | `<score-chord>`; `mode="live"` while it follows notes | `source` source in and `notes` note in, both to `inputModule` | `height` |
-| `intervals` | `<score-interval>` | `source` source in, to `inputModule` | none |
-| `rhythm` | `<score-rhythm>` | `source` source in, to `inputModule` | none |
-| `degrees` | `<score-scale>`; `scale`, then `tonic` | `source` source in, to `inputModule` | none |
-| `transients` | `<audio-transient>` | `input` audio in, to `analyser` | none |
+| `chords` | `<score-chord>`; `type`; `mode="live"` while it follows notes | `source` source in and `notes` note in, both to `inputModule`; `chord` message out | `height` |
+| `intervals` | `<score-interval>`; `type` | `source` source in, to `inputModule` | `height` |
+| `rhythm` | `<score-rhythm>`; `type` | `source` source in, to `inputModule` | `height` |
+| `degrees` | `<score-scale>`; `type`, `scale`, then `tonic` | `source` source in, to `inputModule` | `height` |
+| `transients` | `<audio-transient>` | `input` audio in, to `analyser`; `onset` message out | `height` |
 | `live` | `<audio-live>`; `type` waveform, spectrogram or pitch | `input` audio in, to `analyser` | `height` |
-| `player` | `<score-player>`, `controls="show"`; asset `source`, a Score | `output` audio out, through `context`; `source` source out, from `module` | none |
-| `track` | `<audio-player>`, `controls="show"`; asset `source`, an AudioClip | `output` audio out, through `context` | none |
+| `player` | `<score-player>`, `controls="show"`; asset `source`, a Score | `output` audio out, through `context`; `source` source out, from `module`; `scored` note out | none |
+| `playbar` | `<score-player session="conduct">`, `controls="show"`: the graph's transport | — | none |
+| `track` | `<audio-player>`, `controls="show"`; asset `source`, an AudioClip | `output` audio out, through `context`; `source` source out, from `module` | none |
 | `rack` | `<score-rack-control>` | `in1`–`in<n>` audio in, admitted as channels 1–n, for `inputs` n (1–16, default 4; DEC-094); `output` audio out, through `context` | none |
 | `mixer` | `<audio-mixer>` | `in1`–`in<n>` audio in, admitted as channels 1–n, for `inputs` n (1–16, default 4; DEC-094); `output` audio out, through `context` | none |
 | `recorder` | `<score-recorder>` | `notes` note in, to `inputModule`; `output` audio out, through `context` | none |
@@ -296,11 +298,12 @@ is.
 | `mic` | `<audio-microphone>`; lent the graph's context | `output` audio out, through `source`: the Element's module's port sent into a bus with no default route | none |
 | `metronome` | `<score-metronome>`; lent the graph's context and its musical time | `output` audio out, through `context` | none |
 | `part` | `<score-rack-part>` inside a `<score-rack-control>` of its own; `sound`; asset `source`, a Score | `output` audio out, through `context`; `source` source out, from `module` | none |
+| `arrange` | `<arrangement-view>`; asset roles `media1`, `media2`, … as what its regions play; keeps its sequence with the box | `output` audio out, through `context`; with `outputs` n (1–16), `track1`–`track<n>` in its place, through `source` | none |
 
 `level` is the first component outside the five view objects of DEC-078 and
 was added with its manifest alone; the nine after `clip` were added the same
 way. A `word` parameter may list its `choices`, and a box naming another is an
-error that keeps the fallback. Every one of the sixteen draws its surface
+error that keeps the fallback. Every one of them draws its surface
 before a cord brings its data (DEC-082). The four players and desks after
 them borrow the graph's Session (DEC-084); Studio places them with Arabesque
 No. 1 as their asset. `recorder` and `panel` were added with their manifests
@@ -531,9 +534,10 @@ demonstrate one element at a time as nested markup.
 | LAYER-A9 | Notes cabled to a `pitch` box are shown and a `chords` box names the chord held, with no player between; with a source cabled as well the box follows the source |
 | LAYER-A10 | A `mic` box is heard by what it is cabled to and by nothing else; a `metronome` box clicks on the graph's beats and a tempo tapped into it is saved with the project; and an `audio-panel` box shows the inserts of the track cabled to it |
 
-Bridge tests cover LAYER-A1–A4, A6 and A8–A10, and A5 for components that do
-not own a player; the private runner's check O1 covers A3 and A6 in the
-browser. A5 for players and A7 wait for the player components above.
+Bridge tests cover LAYER-A1–A6 and A8–A10, and hand a player's `module` to the
+companion cabled to it; the private runner's check O1 covers A3 and A6 in the
+browser. A7 is not shown yet: it needs the Library's project-based apps
+([STATUS](../STATUS.md) LAYER-01).
 
 ### Component theme
 

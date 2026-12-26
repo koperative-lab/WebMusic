@@ -304,7 +304,8 @@ room kept for two-digit frets, and the tablature scrolls along them, following
 the score position like the staff (`scroll-type`). The string names and the
 TAB sign stay at the left edge. The rhythm of the attacks is written below the
 strings: stems, beams within a beat, dots and triplet numbers, read from the
-time to the next attack. Sounding notes light up in `active-note-color`.
+time to the next attack. Sounding notes light up in `active-note-color`, one to
+a string: a note struck on a string that still rings takes it over.
 
 A note's [guitar technique](/score/api/#notated-rhythm-and-grouping) is written as tablature writes
 it, the letters and lines in rows over the strings, which grow only when a
@@ -312,7 +313,7 @@ score needs them:
 
 | Technique | Drawn |
 | --- | --- |
-| Hammer-on, pull-off | An arc from the fret left to the fret reached, `H` or `P` over it. A slur joining two notes on one string is read as one. |
+| Hammer-on, pull-off | An arc from the fret left to the fret reached, `H` or `P` over it. For two strings at one moment the same letter is written once, and different ones side by side, the higher string's first. A slur joining two notes on one string is read as one. |
 | Slide | A line between the two frets, rising or falling with them, `sl.` over it. |
 | Bend | An arrow from the fret up with its amount (`¼`, `½`, `full`, `1½`, `2`); a straight arrow for a pre-bend, a second arrow down for a release. |
 | Vibrato | A wavy line over the note. |

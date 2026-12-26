@@ -22,6 +22,8 @@ is independent. Recording, audition and captured-take details remain visible. St
 capture stays ready for a user gesture.
 Microphone and audition failures remain visible as errors until the next attempt;
 retry immediately replaces that failure with the relevant pending or ready state.
+The record button stays enabled while the microphone opens, so it keeps the keyboard
+focus; a press meanwhile changes nothing, and the next one stops the recording.
 Canceling a pending microphone request returns to the idle state, and a late
 permission result cannot start capture again.
 

@@ -23,7 +23,7 @@ Start playback:
 import {loadClipFromUrl} from '@webmusic/audio/io';
 import {AudioClipPlayer} from '@webmusic/audio/play/headless/player';
 
-const clip = await loadClipFromUrl('/song.wav');
+const clip = await loadClipFromUrl('/wav/Arabesque%20No.1.wav');
 const player = new AudioClipPlayer(clip);
 await player.play();
 // Later, when this player is no longer needed: player.dispose();
@@ -42,7 +42,7 @@ import '@webmusic/audio/view/auto';        // registers <audio-view> et al.
 ```
 
 ```html
-<audio-view src="/song.wav" type="waveform"></audio-view>
+<audio-view src="/wav/Arabesque%20No.1.wav" type="waveform"></audio-view>
 ```
 
 The decoded `AudioClip` is the shared currency: decode once, then play,

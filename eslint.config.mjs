@@ -46,6 +46,16 @@ export default tseslint.config(
     },
   },
   {
+    // Safari before 16.4 cannot parse a lookbehind, and then loads nothing of its file.
+    files: ['packages/*/src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: 'Literal[regex.pattern=/\\(\\?<[=!]/]',
+        message: 'A lookbehind is a syntax error in Safari before 16.4. Write the expression without one.',
+      }],
+    },
+  },
+  {
     files: [
       'packages/score/src/react/**/*.{ts,tsx}',
       'packages/score/test/react/**/*.{ts,tsx}',

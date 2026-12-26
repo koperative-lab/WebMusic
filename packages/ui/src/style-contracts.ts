@@ -366,6 +366,7 @@ const CONTROLS: readonly StyleContract[] = [
     parts: [
       part('mapping-root', 'box', 'The overlay'),
       part('mapping-target', 'box', 'The outline of one mappable control', ['mapped', 'pressed'], ['width', 'height']),
+      part('mapping-source', 'text', 'The name of the source mapped to it'),
     ],
     states: [PRESSED, state('mapped', '[data-mapped="true"]')],
     // Each outline has the size and place of the control under it.

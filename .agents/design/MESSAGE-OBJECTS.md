@@ -148,8 +148,8 @@ Timed objects schedule on a `MessageClock`:
 | High priority | `metro`, `delay`, `pipe`, `line` | The clock delivers it ahead of its time, within a lookahead window, carrying `time` |
 | Low priority | Pointer, keyboard and programmatic input | Delivered at once, without `time` |
 
-`createAudioMessageClock(context)` reads the AudioContext clock and delivers
-events up to 50 ms early, in time order; `ManualMessageClock` advances by hand
+`messageClockFor(context)` gives a context's `AudioMessageClock`, which reads the
+AudioContext clock and delivers events up to 50 ms early, in time order; `ManualMessageClock` advances by hand
 for tests and offline rendering. Objects that make sound use the carried time
 exactly: `sig` and `ramp` set a `ConstantSourceNode` with `setValueAtTime` and
 `linearRampToValueAtTime`, so their output changes on the scheduled sample. A
@@ -157,8 +157,9 @@ exactly: `sig` and `ramp` set a `ConstantSourceNode` with `setValueAtTime` and
 thread, so it is accurate to a scheduler period, not a sample.
 
 Timers run on the AudioContext clock, not on Session position: a running
-`metro` keeps time whether the transport plays or not. Transport-locked timers
-and musical time values (`4n`) need tempo in the Session and are later work.
+`metro` keeps time whether the transport plays or not. A module that is given the
+Session's musical time takes note values such as `4n` and keeps to its beats
+([musical time](MUSIC-AUDIO-OBJECTS.md#musical-time)).
 
 ## Objects
 

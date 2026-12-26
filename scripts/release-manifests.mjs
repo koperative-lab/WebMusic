@@ -1,4 +1,4 @@
-import {readFile, writeFile} from 'node:fs/promises';
+import {readFile, readdir, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {packageDirectories} from './package-policy.mjs';
@@ -26,6 +26,13 @@ const manifests = await Promise.all(manifestPaths.map(async (manifestPath) => ({
 const versionSources = [
   {file: path.join(root, 'packages', 'bridge', 'src', 'version.ts'), pattern: /(export const BRIDGE_VERSION = ')([^']*)(';)/},
 ];
+// What a reader copies into a page: an address without a version is that of
+// the newest release, which changes the page the day it is published.
+const addressSources = [
+  ...packageDirs.flatMap((directory) => [path.join(directory, 'README.md'), path.join(directory, 'src')]),
+  path.join(root, 'doc', 'src', 'content'),
+];
+const packageAddress = /(https:\/\/(?:cdn\.jsdelivr\.net\/npm|unpkg\.com|esm\.sh)\/(@webmusic\/[a-z]+))(?:@([^\s/"'`<>]*))?/g;
 const publishedDirectories = new Set(packageDirs);
 const published = manifests.filter(({manifestPath}) => publishedDirectories.has(path.dirname(manifestPath)));
 const workspaceNames = new Set(published.map(({value}) => value.name));
@@ -110,6 +117,16 @@ for (const {file, pattern} of versionSources) {
   }
 }
 
+for (const file of (await Promise.all(addressSources.map(textFiles))).flat()) {
+  const text = await readFile(file, 'utf8');
+  const updated = text.replace(packageAddress, (address, base, name, named, offset) => {
+    if (named === version || named?.startsWith('${')) return address;
+    if (!write) errors.push(`${relative(file)}:${text.slice(0, offset).split('\n').length} address of ${name} names ${named ? `version ${named}` : 'no version'}, expected ${version}.`);
+    return `${base}@${version}`;
+  });
+  if (write && updated !== text) sourceWrites.push({file, text: updated});
+}
+
 if (repositoryUrls.size > 1) {
   errors.push(`Published package repository.url values differ: ${[...repositoryUrls].join(', ')}.`);
 }
@@ -143,6 +160,13 @@ function singlePublishedVersion(entries) {
     fail(`Publishable packages do not share one version: ${versions.join(', ')}.`);
   }
   return versions[0];
+}
+
+/** The text files at `target`, a file or a folder; none where it is missing. */
+async function textFiles(target) {
+  if (/\.(?:mdx?|tsx?)$/.test(target)) return readFile(target).then(() => [target], () => []);
+  const entries = await readdir(target, {withFileTypes: true}).catch(() => []);
+  return (await Promise.all(entries.map((entry) => entry.isDirectory() || /\.(?:mdx?|tsx?)$/.test(entry.name) ? textFiles(path.join(target, entry.name)) : []))).flat();
 }
 
 function relative(file) {

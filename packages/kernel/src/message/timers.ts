@@ -105,6 +105,8 @@ export class Metro extends GraphModule {
     this.#lines = new GridReader(musical, () => this.clock.now(), () => String(this.interval));
     this.#release = musical.subscribe((change, at) => {
       this.#lines!.changed(change, at);
+      // Switched off, it has given nothing of what comes but a tick it sent ahead of this pause.
+      if (!this.#running && (musical.playing() || change === 'pause' && !(this.#ticked! > this.clock.now()))) this.#lines!.start();
       this.#scheduleLocked();
     });
   }
@@ -172,7 +174,8 @@ export class Metro extends GraphModule {
     if (!this.active || !this.#running) return;
     if (this.#interval.kind === 'musical') {
       const lines = this.#lines;
-      lines?.start(time);
+      // Begun again while the transport stands, it still has sent what it sent ahead of the pause.
+      if (this.musicalTime?.playing()) lines?.start(time);
       // It has ticked up to the last tick it sent, which may lie a little ahead.
       for (let line = lines?.next(); line && line.time < this.#ticked! + SAME_MOMENT_SECONDS; line = lines!.next()) lines!.take(line);
       this.#scheduleLocked();

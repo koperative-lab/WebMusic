@@ -29,7 +29,9 @@ registered before or after.
 `ModuleProjectRuntime` over `createComponentPlugins` and shows its
 presentation and nothing else (DEC-098): the modules placed in
 `layout.presentation`, or every component and control at its editing
-position when nothing is placed. A project [saved by `0.4.0`](/bridge/api/component/#a-project-saved-by-040)
+position when nothing is placed. An official player, track or other component
+that sounds does so through its Element, so one that a presentation leaves out
+is silent; place every component that is to be heard. A project [saved by `0.4.0`](/bridge/api/component/#a-project-saved-by-040)
 opens with every box it had. It draws no transport of its own — a
 component that is played by hand places a `player`, a `track` or a
 `playbar`, and a host can call `play()` and `pause()` — and keeps no room
@@ -215,11 +217,8 @@ Session's audio clock. Adding a lane starts it at the parameter's current
 base value, bounded by its control range. The vertical axis spans the
 parameter's `displayRange` when available and its legal range otherwise.
 For example, the gain insert runs from 0 to 2 with unity halfway up.
-Edits write linear segments in parameter units at positions in seconds.
-Earlier builds could write native float limits into a lane. The project
-runtime reports an unresolvable track and leaves it inactive. An extreme
-saved base can also prevent restoration. Check the saved parameter and
-automation points before replaying an affected project.
+Edits write linear segments in parameter units at positions in seconds. A
+track whose values its parameter cannot take is reported and does not run.
 
 ## API Reference
 

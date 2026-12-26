@@ -4,12 +4,12 @@
 // Analyze components at their default tags, so they work on a page with zero
 // JS wiring:
 //
-//   <script type="module" src="https://cdn.jsdelivr.net/npm/@webmusic/score/dist/analyze/element/auto.js"></script>
+//   <script type="module" src="https://cdn.jsdelivr.net/npm/@webmusic/score@0.5.0/analyze/auto/+esm"></script>
 //   <score-chord type="wheel" src="/midi/Arabesque%20No.1.mid"></score-chord>
 //
 // or, classic (non-module) script:
 //
-//   <script src="https://cdn.jsdelivr.net/npm/@webmusic/score/dist/analyze/auto.global.js"></script>
+//   <script src="https://cdn.jsdelivr.net/npm/@webmusic/score@0.5.0/dist/analyze/auto.global.js"></script>
 //
 // `@webmusic/score/analyze/global` is the package-export name for that browser
 // IIFE. It has no ESM/CommonJS exports; use `@webmusic/score/analyze/auto` for

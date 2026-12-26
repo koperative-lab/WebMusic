@@ -10,7 +10,7 @@ import {
 } from '../core/clip-edits';
 import {TAP_RESET_GAP, appendTap, formatTime, snapToTempoGrid, tapTempo, tempoGridLines, type TempoGrid} from '@webmusic/kernel/transport';
 import {mountButton, mountDial, mountMenu, mountNumber, mountToggle, type ControlGlyph, type ControlHandle} from '@webmusic/ui/controls';
-import {colorWatch, onColorChange, onPixelRatioChange} from '@webmusic/ui/stage';
+import {colorWatch, letTabLeave, onColorChange, onPixelRatioChange} from '@webmusic/ui/stage';
 import type {AudioViewEditing} from '../headless/audio-editing';
 import {createAudioSequenceWaveform, type AudioSequenceWaveform} from '../headless/sequence-waveform';
 
@@ -199,7 +199,7 @@ const STYLE = `
 /* The gain HUD: the place of a dial over the waveform, on the surface. */
 :where([data-audio-clip] [part~="hud"]) {
   position: absolute; top: calc(${RULER}px + 6px); left: 6px; display: flex; padding: .25rem;
-  background: var(--ac-surface); border: var(--wm-line-width, 1px) solid var(--ac-line); user-select: none; touch-action: none;
+  background: var(--ac-surface); border: var(--wm-line-width, 1px) solid var(--ac-line); -webkit-user-select: none; user-select: none; touch-action: none;
 }
 :where([data-audio-clip] [part~="audio-clip-overlay"]) {
   position: absolute; inset: var(--ac-control) 0 0 0; display: flex; justify-content: center; align-items: flex-start; padding: .75rem;
@@ -1318,6 +1318,8 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   /** A drag is the finger's that began it: another that lands meanwhile changes nothing. */
   const another = (event: PointerEvent): boolean => drag !== undefined && event.isPrimary === false;
 
+  // A drag that begins on the drawing marks no text, wherever it goes: WebKit begins one on what takes no selection.
+  stage.addEventListener('selectstart', (event) => { if (!(event.target instanceof Element && event.target.closest('input'))) event.preventDefault(); });
   stage.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || disposed || another(event)) return;
     const point = localPoint(event);
@@ -1518,6 +1520,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   hud.addEventListener('pointercancel', (event) => endHud(event, false));
 
   // ---- keyboard
+  letTabLeave(viewport);
   viewport.addEventListener('keydown', (event) => {
     if (!editing || !canEdit()) return;
     const command = event.metaKey || event.ctrlKey;

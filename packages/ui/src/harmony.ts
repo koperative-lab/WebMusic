@@ -47,6 +47,7 @@ import {restampActiveStyle, stampIdleStyle, stampSpans} from './internal/spans';
 import {installStyle, paint, zeroSpecificity} from './internal/style';
 import {componentSurfaceDeclarations, embeddedSurfaceDeclarations} from './internal/surface';
 import {hiddenScrollbarCss} from './internal/icons';
+import {letTabLeave} from './internal/tab';
 import type {Declarations} from './styles';
 const flowLanePart = partTokens('flow-lane');
 const nameplatePart = partTokens('nameplate');
@@ -2828,6 +2829,7 @@ export function mountFlowLane(
     setLabel(viewport, options.label ?? 'Position');
     drag = followDrag(viewport, startDrag);
     viewport.addEventListener('keydown', onKeyDown);
+    letTabLeave(viewport);
   }
   // Safari reports a trackpad pinch as gesture events carrying the cumulative scale.
   let gestureScale = 1;
@@ -3170,7 +3172,7 @@ export function mountNameplate(
   addClassNames(symbol, options.classNames?.symbol);
   setParts(symbol, nameplatePart('symbol'), options.parts?.symbol);
   dress(symbol, nameplateParts.symbol, options.stableLayout ? nameplateParts.stableSymbol : {});
-  if (options.stableLayout) symbol.tabIndex = 0;
+  if (options.stableLayout) { symbol.tabIndex = 0; letTabLeave(symbol); }
 
   const full = document.createElement('span');
   full.className = 'wui-harmony-nameplate__full'; full.setAttribute('part', 'nameplate-full');

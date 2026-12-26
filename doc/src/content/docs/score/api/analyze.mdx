@@ -646,7 +646,7 @@ Because every function returns plain data, analysis can run after loading a file
 import { detectScoreKey, findMotifs, romanNumerals, segmentChords, summarizeScore, voiceLeading } from '@webmusic/score/analyze';
 import { loadScoreFromUrl } from '@webmusic/score/io';
 
-const score = await loadScoreFromUrl('/scores/etude.mid');
+const score = await loadScoreFromUrl('/midi/Arabesque%20No.1.mid');
 
 const report = {
   summary: summarizeScore(score),

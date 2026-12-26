@@ -128,39 +128,35 @@ note queries, a typed `EventEmitter`, and JSON serialization. It touches no
 browser APIs, so it is safe in Node, Workers, and SSR.
 
 `ScoreBuilder` collects metadata, parts, measures, tempo, meter, and notes,
-then returns an immutable `Score`:
+then returns an immutable `Score`. Here it takes the opening of the upper staff
+from a file; an importer or a generator gives it the same fields:
 
 ```ts
-import {Duration, MeasureId, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
+import {PartId, Rational, ScoreBuilder} from '@webmusic/score';
+import {loadScoreFromUrl} from '@webmusic/score/io';
 
+const piece = await loadScoreFromUrl('/mxl/Arabesque%20No.1.mxl');
+const end = new Rational(16);
 const builder = new ScoreBuilder();
-const partId = PartId('piano');
-const timeSignature = {numerator: 4, denominator: 4};
+const melody = PartId('melody');
 
-builder
-  .setMetadata({title: 'Etude', composer: 'WebMusic'})
-  .addTempo({atQuarters: Rational.ZERO, bpm: 96})
-  .addMeter({atQuarters: Rational.ZERO, measureNumber: 1, timeSignature});
+builder.setMetadata({title: 'Arabesque No. 1, opening melody', composer: 'Claude Debussy'});
+for (const tempo of piece.timeMap.tempi) if (tempo.atQuarters.lt(end)) builder.addTempo(tempo);
+for (const meter of piece.timeMap.meters) if (meter.atQuarters.lt(end)) builder.addMeter(meter);
+for (const measure of piece.measures) if (measure.onsetQuarters.lt(end)) builder.addMeasure(measure);
 
-builder.addPart({id: partId, name: 'Piano', midiProgram: 0, staves: 2});
-builder.addMeasure({
-  id: MeasureId('m1'),
-  number: 1,
-  onsetQuarters: Rational.ZERO,
-  durationQuarters: new Rational(4),
-  timeSignature,
-  keySignature: {fifths: 0, mode: 'major'},
-});
-
-builder.addNote(partId, {
-  id: builder.newNoteId(),
-  pitch: Pitch.parse('C4'),
-  onsetQuarters: Rational.ZERO,
-  duration: Duration.quarter(),
-  performed: {onsetSec: 0, durationSec: 0.5, velocity: 90},
-  voice: VoiceId('piano-v1'),
-  staff: 1,
-});
+builder.addPart({id: melody, name: 'Piano', midiProgram: 0, staves: 1});
+for (const note of piece.notes) {
+  if (!note.pitch || note.staff !== 1 || note.onsetQuarters.gte(end)) continue;
+  builder.addNote(melody, {
+    id: builder.newNoteId(),
+    pitch: note.pitch, // Pitch.parse('C#5') makes one
+    onsetQuarters: note.onsetQuarters, // new Rational(1) is a quarter after the start
+    duration: note.duration, // such as Duration.quarter()
+    voice: note.voice, // VoiceId('upper')
+    staff: 1,
+  });
+}
 
 const score = builder.build();
 ```
@@ -339,7 +335,7 @@ These objects release only their own subscriptions and never own playback.
 (the editable piano-roll grid) and `mountScoreSheet` (engraved pages with
 notation editing).
 
-The Component entry provides three composable tags:
+The Component entry provides five composable tags:
 
 ```ts
 import {defineAllScoreViewElements} from '@webmusic/score/view/element';
@@ -355,9 +351,11 @@ defineAllScoreViewElements();
 - **`<score-view>`** selects `piano-roll` (default), `staff`, `waterfall` or `tab`.
   It resolves explicit `.score`, then `src`, then the selected player's score.
   Type changes reuse that data. Only `staff` draws score annotations
-  (`show-annotations`, default true). For a navigation map or a static
+  (`show-annotations`, default false). For a navigation map or a static
   preview, compose Headless `createScoreMapView` with `@webmusic/ui/timeline`,
   or the `/view/render` thumbnail renderer.
+- **`<score-grid>`** draws the score on a piano-roll grid as a DAW does. With a
+  borrowed `.editor` and `editable` its notes are drawn, moved, resized and deleted.
 - **`<score-pitch>`** selects `keyboard` (default), current-pitch `staff` or
   `fretboard`. It borrows held notes through `player` (or legacy `source`), owns
   no Score, and sends no note or transport commands. Type changes retain activity.
@@ -394,7 +392,7 @@ await player.play();
 // player.pause(); player.seek(12); player.setTempo(140);
 
 const playing = await playScore(score);              // one-call: create + start
-const p = await createScorePlayerFromUrl('song.mxl'); // load + build (parsers load lazily)
+const p = await createScorePlayerFromUrl('/mxl/Arabesque%20No.1.mxl'); // load + build (parsers load lazily)
 // Dispose each player you own when its interaction ends:
 // player.dispose(); playing.dispose(); p.dispose();
 ```
@@ -410,15 +408,15 @@ import {Sound} from '@webmusic/score/play/headless/instrument';
 const player = new InteractivePlayer();
 player.addVoice('piano', Sound.samples({60: 'c4.m4a', 72: 'c5.m4a'}));
 player.addVoice('strings', Sound.oscillator({type: 'sawtooth'}));
-await player.addSourceFromUrl('major', 'major.mid', {route: {Piano: 'piano'}});
-await player.addSourceFromUrl('minor', 'minor.mid');
+await player.addSourceFromUrl('played', '/midi/Arabesque%20No.1.mid', {route: {Piano: 'piano'}});
+await player.addSourceFromUrl('written', '/mxl/Arabesque%20No.1.mxl');
 await player.preload();
 
 // Every external beat advances one beat and returns its notes
 onConductorBeat((dtSeconds) => player.advance({secondsPerBeat: dtSeconds}));
 
 player.setMix({piano: 1.0, strings: 0.3});  // real-time per-voice mixing
-player.select('minor');                      // O(1) score swap
+player.select('written');                    // O(1) score swap
 player.play([{midi: 67, velocity: 90, voice: 'piano'}]); // free triggering
 ```
 
@@ -581,8 +579,8 @@ lfo.dispose();               // final cleanup; the borrowed target is untouched
 ```
 
 `createLfoController()` is the equivalent factory. The controller also exposes
-`snapshot()`, `subscribe()`, `setRunning()`, `setTarget()` and the pure
-`lfoWave()` helper. Defaults are sine, 1 Hz, depth `0.6`, phase `0` and stopped;
+`snapshot()`, `subscribe()`, `setRunning()` and `setTarget()`; the pure
+`lfoWave()` helper is exported by `@webmusic/score/play`. Defaults are sine, 1 Hz, depth `0.6`, phase `0` and stopped;
 rate is normalized to `0.05…12` Hz and depth to `0…1`.
 
 ### Drivers
@@ -754,9 +752,10 @@ Two levels of API behind the optional `react >= 18` peer.
 Ready-made presets for direct JSX use:
 
 ```tsx
+import type {Score} from '@webmusic/score';
 import {SimpleScoreWorkspace} from '@webmusic/score/react';
 
-export function Page({score}) {
+export function Page({score}: {score: Score}) {
   return (
     <SimpleScoreWorkspace
       score={score}
@@ -776,9 +775,10 @@ parts, or use a single preset (`<SimpleScorePlayer score={score} />`,
 Provider + hooks + views for custom application design:
 
 ```tsx
-import {ScoreProvider, useScoreCursor, useScorePlayer, useScore, ScorePlayerControls, PianoRollView} from '@webmusic/score/react';
+import type {Score} from '@webmusic/score';
+import {ScoreProvider, useScoreCursor, ScorePlayerControls, PianoRollView} from '@webmusic/score/react';
 
-function App({score}) {
+function App({score}: {score: Score}) {
   return (
     <ScoreProvider score={score} playerOptions={{tempo: 96}}>
       <ScorePlayerControls />
@@ -806,7 +806,7 @@ A browser IIFE with built-in playback and UI ships at `dist/play/auto.global.js`
 registers every playback element and exposes the `WebMusicScorePlay` global:
 
 ```html
-<script src="https://unpkg.com/@webmusic/score/dist/play/auto.global.js"></script>
+<script src="https://unpkg.com/@webmusic/score@0.5.0/dist/play/auto.global.js"></script>
 
 <score-player src="/midi/Arabesque%20No.1.mid"></score-player>
 <score-note-input layout="piano" keyboard></score-note-input>
@@ -816,6 +816,9 @@ registers every playback element and exposes the `WebMusicScorePlay` global:
   console.log(WebMusicScorePlay);
 </script>
 ```
+
+Keep the version in the address: without one a CDN serves the newest release, and
+the page changes on the day another is published.
 
 The same file resolves from the `@webmusic/score/play/global` subpath for
 tooling that wants it by name. Bundler users should prefer

@@ -558,6 +558,26 @@ describe('mountKeyboard', () => {
     handle.destroy();
   });
 
+  it.each([true, false])('draws a released key at rest once its tail is over, its name and its wash with it (stylesheet=%s)', (stylesheet) => {
+    vi.useFakeTimers();
+    let state: KeyboardState = {low: 60, high: 72, marks: [{midi: 60, label: 'C4'}, {midi: 62, label: 'D4'}, {midi: 64, label: 'E4'}], keyLabels: new Map([[62, 's']]), ghostPitchClasses: [4]};
+    const handle = mountKeyboard(host(), {snapshot: () => state}, {release: 140, stylesheet});
+    const names = () => [60, 62, 64].map((midi) => {
+      const label = handle.key(midi)!.querySelector<HTMLElement>('.wui-pitch-keyboard__label')!;
+      return label.hidden ? undefined : label.textContent;
+    });
+    expect(names()).toEqual(['C4', 'D4', 'E4']);
+    state = {...state, marks: []};
+    handle.update();
+    // While the key fades its name fades with it, and nothing asks the caller again.
+    expect(names()).toEqual(['C4', 'D4', 'E4']);
+    vi.advanceTimersByTime(300);
+    expect(names()).toEqual([undefined, 's', undefined]);
+    expect(handle.key(64)!.dataset.ghost).toBe('true');
+    expect(handle.key(64)!.style.opacity).toBe('');
+    handle.destroy();
+  });
+
   it('prints the role mark and the age, and lets a caller override the mark', () => {
     const handle = mountKeyboard(host(), {
       snapshot: (): KeyboardState => ({

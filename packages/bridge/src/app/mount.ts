@@ -22,6 +22,7 @@
 import {GridWait, TimedCommands, playsBy} from '@webmusic/kernel/message';
 import {resumeAudioContext} from '@webmusic/kernel/audio-context';
 import {isTyping} from '@webmusic/kernel/element';
+import {letTabLeave} from '@webmusic/ui/stage';
 import {inputClockFor} from '@webmusic/kernel/transport';
 import {MUSICAL_TIME, ModuleAudioEnvironment, messageClockFor, parseMessage, type Message, type ModuleProject, type MusicalTimeSource, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord, parseModuleProject} from '@webmusic/kernel/module';
 import {sequenceEnd, type Sequence} from '@webmusic/kernel/sequence';
@@ -876,7 +877,9 @@ function mountPage(host: HTMLElement, input: unknown, options: PageOptions, oute
     document.addEventListener('pointerup', away); document.addEventListener('pointercancel', away);
     element.addEventListener('dragstart', dragged); element.addEventListener('click', click);
     element.addEventListener('keydown', keyDown); element.addEventListener('keyup', keyUp); element.addEventListener('blur', blur);
+    const stopTab = letTabLeave(element, true);
     releases.push(() => {
+      stopTab();
       element.removeEventListener('pointerdown', down); element.removeEventListener('pointerup', up);
       document.removeEventListener('pointerup', away); document.removeEventListener('pointercancel', away);
       element.removeEventListener('dragstart', dragged); element.removeEventListener('click', click);

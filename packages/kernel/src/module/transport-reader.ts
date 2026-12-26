@@ -434,21 +434,24 @@ export class GivenOut<Item extends PlaceAhead> {
   }
 
   /**
-   * Playback stands at `position`, since clock time `now` or a moment before or after it. What it had come to by then
-   * stays given, unless it is put somewhere else since, and what lies after it is still to come. Returns what was given
-   * out right there, also for the moment ahead that it was to stop at.
+   * Playback stands at `position`, since clock time `now` or a moment before or after it. What was given out stays given,
+   * also what lies a moment ahead, for as far as it lies from there, unless playback is put somewhere else since. `change`
+   * is what made it stop, or was changed while it stands: another tempo has what lies ahead come again, wherever that
+   * puts it, and another loop what lies past a jump. Returns what was given out right there, also for the moment ahead
+   * that it was to stop at.
    */
-  stop(now: number, position: number): Item | undefined {
+  stop(now: number, position: number, change?: TransportChange | 'unknown'): Item | undefined {
     // Each pass of a loop comes to the same place: it stands in the one that is there about now, and not where another was or will be.
     const away = ({time}: Item) => Math.abs(time - now), {stopped} = this, near = (item: Item) => stopped || away(item) < Math.min(TRANSPORT_LATE_LIMIT + SAME_MOMENT, (item.pass.referenceEnd - item.pass.referenceStart) / 2);
     const there = this.#read.map(({item}) => item).filter(item => Math.abs(item.position - position) < SAME_PLACE && near(item)).reduce<Item | undefined>((found, item) => found && away(item) > away(found) + SAME_MOMENT ? found : item, undefined);
     // Counted from the lap it stands in, and from the time it stopped.
-    const lap = this.#come(now).pop()?.lap ?? 0, rate = this.#rate;
-    const given = !stopped ? [...this.#before, ...this.#given].filter(given => given.due <= now + SAME_MOMENT && recent(given, now)).map(given => ({...given, lap: given.lap - lap, due: given.due - now}))
+    const lap = this.#come(now).pop()?.lap ?? 0, rate = this.#rate, since = Math.max(now, this.#begins);
+    const given = !stopped ? [...this.#before, ...this.#given].filter(given => recent(given, now)).map(given => ({...given, lap: given.lap - lap, due: given.due - since}))
       : Math.abs(position - this.#stands!) < SAME_PLACE ? this.#given : [];
+    const stays = ({due, lap}: Given<Item>) => due <= SAME_MOMENT || change !== 'tempo' && (change !== 'loop' || lap <= 0);
     this.clear();
     if (there) this.#read.push({item: there, lap: 0});
-    this.#given = given; this.#rate = rate; this.#stands = position;
+    this.#given = given.filter(stays); this.#rate = rate; this.#stands = position;
     return there;
   }
 
@@ -481,8 +484,10 @@ export interface GridReaderOptions<Line> {
  * out is not given out again when a change of rate, tempo or loop puts it a
  * moment ahead, and one that playback had come to before the change, and no
  * clock had called for yet, still comes, at the time it had; playback paused on
- * a line and played again goes on after it; a seek or a stop begins with
- * whatever lies at the new place.
+ * a line, or a moment before one that was given out, and played again goes on
+ * after it; a seek or a stop begins with whatever lies at the new place, and
+ * another tempo, set while it stands, with what lies ahead. What sounds, and was
+ * silenced by a pause, comes again: say so with `back`.
  */
 export class GridReader<Line extends PlaceAhead = GridLine> {
   readonly #time: GridTime;
@@ -572,8 +577,8 @@ export class GridReader<Line extends PlaceAhead = GridLine> {
     const time = this.#time, now = this.#now(), out = this.#out;
     // A change is one at the time it is for, a moment ahead or ago, and the new timeline is read from there on.
     const change = this.#changed, at = Math.max(this.#at ?? now, now - TRANSPORT_LATE_LIMIT);
-    // Playback stopped before what was given out ahead, and what is owed was not given out: that is still to come.
-    if (!time.playing()) { this.#disown(); out.stop(at, time.position()); this.#timeline = undefined; return undefined; }
+    // What is owed was not given out: that is still to come.
+    if (!time.playing()) { this.#disown(); out.stop(at, time.position(), change); this.#timeline = undefined; return undefined; }
     const here = beginsAt(time, now, Math.max(at, this.#from), change !== undefined);
     if (!here) return undefined;
     const map = tempoMapOf(time);

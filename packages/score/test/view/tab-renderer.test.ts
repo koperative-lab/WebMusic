@@ -144,6 +144,22 @@ describe('guitar tablature renderer', () => {
     expect(host.firstElementChild?.childElementCount).toBe(0);
   });
 
+  it('lights one fret to a string, and a tie under the part of it being played', () => {
+    const builder = new ScoreBuilder();
+    const part = PartId('guitar');
+    builder.addPart({id: part, name: 'Guitar'});
+    builder.addTempo({atQuarters: Rational.from(0), bpm: 60});
+    ([['a', 'E4', 0, 2, 1], ['b', 'G4', 1, 2, 1], ['c', 'C4', 0, 2, 2, 'start'], ['d', 'C4', 2, 2, 2, 'stop']] as const).forEach(([id, pitch, at, length, string, tie]) =>
+      builder.addNote(part, {id: NoteId(id), pitch: Pitch.parse(pitch), onsetQuarters: Rational.from(at), duration: new Duration({base: Rational.from(length)}),
+        voice: VoiceId(id === 'b' ? 'w' : 'v'), guitar: {string}, ...(tie ? {tie} : {})}));
+    const {host, rendered} = mount(builder.build());
+    const lit = (seconds: number) => { rendered.redrawAtTime!(seconds, false);
+      return [...host.querySelectorAll<SVGTextElement>('text[data-active]')].map((text) => text.dataset.noteId).sort(); };
+    expect(lit(0.5)).toEqual(['a', 'c']);
+    expect(lit(1.5)).toEqual(['b', 'c']);
+    expect(lit(2.5)).toEqual(['b', 'd']);
+  });
+
   it('follows playback by scrolling its own viewport', () => {
     const long = score(Array.from({length: 32}, (_unused, index) => ['E4', index, 1] as [string, number, number]), 8);
     const {host, rendered} = mount(long);
@@ -204,6 +220,70 @@ describe('guitar symbols on the tablature (DEC-130)', () => {
     const {host} = mount(builder.build());
     expect([...host.querySelectorAll<SVGElement>('[data-webscore-tab-symbols] text')].map((each) => each.textContent)).toEqual(['H', 'P']);
     expect(layoutGuitarTab(builder.build(), arrangeForGuitar(builder.build())).top).toBe(30);
+  });
+});
+
+describe('letters over the strings', () => {
+  /** Two strings joined at one moment: a rise or a fall on each, by the frets given. */
+  const joined = (moves: readonly {string: number; from: number; to: number}[]) => {
+    const builder = new ScoreBuilder();
+    const part = PartId('guitar');
+    builder.addPart({id: part, name: 'Guitar'});
+    const open = [64, 59, 55, 50, 45, 40];
+    moves.forEach(({string, from, to}, index) => [from, to].forEach((fret, at) => builder.addNote(part, {id: NoteId(`n${index}${at}`),
+      pitch: Pitch.fromMidi(open[string - 1]! + fret), onsetQuarters: Rational.from(at), duration: new Duration({base: Rational.from(1)}), voice: VoiceId(`v${index}`),
+      guitar: {string, fret, ...(at ? {from: to > from ? 'hammer-on' as const : 'pull-off' as const} : {})}})));
+    const {host} = mount(builder.build());
+    return {arcs: host.querySelectorAll('[data-symbol="legato"]').length,
+      letters: [...host.querySelectorAll<SVGTextElement>('[data-webscore-tab-symbols] text')].map((text) => ({value: text.textContent, x: Number(text.getAttribute('x'))}))};
+  };
+
+  it('stand side by side where two strings are joined at one moment, the higher string first', () => {
+    const {arcs, letters} = joined([{string: 3, from: 4, to: 2}, {string: 1, from: 3, to: 5}]);
+    expect(arcs).toBe(2);
+    expect(letters.map((letter) => letter.value)).toEqual(['H', 'P']);
+    expect(letters[1]!.x - letters[0]!.x).toBeGreaterThanOrEqual(6);
+  });
+
+  it('say a run of artificial harmonics once, with a line to its end, where they stand too close for the letters', () => {
+    const run = (count: number) => {
+      const builder = new ScoreBuilder(), part = PartId('guitar');
+      builder.addPart({id: part, name: 'Guitar'});
+      for (let index = 0; index < count; index += 1) builder.addNote(part, {id: NoteId(`n${index}`), pitch: Pitch.fromMidi(64 + index), onsetQuarters: Rational.from([index, 4]), duration: new Duration({base: Rational.from([1, 4])}), voice: VoiceId('v'),
+        guitar: {string: 1, fret: index, harmonic: 'artificial'}});
+      const {host} = mount(builder.build());
+      return [host.querySelectorAll('[data-symbol="artificial-harmonic"]').length, host.querySelectorAll('[data-symbol="artificial-harmonic-line"]').length];
+    };
+    expect([run(1), run(2), run(8)]).toEqual([[1, 0], [2, 0], [1, 1]]);
+    // The line ends short of the letter of a pull-off that follows.
+    const builder = new ScoreBuilder(), part = PartId('guitar');
+    builder.addPart({id: part, name: 'Guitar'});
+    [5, 7, 8, 7].forEach((fret, index) => builder.addNote(part, {id: NoteId(`n${index}`), pitch: Pitch.fromMidi(64 + fret), onsetQuarters: Rational.from([index, 4]), duration: new Duration({base: Rational.from([1, 4])}), voice: VoiceId('v'),
+      guitar: {string: 1, fret, ...(index < 3 ? {harmonic: 'artificial' as const} : {from: 'pull-off' as const})}}));
+    const {host} = mount(builder.build());
+    const end = Number(/H([\d.]+)/.exec(host.querySelector('[data-symbol="artificial-harmonic-line"]')!.getAttribute('d')!)![1]);
+    expect(end).toBeLessThan(Number(host.querySelector('[data-symbol="pull-off"]')!.getAttribute('x')) - 3);
+    // A letter in the middle of the run is left room, and the line goes on after it, to the run's last note.
+    const crossed = new ScoreBuilder();
+    crossed.addPart({id: part, name: 'Guitar'});
+    const put = (id: string, string: number, fret: number, open: number, at: number, length: number, extra: object) => crossed.addNote(part, {id: NoteId(id), pitch: Pitch.fromMidi(open + fret), onsetQuarters: Rational.from([at, 4]), duration: new Duration({base: Rational.from([length, 4])}), voice: VoiceId(string === 1 ? 'v' : 'w'), guitar: {string, fret, ...extra}});
+    [5, 7, 8, 7].forEach((fret, index) => put(`h${index}`, 1, fret, 64, index, 1, {harmonic: 'artificial'}));
+    put('a', 4, 7, 50, 0, 4, {});
+    put('b', 4, 5, 50, 4, 1, {from: 'pull-off'});
+    const drawn = mount(crossed.build()).host, letter = Number(drawn.querySelector('[data-symbol="pull-off"]')!.getAttribute('x'));
+    const pieces = [...drawn.querySelector('[data-symbol="artificial-harmonic-line"]')!.getAttribute('d')!.matchAll(/M([\d.]+) [\d.]+H([\d.]+)/g)].map(([, from, to]) => [Number(from), Number(to)] as const);
+    expect(pieces).toHaveLength(2);
+    expect(pieces[0]![1]).toBeLessThan(letter - 3);
+    expect(pieces[1]![0]).toBeGreaterThan(letter + 3);
+    // It begins after its own letters, where they stand.
+    const own = Number(drawn.querySelector('[data-symbol="artificial-harmonic"]')!.getAttribute('x'));
+    expect(pieces[0]![0]).toBeGreaterThan(own + 8);
+  });
+
+  it('say the same thing once', () => {
+    const {arcs, letters} = joined([{string: 3, from: 2, to: 4}, {string: 1, from: 3, to: 5}]);
+    expect(arcs).toBe(2);
+    expect(letters.map((letter) => letter.value)).toEqual(['H']);
   });
 });
 

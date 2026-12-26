@@ -73,7 +73,7 @@ const SCROLL_TYPES: Record<string, number> = {page: 0, note: 1, bar: 2};
  * reuses the resolved score.
  *
  * ```html
- * <score-view type="waterfall" src="song.mid"
+ * <score-view type="waterfall" src="/midi/Arabesque%20No.1.mid"
  *   width="640" height="300" min-pitch="48" max-pitch="84"
  *   note-height="8" note-color="#2563eb" active-note-color="#f59e0b"></score-view>
  * ```

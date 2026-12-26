@@ -80,7 +80,8 @@ creates an independent boundary. `session="conduct"` makes a player with no
 score the transport of the Session it borrows or owns from the start: its
 controls are enabled at once, whatever that Session holds, instead of waiting
 for a score or for members to join. It registers no participant, and a seek
-does nothing while the Session has no length. Given a score, it plays it as
+does nothing while the Session has no length: the clock then shows `—` in place
+of it and the seek slider is disabled, until a member brings one. Given a score, it plays it as
 any player does. A borrowed `.controller`, an explicit `.rack`
 and a custom `mountScore()` handle whose engine is not a native `ScorePlayer`
 keep their own transport and do not join the Session. Removing the element

@@ -133,7 +133,8 @@ has no `setDepth`, or that is disabled, is not turned.
 each, the current one inverted. It is a declared scrolling surface: past
 `--wm-list-height`, or past its host's height when mounted with `fill`, the
 rows scroll with no bar, and a newly current row is scrolled into view inside
-the list, never the page. A Kernel `Choice` or `ParameterControl` whose
+the list, never the page. A list mounted where it has no size, such as in a
+closed card, brings its current row into view once it has one. A Kernel `Choice` or `ParameterControl` whose
 `control` is `list` is drawn with it in a component.
 
 A row can say more than its text (DEC-118). An item may be a `ListItem`,
@@ -258,7 +259,10 @@ showing a value of their own.
 `mountMappingOverlay(host, binding)` takes an `HTMLElement` host that is
 positioned; it outlines each target's element relative to the host while
 `active`, dashed when unmapped, solid with its source text when mapped,
-inverted while learning. It draws nothing while inactive. Click a target, or
+inverted while learning. The dashes lie on a line of the surface, so they
+show over a box that has a border of its own, and the source's name stands in
+a small ink box (part `mapping-source`), readable over whatever the element
+draws. It draws nothing while inactive. Click a target, or
 press Enter on it, to learn its control; Delete removes the mapping.
 
 | Binding | Contract |
@@ -269,9 +273,10 @@ press Enter on it, to learn its control; Delete removes the mapping.
 `mountTooltips(document)` names the icon button the pointer rests on in a
 small ink box beside the pointer, at once, in place of the platform's delayed
 `title` tooltip. Only an element that shows no words is named — its `title`,
-or a control's `aria-label`; text, cards and components get no box, and
-neither does an element marked `data-value-tag`, such as a drawn control's
-handle, which shows its own value beside it. It serves
+or a control's `aria-label`; text, cards and components get no box. Neither
+does a field that shows its value, a dial whose whole `caption` is printed under
+it, or an element marked `data-value-tag`, such as a drawn control's handle,
+which shows its own value beside it. It serves
 the whole document — every component's icon buttons, including those inside
 open shadow roots — so a page mounts it once. In help mode an element's
 `aria-description` joins its name, whether or not it shows text.
@@ -288,8 +293,10 @@ helpButton.addEventListener('click', () => {
 tooltips.dispose();
 ```
 
-Keyboard focus shows the box under the focused control; a press hides it
-until the pointer leaves; touch shows none.
+Keyboard focus shows the box under the focused control, and moves it with the
+focus from one control of a component to the next; a press hides it until the
+pointer leaves or a key is pressed, and the focus that a press gives shows none;
+touch shows none.
 
 | Member | Contract |
 | --- | --- |

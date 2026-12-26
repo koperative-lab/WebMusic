@@ -641,7 +641,8 @@ export class ArrangementViewElement extends WebMusicElement {
         return Math.min(1, arrangement.musicalTime.position() / this.#length(arrangement, this.#map(arrangement)));
       },
       subscribe: notify => { this.#notifies.add(notify); return () => { this.#notifies.delete(notify); }; },
-    }, {label: 'Automation', onError: error => this.#fail(error)});
+      // As wide as the regions over it, so a point under a bar line is at that bar.
+    }, {label: 'Automation', flush: true, onError: error => this.#fail(error)});
     const lane = {row, curve, remove};
     this.#curves.set(id, lane);
     return lane;

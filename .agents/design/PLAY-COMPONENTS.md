@@ -18,7 +18,7 @@ the owning references; STATUS records verification.
 
 Play provides transport, mixing, performance input, capture and sound editing.
 A mode belongs inside a component when its input and user task remain the same.
-These five roles have different state and resource owners; combining them into
+The roles below have different state and resource owners; combining them into
 one player would duplicate those owners or make unrelated controls mandatory.
 
 | Element | User task | Composition and configuration |
@@ -29,6 +29,7 @@ one player would duplicate those owners or make unrelated controls mandatory.
 | `score-recorder` | Capture matched note gestures into a Score | Borrow an event source or accept imperative capture; built-in live monitoring and take audition |
 | `score-synth-panel` | Edit caller-supplied sound and DSP parameters | `sections` chooses the applicable editor sections |
 | `score-rack-part` | Declare a desk's score and sound in markup | Nonvisual data declaration; no player, input or presenter |
+| `score-effect` | Declare one insert in markup, on the player or part around it | Nonvisual; `type` chooses the effect |
 | `score-metronome` | Keep time: click on each beat, type or tap a tempo (DEC-108) | Its own tempo alone; inside a scope that lends `MUSICAL_TIME`, the Session's beats, and a tempo set on it is the Session's |
 
 No alias tags or a generic `type` spanning unrelated roles are introduced.
@@ -68,7 +69,7 @@ shipped members.
 `ScorePlayer` borrows its Core read-only source and reports the document revision
 actually applied to playback, separately from the existing playback `revision`
 and `sourceRevision`. Play does not import the concrete editor, which lives in View.
-The `.editor` / `editor` selector binding rejects controller or Rack
+The `.editor` property binding rejects controller or Rack
 configuration before changing a working owner; those modes and other Headless
 engines are outside this first integration.
 
@@ -234,5 +235,5 @@ actual command results. The frontend source audit records presenter and demo
 verification. STATUS owns remaining browser/device work.
 
 Element and Headless leaf pages document actual mode support and lifecycle.
-The catalog retains six Play tags; `score-rack-part` shares its desk's reference.
+Each Play tag has a page; `score-rack-part` shares its desk's.
 Generated inventories are refreshed through `docs:sync`.

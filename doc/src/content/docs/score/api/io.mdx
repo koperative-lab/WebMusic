@@ -32,7 +32,7 @@ file loaders.
 ```ts
 import {detectFormat, loadScore, loadScoreFromUrl} from '@webmusic/score/io';
 
-const fromUrl = await loadScoreFromUrl('/scores/etude.mxl');
+const fromUrl = await loadScoreFromUrl('/mxl/Arabesque%20No.1.mxl');
 const fromBytes = await loadScore(buffer); // format is sniffed
 const fromXml = await loadScore(xml, {format: 'musicxml'});
 
@@ -44,7 +44,7 @@ bounded stream reading, and result activation:
 
 ```ts
 const controller = new AbortController();
-const pending = loadScoreFromUrl('/scores/large.mxl', {
+const pending = loadScoreFromUrl('/mxl/Arabesque%20No.1.mxl', {
   signal: controller.signal,
   timeoutMs: 15_000,
 });
@@ -127,9 +127,7 @@ different durations. Slur endpoints and articulations stay on the original
 onset fragment.
 
 ABC's omitted `L:` follows its meter: `1/8` for meters at least `3/4`, otherwise
-`1/16`. Earlier releases used `1/4` unconditionally; add `L:1/4` when that old
-timing was intended. The serializer always writes `L:1/4` explicitly. ABC key
-signatures and accidental-propagation directives remain outside the supported
+`1/16`. The serializer always writes `L:1/4` explicitly. ABC key signatures and accidental-propagation directives remain outside the supported
 subset; the default propagation rule applies.
 
 Use `parseMIDIDetailed`, `parseMusicXMLDetailed`, `parseMXLDetailed`, or

@@ -271,18 +271,14 @@ export class PitchViewElement extends HTMLElementBase {
       }
       const sounding = new Set(playback.activeNotes.map((note) => `${note.partId}/${note.noteId}`));
       const quarters = score.timeMap.secondsToQuarters(Math.max(0, playback.nominalSeconds ?? 0)).toFloat();
+      // One finger to a string: what sounds on it, as the tablature lights it, else the shape's latest note begun by now.
       const byString = new Map<number, {position: GuitarPosition; on: boolean}>();
-      const place = (position: GuitarPosition, on: boolean) => {
+      for (const position of arrangement.soundingAt(quarters, sounding)) byString.set(position.string, {position, on: true});
+      for (const position of arrangement.shapeAt(quarters)?.positions ?? []) {
         const held = byString.get(position.string);
-        // One finger to a string: the sounding note, else the latest begun by now.
-        if (!held || (on && !held.on) || (on === held.on && position.startQuarters <= quarters && position.startQuarters > held.position.startQuarters)) {
-          byString.set(position.string, {position, on});
+        if (!held || (!held.on && position.startQuarters <= quarters && position.startQuarters > held.position.startQuarters)) {
+          byString.set(position.string, {position, on: false});
         }
-      };
-      for (const position of arrangement.shapeAt(quarters)?.positions ?? []) place(position, sounding.has(`${position.partId}/${position.noteId}`));
-      for (const key of sounding) {
-        const position = arrangement.positions.get(key);
-        if (position) place(position, true);
       }
       const marks = [...byString.values()].map(({position, on}) => {
         const pitch = readoutPitch(position.midi, this.spelling);

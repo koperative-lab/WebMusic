@@ -91,7 +91,7 @@ export class MidiNoteSource extends NoteModule {
     this.notes = new NoteOutputPort({id: 'notes'});
     this.#ports = Object.freeze([this.notes]);
     this.#previous = input.onmidimessage;
-    this.#handler = (event) => this.#receive(event.data, (event as {timeStamp?: number}).timeStamp);
+    this.#handler = (event) => this.#receive(event.data ?? [], (event as {timeStamp?: number}).timeStamp);
     input.onmidimessage = this.#handler;
   }
 

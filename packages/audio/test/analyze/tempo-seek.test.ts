@@ -570,4 +570,19 @@ describe('the recorded pulse at different playback rates', () => {
     expect(longest).toBeLessThan(2);
     for (const {good, frames} of passages) expect(good / frames).toBeGreaterThan(.85);
   });
+
+  // The pianist slows down and stands almost still before the reprise, and for some bars nothing comes back.
+  it.each([[1.07, false], [1.09, false], [.875, true]])('does not halve the beat at the slowdown before the reprise at %f times the speed', (speed, resampled) => {
+    const music = channelData.map(c => c.subarray(0, 152 * sampleRate));
+    const rate = resampled ? sampleRate : Math.round(sampleRate * speed);
+    const audio = resampled ? resamplePitch(music, Math.ceil(music[0].length / speed), speed) : music;
+    const tracker = createTempoTracker({sampleRate: rate});
+    let run = 0, longest = 0;
+    for (let i = 0; i < audio[0].length; i += 4096) {
+      const {bpm} = tracker.push(audio.map(c => c.subarray(i, i + 4096)));
+      run = bpm && bpm / speed < 75 ? run + 4096 / rate : 0;
+      longest = Math.max(longest, run);
+    }
+    expect(longest).toBeLessThan(2);
+  });
 });
