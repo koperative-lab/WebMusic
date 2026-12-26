@@ -1,4 +1,4 @@
-import {isPitchedNote, Pitch, type Note, type Part, type Score, type Step} from '../../core';
+import {isPitchedNote, Pitch, type Note, type Part, type PitchedNote, type Score, type Step} from '../../core';
 import type {IntervalEvidence, IntervalPitchMode, IntervalSelection} from './interval';
 
 /** Note provenance shared by the basic theory inspections. */
@@ -20,6 +20,11 @@ const PERCUSSION_CHANNEL = 9;
 /** @internal True for a part whose notes are drums and other struck instruments without a pitch. */
 export function isPercussionPart(part: Part): boolean {
   return part.midiChannel === PERCUSSION_CHANNEL;
+}
+
+/** @internal True for a note with a pitch that is heard: a cue note is silent. */
+export function isHeardPitch(note: Note): note is PitchedNote {
+  return isPitchedNote(note) && !note.cue;
 }
 
 /** Internal shared written/concert-pitch conversion, including spelling provenance. */
@@ -78,7 +83,7 @@ export function inspectionNotes(
   return score.parts.flatMap((part) => {
     if (isPercussionPart(part) || (selection?.partId !== undefined && selection.partId !== part.id)) return [];
     return part.notes.flatMap((note): InspectionNote[] => {
-      if (!isPitchedNote(note) || (selection?.voiceId !== undefined && selection.voiceId !== note.voice)
+      if (!isHeardPitch(note) || (selection?.voiceId !== undefined && selection.voiceId !== note.voice)
         || (ids !== undefined && !ids.has(note.id))) return [];
       const onset = note.onsetQuarters.toFloat();
       const offset = note.offsetQuarters.toFloat();

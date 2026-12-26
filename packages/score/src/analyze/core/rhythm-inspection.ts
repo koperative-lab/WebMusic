@@ -298,7 +298,7 @@ function addBeatGrid(
 }
 
 function isAttack(note: Note): boolean {
-  return !note.rest && note.tie !== 'continue' && note.tie !== 'stop';
+  return !note.rest && !note.cue && note.tie !== 'continue' && note.tie !== 'stop';
 }
 
 function alignedDivision(subbeat: Rational, subdivision: number): number | null {

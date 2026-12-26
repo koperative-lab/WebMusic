@@ -213,6 +213,8 @@ drums. No analysis of pitch reads it, as none reads a note marked `unpitched`,
 so a file of drums alone has an unknown key and no chords. Drums on another
 channel cannot be told from pitches. Rhythm reads every part.
 
+A cue note is silent, so no analysis reads it, of pitch or of rhythm.
+
 `spellingInferred` marks spelling derived during analysis-time transposition
 when exact diatonic spelling is unavailable or unrepresentable. It does not
 identify choices made earlier by a MIDI importer. Direct `identifyChord(notes)`
