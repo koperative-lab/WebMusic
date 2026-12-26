@@ -323,7 +323,8 @@ preserves performed seconds and velocity, and derives notated quarters at
 480); `title` defaults to `Recording`. A finite positive `quantizeGrid` snaps
 onsets and durations to that many quarters; zero, negative or omitted values
 disable snapping. Notated durations are at least one tick, including a captured
-zero-duration note. The generated measures use 4/4.
+zero-duration note. The generated measures use 4/4. The parts leave `staves`
+out, so a staff writes the two hands of a keyboard on two.
 
 Invalid tempo, PPQ, non-finite quantization, negative or non-finite captured
 timings, and derived timing beyond the supported measure range throw
