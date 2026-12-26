@@ -353,7 +353,7 @@ export function parseMIDIDetailed(buffer: ArrayBuffer, options: MIDIParseOptions
       throw new Error('MIDI format 2 independent sequences are not supported; load a format 0 or 1 file');
     }
   }
-  const {ppq, format, tracks: events} = readMidi(buffer);
+  const {ppq, format, tracks: events, incomplete} = readMidi(buffer);
   const builder = new ScoreBuilder();
   const diagnostics: ScoreDiagnostic[] = [];
   const report = (code: string, severity: ScoreDiagnostic['severity'], message: string) => {
@@ -496,6 +496,8 @@ export function parseMIDIDetailed(buffer: ArrayBuffer, options: MIDIParseOptions
     }
   }
 
+  if (incomplete > 0) report('midi-track-incomplete', 'warning',
+    `${counted(incomplete, 'track')} end${incomplete === 1 ? 's' : ''} before ${incomplete === 1 ? 'its' : 'their'} time, as in a file that was cut off; what is there is read`);
   if (deduplicatedPartIds > 0) report('midi-track-id-deduplicated', 'warning',
     `Deduplicated ${counted(deduplicatedPartIds, 'same-named MIDI track')} into distinct Score Part ids`);
   const unended = tracks.reduce((sum, track) => sum + track.unended, 0);

@@ -60,6 +60,24 @@ describe('the sounds of a MIDI file', () => {
   });
 });
 
+describe('a MIDI file that was cut off', () => {
+  const whole = new Uint8Array(midi(480, [name('One'), ...note(0, 480, 60), ...note(480, 960, 62)], [name('Two'), ...note(0, 480, 50), ...note(480, 960, 52)]));
+  const read = (bytes: Uint8Array) => { const {score, diagnostics} = parseMIDIDetailed(bytes.slice().buffer); return [score.parts.map((part) => part.notes.length), diagnostics.map(({code}) => code)]; };
+
+  it('gives the notes before the cut, and says that something is missing', () => {
+    expect(read(whole)).toEqual([[2, 2], []]);
+    // Only the end of the track is gone, then the end of its last note, then that note.
+    expect(read(whole.slice(0, -4))).toEqual([[2, 2], ['midi-track-incomplete']]);
+    expect(read(whole.slice(0, -9))).toEqual([[2, 2], ['midi-track-incomplete', 'midi-note-end-missing']]);
+    expect(read(whole.slice(0, -10))).toEqual([[2, 1], ['midi-track-incomplete']]);
+  });
+
+  it('is refused where nothing is left of its tracks', () => {
+    expect(() => parseMIDI(whole.slice(0, 23).buffer)).toThrow(/not a valid MIDI file/);
+    expect(() => parseMIDI(whole.slice(0, 14).buffer)).toThrow(Error);
+  });
+});
+
 describe('the time, bars and keys of a MIDI file', () => {
   const file = midi(480,
     [[0, 0xff, 0x51, 3, 0x06, 0x05, 0xf0], [0, 0xff, 0x58, 4, 3, 2, 24, 8], [0, 0xff, 0x59, 2, 0xfd, 0], [2880, 0xff, 0x58, 4, 2, 2, 24, 8], [2880, 0xff, 0x59, 2, 1, 1]],
