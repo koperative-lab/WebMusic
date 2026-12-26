@@ -95,7 +95,8 @@ The promise rejects, and no editor is created, when the request or decoding
 fails, a limit is exceeded (`RangeError`), the request times out or `signal`
 aborts (an `AbortError`). A `format` outside `wav`, `aiff`, `mp3`, `flac`, `ogg`,
 `opus`, `m4a`, `aac` and `webm` rejects with `TypeError` before the loader runs.
-Without `format`, the URL extension and then the bytes select the decoder.
+The bytes select the decoder; `format`, then the URL extension, counts where they
+show none.
 
 ## Revisions, history and ownership
 
