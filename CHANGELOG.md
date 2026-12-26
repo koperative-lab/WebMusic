@@ -450,6 +450,9 @@ say what a host upgrading from `0.4.0` has to know.
 - `octaves` on `<score-note-input>`, a toggle for musical typing in it, and a
   `source` port with the notes held.
 - `ScorePlayer.playing`; `useScoreFromUrl` and `useScoreRecorder` in `/react`.
+- ABC is written with all parts and voices, bar lines, repeats, chords, ties,
+  tuplets, grace notes, lyrics and chord symbols. `serializeABC` wrote the first
+  part as one row of notes.
 
 **Changed:**
 
@@ -569,6 +572,11 @@ say what a host upgrading from `0.4.0` has to know.
 - Score loads in Safari 15. One expression in the MusicXML writer was a syntax error
   before Safari 16.4.
 - An SFZ file and an ABC score are read in a time that grows with their length.
+- ABC tunes are read as they are written: key, tempo, every kind of metre, written
+  bars, repeats and endings, voices as parts, chords, tuplets, broken rhythm, grace
+  notes and lyrics. A tune came as one voice in C, with several tunes in one row,
+  and a metre such as `C` threw.
+- A repeat with three or more endings plays each of them after the repeated bars.
 
 ### Audio
 

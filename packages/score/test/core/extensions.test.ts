@@ -336,6 +336,23 @@ describe('expandRepeats', () => {
     expect(repeated.velocity).toBe(45);
   });
 
+  it('plays every ending of a repeat with more than two, each after the repeated bars', () => {
+    const b = builderWithMeasures(6, [
+      {repeat: {start: true}},
+      {volta: [1], repeat: {end: true}},
+      {volta: [2], repeat: {end: true}},
+      {volta: [3]},
+      {},
+      {repeat: {start: true, end: true}},
+    ]);
+    const partId = b.addPart({id: b.newPartId(), name: 'P'});
+    const voice = b.newVoiceId();
+    ['C4', 'D4', 'E4', 'F4', 'G4', 'A4'].forEach((pitch, bar) => b.addNote(partId, quarterNote(b, voice, pitch, new Rational(4 * bar))));
+
+    const played = expandRepeats(b.build()).notes.map((note) => note.pitch!.step).join(' ');
+    expect(played).toBe('C D C E C F G A A');
+  });
+
   it('volta brackets pick the correct endings', () => {
     // m1 (repeat start), m2 (volta 1, repeat end), m3 (volta 2), m4
     const b = builderWithMeasures(4, [

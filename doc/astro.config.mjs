@@ -234,7 +234,6 @@ export default defineConfig({
       include: [
         'fast-xml-parser',
         'fflate',
-        '@tonaljs/abc-notation',
         'spessasynth_core',
         // Score's staff engraving: without it the first notation page meets a
         // late re-optimisation and its view chunk asks for an outdated copy.
