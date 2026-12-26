@@ -143,6 +143,19 @@ function clearRests(draws: readonly DrawnEvent[], sides: ReadonlyMap<string, num
   }
 }
 
+/** VexFlow draws one of two rests that begin together, which is right only when they are equally long. */
+function keepUnequalRests(events: readonly DrawnEvent[]): void {
+  for (const rest of events) {
+    if (!rest.event.rest || rest.note.render_options.draw !== false) continue;
+    const others = events.filter((other) => other !== rest && other.event.rest && other.layer === rest.layer && !isHidden(other.event) &&
+      other.note.render_options.draw !== false && other.event.onsetQuarters.eq(rest.event.onsetQuarters));
+    if (others.some((other) => other.event.duration.quarters.eq(rest.event.duration.quarters))) continue;
+    rest.note.render_options.draw = true;
+    const line = rest.note.getKeyLine(0);
+    if (others.some((other) => Math.abs(other.note.getKeyLine(0) - line) < 3)) rest.note.setKeyLine(0, Math.min(...others.map((other) => other.note.getKeyLine(0))) - 3);
+  }
+}
+
 function staffContext(element: HTMLDivElement): SVGContext {
   const context = new SVGContext(element);
   const createElementNS = element.ownerDocument.createElementNS.bind(element.ownerDocument);
@@ -603,7 +616,8 @@ export class StaffSVGVisualizer extends BaseVisualizer {
         const key = `${draw.event.onsetQuarters}${before ? `-${before}` : ''}`;
         let column = columns.get(key);
         if (!column) { column = {quarter: draw.event.onsetQuarters.toFloat(), before, tick: new TickContext(), modifiers: new Map(), clefs: []}; columns.set(key, column); }
-        let modifiers = column.modifiers.get(draw.layer);
+        // What is not shown must not push a note aside, nor stand in for another voice's rest.
+        let modifiers = isHidden(draw.event) ? new ModifierContext() : column.modifiers.get(draw.layer);
         if (!modifiers) { modifiers = new ModifierContext(); column.modifiers.set(draw.layer, modifiers); }
         draw.note.addToModifierContext(modifiers);
         column.tick.addTickable(draw.note);
@@ -639,6 +653,7 @@ export class StaffSVGVisualizer extends BaseVisualizer {
         offset += metrics.notePx + metrics.totalRightPx + gap.right + this.config.noteSpacing / this.scale;
         previousQuarter = column.quarter;
       }
+      keepUnequalRests(events);
       const tail = measure.endQuarters.toFloat() - previousQuarter;
       this.stretchWeight += tail;
       const lastHead = ordered[ordered.length - 1]?.tick.getMetrics();
