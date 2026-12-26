@@ -123,6 +123,19 @@ describe('computeChromaFrames', () => {
 });
 
 describe('chordFromChroma', () => {
+  it('names a triad by its notes, not by their overtones, whichever note is loudest', () => {
+    for (const [quality, third] of [['major', 4], ['minor', 3]] as const) {
+      for (let mix = 0; mix < 27; mix++) {
+        const loud = [1 + mix % 3, 1 + Math.floor(mix / 3) % 3, 1 + Math.floor(mix / 9)];
+        const chroma = new Float64Array(12);
+        [0, third, 7].forEach((note, i) => [0, 12, 19, 24, 28, 31].forEach((above, k) => {
+          chroma[(note + above) % 12]! += loud[i]! * .7 ** k;
+        }));
+        expect(chordFromChroma(chroma), `${quality} ${loud}`).toMatchObject({root: 'C', quality});
+      }
+    }
+  });
+
   const chromaOf = (root: number, intervals: readonly number[]): Float32Array => {
     const chroma = new Float32Array(12).fill(0.05);
     for (const interval of intervals) chroma[(root + interval) % 12] = 1;
