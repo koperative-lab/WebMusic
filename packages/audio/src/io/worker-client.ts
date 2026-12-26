@@ -8,7 +8,7 @@
 // ============================================================================
 
 import {createAudioClip, type AudioClip, type AudioFormat} from '../core';
-import {decodeAudio} from './decode';
+import {decodeWithin} from './decode';
 import {formatFromExtension} from './format-detect';
 import {
   DECODE_WORKER_PROTOCOL,
@@ -20,6 +20,7 @@ import {
 import {createRequestTracker, onWorkerFailure, type RequestTracker, type WorkerLike} from '@webmusic/kernel/worker';
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
+  assertDecodedDimensions,
   assertDecodedSize,
   assertInputSize,
   fetchAudioBytes,
@@ -222,7 +223,7 @@ export function createDecoderWorker(
     const target = obtainWorker();
     if (!target) {
       // No Worker available: decode in-process (blocks, but keeps the API).
-      const decoded = await decodeAudio(data, {format: resolvedFormat});
+      const decoded = await decodeWithin(data, {format: resolvedFormat}, (channels, frames) => assertDecodedDimensions(channels, frames, effectiveOptions));
       if (disposed) throw new Error('Decoder worker has been disposed');
       throwIfAborted(effectiveOptions.signal);
       assertDecodedSize(decoded.channelData, effectiveOptions);

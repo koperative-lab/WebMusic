@@ -110,7 +110,7 @@ mistake rather than the input's.
 | Error | `code` | When |
 | --- | --- | --- |
 | `AudioInputLimitError` | `audio-input-limit` | The input, its declared `Content-Length` or the bytes streamed so far exceed `maxInputBytes`, before anything is copied or decoded. |
-| `AudioDecodeLimitError` | `audio-decode-limit` | Decoded audio exceeds `maxChannels`, `maxDecodedFrames` or `maxDecodedBytes`. |
+| `AudioDecodeLimitError` | `audio-decode-limit` | Decoded audio exceeds `maxChannels`, `maxDecodedFrames` or `maxDecodedBytes`. A WAV or AIFF file is refused before memory is taken for its samples; the size of a compressed one is known only when it is decoded. |
 | `AudioLoadTimeoutError` | `audio-load-timeout` | A fetch or a worker decode outlasts its `timeoutMs`; `timeoutMs` and the interrupted failure (`cause`) are kept. |
 | `AudioLoadAbortError` | `audio-load-aborted` | The `signal` aborted without an `Error` reason; its `name` is `AbortError`. A reason that is an `Error` is thrown as given. |
 

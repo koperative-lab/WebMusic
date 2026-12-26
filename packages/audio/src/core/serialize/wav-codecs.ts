@@ -23,6 +23,9 @@ export const A_LAW = /* @__PURE__ */ expand((code) => {
   return bits & 0x80 ? size : -size;
 });
 
+/** Called with the size of what is about to be decoded, before memory is taken for it; it throws to refuse. */
+export type AcceptSize = (channels: number, frames: number) => void;
+
 const IMA_INDEX = [-1, -1, -1, -1, 2, 4, 6, 8];
 const IMA_STEP = [
   7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118,
@@ -38,10 +41,10 @@ const clamp16 = (value: number): number => Math.max(-0x8000, Math.min(0x7fff, va
  * per channel, then the channels take turns with four bytes of eight samples.
  * A last block that is cut short gives the samples it has.
  */
-export function decodeImaAdpcm(bytes: Uint8Array, channels: number, blockAlign: number): Float32Array[] {
+export function decodeImaAdpcm(bytes: Uint8Array, channels: number, blockAlign: number, accept?: AcceptSize): Float32Array[] {
   const head = 4 * channels;
   const framesOf = (size: number): number => size < head ? 0 : 1 + Math.floor((size - head) / head) * 8;
-  const out = blocks(bytes, channels, blockAlign, framesOf);
+  const out = blocks(bytes, channels, blockAlign, framesOf, accept);
   for (let block = 0, first = 0; block < bytes.length; block += blockAlign, first += framesOf(blockAlign)) {
     const frames = framesOf(Math.min(blockAlign, bytes.length - block));
     for (let ch = 0; ch < channels && frames; ch++) {
@@ -71,11 +74,11 @@ const MS_ADAPT = [230, 230, 230, 230, 307, 409, 512, 614, 768, 614, 512, 409, 30
  * are the pairs of the `fmt ` chunk.
  */
 export function decodeMsAdpcm(
-  bytes: Uint8Array, channels: number, blockAlign: number, coefficients: readonly (readonly [number, number])[],
+  bytes: Uint8Array, channels: number, blockAlign: number, coefficients: readonly (readonly [number, number])[], accept?: AcceptSize,
 ): Float32Array[] {
   const head = 7 * channels;
   const framesOf = (size: number): number => size < head ? 0 : 2 + Math.floor((size - head) * 2 / channels);
-  const out = blocks(bytes, channels, blockAlign, framesOf);
+  const out = blocks(bytes, channels, blockAlign, framesOf, accept);
   for (let block = 0, first = 0; block < bytes.length; block += blockAlign, first += framesOf(blockAlign)) {
     const frames = framesOf(Math.min(blockAlign, bytes.length - block));
     for (let ch = 0; ch < channels && frames; ch++) {
@@ -99,9 +102,10 @@ export function decodeMsAdpcm(
 }
 
 /** Empty channels for all blocks, the last one perhaps cut. */
-function blocks(bytes: Uint8Array, channels: number, blockAlign: number, framesOf: (size: number) => number): Float32Array[] {
+function blocks(bytes: Uint8Array, channels: number, blockAlign: number, framesOf: (size: number) => number, accept?: AcceptSize): Float32Array[] {
   if (framesOf(blockAlign) < 1) throw new Error(`ADPCM blocks of ${blockAlign} bytes are too short for ${channels} channel(s)`);
   const frames = Math.floor(bytes.length / blockAlign) * framesOf(blockAlign) + framesOf(bytes.length % blockAlign);
+  accept?.(channels, frames);
   return Array.from({length: channels}, () => new Float32Array(frames));
 }
 

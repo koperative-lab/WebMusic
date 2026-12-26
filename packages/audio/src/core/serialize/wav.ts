@@ -8,7 +8,7 @@
 // directly in test/wav.test.ts.
 // ============================================================================
 
-import {A_LAW, decodeImaAdpcm, decodeMsAdpcm, MU_LAW} from './wav-codecs';
+import {A_LAW, decodeImaAdpcm, decodeMsAdpcm, MU_LAW, type AcceptSize} from './wav-codecs';
 
 /** Decoded WAV payload: deinterleaved float channels in [-1, 1] + the rate. */
 export interface DecodedWav {
@@ -41,6 +41,11 @@ const OTHER_CODECS: Record<number, string> = {
  * skipped rather than misread.
  */
 export function parseWav(buffer: ArrayBuffer): DecodedWav {
+  return readWav(buffer);
+}
+
+/** `parseWav`, with a caller that may refuse the size. */
+export function readWav(buffer: ArrayBuffer, accept?: AcceptSize): DecodedWav {
   const view = new DataView(buffer);
   if (buffer.byteLength < 12) throw new Error('WAV too short to contain a RIFF header');
   // RF64 and BW64 are RIFF for files beyond 4 GiB: the size of `data` then stands in `ds64`, and is all ones here.
@@ -103,8 +108,8 @@ export function parseWav(buffer: ArrayBuffer): DecodedWav {
     return {
       sampleRate,
       channelData: format === FMT_IMA_ADPCM
-        ? decodeImaAdpcm(data, numChannels, blockAlign)
-        : decodeMsAdpcm(data, numChannels, blockAlign, coefficients),
+        ? decodeImaAdpcm(data, numChannels, blockAlign, accept)
+        : decodeMsAdpcm(data, numChannels, blockAlign, coefficients, accept),
     };
   }
 
@@ -113,6 +118,7 @@ export function parseWav(buffer: ArrayBuffer): DecodedWav {
   const reader = sampleReader(format, bytesPerSample * 8);
   const frameSize = bytesPerSample * numChannels;
   const frames = Math.floor(dataLength / frameSize);
+  accept?.(numChannels, frames);
   const channels: Float32Array[] = Array.from({length: numChannels}, () => new Float32Array(frames));
 
   for (let frame = 0; frame < frames; frame++) {

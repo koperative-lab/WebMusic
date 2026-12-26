@@ -10,10 +10,12 @@
 // ============================================================================
 
 import type {AudioFormat} from '../core';
-import {parseAiff} from './aiff';
+import {readWav} from '../core/serialize/wav';
+import type {AcceptSize} from '../core/serialize/wav-codecs';
+import {readAiff} from './aiff';
+import {AudioDecodeLimitError} from './errors';
 import {audioEnd, audioStart, firstFrame, formatToDecode, mpegFrameLength} from './format-detect';
 import {oggCodec, oggRecordings, opusHeader, wholeOggPages} from './ogg';
-import {parseWav} from './wav';
 
 /** Result of any decode: deinterleaved float channels + the sample rate. */
 export interface DecodedAudio {
@@ -34,10 +36,19 @@ export interface DecodeOptions {
  * to an optional WASM decoder. Throws an error that names the format and what
  * is missing: a peer that isn't installed, a codec, or audio in the file.
  */
-export async function decodeAudio(
+export function decodeAudio(
   bytes: ArrayBuffer | Uint8Array,
   opts: DecodeOptions = {},
 ): Promise<DecodedAudio> {
+  return decodeWithin(bytes, opts);
+}
+
+/**
+ * `decodeAudio`, with a caller that may refuse the size. It is asked before
+ * the memory is taken where the bytes tell the size for certain, in WAV and
+ * AIFF: the samples take up to eight times the room of the file.
+ */
+export async function decodeWithin(bytes: ArrayBuffer | Uint8Array, opts: DecodeOptions, accept?: AcceptSize): Promise<DecodedAudio> {
   const whole = new Uint8Array(toArrayBuffer(bytes));
   if (whole.length === 0) throw new Error('The audio file is empty');
   const format = formatToDecode(whole, opts.format);
@@ -50,8 +61,9 @@ export async function decodeAudio(
   let failure: unknown;
   if (format === 'wav' || format === 'aiff') {
     try {
-      return format === 'wav' ? parseWav(buffer) : parseAiff(buffer);
+      return format === 'wav' ? readWav(buffer, accept) : readAiff(buffer, accept);
     } catch (error) {
+      if (error instanceof AudioDecodeLimitError) throw error;
       failure = error; // perhaps a codec that the browser knows, such as MP3 in a WAV
     }
   }
