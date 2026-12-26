@@ -82,7 +82,7 @@ function attackLines(part: Part): Attack[][] {
       const onset = notes[index].onsetQuarters;
       const members: Note[] = [];
       while (index < notes.length && notes[index].onsetQuarters.eq(onset)) members.push(notes[index++]);
-      const sounding = members.filter((note) => !note.rest && note.tie !== 'continue' && note.tie !== 'stop');
+      const sounding = members.filter((note) => !note.rest && !note.cue && note.tie !== 'continue' && note.tie !== 'stop');
       if (sounding.length > 0) {
         const end = sounding.reduce((latest, note) => note.offsetQuarters.gt(latest) ? note.offsetQuarters : latest,
           sounding[0].offsetQuarters);
@@ -93,7 +93,7 @@ function attackLines(part: Part): Attack[][] {
           duration: end.sub(onset),
           noteIds: sounding.map((note) => String(note.id)),
         });
-      } else if (members.some((note) => note.rest) && line.length > 0) {
+      } else if (members.some((note) => note.rest || note.cue) && line.length > 0) {
         lines.push(line);
         line = [];
       }

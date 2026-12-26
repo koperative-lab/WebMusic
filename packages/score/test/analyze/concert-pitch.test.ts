@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {Duration, NoteId, Part, PartId, Pitch, Rational, ScoreBuilder, VoiceId, type PartData, type Score} from '../../src/core';
-import {analyzeIntervals, chordTimeline, detectScoreKey, distributions, findMotifs, inspectScoreChords, projectKeyFlow, projectVoiceFlow, romanNumerals, segmentChords, soundingMidisAt, summarizeScore, voiceLeading} from '../../src/analyze';
+import {analyzeIntervals, chordTimeline, detectScoreKey, distributions, findMotifs, findRhythmPatternOccurrences, inspectScoreChords, inspectScoreRhythm, projectKeyFlow, projectVoiceFlow, romanNumerals, segmentChords, soundingMidisAt, summarizeScore, voiceLeading} from '../../src/analyze';
 import {createScoreAnalysisSession} from '../../src/analyze/headless';
 
 type Written = readonly [pitch: string, onset: number, quarters: number];
@@ -86,6 +86,37 @@ describe('percussion on its MIDI channel', () => {
 
   it('leaves the harmony of the other parts alone', () => {
     expect(segmentChords(scoreOf({piano, clarinet, drums}))).toEqual(segmentChords(scoreOf({piano, clarinet})));
+  });
+});
+
+describe('cue notes', () => {
+  const cued = (score: Score, id: string) => score.edit((tx) => {
+    for (const note of score.getPart(PartId(id))!.notes) tx.updateNote(note.id, {cue: true});
+  });
+  const cues: Voice = {transpose: inBb, notes: [['F#5', 0, 1], ['G#5', 1, 1], ['A#5', 2, 1], ['F#5', 3, 1], ['F#5', 4, 1], ['G#5', 5, 1], ['A#5', 6, 1], ['F#5', 7, 1]]};
+
+  it('are silent, so no analysis reads them', () => {
+    const plain = scoreOf({piano});
+    const score = cued(scoreOf({piano, cues}), 'cues');
+    expect(detectScoreKey(score)).toEqual(detectScoreKey(plain));
+    expect(segmentChords(score)).toEqual(segmentChords(plain));
+    expect(distributions(score).pitchClasses).toEqual(distributions(plain).pitchClasses);
+    expect(soundingMidisAt(score, 1)).toEqual([60, 64]);
+    expect(summarizeScore(score).pitchRange).toEqual(summarizeScore(plain).pitchRange);
+    expect(findMotifs(score, {length: 3})).toEqual(findMotifs(plain, {length: 3}));
+    expect(voiceLeading(score)).toEqual(voiceLeading(plain));
+    expect(inspectScoreChords(score)).toEqual(inspectScoreChords(plain));
+    expect(analyzeIntervals(score, {partId: PartId('cues')}).intervals).toEqual([]);
+    expect(inspectScoreRhythm(score).onsets).toEqual(inspectScoreRhythm(plain).onsets);
+    expect(findRhythmPatternOccurrences(score, {partId: 'cues'})).toEqual([]);
+  });
+
+  it('are dropped by a session when a note becomes one', () => {
+    const score = scoreOf({piano, cues});
+    const session = createScoreAnalysisSession(score);
+    const next = cued(score, 'cues');
+    expect(session.update(next)).toEqual(createScoreAnalysisSession(next).result);
+    expect(session.result.key).toEqual(detectScoreKey(scoreOf({piano})));
   });
 });
 

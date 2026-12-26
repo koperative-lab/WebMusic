@@ -213,6 +213,19 @@ describe('inspectScoreRhythm', () => {
     expect(slice.onsets.map(({subbeatExact}) => subbeatExact)).toEqual(['1/3', '2/3']);
   });
 
+  it('counts one pulse in a bar of one beat, as a MIDI file writes its pickup', () => {
+    const builder = new ScoreBuilder();
+    const partId = PartId('p');
+    builder.addPart({id: partId, name: 'Part'});
+    builder.addMeasure({id: MeasureId('pickup'), number: 1, onsetQuarters: Rational.ZERO, durationQuarters: Rational.ONE, timeSignature: {numerator: 1, denominator: 4}});
+    builder.addMeasure({id: MeasureId('bar'), number: 2, onsetQuarters: Rational.ONE, durationQuarters: new Rational(4), timeSignature: {numerator: 4, denominator: 4}});
+    for (let index = 0; index < 5; index += 1) {
+      builder.addNote(partId, {id: NoteId(`n${index}`), pitch: Pitch.parse('C4'), voice: VoiceId('v'), onsetQuarters: new Rational(index), duration: Duration.quarter()});
+    }
+    const {beats} = inspectScoreRhythm(builder.build(), {beatUnit: 'meter'});
+    expect(beats.map(({measure, beat}) => [measure, beat])).toEqual([[1, 1], [2, 1], [2, 2], [2, 3], [2, 4]]);
+  });
+
   it('requires explicit irregular-meter groups and distinguishes 2+3 from 3+2', () => {
     const builder = new ScoreBuilder();
     const partId = PartId('p');

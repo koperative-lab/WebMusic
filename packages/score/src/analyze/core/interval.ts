@@ -1,11 +1,11 @@
 import {
-  isPitchedNote,
   type Pitch,
   type Note,
   type Part,
   type Score,
 } from "../../core";
-import { inspectedPitch, isPercussionPart } from "./inspection-notes";
+import { inspectedPitch, isHeardPitch } from "./inspection-notes";
+import { isPercussionPart } from "../../core/query/note-kind";
 
 export type IntervalPitchMode = "written" | "sounding";
 
@@ -252,7 +252,7 @@ export function analyzeIntervals(
       continue;
     for (const [noteIndex, note] of part.notes.entries()) {
       if (
-        !isPitchedNote(note) ||
+        !isHeardPitch(note) ||
         (selection.voiceId !== undefined && selection.voiceId !== note.voice) ||
         (noteIds !== undefined && !noteIds.has(note.id))
       )
@@ -303,7 +303,7 @@ export function analyzeIntervals(
         const selected: Candidate[] = [];
         while (index < notes.length && notes[index]!.onsetQuarters.eq(onset)) {
           const note = notes[index++]!;
-          if (isPitchedNote(note)) {
+          if (isHeardPitch(note)) {
             hasPitched = true;
             const candidate = melodic.get(note);
             if (candidate) selected.push(candidate);

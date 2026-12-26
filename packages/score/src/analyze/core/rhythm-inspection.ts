@@ -5,7 +5,7 @@ import {Rational, type Note, type Score, type TimeSignature} from '../../core';
  * the meter numerator equal to its sum; several lists describe several
  * numerators, each with a distinct sum. For example, [2, 3] and [3, 2] are
  * distinct 5/8 groupings, and [[2, 3], [2, 2, 3]] covers 5/8 and 7/8 in one
- * Score. Simple 2/3/4 and compound 6/9/12 numerators keep their conventional
+ * Score. Simple 1/2/3/4 and compound 6/9/12 numerators keep their conventional
  * pulses unless a list sums to them; any other numerator without a matching
  * list throws instead of guessing.
  */
@@ -178,7 +178,7 @@ function normalizeBeatGroups(groups: BeatGroups | undefined): ReadonlyArray<read
 function meterGroups(meter: Readonly<TimeSignature>, explicit?: ReadonlyArray<readonly number[]>): readonly number[] {
   const matching = explicit?.find((list) => sumOf(list) === meter.numerator);
   if (matching) return matching;
-  if (meter.numerator === 2 || meter.numerator === 3 || meter.numerator === 4) {
+  if (meter.numerator === 1 || meter.numerator === 2 || meter.numerator === 3 || meter.numerator === 4) {
     return Array.from({length: meter.numerator}, () => 1);
   }
   if (meter.numerator === 6 || meter.numerator === 9 || meter.numerator === 12) {
@@ -298,7 +298,7 @@ function addBeatGrid(
 }
 
 function isAttack(note: Note): boolean {
-  return !note.rest && note.tie !== 'continue' && note.tie !== 'stop';
+  return !note.rest && !note.cue && note.tie !== 'continue' && note.tie !== 'stop';
 }
 
 function alignedDivision(subbeat: Rational, subdivision: number): number | null {

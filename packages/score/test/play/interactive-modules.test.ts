@@ -122,6 +122,25 @@ describe('InteractivePlayer internal modules', () => {
     expect(source.beats.flat()).toHaveLength(1);
   });
 
+  it('wraps on the last beat of a score whose tempo slows, at any beat length', () => {
+    const slowing = (first: number, second: number) => {
+      const builder = new ScoreBuilder();
+      const part = PartId('slowing');
+      builder.addTempo({atQuarters: Rational.ZERO, bpm: first}).addTempo({atQuarters: new Rational(4), bpm: second});
+      builder.addPart({id: part, name: 'Slowing', staves: 1});
+      for (let index = 0; index < 30; index += 1) {
+        builder.addNote(part, {id: builder.newNoteId(), pitch: Pitch.parse('C4'), onsetQuarters: new Rational(index),
+          duration: new Duration({base: new Rational(1, 2)}), voice: VoiceId('v')});
+      }
+      builder.addMeasure({id: MeasureId('m1'), number: 1, onsetQuarters: Rational.ZERO, durationQuarters: new Rational(30), timeSignature: {numerator: 30, denominator: 4}});
+      return createInteractiveSource('slowing', builder.build(), 1).totalBeats;
+    };
+    // The end of the score at the slow tempo is 55 beats of the first one, though it holds 30.
+    expect(slowing(120, 60)).toBe(30);
+    // 60 / 46 seconds times 30 is a rounding more than 30 beats.
+    for (let bpm = 40; bpm <= 200; bpm += 1) expect(slowing(bpm, bpm)).toBe(30);
+  });
+
   it('keeps trailing empty beats through a performed tail before wrapping', () => {
     const builder = new ScoreBuilder();
     const part = PartId('tail');

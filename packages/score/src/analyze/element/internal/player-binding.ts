@@ -1,10 +1,11 @@
 import {observeCompanionInput} from '@webmusic/kernel/element';
 import {SOURCE_SCHEMAS, type ModuleHandle} from '@webmusic/kernel/module';
-import {SCORE_PLAYBACK_OWNER, type Score, type ScorePlaybackSnapshot, type ScorePlaybackSource} from '../../../core';
+import {SCORE_PLAYBACK_OWNER, type NoteId, type PartId, type Score, type ScorePlaybackSnapshot, type ScorePlaybackSource} from '../../../core';
 import {
   bindScoreCompanion, readCompanionScore, resolveCompanionOwner, seekCompanionOwner,
-  type ScoreCompanionOwner,
+  type ScoreCompanionNote, type ScoreCompanionOwner,
 } from '../../../core/companion';
+import {isPercussionPart} from '../../../core/query/note-kind';
 import {seekAnalysisPlayback} from '../../headless/seek';
 
 /** Cursor coordinates supplied by a borrowed player; never a follower clock. */
@@ -29,6 +30,7 @@ export interface AnalysisPlayerHandlers {
   score?(): Score | undefined;
   snapshot?(snapshot: ScorePlaybackSnapshot | undefined): void;
   isCurrent?(): boolean;
+  /** A held pitch: a drum the player's score names is not one, as in every other analysis. */
   noteOn?(midi: number): void;
   noteOff?(midi: number): void;
   /** The first argument remains nominal seconds for existing consumers. */
@@ -58,17 +60,26 @@ export const readAnalysisPlayerScore = readCompanionScore;
 export function bindAnalysisPlayer(
   host: Element, handlers: AnalysisPlayerHandlers, assigned?: ModuleHandle | null,
 ): (() => void) | undefined {
+  let owner: AnalysisPlayerOwner | undefined;
+  const pitched = ({noteId, partId}: ScoreCompanionNote): boolean => {
+    const score = noteId === undefined && partId === undefined ? undefined : readCompanionScore(owner);
+    const part = partId === undefined ? undefined : score?.getPart(partId as PartId);
+    return !(part && isPercussionPart(part)) && !(noteId !== undefined && score?.getNote(noteId as NoteId)?.unpitched);
+  };
   return bindScoreCompanion(host, (update) => observeCompanionInput(host, {
     capability: SCORE_PLAYBACK_OWNER, assigned, schemaId: SOURCE_SCHEMAS.score,
   }, update), {
     score: handlers.score,
     isCurrent: handlers.isCurrent,
     state: (state) => host.setAttribute('data-player-state', state),
-    targetChanged: handlers.targetChanged,
+    targetChanged: (target) => {
+      owner = target;
+      handlers.targetChanged?.(target);
+    },
     nativeSnapshot: handlers.snapshot,
     scoreChanged: handlers.dataChanged,
-    noteOn: handlers.noteOn && ((note) => handlers.noteOn!(note.midi)),
-    noteOff: handlers.noteOff && ((note) => handlers.noteOff!(note.midi)),
+    noteOn: handlers.noteOn && ((note) => { if (pitched(note)) handlers.noteOn!(note.midi); }),
+    noteOff: handlers.noteOff && ((note) => { if (pitched(note)) handlers.noteOff!(note.midi); }),
     time: (time) => {
       const update: AnalysisTimeUpdate = {
         nominalSeconds: time.nominalSeconds,

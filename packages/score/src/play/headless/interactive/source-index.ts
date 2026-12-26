@@ -16,6 +16,9 @@ export interface InteractiveSource {
   cursor: number;
 }
 
+/** A length in beats that came through seconds may miss a whole beat by a rounding. */
+const ROUNDING = 1e-6;
+
 /** Build the immutable beat buckets used by pull playback. */
 export function createInteractiveSource(
   id: string,
@@ -36,9 +39,11 @@ export function createInteractiveSource(
   // A source is a score-wide beat grid, not merely a list of note onsets.
   // Preserve trailing rests, written long notes, and performed tails so a pull
   // clock cannot wrap and retrigger a source while its final recording-derived
-  // voice is still sounding. Performed seconds are projected through this
-  // source's default initial tempo and tempo-unit beat width; a host override
-  // remains the authority for actual pulse timing.
+  // voice is still sounding. A note starts on its beat and lasts its seconds,
+  // so the beats it needs are counted from there at this source's default
+  // initial tempo: its place in seconds follows the tempi of the score, which
+  // the host's pulse does not. A host override remains the authority for
+  // actual pulse timing.
   let totalBeats = Math.max(0, Math.ceil(score.durationQuarters.toFloat() / unit));
   const events: Array<{beat: number; note: BeatNote}> = [];
 
@@ -56,15 +61,16 @@ export function createInteractiveSource(
       const endSeconds = Math.max(
         ...event.notes.map((note) => noteEndSeconds(note, score)),
       );
+      const durationSeconds = Math.max(0, endSeconds - startSeconds);
       totalBeats = Math.max(totalBeats, Math.ceil(endBeatPosition));
-      totalBeats = Math.max(totalBeats, Math.ceil(endSeconds / secondsPerBeat));
+      totalBeats = Math.max(totalBeats, Math.ceil(onsetBeatPosition + durationSeconds / secondsPerBeat - ROUNDING));
       events.push({
         beat,
         note: {
           midi: soundingPitch(first, part).midi,
           velocity: noteVelocity(first),
           durationBeats: event.durationQuarters.toFloat() / unit,
-          durationSeconds: Math.max(0, endSeconds - startSeconds),
+          durationSeconds,
           onsetInBeat: onsetBeatPosition - beat,
           part: part.name,
           voice: routePart(part.name),

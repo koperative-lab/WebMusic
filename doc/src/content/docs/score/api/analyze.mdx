@@ -213,6 +213,8 @@ drums. No analysis of pitch reads it, as none reads a note marked `unpitched`,
 so a file of drums alone has an unknown key and no chords. Drums on another
 channel cannot be told from pitches. Rhythm reads every part.
 
+A cue note is silent, so no analysis reads it, of pitch or of rhythm.
+
 `spellingInferred` marks spelling derived during analysis-time transposition
 when exact diatonic spelling is unavailable or unrepresentable. It does not
 identify choices made earlier by a MIDI importer. Direct `identifyChord(notes)`
@@ -265,7 +267,7 @@ const pulses = inspectScoreChords(score, {
 `ScoreChordGrouping` is `'simultaneous' | 'beat'`. A beat collection includes all
 selected source notes overlapping the pulse's half-open span, including notes
 sustained from before it and sequential notes within it. Pulses follow authored
-measure boundaries: numerators 2/3/4 use one denominator unit, and 6/9/12 use
+measure boundaries: numerators 1/2/3/4 use one denominator unit, and 6/9/12 use
 groups of three. Other numerators require `beatGroups` (`BeatGroups`): one list
 of positive safe integers applies to the meter numerator equal to its sum, such
 as `[2, 3]` for 5/8, and an array of lists covers several numerators in one
@@ -578,7 +580,7 @@ Invalid ranges, subdivisions, grouping or unknown part IDs throw; the function
 owns no resources.
 
 With `beatUnit: 'denominator'`, a beat in 6/8 remains an eighth note. With
-`beatUnit: 'meter'`, numerators 2/3/4 use denominator-unit beats and 6/9/12 use
+`beatUnit: 'meter'`, numerators 1/2/3/4 use denominator-unit beats and 6/9/12 use
 groups of three (two dotted-quarter pulses in 6/8). Other numerators require
 `beatGroups`, such as `[2, 3]` for 5/8. Each list of positive safe integers
 applies to the meter numerator equal to its sum, and an array of lists such as
