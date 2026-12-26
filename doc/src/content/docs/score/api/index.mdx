@@ -427,8 +427,11 @@ original Score; an empty order returns a valid empty Score.
 
 The algorithm plays a span until its last ending. Endings that follow the first
 one belong to the same repeat, each with a backward barline or none, and the
-passage is played as often as the endings have numbers. It is not a full
-navigation engine for nested repeats, D.C. or D.S. Notes outside measure extents are omitted during expansion;
+passage is played as often as the endings have numbers. An ending with several
+numbers may stand before one that is played between them, as `[1,3]` before
+`[2]`. Repeats that would add more than 100,000 measures throw a `RangeError`.
+It is not a full navigation engine for nested repeats, D.C. or D.S. Notes
+outside measure extents are omitted during expansion;
 notes crossing a boundary are not split. Explicit tempo/meter declarations and
 performed onset offsets are carried to each played occurrence. Part clef changes
 and directions are shifted to each occurrence too; a repeat jump restores the
