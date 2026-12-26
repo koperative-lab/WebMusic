@@ -30,7 +30,7 @@ import {
 import type { ScoreDiagnostic, ScoreParseResult } from '../../diagnostics';
 import { MusicXmlLevels } from './levels';
 import { SILENCE_ID } from './silence';
-import { walkMusicXmlMeasure, type MusicXmlNoteEvent } from './measure-walker';
+import { readMeter, walkMusicXmlMeasure, type MusicXmlNoteEvent } from './measure-walker';
 import {
   attrsOf,
   childList,
@@ -630,24 +630,9 @@ class MusicXmlDiagnosticCollector {
   }
 }
 
-/**
- * `<beats>` may be a sum (3+2), and an additive meter has several pairs
- * (2/4+3/8): both are one bar length. Senza misura is no meter.
- */
 function parseTimeSignature(attributes: OrderedXmlNode, diagnostics: MusicXmlDiagnosticCollector): { numerator: number; denominator: number } | undefined {
-  const time = childOf(attributes, 'time');
-  if (!time || childOf(time, 'senza-misura')) return undefined;
-  const units = childList(time, 'beat-type').map((node) => requireNumber(textOf(node), '<time><beat-type>'));
-  const beats = childList(time, 'beats').map((node) => (textOf(node) ?? '').split('+')
-    .reduce((sum, term) => sum + requireNumber(term, '<time><beats>'), 0));
-  if (beats.length === 0) return {numerator: 4, denominator: 4};
-  const denominator = Math.max(4, ...units.length > 0 ? units : [4]);
-  const single = beats.length === 1;
-  const time_ = {
-    numerator: single ? beats[0] : beats.reduce((sum, count, index) => sum + count * denominator / (units[index] ?? 4), 0),
-    denominator: single ? units[0] ?? 4 : denominator,
-  };
-  if (Number.isInteger(time_.numerator) && time_.numerator > 0 && Number.isInteger(time_.denominator) && time_.denominator > 0) return time_;
+  const meter = readMeter(attributes);
+  if (!meter || [meter.numerator, meter.denominator].every((count) => Number.isInteger(count) && count > 0)) return meter;
   diagnostics.warn('musicxml-time-unsupported', 'A meter that is no whole number of note values is left out', undefined);
   return undefined;
 }

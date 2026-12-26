@@ -14,15 +14,11 @@ export interface MergedNoteEvent {
   durationQuarters: Rational;
 }
 
-/** Chain key: ties only connect notes in the same voice at the same (MIDI) pitch. */
-function tieKey(n: Note): string {
-  return `${n.voice}|${n.pitch.midi}`;
-}
-
 /**
  * Group a part's notes into tie chains: runs of notes connected by
- * `tie: 'start' | 'continue' | 'stop'` within the same voice and at the same
- * sounding pitch, in onset order. Untied notes appear as single-element
+ * `tie: 'start' | 'continue' | 'stop'` at the same sounding pitch, in onset
+ * order: within a voice, or from another voice where the own one has no chain
+ * that leads to a note. Untied notes appear as single-element
  * chains. Rest notes (no pitch) are skipped.
  *
  * Malformed ties are handled gracefully:
@@ -39,7 +35,7 @@ function tieKey(n: Note): string {
 export function tieChains(part: Part): Note[][] {
   const chains: Note[][] = [];
   // Two equal notes that overlap in one voice can both be tied on.
-  const open = new Map<string, Note[][]>();
+  const open = new Map<number, Note[][]>();
 
   // part.notes is already sorted by onset (Part constructor invariant).
   for (const n of part.notes) {
@@ -48,7 +44,7 @@ export function tieChains(part: Part): Note[][] {
       chains.push([n]);
       continue;
     }
-    const key = tieKey(n);
+    const key = n.pitch.midi;
     let waiting = open.get(key);
     if (!waiting) open.set(key, waiting = []);
     // A tie sustains one contiguous notated event. Summing disconnected
@@ -56,7 +52,9 @@ export function tieChains(part: Part): Note[][] {
     // Compare exact quarter positions so tuplets and cross-staff ties keep
     // their intended connections without an arbitrary floating tolerance.
     // Of two that end at one barline, the one that began first goes on first.
-    const index = n.tie === 'start' ? -1 : waiting.findIndex((notes) => notes[notes.length - 1].offsetQuarters.eq(n.onsetQuarters));
+    const leadsHere = (notes: Note[]) => notes[notes.length - 1].offsetQuarters.eq(n.onsetQuarters);
+    let index = n.tie === 'start' ? -1 : waiting.findIndex((notes) => notes[notes.length - 1].voice === n.voice && leadsHere(notes));
+    if (index < 0 && n.tie !== 'start') index = waiting.findIndex(leadsHere);
     const chain = waiting[index];
     if (chain) {
       chain.push(n);
@@ -75,10 +73,15 @@ export function tieChains(part: Part): Note[][] {
 /**
  * Effective sounding events of a part: each tie chain merged into one event
  * with the chain's first onset and the summed duration. Untied notes become
- * single-element events. See `tieChains` for malformed-tie handling.
+ * single-element events. A grace note has no length of its own to join: it is
+ * an event beside the note it is tied to. See `tieChains` for malformed-tie
+ * handling.
  */
 export function mergedTiedNotes(part: Part): MergedNoteEvent[] {
-  return tieChains(part).map((notes) => {
+  return tieChains(part).flatMap((chain) => {
+    const main = chain.findIndex((note) => !note.grace);
+    return main > 0 ? [...chain.slice(0, main).map((note) => [note]), chain.slice(main)] : [chain];
+  }).map((notes) => {
     let duration = notes[0].duration.quarters;
     for (let i = 1; i < notes.length; i++) duration = duration.add(notes[i].duration.quarters);
     return {

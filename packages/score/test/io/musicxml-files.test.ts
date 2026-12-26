@@ -71,6 +71,16 @@ describe('what MusicXML programs write', () => {
     expect(played(again(score))).toBe('C4 D4 C4 E4 C4 F4');
   });
 
+  it('plays a note that is tied from a grace note, and one tie from voice to voice', () => {
+    const grace = `<note><grace/>${pitch('C4')}<tie type="start"/><voice>1</voice></note>`;
+    const score = parseMusicXML(file([bar(attributes() + grace + note('C4', 2, '<tie type="stop"/><voice>1</voice>') + note('E4', 2, '<tie type="start"/><voice>2</voice>'))
+      + bar(note('E4', 4, '<tie type="stop"/><voice>1</voice>'), 2)]));
+    const sounds = (one: Score) => new ScoreTimeline(one).prepare().map(({midi, start, end}) => [midi, start, end]);
+    expect(sounds(score)).toEqual([[60, 0, 1], [64, 1, 4]]);
+    expect(sounds(again(score))).toEqual(sounds(score));
+    expect(parseMIDI(serializeMIDI(score).buffer as ArrayBuffer).notes.map((each) => String(each.duration.quarters))).toEqual(['2', '6']);
+  });
+
   it('reads the tempo another part than the first states', () => {
     const score = parseMusicXML(file([bar(attributes() + note('C4', 4)), bar(`${attributes()}<sound tempo="72"/>${note('C3', 4)}`)]));
     expect(score.timeMap.tempi.map(({bpm}) => bpm)).toEqual([72]);
