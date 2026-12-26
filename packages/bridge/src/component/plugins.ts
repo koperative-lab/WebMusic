@@ -101,15 +101,15 @@ function withSourceOutlet(factory: ProjectPluginFactory, surfaces?: ComponentSur
   }});
 }
 
-const SCORE = /\.(mid|midi|mxl|musicxml|xml)$/i;
-const AUDIO = /\.(wav|mp3|ogg|oga|flac|m4a|aac|webm)$/i;
+const SCORE = /\.(mid|midi|mxl|musicxml|xml|abc)$/i;
+const AUDIO = /\.(wave?|mp3|ogg|oga|opus|flac|m4a|m4b|aac|webm|weba|aiff?|aifc)$/i;
 /** A processor's worklet module (DEC-100), read as its source text; and its WebAssembly binary, as bytes. */
 const SCRIPT = /\.(js|mjs)$/i;
 const WASM = /\.wasm$/i;
 
 /**
  * Load a project asset by its URI, relative to `base` (the page by default):
- * MIDI and MusicXML as a Score, audio files as an AudioClip, a script as its
+ * MIDI, MusicXML and ABC as a Score, audio files as an AudioClip, a script as its
  * source text and a WebAssembly binary as its bytes, which are what a
  * `webmusic.processor` module asks for (DEC-100). The media type
  * decides when the file name does not. `embedded` maps an asset URI to a
@@ -132,7 +132,7 @@ export async function resolveComponentAsset(
   // Carried bytes have no file name; their media type says what they are.
   const path = inline ? '' : new URL(url).pathname;
   const type = asset.mediaType ?? (inline ? /^data:([^;,]+)/.exec(url)?.[1] ?? '' : '');
-  if (SCORE.test(path) || /midi|musicxml/.test(type)) return loadScoreFromUrl(url);
+  if (SCORE.test(path) || /midi|musicxml|^text\/vnd\.abc/.test(type)) return loadScoreFromUrl(url, {signal});
   if (/^(?:image\/|font\/|application\/(?:octet-stream|json)$)/.test(type) || /\.(?:woff2?|ttf|otf|png|jpe?g|gif|webp|avif|svg|bin|json)$/i.test(path)) {
     const response = await fetch(url, {signal});
     if (!response.ok) throw new Error(`Could not load resource ${asset.id} (${response.status}).`);
