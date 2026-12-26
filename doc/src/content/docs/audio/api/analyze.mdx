@@ -339,7 +339,7 @@ const onsets = detectOnsets(channels, clip.sampleRate, {thresholdFactor: 1.5});
 | Option | Default | Description |
 | --- | --- | --- |
 | `channelMode` | `'energy'` | Combine the powers of each frequency bin before calculating flux. Select `'mix'` for the previous mono mix. |
-| `fftSize` | power of two nearest 23 ms (`1024` at 44.1 and 48 kHz) | STFT window size. |
+| `fftSize` | `1024` from 16 to 48 kHz, `512` below, and the power of two nearest 23 ms above | STFT window size. |
 | `hopSize` | `fftSize / 2` | Samples between frames. A longer hop can miss a click that falls between two windows. |
 | `windowFrames` | `6` | Sliding-window radius (frames) for the adaptive threshold. |
 | `thresholdFactor` | `1.5` | Multiplier on the local mean flux. |
@@ -506,7 +506,7 @@ its low end: about five kicks a second. A register the sample rate cannot hold
 
 A partial is a local maximum of the magnitude spectrum. Its frequency is refined by a parabola through the peak and its two neighbours, and its magnitude goes to the one pitch class that frequency belongs to. Folding every bin onto its class instead puts a partial into each class its main lobe covers — three of them below about 250 Hz — which is enough to read a piano piece in E major as A major.
 
-The profiles are David Temperley's, as they sound: each note counts with its first four partials, every one half as strong as the one below. A histogram of a recording holds those partials too, and against profiles of bare notes its third partials read as the key a fifth higher. The profiles of `keyFromChroma` are the same, so give it the chroma of a sound; for notes there is [`detectScoreKey`](/score/api/analyze/).
+Each profile is the mean of two published ones, how well a note fits a key to listeners (Krumhansl and Kessler) and how often the melodies of a folk song collection hold it (Aarden), as it sounds: each note counts with its first four partials, every one a third as strong as the one below. A histogram of a recording holds those partials too, and against profiles of bare notes its third partials read as the key a fifth higher. The profiles of `keyFromChroma` are the same, so give it the chroma of a sound; for notes there is [`detectScoreKey`](/score/api/analyze/).
 
 ```ts
 import {detectAudioKey, computeChromagram, keyFromChroma} from '@webmusic/audio/analyze';
@@ -545,11 +545,13 @@ A recording without notes has no key, yet the peaks of its noise always lean
 toward one. `confidence` is therefore 0 when hardly any peak stands above the
 spectrum around it, as in silence and noise; check it before showing the key.
 `keyFromChroma` sees only the histogram and cannot tell.
+Both report 0 when the histogram holds no third above the tonic, as for one pure
+tone or an open fifth: major and minor differ by that note.
 
-On 91 passages of written music in many styles, played by three sets of
-instruments, the key is right in 73 to 79%. Most of the others are read in the
-relative key, the parallel one, or one a fifth away. A passage that modulates,
-or stays on one chord, has no single key to find.
+On 85 passages of written music in many styles whose key is known, played by
+three sets of instruments, tonic and mode are right in 55 to 59%. Three quarters
+of the others are read in the relative key, the parallel one, or one a fifth
+away. A passage that modulates, or stays on one chord, has no single key to find.
 
 ## Chroma over time
 

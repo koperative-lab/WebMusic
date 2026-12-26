@@ -25,13 +25,14 @@ const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 
 // notes above it and not those below, and the key leans toward them.
 const DEFAULT_MIN_FREQ = 32.7;
 
-// Temperley's revision of the Krumhansl–Kessler profiles, which gives the
-// notes of the scale and the leading note of a minor key their weight.
-const MAJOR_PROFILE = /* @__PURE__ */ sounding([5, 2, 3.5, 2, 4.5, 4, 2, 4.5, 2, 3.5, 1.5, 4]);
-const MINOR_PROFILE = /* @__PURE__ */ sounding([5, 2, 3.5, 4.5, 2, 4, 2, 4.5, 3.5, 2, 1.5, 4]);
-// One measure for both. With the length of its own each, the minor keys, whose
-// overtones even their profile out, would win where the sound says nothing of the mode.
-const PROFILE_LENGTH = /* @__PURE__ */ Math.max(/* @__PURE__ */ spread(MAJOR_PROFILE), /* @__PURE__ */ spread(MINOR_PROFILE));
+// The mean of two measured sets, each from 0 to 1: how well a note fits a key to
+// listeners (Krumhansl and Kessler 1982), and how often the melodies of the Essen
+// collection hold it (Aarden 2003). Each mode is compared by its own profile alone:
+// scaled to one strength, a minor key loses to its relative major. A weight over a
+// third puts a pure lone tone between its own keys and that of the note below it.
+const OVERTONE = 1 / 3;
+const MAJOR_PROFILE = /* @__PURE__ */ sounding([0.9, 0, 0.49, 0.01, 0.71, 0.48, 0.04, 0.86, 0.02, 0.36, 0.01, 0.19], OVERTONE);
+const MINOR_PROFILE = /* @__PURE__ */ sounding([0.99, 0.02, 0.5, 0.83, 0.01, 0.51, 0, 0.79, 0.3, 0.05, 0.29, 0.11], OVERTONE);
 
 export interface KeyOptions {
   /** Combine per-bin powers (default) or mix samples before the FFT. */
@@ -109,22 +110,25 @@ export function keyFromChroma(chroma: Float64Array | readonly number[]): AudioKe
     return {tonic: 'C', mode: 'major', confidence: 0, scores: []};
   }
 
-  // The fit does not depend on the scale. Bound the products even for external
+  // Correlation is scale invariant. Bound the products even for external
   // histograms whose squared magnitudes would underflow or overflow.
   const normalized = Float64Array.from(chroma, value => value / peak);
   const scores = NOTE_NAMES.flatMap((tonic, index) => [
-    {tonic, mode: 'major' as const, score: fit(normalized, rotate(MAJOR_PROFILE, index))},
-    {tonic, mode: 'minor' as const, score: fit(normalized, rotate(MINOR_PROFILE, index))},
+    {tonic, mode: 'major' as const, score: correlation(normalized, rotate(MAJOR_PROFILE, index))},
+    {tonic, mode: 'minor' as const, score: correlation(normalized, rotate(MINOR_PROFILE, index))},
   ]).sort((a, b) => b.score - a.score);
 
   const best = scores[0];
   const second = scores[1]?.score ?? -1;
-  const lead = second >= 1 ? 0 : (best.score - second) / (1 - second);
+  const spread = second >= 1 ? 0 : (best.score - second) / (1 - second);
+  // Major and minor differ by the third. A lone tone or an open fifth has none, and no mode.
+  const root = NOTE_NAMES.indexOf(best.tonic);
+  const thirds = normalized[(root + 3) % 12]! + normalized[(root + 4) % 12]!;
 
   return {
     tonic: best.tonic,
     mode: best.mode,
-    confidence: best.score <= 0 ? 0 : Math.max(0, Math.min(1, lead)),
+    confidence: best.score <= 0 || thirds < 0.02 ? 0 : Math.max(0, Math.min(1, spread)),
     scores,
   };
 }
@@ -133,16 +137,20 @@ function rotate(values: Float64Array, tonic: number): Float64Array {
   return values.map((_, index) => values[(index - tonic + 12) % 12]);
 }
 
-/** How far the values lie from their mean, all together. */
-function spread(values: Float64Array): number {
-  const middle = mean(values);
-  return Math.sqrt(values.reduce((sum, value) => sum + (value - middle) ** 2, 0));
-}
-
-/** How well a chroma fits a profile: 1 at most, and 0 for a chroma that is even. */
-function fit(chroma: Float64Array, profile: Float64Array): number {
-  const [a, b, length] = [mean(chroma), mean(profile), spread(chroma)];
-  return length && chroma.reduce((sum, value, i) => sum + (value - a) * (profile[i] - b), 0) / length / PROFILE_LENGTH;
+function correlation(a: Float64Array, b: Float64Array): number {
+  const meanA = mean(a);
+  const meanB = mean(b);
+  let numerator = 0;
+  let denomA = 0;
+  let denomB = 0;
+  for (let i = 0; i < 12; i++) {
+    const da = a[i] - meanA;
+    const db = b[i] - meanB;
+    numerator += da * db;
+    denomA += da * da;
+    denomB += db * db;
+  }
+  return denomA === 0 || denomB === 0 ? 0 : numerator / Math.sqrt(denomA * denomB);
 }
 
 function mean(values: Float64Array | readonly number[]): number {
