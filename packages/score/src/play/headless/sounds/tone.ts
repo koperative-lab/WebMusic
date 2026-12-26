@@ -70,11 +70,15 @@ const SAME_TIME = 1e-6;
 /**
  * Firefox has no `cancelAndHoldAtTime`. Tone.js asks an AudioParam for it when
  * a note starts or ends exactly where the last curve of an envelope or a glide
- * ends, and at 0: the note is then lost, or never let go. There every time gets
- * a few microseconds of its own, less than a sample in all, so that no two are
- * one to Tone.js. A release keeps the smallest, and stays before an attack.
+ * ends, and at 0: the note is then lost, or never let go. There the times given
+ * to Tone.js lie a few microseconds late, less than a sample, and each moment by
+ * another amount than those before it. The amounts do not rise in equal steps,
+ * which a curve shortened by one of them would follow. Notes in time with the
+ * envelope then keep clear of its curves; only by rare chance do two still meet.
+ * A release has the smallest amount, and stays before an attack.
  */
-const APART_SECONDS = 3e-6;
+const RELEASE_APART_SECONDS = 3e-6;
+const ATTACK_APART_SECONDS = [6e-6, 12e-6, 9e-6, 18e-6, 15e-6] as const;
 /** How often a context that stands still is asked whether it runs. */
 const POLL_MS = 50;
 /** A timer for longer than this many milliseconds fires at once: it is set again. */
@@ -100,6 +104,8 @@ interface Strike {
 const KINDS: readonly ToneInstrumentKind[] = ['monophonic', 'polyphonic', 'sampler'];
 /** The last strike each monophonic instrument was given, through whatever Sound: Tone.js refuses an earlier one. */
 const lastStrikes = new WeakMap<object, Strike>();
+/** The last moment each instrument was given an attack for, and which amount it had. */
+const lastMoments = new WeakMap<object, {at: number; turn: number}>();
 let struck = 0;
 
 /** The key a Sampler files a frequency under. */
@@ -137,9 +143,8 @@ export class ToneSoundBackend<K extends ToneInstrumentKind, I extends ToneInstru
   private readonly instrument: ToneInstruments[ToneInstrumentKind];
   private readonly kind: ToneInstrumentKind;
   private readonly offline: boolean;
-  /** Seconds between the times given to Tone.js for one moment; 0 where the browser holds a value by itself. */
-  private readonly apart = typeof AudioParam === 'function' && !('cancelAndHoldAtTime' in AudioParam.prototype) ? APART_SECONDS : 0;
-  private attacks = 0;
+  /** Whether the browser cannot hold a value by itself, and times have to lie apart. */
+  private readonly apart = typeof AudioParam === 'function' && !('cancelAndHoldAtTime' in AudioParam.prototype);
   private readonly strikes = new Set<Strike>();
   private timer?: ReturnType<typeof setTimeout>;
 
@@ -295,11 +300,19 @@ export class ToneSoundBackend<K extends ToneInstrumentKind, I extends ToneInstru
         for (const other of held) { other.end = Math.min(other.end, at); this.release(other); }
       }
     }
-    instrument.triggerAttack(strike.frequency, at + this.apart * (2 + this.attacks++ % 3), strike.level);
+    instrument.triggerAttack(strike.frequency, this.apart ? at + this.attackApart(at) : at, strike.level);
     Object.assign(strike, {waiting: false, at, lostAt: Infinity});
     if (kind !== 'monophonic') return;
     if (last && last !== strike) last.lostAt = at;
     lastStrikes.set(instrument, strike);
+  }
+
+  /** Notes of one chord have one amount; the next moment of the instrument, through whatever Sound, has another. */
+  private attackApart(at: number): number {
+    const last = lastMoments.get(this.instrument);
+    const turn = !last ? 0 : Math.abs(at - last.at) <= SAME_TIME ? last.turn : (last.turn + 1) % ATTACK_APART_SECONDS.length;
+    lastMoments.set(this.instrument, {at, turn});
+    return ATTACK_APART_SECONDS[turn]!;
   }
 
   private release(strike: Strike): void {
@@ -316,10 +329,10 @@ export class ToneSoundBackend<K extends ToneInstrumentKind, I extends ToneInstru
     for (const other of taken) other.waiting = true;
     if (kind === 'monophonic') {
       const voice = instrument as ToneInstruments['monophonic'];
-      voice.triggerRelease(at + this.apart);
+      voice.triggerRelease(this.apart ? at + RELEASE_APART_SECONDS : at);
       // It keeps their pitch, which the note that fades out would take. A glide is left alone: it may have begun before.
       if (taken.length && !voice.portamento) voice.frequency?.cancelScheduledValues?.(Math.min(...taken.map(other => other.at!)));
-    } else (instrument as ToneInstruments['polyphonic']).triggerRelease(strike.frequency, at + this.apart);
+    } else (instrument as ToneInstruments['polyphonic']).triggerRelease(strike.frequency, this.apart ? at + RELEASE_APART_SECONDS : at);
   }
 
   /** The other strikes given to Tone.js that a release of this one ends too: all of one voice, and those of one key of a Sampler. */

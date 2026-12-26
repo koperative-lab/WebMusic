@@ -213,10 +213,11 @@ Pass it as a player's `effect`. For a recording, give the same function to
   want to change them.
 - `Chorus`, `AutoFilter`, `AutoPanner` and `Tremolo` are still until you call
   their `start()`.
-- In Firefox, `Tremolo`, `PitchShift` and `LFO` cannot be made in a player's
+- In Firefox, `Tremolo` and `PitchShift` cannot be made in a player's
   `AudioContext`, and neither can anything with a time in beats, such as `'8n'`:
-  Tone.js throws `param must be an AudioParam`. Give times in seconds, and use
-  `AutoPanner` or another effect there.
+  Tone.js throws `param must be an AudioParam`. Give times in seconds. Give an
+  `LFO` its `frequency` in hertz, because its default is `'4n'`. Use
+  `AutoPanner` or another effect in place of `Tremolo`.
 - `Freeverb`, `JCReverb` and `BitCrusher` run in an audio worklet, and `Reverb`
   prepares its room first. Until that is done their processed sound is silent.
   `wet` is `1` by default, so you hear nothing through them; with a lower `wet`

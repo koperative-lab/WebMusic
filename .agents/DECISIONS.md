@@ -13631,10 +13631,12 @@ whose DSP is a worklet has to give `ready`. An instrument of another context is
 refused, which a page meets when it makes one before it has the player's.
 Tone wraps a player's own `AudioContext` and finds the browser's plain
 `AudioParam` there. Firefox's has no `cancelAndHoldAtTime`, so there the times
-given to Tone lie a few microseconds apart. Tone's
-Transport cannot be made there either, because Firefox's `AudioListener` has no
-params, so what needs it is refused: a `Tremolo`, or a time in beats. The
-worklet instruments and effects of Tone 14 cannot be made in such a context.
+given to Tone lie a few microseconds apart. By rare chance two still meet, and
+that note is lost with a reported error; the global prototype is left alone.
+Tone's Transport cannot be made there either, because Firefox's `AudioListener`
+has no params, so Tone throws for what needs it: a `Tremolo`, or a time in
+beats. The worklet instruments and effects of Tone 14 are made in such a context
+without an error, but their worklet node is not, so they stay silent.
 
 **Owners.** [Sound](../doc/src/content/docs/score/headless/play/sound.mdx),
 [Optional libraries](../doc/src/content/docs/optional-libraries.mdx).

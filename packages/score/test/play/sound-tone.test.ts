@@ -639,6 +639,41 @@ describe('in a browser whose AudioParam has no cancelAndHoldAtTime', () => {
     own.dispose();
   });
 
+  it('plays every triad on the beat, where the voices of a PolySynth take turns', () => {
+    const synth = new Tone.PolySynth({context, voice: Tone.MonoSynth, options: {envelope: {sustain: 0}}} as never);
+    const attack = vi.spyOn(Tone.MonoSynth.prototype, 'triggerAttack');
+    const sound = Sound.tone(synth, {kind: 'polyphonic'});
+    sound.connect(out());
+    const beats = [0, 0.5, 1, 1.5, 2, 2.5];
+    for (const time of beats) for (const midi of [60, 64, 67]) sound.noteOffById(sound.noteOn(midi, 100, time, 0.5), time + 0.5);
+    until(4);
+    const results = attack.mock.results.map(result => result.type);
+    attack.mockRestore();
+    expect(results).toEqual(Array(18).fill('return'));
+  });
+
+  it.each([
+    ['Synth', () => new Tone.Synth({context, envelope: {attack: 0.25, decay: 0.25, sustain: 0.8, release: 0.5}}), 127],
+    ['MonoSynth', () => new Tone.MonoSynth({context, filterEnvelope: {attack: 0.25, decay: 0.25, sustain: 0.8}}), 80],
+  ] as const)('plays legato notes as far apart as the attack and the decay are long: %s', (_, make, velocity) => {
+    const synth = make(), attack = vi.spyOn(synth, 'triggerAttack'), sound = Sound.tone(synth, {kind: 'monophonic'});
+    sound.connect(out());
+    for (const time of [0, 0.25, 0.5]) sound.noteOffById(sound.noteOn(60, velocity, time, 1), time + 1);
+    until(3);
+    expect(attack.mock.results.map(result => result.type)).toEqual(['return', 'return', 'return']);
+  });
+
+  it('keeps the notes of two Sounds of one instrument apart', () => {
+    const synth = new Tone.Synth({context, envelope}), attack = vi.spyOn(synth, 'triggerAttack');
+    const [first, second] = [0, 1].map(() => Sound.tone(synth, {kind: 'monophonic'}));
+    first!.connect(out());
+    second!.connect(out());
+    first!.noteOffById(first!.noteOn(60, 100, 0.5, 1), 1.5);
+    second!.noteOffById(second!.noteOn(64, 100, 0.75, 0.75), 1.5);
+    until(3);
+    expect(attack.mock.results.map(result => result.type)).toEqual(['return', 'return']);
+  });
+
   it('renders offline from the first moment on', () => {
     const offline = new ToneOfflineContext(), own = new Tone.Context({context: offline.native, clockSource: 'timeout'});
     const synth = new Tone.Synth({context: own, envelope}), sound = Sound.tone(synth, {kind: 'monophonic'}), attack = vi.spyOn(synth, 'triggerAttack');
