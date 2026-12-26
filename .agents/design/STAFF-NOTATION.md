@@ -72,8 +72,14 @@ initial snapshots, replacements and borrowed lifetimes.
 | Drawing | SVG, pixel dimensions | `noteHeight` remains 6 px | Width includes space required by accidentals, flags and other glyphs | Render adapter |
 | Activity and cursor | Note IDs and nominal seconds | No highlight without position; half-open sounding spans | Playback rate does not change written positions | Borrowed playback and Headless state |
 
-The notation projection retains stored `Rational` onsets and durations; it does
-not round them through seconds or a 1/16-quarter grid. Sounding/performed timing
+The notation projection retains stored `Rational` onsets and durations of written
+music; it does not round them through seconds or a 1/16-quarter grid.
+A score without stored measures whose notes carry no notation, such as a MIDI
+import, is written by [performed rhythm](../../packages/score/src/view/core/performed-rhythm.ts):
+it chooses a division for every beat by its cost and by how far the onsets lie
+from it, holds legato notes to the next onset, separates overlapping lines into
+voices and generates the rests, which have no source note. Drum channels take
+the places of a kit. The Score and the playback sequence keep their exact times. Sounding/performed timing
 does not determine the written glyph. Source rests, hidden spacing notes,
 spelling, voices, beam marks, tuplet ratios and up/down stem choices survive the
 projection. Exact supported duration fragments crossing a measure boundary
@@ -126,7 +132,8 @@ measure-aware grouping, source identity, aligned onset columns, compact staff
 spacing, fixed signatures, clipping, coloring and playback positioning.
 Source beam begin/continue/end marks override automatic groups. Automatic
 groups stop at rests and temporal gaps, retain separate voices, and distinguish
-simple, compound and additive meters. Supported source secondary breaks and
+simple, compound and additive meters. A meter of eighths or shorter with an odd
+number of beats has one group of three first (3+2 in 5/8, 3+2+… in 13/16). Supported source secondary breaks and
 hooks refine the same group.
 
 Tuplet ratios and source group IDs drive numbers and brackets. Source bracket,
@@ -184,13 +191,14 @@ width when glyphs need it. It is not an exact linear pixel/time ruler.
 
 The new path is conventional scrolling notation, not MuseScore page-layout
 parity or a notation editor. Cross-staff and cross-measure beams, nested tuplet
-layout, complete grace-note engraving, lyrics, the full expression vocabulary
+layout, complete grace-note engraving, lyrics, chord symbols, the full expression vocabulary
 and font fidelity remain outside the supported staff
 surface. The PDF comparison below distinguishes missing data from drawing
 limits; supported articulations, bar styles, positioned rests and cross-staff
 slurs use the original notation metadata. Retaining metadata does not establish that every stored
 mark is drawn. Page and system layout are provided by `score-sheet`
-through this engraver's system mode (DEC-060).
+through this engraver's system mode (DEC-060); it scales a page's staves when a
+system is taller than the page or a bar longer than its line.
 
 ## Upstream comparison
 
@@ -262,8 +270,10 @@ Later regression coverage is maintained in
 [MusicXML direction tests](../../packages/score/test/io/musicxml-directions.test.ts),
 [expression/timed-clef tests](../../packages/score/test/view/staff-expressions.test.ts),
 [curve tests](../../packages/score/test/view/staff-curves.test.ts) and
-[spacing tests](../../packages/score/test/view/staff-spacing.test.ts) and
-[engraving regressions](../../packages/score/test/view/staff-engraving-regressions.test.ts).
+[spacing tests](../../packages/score/test/view/staff-spacing.test.ts),
+[engraving regressions](../../packages/score/test/view/staff-engraving-regressions.test.ts),
+[engraving of real music](../../packages/score/test/music-engraving.test.ts) and
+[every view of the test music](../../packages/score/test/music-views.test.ts).
 
 The earlier 2026-09-11 backend acceptance, before the timed-expression and PDF
 corrections, completed `npm run check`, including

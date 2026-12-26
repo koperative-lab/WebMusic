@@ -451,7 +451,8 @@ written quarters, even when imported notes have performed microtiming.
 [`<score-sheet>`](/score/element/view/score-sheet/). It measures each
 measure's natural width with the staff engraver, breaks measures into systems
 at the line width, justifies each system and stacks the systems on A4 pages
-(`layout: 'page'`) or in a continuous column (`'flow'`). `content` is `{score}`,
+(`layout: 'page'`) or in a continuous column (`'flow'`). A page draws its staves
+smaller when a system is taller than it or a bar longer than its line. `content` is `{score}`,
 drawn read-only, or `{editing}`, a
 [`ScoreViewEditing`](/score/headless/view/score-view/#follow-an-editing-document)
 controller. While that controller is available and editable, the sheet shows
@@ -509,7 +510,7 @@ SVG factories and `renderScoreVisualizer()` return its browser-specific
 | --- | --- |
 | `noteSequence` | Read-only sequence used by this renderer. |
 | `visualizer` | The underlying renderer instance. |
-| `scrollViewport?` | Native waterfall time-axis viewport, available on `ScoreVisualizerHandle`. Undefined for other modes and after waterfall disposal. It is a named mounting surface for optional UI focus/scrollbar presentation. |
+| `scrollViewport?` | Native time-axis viewport of the waterfall and the tab, available on `ScoreVisualizerHandle`. Undefined for the other types and after waterfall disposal. It is a named mounting surface for optional UI focus/scrollbar presentation. |
 | `redraw(activeNote?, scrollIntoView?)` | Existing note-driven drawing entry. Exact-time-capable renderers use the nominated note’s onset. Returns a renderer coordinate or `null`. |
 | `redrawAtTime?(nominalSeconds, scrollIntoView?)` | Optional exact-time drawing entry, implemented by the built-in SVG and Canvas piano rolls, waterfall and scrolling staff. Highlights notes where `startTime <= nominalSeconds < endTime`; it does not snap to a selected note’s onset. Returns a renderer coordinate or `null`. |
 | `clearActiveNotes()` | Clear current highlights and the applicable cursor display. |
@@ -641,13 +642,15 @@ linear pixel/time ruler. `defaultKey` is a fallback chromatic major-key index
 
 Stored notation is not rounded to a 1/16-quarter grid. MusicXML supplies written
 relationships that timing-only MIDI or legacy sequences cannot recover.
-Without usable written values, glyphs use readable duration/clef inference and
-retain the exact stored onset timeline. `redrawAtTime` tests activity against
+Without usable written values, glyphs use readable duration/clef inference: each
+beat of a MIDI score takes the simplest division that explains its onsets, legato
+notes are held to the next one, and silences become rests. The stored onset
+timeline stays exact. `redrawAtTime` tests activity against
 nominal sounding times, not the inferred glyph duration. File-to-Score
 conversion limits remain owned by [I/O](/score/api/io/).
 
 This scrolling renderer does not implement cross-staff/cross-measure beams,
-nested tuplet layout, complete grace notation or lyrics. Retained metadata does
+nested tuplet layout, complete grace notation, lyrics or chord symbols. Retained metadata does
 not mean every mark is drawn. [Page and system layout](#mount-a-score-sheet)
 uses the same engraver.
 

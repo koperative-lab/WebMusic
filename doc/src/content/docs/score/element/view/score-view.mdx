@@ -179,6 +179,16 @@ clefs are respected even when ledger lines are needed. For scores without a
 clef map, inference balances ledger lines against unnecessary changes and
 protects ties and tuplet groups.
 
+A MIDI file only says when its notes sound, so the staff writes them in the
+rhythm they are nearest to. Each beat takes the simplest division that explains
+its onsets, up to a 64th and including triplets, quintuplets and septuplets. A
+note that nearly reaches the next one is held until it, silences become rests,
+and a held note under a moving one takes a voice of its own. Notes on MIDI
+channel 10 stand at the places of a drum kit, cymbals with cross heads. Only the
+drawing is rounded: the score, the playhead and the highlighting keep the exact
+times. A strong rubato over a steady tempo map, and an ornament played freely,
+can still be written in unexpected values.
+
 When annotations are enabled, source words such as `rit.` and tempo instructions, rehearsal marks, dynamics,
 metronome marks, pedal signs/lines and crescendo/diminuendo hairpins are drawn
 at their stored musical positions. Placement and supported text styles are
@@ -189,7 +199,7 @@ endpoint and collision rules, including authored slurs between staves of one par
 These visual directions do not introduce playback automation.
 
 Cross-staff and cross-measure beams, nested tuplet layout, complete grace-note
-engraving and lyrics remain outside this scrolling renderer's supported subset.
+engraving, lyrics and chord symbols remain outside this scrolling renderer's supported subset.
 [`<score-sheet>`](/score/element/view/score-sheet/) lays the same
 engraving out in justified systems on pages and edits it like a notation
 program. Neither needs a separate engine or additional installation.
@@ -306,6 +316,10 @@ TAB sign stay at the left edge. The rhythm of the attacks is written below the
 strings: stems, beams within a beat, dots and triplet numbers, read from the
 time to the next attack. Sounding notes light up in `active-note-color`, one to
 a string: a note struck on a string that still rings takes it over.
+
+A MIDI file has the bars of its time signatures and the rhythm the
+[staff](#staff) reads from it. The strokes of a drum kit, on MIDI channel 10,
+are not given to the guitar.
 
 A note's [guitar technique](/score/api/#notated-rhythm-and-grouping) is written as tablature writes
 it, the letters and lines in rows over the strings, which grow only when a
