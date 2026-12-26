@@ -6,6 +6,7 @@
 import {stylePlayhead} from '@webmusic/ui/stage';
 import type {Score} from '../../../core';
 import {arrangeForGuitar, type GuitarArrangement, type GuitarPosition} from '../../core/guitar-arrangement';
+import {staffMeasureGrid} from '../../core/staff-notation';
 import {secondsToQuarters} from '../../core/note-sequence';
 import type {ScoreNoteSequence, ScoreSequenceNote, TabRenderOptions} from '../../core/types';
 import {BaseVisualizer, makeClipped, makeScrollable, readLeftToRight, ScrollType, setExplicitSize, SVG_NS, SCROLL_BOX_ATTRIBUTE} from './base';
@@ -142,19 +143,16 @@ function columnRoom(group: readonly GuitarPosition[]): {width: number; bend: boo
 export function layoutGuitarTab(score: Score, arrangement: GuitarArrangement): TabLayout {
   const strings = arrangement.tuning.length;
   const placed = [...arrangement.positions.values()].sort((a, b) => a.startQuarters - b.startQuarters || a.string - b.string);
-  const last = placed.reduce((end, position) => Math.max(end, position.endQuarters), 0);
-  const measures = score.measures.length
-    ? score.measures.map((measure) => ({number: measure.number, start: measure.onsetQuarters.toFloat(),
-      stop: measure.onsetQuarters.add(measure.durationQuarters).toFloat(), meter: measure.timeSignature}))
-    : Array.from({length: Math.max(1, Math.ceil(last / 4))}, (_unused, index) => ({number: index + 1, start: index * 4, stop: index * 4 + 4,
-      meter: index === 0 ? {numerator: 4, denominator: 4} : undefined}));
+  // The bars of the staff: a score without measures of its own, such as a MIDI file, still has metres.
+  const measures = staffMeasureGrid(score).map((measure) => ({number: measure.number, start: measure.startQuarters.toFloat(),
+    stop: measure.endQuarters.toFloat(), meter: measure.timeSignature}));
   const bars: TabBar[] = [];
   let x = HEADER + 4;
   let at = 0;
   let meter = {numerator: 4, denominator: 4};
   measures.forEach((measure, index) => {
-    const shown = index === 0 || (measure.meter !== undefined && (measure.meter.numerator !== meter.numerator || measure.meter.denominator !== meter.denominator));
-    if (measure.meter) meter = {numerator: measure.meter.numerator, denominator: measure.meter.denominator};
+    const shown = index === 0 || measure.meter.numerator !== meter.numerator || measure.meter.denominator !== meter.denominator;
+    meter = {numerator: measure.meter.numerator, denominator: measure.meter.denominator};
     const lastMeasure = index === measures.length - 1;
     const groups: GuitarPosition[][] = [];
     while (at < placed.length && (placed[at]!.startQuarters < measure.stop - 1e-9 || lastMeasure)) {
