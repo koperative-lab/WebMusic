@@ -90,6 +90,14 @@ describe('detectAudioKey', () => {
     }
   });
 
+  it('takes no side between major and minor for a lone tone', () => {
+    for (const hz of [110, 261.63, 440]) {
+      const {scores, confidence} = detectAudioKey([sine(hz, 1, 22050, 0.5)], 22050);
+      expect(scores![0]!.tonic).toBe(scores![1]!.tonic);
+      expect(confidence).toBeLessThan(1e-6);
+    }
+  });
+
   it('finds every key when the overtones are strong', () => {
     // I IV V I on a bright sound. Compared with bare notes, the third partial
     // of each root and of each third reads as a note of another key.
