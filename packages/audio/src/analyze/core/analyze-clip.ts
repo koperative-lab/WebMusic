@@ -18,6 +18,7 @@ import { detectAudioKey, type KeyOptions } from "./key";
 import { measureOnsets, pickOnsets, type OnsetFrames, type OnsetOptions } from "./onsets";
 import { segmentPitchNotes, trackPitch, type PitchNoteOptions, type PitchOptions } from "./pitch";
 import { detectSections, type SectionOptions } from "./sections";
+import { nearestPowerOfTwo } from "./signal";
 import { computeSpectrogram } from "./spectrogram";
 import { trackStereo, type StereoTrackOptions } from "./stereo";
 import { computeBandEnvelopes, type BandEnvelopeOptions } from "./bands";
@@ -28,9 +29,9 @@ import type { AudioAnalysisResult, AudioAnalysisTask } from "./types";
 export interface AudioAnalysisOptions {
   /** Which tasks to run. Default: peaks + loudness. */
   tasks?: readonly AudioAnalysisTask[];
-  /** STFT window size for spectrogram/onset/key. Default 2048. */
+  /** STFT window size for spectrogram, onsets and key. Default 2048 for the spectrogram, about 46 ms for the onsets (2048 at 44.1 and 48 kHz), and the key's own. */
   fftSize?: number;
-  /** STFT hop size. Default `fftSize / 4`. */
+  /** STFT hop size. Default a quarter of the window, and for the key its own. */
   hopSize?: number;
   /** Override base samples-per-peak for the peaks pyramid. */
   peaks?: ComputePeaksOptions;
@@ -179,11 +180,14 @@ export async function analyzeChannels(
     result.tempo = await detectTempo(channels, sampleRate, options.tempo);
   if (signal && tasks.has("key")) await checkpoint(signal);
   if (tasks.has("key"))
-    result.key = detectAudioKey(channels, sampleRate, { fftSize, hopSize, ...options.key });
+    result.key = detectAudioKey(channels, sampleRate, { fftSize: options.fftSize, hopSize: options.hopSize, ...options.key });
   let onsetFrames: OnsetFrames | undefined;
   if (signal && tasks.has("onsets")) await checkpoint(signal);
   if (tasks.has("onsets")) {
-    const settings = { fftSize, hopSize, ...options.onsets };
+    // A window of one duration at every rate: a fixed count misses notes at
+    // 8 kHz and reports ripples at 96 kHz.
+    const size = options.fftSize ?? nearestPowerOfTwo(0.0464 * sampleRate);
+    const settings = { fftSize: size, hopSize: options.hopSize ?? Math.max(1, Math.floor(size / 4)), ...options.onsets };
     onsetFrames = measureOnsets(channels, sampleRate, settings, reuse);
     result.onsets = pickOnsets(onsetFrames, sampleRate, settings).map(event => event.seconds);
   }

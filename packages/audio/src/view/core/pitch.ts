@@ -9,16 +9,16 @@
 // ============================================================================
 
 import type {AudioClip} from '../../core';
-import {frequencyToPitch, trackPitchFrames, type PitchTrackResult} from '../../core/dsp/pitch';
+import {frequencyToPitch, pitchFrameSize, trackPitchFrames, type PitchTrackResult} from '../../core/dsp/pitch';
 import type {PitchContourData} from './types';
 
 export {frequencyToPitch};
 
 /** How `computePitchContour` reads a clip. */
 export interface PitchContourOptions {
-  /** Analysis window in samples (power of two). Default 2048. */
+  /** Analysis window in samples (power of two). Default: about 43 ms, 2048 at 44.1 and 48 kHz. */
   frameSize?: number;
-  /** Samples between frames. Default 1024, about 43 frames a second at 44.1 kHz. */
+  /** Samples between frames. Default: half the default window, about 43 frames a second at 44.1 kHz. */
   hopSize?: number;
   /** Clarity below which a frame counts as unpitched (0..1). Default 0.6. */
   clarityThreshold?: number;
@@ -49,9 +49,10 @@ export async function computePitchContour(clip: AudioClip, options: PitchContour
     options.signal?.throwIfAborted();
     return {times: new Float32Array(0), frequencies: new Float32Array(0), confidences: new Float32Array(0)};
   }
+  const frameSize = pitchFrameSize(clip.sampleRate);
   return trackPitchFrames(channels, clip.sampleRate, {
-    frameSize: options.frameSize ?? 2048,
-    hopSize: options.hopSize ?? 1024,
+    frameSize: options.frameSize ?? frameSize,
+    hopSize: options.hopSize ?? frameSize / 2,
     clarityThreshold: options.clarityThreshold,
     signal: options.signal,
     yieldEvery: YIELD_EVERY,

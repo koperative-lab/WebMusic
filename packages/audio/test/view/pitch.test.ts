@@ -94,6 +94,17 @@ describe('a clip\'s pitch contour', () => {
     expect(range.maxPitch - range.minPitch).toBeGreaterThanOrEqual(12);
   });
 
+  it('follows notes of a tenth of a second at 8 kHz', async () => {
+    const melody = [440, 523.25, 587.33, 659.26, 783.99];
+    let phase = 0;
+    const line = Float32Array.from({length: 4000}, (_, i) => .5 * Math.sin(phase += 2 * Math.PI * melody[Math.min(4, Math.floor(i / 800))]! / 8000));
+    const contour = await computePitchContour(createAudioClip({sampleRate: 8000, channelData: [line]}));
+    melody.forEach((hz, note) => {
+      const frame = [...contour.times].findIndex(time => time >= note * .1 + .04);
+      expect(frequencyToPitch(contour.frequencies[frame]!)).toBeCloseTo(frequencyToPitch(hz), 1);
+    });
+  });
+
   it('resolves empty for a clip without samples, and fits no range to it', async () => {
     const clip = createAudioClip({sampleRate: RATE, length: RATE, numberOfChannels: 1});
     const contour = await computePitchContour(clip);
