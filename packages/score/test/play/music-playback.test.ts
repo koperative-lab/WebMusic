@@ -11,7 +11,8 @@ import {scoreToNoteSequence, secondsToQuarters} from '../../src/view/core/note-s
  * from its elements with the tempi of the file. The number of notes, the sums
  * in seconds of their starts and of their ends, and the sum of MIDI number
  * times start, which moves when a pitch goes to another place. Repeats are not
- * played out and grace notes take no time, as in the player's defaults.
+ * played out and grace notes take no time, as in the player's defaults; the five
+ * cue notes of Satie are written to be silent.
  *
  * Not here: a file whose tempo stands in a later part, one whose bars differ
  * in length between the parts, and one with a note the reader of MIDI drops.
@@ -57,7 +58,7 @@ const HEARD: Record<string, readonly [notes: number, starts: number, ends: numbe
   'mxl/lusitano-allor-che-ignuda.mxl': [385, 17204.38, 17454.38, 1044537.33],
   'mxl/obradors-del-cabello-mas-sutil.mxl': [504, 17605.09, 17756.73, 1183896.71],
   'mxl/saint-georges-quartet-op1-no4.mxl': [2383, 320695.62, 321613.62, 20821462.88],
-  'mxl/satie-je-te-veux.mxl': [1070, 90612.42, 91430.2, 5269792.03],
+  'mxl/satie-je-te-veux.mxl': [1065, 90359.84, 91173.27, 5250729.45],
   'mxl/tegner-betlehems-stjarna.mxl': [263, 6631.58, 6894.21, 412152.63],
   'mxl/webern-dormi-jesu.mxl': [92, 1930.28, 1990.56, 129931.94],
   'mxl/wolf-italian-serenade.mxl': [5876, 1012532.76, 1013798.46, 63110029.22],

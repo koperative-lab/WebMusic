@@ -22,7 +22,7 @@ const ids = (score: Score, which: (note: Note) => boolean) => all(score).filter(
 /** What sounds: MIDI number, or -1 without a pitch, and start in seconds, by pitch and time. */
 function heard(score: Score): Array<[midi: number, start: number]> {
   const shift = ({transpose}: Part) => transpose ? transpose.chromatic + 12 * (transpose.octaveChange ?? 0) : 0;
-  return score.parts.flatMap((part) => mergedTiedNotes(part).filter(({first}) => !first.rest && !first.grace)
+  return score.parts.flatMap((part) => mergedTiedNotes(part).filter(({first}) => !first.rest && !first.grace && !first.cue)
     .map(({first, onsetQuarters}): [number, number] =>
       [first.unpitched ? -1 : first.pitch.midi + shift(part), score.timeMap.quartersToSeconds(onsetQuarters)]))
     .sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -89,11 +89,8 @@ describe('editing real music', () => {
       expect(sameScoreContent(editor.score, state)).toBe(true);
     }
 
-    // The key signature of this file has a mode that the reader of JSON does not take.
-    if (!file.includes('stickflow')) {
-      const text = JSON.stringify(edited);
-      expect(JSON.stringify(scoreFromJSON(JSON.parse(text)))).toBe(text);
-    }
+    const text = JSON.stringify(edited);
+    expect(JSON.stringify(scoreFromJSON(JSON.parse(text)))).toBe(text);
     expectHeard(await loadScore(serializeMIDI(edited)), edited);
     if (!OVERLAPPING.some((name) => file.includes(name))) expectHeard(await loadScore(new TextEncoder().encode(serializeMusicXML(edited))), edited);
     editor.dispose();

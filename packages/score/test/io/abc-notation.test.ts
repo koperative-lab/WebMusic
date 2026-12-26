@@ -143,7 +143,7 @@ describe('ABC note lengths', () => {
   it('ties across bars with the accidental of the first note, and inside chords', () => {
     const score = parseABC(`${HEADER}C2^F2-|F2F2|[C-E]2[CE]2|`);
     expect(tieChains(score.parts[0]).map((chain) => `${chain[0].pitch}+${chain.length}`)).toEqual([
-      'C4+1', 'F#4+2', 'F4+1', 'E4+1', 'C4+2', 'E4+1',
+      'C4+1', 'F#4+2', 'F4+1', 'C4+2', 'E4+1', 'E4+1',
     ]);
   });
 

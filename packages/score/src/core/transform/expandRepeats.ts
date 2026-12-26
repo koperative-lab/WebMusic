@@ -46,6 +46,11 @@ function playbackOrder(measures: ReadonlyArray<Measure>): {order: number[]; chan
     }
     return false;
   };
+  /** Is there one for this pass at or before a bar, as the third of `[1,3 … :| [2 … :|`? */
+  const endingBefore = (index: number, wanted: number): boolean => {
+    for (let past = index; past >= start; past -= 1) if (measures[past].volta?.includes(wanted)) return true;
+    return false;
+  };
   /** Does a repeat that starts here end before another starts? */
   const hasEnd = (index: number): boolean => {
     for (let next = index; next < measures.length && (next === index || !measures[next].repeat?.start); next += 1) {
@@ -61,7 +66,7 @@ function playbackOrder(measures: ReadonlyArray<Measure>): {order: number[]; chan
     const played = start < 0 || !volta || volta.includes(pass);
     if (played) order.push(i);
     if (!repeat?.end || start < 0) continue;
-    const again = endingAfter(i, played ? pass + 1 : pass);
+    const again = endingAfter(i, played ? pass + 1 : pass) || played && endingBefore(i, pass + 1);
     if (played ? pass < Math.max(1, repeat.times ?? 2) || again : pass < (repeat.times ?? 2) && !again) {
       pass += 1;
       returned = Math.max(returned, i);
