@@ -72,10 +72,30 @@ export function audioStart(bytes: Uint8Array): number {
   while (has(bytes, at, 'ID3')) {
     // The size leaves out this header and the footer, and uses seven bits of each byte.
     const size = (bytes[at + 6] & 0x7f) << 21 | (bytes[at + 7] & 0x7f) << 14 | (bytes[at + 8] & 0x7f) << 7 | bytes[at + 9] & 0x7f;
-    at += 10 + size + (bytes[at + 5] & 0x10 ? 10 : 0);
+    const end = at + 10 + size + (bytes[at + 5] & 0x10 ? 10 : 0);
+    // A length beyond the file is false, and would hide all of it: look for the frames themselves.
+    if (end > bytes.length) {
+      const frame = firstFrame(bytes, at + 10, bytes.length, (from, next) => mpegFrameLength(from, next) || adtsFrameLength(from, next));
+      return frame < 0 ? Math.min(at + 10, bytes.length) : frame;
+    }
+    at = end;
   }
-  if (at > 0) while (at < bytes.length && bytes[at] === 0) at++;
-  return Math.min(at, bytes.length);
+  // The zeros before "ftyp" are no padding: an M4A file begins with the four bytes of a length.
+  if (at > 0) while (at < bytes.length && bytes[at] === 0 && !has(bytes, at + 4, 'ftyp')) at++;
+  return at;
+}
+
+/** Where the audio ends: before the ID3v1 and APE tags that some taggers put behind files of every kind. */
+export function audioEnd(bytes: Uint8Array): number {
+  let end = bytes.length;
+  if (end >= 128 && has(bytes, end - 128, 'TAG')) end -= 128;
+  if (end >= 32 && has(bytes, end - 32, 'APETAGEX')) {
+    // The size counts this footer, and not the header that a flag tells of.
+    const field = (at: number): number => (bytes[at] | bytes[at + 1] << 8 | bytes[at + 2] << 16 | bytes[at + 3] << 24) >>> 0;
+    const size = field(end - 20) + (field(end - 12) & 0x80000000 ? 32 : 0);
+    if (size >= 32 && size <= end) end -= size;
+  }
+  return end;
 }
 
 function formatAt(bytes: Uint8Array, at: number): AudioFormat | undefined {
@@ -101,8 +121,9 @@ function formatAt(bytes: Uint8Array, at: number): AudioFormat | undefined {
 /**
  * The offset of the first frame in `[from, limit)`, or -1. Two bytes are no
  * proof of a frame: what follows must be frames as well. At `from`, where a
- * file should begin with one, as many as there are will do; further in, where
- * chance has thousands of tries, it takes three in a row.
+ * file should begin with one, as many as there are before its end or the tag
+ * there will do; further in, where chance has thousands of tries, it takes
+ * three in a row.
  */
 export function firstFrame(bytes: Uint8Array, from: number, limit: number, lengthAt: (bytes: Uint8Array, at: number) => number): number {
   for (let at = from; at < limit; at++) {
@@ -113,7 +134,7 @@ export function firstFrame(bytes: Uint8Array, from: number, limit: number, lengt
       if (length <= 0) break;
       next += length;
     }
-    if (count === 3 || at === from && count > 0 && next + 4 > bytes.length) return at;
+    if (count === 3 || at === from && count > 0 && (next + 4 > bytes.length || has(bytes, next, 'TAG') || has(bytes, next, 'APETAGEX'))) return at;
   }
   return -1;
 }

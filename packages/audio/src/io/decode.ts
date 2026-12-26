@@ -11,7 +11,7 @@
 
 import type {AudioFormat} from '../core';
 import {parseAiff} from './aiff';
-import {audioStart, firstFrame, formatToDecode, mpegFrameLength} from './format-detect';
+import {audioEnd, audioStart, firstFrame, formatToDecode, mpegFrameLength} from './format-detect';
 import {oggCodec, oggRecordings, opusHeader, wholeOggPages} from './ogg';
 import {parseWav} from './wav';
 
@@ -172,7 +172,8 @@ async function decodeMp3(data: Uint8Array): Promise<DecodedAudio> {
 
 async function decodeFlac(data: Uint8Array): Promise<DecodedAudio> {
   const mod = await importPeer<{FLACDecoder: new () => WasmDecoderLike}>('@wasm-audio-decoders/flac', 'flac');
-  const {sampleRate, channelData, bitDepth} = await decodeWith(new mod.FLACDecoder(), data, 'FLAC');
+  // The peer takes a tag behind the last block for a part of it, and drops the block.
+  const {sampleRate, channelData, bitDepth} = await decodeWith(new mod.FLACDecoder(), data.subarray(0, audioEnd(data)), 'FLAC');
   return {sampleRate, channelData: bitDepth && bitDepth <= 24 ? channelData.map((channel) => exactPcm(channel, bitDepth)) : channelData};
 }
 

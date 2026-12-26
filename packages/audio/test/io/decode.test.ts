@@ -20,6 +20,9 @@ const MONO_MP3 = '/+MYxAAK+I7FuUMAAqoFKLbQHd3d3P4iIifu7u//1wMDA3NQQOIg+D78EHXf4Y
 const OGG_FLAC = 'T2dnUwACAAAAAAAAAAAAAAAAAAAAAFtXWmkBM39GTEFDAQAAAWZMYUMAAAAiACAAIAAAAAAAVQH0APAAAAAAAAAAAAAAAAAAAAAAAAAAAE9nZ1MAAAAAAAAAAAAAAAAAAA' +
   'EAAACDu4iSASeEAAAjBgAAAGZmbXBlZwEAAAARAAAAZW5jb2Rlcj1MYXZjIGZsYWNPZ2dTAAQgAAAAAAAAAAAAAAACAAAALllIaQFK//hkCAAfvgKAAH//QADAAE4hsd8A' +
   'Af//gAB//0AAwABOIbHfAAH//4AAf/9AAMAATiGx3wAB//+AAH//QADAAE4hsd8AAf//B2A=';
+/** The same samples as a plain FLAC file. */
+const FLAC = 'ZkxhQwAAACIQABAAAABJAABJAfQA8AAAACBHUkrIPoUKtne8jij6DqgihAAAKCAAAAByZWZlcmVuY2UgbGliRkxBQyAxLjUuMCAyMDI1MDIxMQAAAAD/+GQIAB++EBOH//H/+4gAD//8' +
+  'XEIuIIF4f/8f/7iAAP//xcQi4ggXh//x//uIAA///FxCLiCBeH//H/+4gAD//8XEIuIIFN/7';
 const FLAC_SAMPLES = Array(4).fill([-32768, 32767, 16384, -16384, 20001, -20001, 1, -1]).flat() as number[];
 /** A tenth of a second of 5.1 Opus with a tone in its second channel, the right one. */
 const SURROUND_OPUS = 'T2dnUwACAAAAAAAAAAAAAAAAAAAAAEhkT7EBG09wdXNIZWFkAQY4AYC7AAAAAAEEAgAEAQIDBU9nZ1MAAAAAAAAAAAAAAAAAAAEAAABJlb5UAS5PcHVzVGFncwYAAABmZm' +
@@ -68,6 +71,45 @@ describe('the format behind an ID3 tag', () => {
     ogg[last]++;
     await decodeAudio(ogg, {context: {decodeAudioData} as unknown as BaseAudioContext});
     expect(whole.slice(0, whole.lastIndexOf(0x4f, last))).toEqual([...new Uint8Array(decodeAudioData.mock.calls[2][0])]);
+  });
+});
+
+describe('an ID3 tag that misleads', () => {
+  const context = () => {
+    const decodeAudioData = vi.fn(async (_data: ArrayBuffer) => ({sampleRate: 8000, numberOfChannels: 1, length: 1, getChannelData: () => new Float32Array(1)}));
+    return {given: () => [...new Uint8Array(decodeAudioData.mock.calls[0][0])], options: {context: {decodeAudioData} as unknown as BaseAudioContext}};
+  };
+
+  it('does not take the zeros an M4A file begins with for its padding', async () => {
+    const m4a = [0, 0, 0, 24, ...text('ftypM4A '), 0, 0, 2, 0, ...text('isomiso2')];
+    for (const padding of [0, 1, 50]) {
+      expect(detectAudioFormat(buffer(id3(padding), m4a))).toBe('m4a');
+      const {given, options} = context();
+      await decodeAudio(buffer(id3(padding), m4a), options);
+      expect(given()).toEqual(m4a);
+    }
+  });
+
+  it('with a length beyond the file hides no frames', async () => {
+    const mp3 = [...base64(MONO_MP3)], tag = id3();
+    tag[6] = 5;
+    expect((await decodeAudio(buffer(tag, mp3))).channelData[0]).toEqual((await decodeAudio(buffer(mp3))).channelData[0]);
+    const {given, options} = context();
+    await decodeAudio(buffer(tag, mp3), options);
+    expect(given()).toEqual(mp3);
+  });
+
+  it('is still that of an MP3 when only the beginning of the file is at hand', () => {
+    for (const length of [4, 10, 100]) expect(detectAudioFormat(buffer(id3().slice(0, length)))).toBe('mp3');
+  });
+});
+
+describe('an MP3 of one or two frames', () => {
+  it.each([['an ID3v1 tag', [...text('TAG'), ...Array(125).fill(32)]], ['an APE tag', [...text('APETAGEX'), ...Array(24).fill(0)]]])('is one with %s behind it too', async (_name, tag) => {
+    const mp3 = [...base64(MONO_MP3)], frame = mp3.length / 4;
+    for (const frames of [1, 2]) expect(detectAudioFormat(buffer(mp3.slice(0, frame * frames), tag))).toBe('mp3');
+    const {channelData} = await decodeAudio(buffer(mp3.slice(0, frame * 2), tag));
+    expect(channelData[0].length).toBeGreaterThan(0);
   });
 });
 
@@ -128,6 +170,17 @@ describe('the optional decoders', () => {
     expect(channelData.map((channel) => channel.length)).toEqual(Array(6).fill(4800));
     const levels = channelData.map((channel) => Math.max(...channel.map(Math.abs)));
     expect(levels.indexOf(Math.max(...levels))).toBe(1);
+  });
+
+  it('keep the last block of a FLAC file that has a tag behind it', async () => {
+    const plain = base64(FLAC), {channelData} = await decodeAudio(plain);
+    expect([...channelData[0]].map((sample) => sample * 0x8000)).toEqual(FLAC_SAMPLES);
+    const v1 = [...text('TAG'), ...Array(125).fill(32)];
+    const ape = (flags: number): number[] => [...text('APETAGEX'), ...le32(2000), ...le32(48), ...le32(1), ...le32(flags), ...Array(8).fill(0)];
+    const item = [...le32(5), ...le32(0), ...text('AB\0hello')].slice(0, 16);
+    for (const tags of [v1, [...ape(0xa0000000), ...item, ...ape(0x80000000)], [...item, ...ape(0)], [...ape(0xa0000000), ...item, ...ape(0x80000000), ...v1]]) {
+      expect((await decodeAudio(buffer([...plain], tags))).channelData[0]).toEqual(channelData[0]);
+    }
   });
 
   it('play Opus at the level its header asks for', async () => {
