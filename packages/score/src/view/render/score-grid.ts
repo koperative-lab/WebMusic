@@ -1,6 +1,7 @@
 import {NoteId, PartId, Pitch, Rational, ScoreEditError, VoiceId, makeId,
   type Note, type Score, type ScoreDraftResult, type ScoreEditOperation, type ScoreEditResult} from '../../core';
 import type {ScoreViewEditing} from '../headless/score-editing';
+import {staffMeasureGrid} from '../core/staff-notation';
 import {mountButton, mountMenu, mountNumber, mountText, mountToggle, type ControlGlyph, type ControlHandle} from '@webmusic/ui/controls';
 import {mountKeyboard, type KeyboardHandle} from '@webmusic/ui/keyboard';
 import {letTabLeave} from '@webmusic/ui/stage';
@@ -1308,8 +1309,26 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
   };
   const onCancel = () => { if (gesture) cancel(); };
   const onPointerCancel = (event: PointerEvent) => { if (gesture && event.pointerId === gesture.pointerId) cancel(); };
+  /** Open on the first notes in sight: music far below the highest row, such as a drum part, would otherwise look like an empty grid. */
+  let opened = false;
+  const open = (): void => {
+    const shown = viewport.clientHeight - RULER_HEIGHT - (laneVisible() ? LANE_HEIGHT : 0);
+    if (opened || shown <= 0) return;
+    opened = true;
+    const rows = shown / settings.noteHeight;
+    const notes = pitchedNotes(committed());
+    if (!notes.length || max - min + 1 <= rows) return;
+    const first = notes.reduce((at, note) => Math.min(at, note.onsetQuarters.toFloat()), Infinity);
+    const until = Math.max(first + 1, (viewport.clientWidth - KEY_WIDTH) / settings.pixelsPerQuarter);
+    const pitches = notes.filter((note) => note.onsetQuarters.toFloat() < until).map((note) => note.pitch.midi);
+    const highest = pitches.reduce((value, midi) => Math.max(value, midi), 0), lowest = pitches.reduce((value, midi) => Math.min(value, midi), 127);
+    // More than fits begins at its highest note, with a row above it.
+    const above = Math.max(1, (rows - (highest - lowest + 1)) / 2);
+    viewport.scrollTop = Math.max(0, (max - highest - above) * settings.noteHeight);
+  };
   draw();
   host.append(element);
+  open();
   try {
     for (const mount of mounts.splice(0)) objects.push(mount());
   } catch (error) {
@@ -1350,6 +1369,7 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
     // Only cancel this surface's gesture; a borrowed session may hold another view's draft.
     if (gesture) cancel();
     draw();
+    open();
   }) : undefined;
   resizeObserver?.observe(viewport);
   return {element, surface: svg,
@@ -1442,24 +1462,20 @@ function isBeat(offset: number, beat: number): boolean {
 
 interface BarLine { number: number; quarter: number; length: number; beat: number }
 
-/** Bars from the score's time signatures (4/4 before the first one), up to `until` quarters. */
+const measureGrids = new WeakMap<Score, ReturnType<typeof staffMeasureGrid>>();
+/** The bars the staff draws, a pickup and shortened bars included, and more of the last metre up to `until` quarters. */
 function barLines(score: Score, until: number): BarLine[] {
-  const ppq = score.ppq || 480;
-  const signatures = [...score.timeSignatures].map((entry) => ({quarter: entry.tick / ppq, numerator: entry.numerator, denominator: entry.denominator}))
-    .filter((entry) => entry.numerator > 0 && entry.denominator > 0).sort((a, b) => a.quarter - b.quarter);
-  if (!signatures.length || signatures[0].quarter > 0) signatures.unshift({quarter: 0, numerator: 4, denominator: 4});
+  let measures = measureGrids.get(score);
+  if (!measures) measureGrids.set(score, measures = staffMeasureGrid(score));
   const bars: BarLine[] = [];
-  let index = 0; let at = 0; let number = 1;
-  while (at < until && bars.length < 100_000) {
-    while (index + 1 < signatures.length && signatures[index + 1].quarter <= at + 1e-9) index++;
-    const signature = signatures[index];
-    const beat = 4 / signature.denominator;
-    let length = signature.numerator * beat;
-    // A signature change inside a bar ends that bar early.
-    const next = signatures[index + 1];
-    if (next && next.quarter < at + length - 1e-9) length = next.quarter - at;
-    bars.push({number, quarter: at, length, beat});
-    at += length; number++;
+  for (const measure of measures) {
+    const quarter = measure.startQuarters.toFloat();
+    if (quarter >= until) return bars;
+    bars.push({number: measure.number, quarter, length: measure.endQuarters.toFloat() - quarter, beat: 4 / measure.timeSignature.denominator});
   }
+  const last = measures[measures.length - 1];
+  const beat = 4 / last.timeSignature.denominator;
+  const length = last.timeSignature.numerator * beat;
+  for (let at = last.endQuarters.toFloat(), number = last.number + 1; at < until && bars.length < 100_000; at += length, number++) bars.push({number, quarter: at, length, beat});
   return bars;
 }
