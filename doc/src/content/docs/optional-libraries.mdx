@@ -59,8 +59,10 @@ instrument, and the player sends it the notes.
 npm install tone
 ```
 
-WebMusic is checked with Tone.js 15.1. Version 14 is inside the range but is not
-tested.
+WebMusic is checked with Tone.js 15.1 and 14.9, in Chromium, Firefox and WebKit.
+Take 15 if you can: in version 14 the instruments and effects that run in an
+audio worklet, such as `PluckSynth` and `Freeverb`, do not work in the
+`AudioContext` of a player and stay silent.
 
 ### Play a score with a Tone.js instrument
 
@@ -211,6 +213,10 @@ Pass it as a player's `effect`. For a recording, give the same function to
   want to change them.
 - `Chorus`, `AutoFilter`, `AutoPanner` and `Tremolo` are still until you call
   their `start()`.
+- In Firefox, `Tremolo`, `PitchShift` and `LFO` cannot be made in a player's
+  `AudioContext`, and neither can anything with a time in beats, such as `'8n'`:
+  Tone.js throws `param must be an AudioParam`. Give times in seconds, and use
+  `AutoPanner` or another effect there.
 - `Freeverb`, `JCReverb` and `BitCrusher` run in an audio worklet, and `Reverb`
   prepares its room first. Until that is done their processed sound is silent.
   `wet` is `1` by default, so you hear nothing through them; with a lower `wet`
@@ -237,8 +243,8 @@ Call them only when no player uses that `AudioContext` any more.
 [`renderScoreToBuffer()`](/score/api/play/#export--render-to-audio-offline).
 `PolySynth` starts its notes by a clock that does not run there. Use a built-in
 `Sound`, a SoundFont or a `Sampler` when you export a score with chords. The
-other instruments, except `PluckSynth`, were rendered in Chromium; Firefox,
-Safari and Tone.js effects were not tried.
+other instruments, except `PluckSynth`, render in Chromium, Firefox and WebKit.
+Tone.js effects were not tried in an offline render.
 
 ### Other instruments with note names
 

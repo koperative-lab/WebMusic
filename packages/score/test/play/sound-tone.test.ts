@@ -19,6 +19,9 @@ const complete = <T extends object>(node: T): T => Object.assign(node, {
   addEventListener: () => {}, removeEventListener: () => {},
 });
 
+/** Whether the params of new nodes can hold a value, which Firefox's cannot. */
+let holds = true;
+
 class ToneAudioContext extends FakeAudioContext {
   /** A worklet that never arrives: a PluckSynth takes its calls all the same. */
   readonly audioWorklet = {addModule: () => new Promise<void>(() => {})};
@@ -27,7 +30,11 @@ class ToneAudioContext extends FakeAudioContext {
   constructor() {
     super();
     complete(this.destination);
-    const make = () => complete(new FakeAudioNode(this));
+    const make = () => {
+      const node = complete(new FakeAudioNode(this));
+      if (!holds) for (const param of Object.values(node)) if (param instanceof FakeAudioParam) delete (param as {cancelAndHoldAtTime?: unknown}).cancelAndHoldAtTime;
+      return node;
+    };
     for (const kind of ['Gain', 'Analyser', 'ConstantSource', 'Oscillator', 'BiquadFilter', 'Delay', 'Convolver', 'WaveShaper', 'StereoPanner',
       'DynamicsCompressor', 'BufferSource', 'ChannelMerger', 'ChannelSplitter', 'Panner', 'IIRFilter']) Object.assign(this, {[`create${kind}`]: make});
   }
@@ -591,6 +598,58 @@ describe('getting ready, and rendering', () => {
     expect(calls).toEqual(kind === 'monophonic'
       ? ['+60@0', '+60@1', '+60@2', '-@0.5', '+60@1.001', '+60@2', '-@1.5', '+60@2.001', '-@2.5']
       : ['+60@0', '+60@1', '+60@2', '-60@0.5', '+60@1', '+60@2', '-60@1.5', '+60@2', '-60@2.5']);
+    own.dispose();
+  });
+});
+
+// Firefox: Tone.js calls the method where a note starts or ends exactly at the end of a curve, and at 0.
+describe('in a browser whose AudioParam has no cancelAndHoldAtTime', () => {
+  beforeEach(() => { holds = false; vi.stubGlobal('AudioParam', class {}); });
+  afterEach(() => { holds = true; vi.stubGlobal('AudioParam', undefined); });
+
+  // An envelope of 0.25 s to its sustain and 0.5 s to silence, and notes of 0.25 s with 0.5 s between them.
+  const envelope = {attack: 0.05, decay: 0.2, sustain: 0.5, release: 0.5};
+  const play = (sound: Sound, times: readonly number[]) => {
+    for (const time of times) sound.noteOffById(sound.noteOn(60, 100, time, 0.25), time + 0.25);
+  };
+
+  it.each([
+    ['monophonic', () => new Tone.Synth({context, envelope})],
+    ['monophonic', () => new Tone.FMSynth({context, envelope, modulationEnvelope: envelope})],
+    ['monophonic', () => new Tone.MonoSynth({context, envelope, filterEnvelope: envelope})],
+    ['polyphonic', () => new Tone.PolySynth({context, options: {envelope}} as never)],
+  ] as const)('plays every note live that meets the end of a curve: %s', (kind, make) => {
+    const instrument = make(), failed = vi.fn(), calls = listen(instrument), sound = Sound.tone(instrument as never, {kind});
+    sound.connect(out());
+    const report = vi.spyOn(console, 'error').mockImplementation(failed);
+    play(sound, [0, 0.75, 1.5, 2.25]);
+    expect(() => until(4)).not.toThrow();
+    const pitch = kind === 'polyphonic' ? '60' : '';
+    expect(calls).toEqual([0, 0.75, 1.5, 2.25].flatMap(time => [`+60@${time}`, `-${pitch}@${time + 0.25}`]));
+    expect(failed).not.toHaveBeenCalled();
+    if (kind === 'polyphonic') expect((instrument as unknown as {activeVoices: number}).activeVoices).toBe(0);
+    report.mockRestore();
+  });
+
+  it('glides from note to note without an error', () => {
+    const offline = new ToneOfflineContext(), own = new Tone.Context({context: offline.native, clockSource: 'timeout'});
+    const synth = new Tone.Synth({context: own, portamento: 0.25}), sound = Sound.tone(synth, {kind: 'monophonic'});
+    sound.connect(offline.destination as unknown as AudioNode);
+    expect(() => { for (const [index, midi] of [60, 64, 67, 72].entries()) sound.noteOn(midi, 100, 0.1 + index * 0.25, 1); }).not.toThrow();
+    own.dispose();
+  });
+
+  it('renders offline from the first moment on', () => {
+    const offline = new ToneOfflineContext(), own = new Tone.Context({context: offline.native, clockSource: 'timeout'});
+    const synth = new Tone.Synth({context: own, envelope}), sound = Sound.tone(synth, {kind: 'monophonic'}), attack = vi.spyOn(synth, 'triggerAttack');
+    sound.connect(offline.destination as unknown as AudioNode);
+    expect(() => play(sound, [0, 0.75, 1.5])).not.toThrow();
+    // Less than a sample of 48 kHz late.
+    for (const [index, time] of [0, 0.75, 1.5].entries()) {
+      const given = attack.mock.calls[index]![1] as number - time;
+      expect(given).toBeGreaterThan(0);
+      expect(given).toBeLessThan(1 / 48_000);
+    }
     own.dispose();
   });
 });

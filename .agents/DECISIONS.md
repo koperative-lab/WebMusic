@@ -13629,9 +13629,17 @@ function that imports nothing of it.
 **Consequences.** Tone's `NoiseSynth` has no pitch and is refused. An instrument
 whose DSP is a worklet has to give `ready`. An instrument of another context is
 refused, which a page meets when it makes one before it has the player's.
+Tone wraps a player's own `AudioContext` and finds the browser's plain
+`AudioParam` there. Firefox's has no `cancelAndHoldAtTime`, so there the times
+given to Tone lie a few microseconds apart. Tone's
+Transport cannot be made there either, because Firefox's `AudioListener` has no
+params, so what needs it is refused: a `Tremolo`, or a time in beats. The
+worklet instruments and effects of Tone 14 cannot be made in such a context.
 
 **Owners.** [Sound](../doc/src/content/docs/score/headless/play/sound.mdx),
 [Optional libraries](../doc/src/content/docs/optional-libraries.mdx).
 
 **Verification.** Score's `sound-tone` suite drives the classes of Tone.js 15.
-Sound in a browser belongs to the manual acceptance.
+On 2026-12-26 the signal of ten instruments, of three players and of offline
+renders was measured with 15.1.22 and 14.9.17 in Chromium, Firefox and
+Playwright's WebKit. How it sounds belongs to the manual acceptance (N1–N4).

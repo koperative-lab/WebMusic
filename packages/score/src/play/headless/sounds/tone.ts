@@ -67,6 +67,14 @@ const LEAD_SECONDS = 0.05;
 const STEP_SECONDS = 0.001;
 /** Onsets closer than this are one onset, as they are to Tone.js. */
 const SAME_TIME = 1e-6;
+/**
+ * Firefox has no `cancelAndHoldAtTime`. Tone.js asks an AudioParam for it when
+ * a note starts or ends exactly where the last curve of an envelope or a glide
+ * ends, and at 0: the note is then lost, or never let go. There every time gets
+ * a few microseconds of its own, less than a sample in all, so that no two are
+ * one to Tone.js. A release keeps the smallest, and stays before an attack.
+ */
+const APART_SECONDS = 3e-6;
 /** How often a context that stands still is asked whether it runs. */
 const POLL_MS = 50;
 /** A timer for longer than this many milliseconds fires at once: it is set again. */
@@ -129,6 +137,9 @@ export class ToneSoundBackend<K extends ToneInstrumentKind, I extends ToneInstru
   private readonly instrument: ToneInstruments[ToneInstrumentKind];
   private readonly kind: ToneInstrumentKind;
   private readonly offline: boolean;
+  /** Seconds between the times given to Tone.js for one moment; 0 where the browser holds a value by itself. */
+  private readonly apart = typeof AudioParam === 'function' && !('cancelAndHoldAtTime' in AudioParam.prototype) ? APART_SECONDS : 0;
+  private attacks = 0;
   private readonly strikes = new Set<Strike>();
   private timer?: ReturnType<typeof setTimeout>;
 
@@ -284,7 +295,7 @@ export class ToneSoundBackend<K extends ToneInstrumentKind, I extends ToneInstru
         for (const other of held) { other.end = Math.min(other.end, at); this.release(other); }
       }
     }
-    instrument.triggerAttack(strike.frequency, at, strike.level);
+    instrument.triggerAttack(strike.frequency, at + this.apart * (2 + this.attacks++ % 3), strike.level);
     Object.assign(strike, {waiting: false, at, lostAt: Infinity});
     if (kind !== 'monophonic') return;
     if (last && last !== strike) last.lostAt = at;
@@ -305,10 +316,10 @@ export class ToneSoundBackend<K extends ToneInstrumentKind, I extends ToneInstru
     for (const other of taken) other.waiting = true;
     if (kind === 'monophonic') {
       const voice = instrument as ToneInstruments['monophonic'];
-      voice.triggerRelease(at);
+      voice.triggerRelease(at + this.apart);
       // It keeps their pitch, which the note that fades out would take. A glide is left alone: it may have begun before.
       if (taken.length && !voice.portamento) voice.frequency?.cancelScheduledValues?.(Math.min(...taken.map(other => other.at!)));
-    } else (instrument as ToneInstruments['polyphonic']).triggerRelease(strike.frequency, at);
+    } else (instrument as ToneInstruments['polyphonic']).triggerRelease(strike.frequency, at + this.apart);
   }
 
   /** The other strikes given to Tone.js that a release of this one ends too: all of one voice, and those of one key of a Sampler. */

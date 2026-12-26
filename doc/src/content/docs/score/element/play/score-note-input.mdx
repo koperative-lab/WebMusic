@@ -45,7 +45,8 @@ stays paused while you play. Target resolution runs `.moduleTarget`, then
 Inside a player scope, `routing="auto"` (the default)
 borrows the nearest module's `SCORE_NOTE_INPUT` capability. The first press
 prepares its sound and resumes its audio context; it does not start the score or
-Session transport. An instrument-less module is a boundary, so the input does
+Session transport. A player has an instrument once its score is loaded: without
+one the keys are silent, and `detail.routed` is false. An instrument-less module is a boundary, so the input does
 not search outward for an unrelated sound.
 
 ```html
