@@ -24,12 +24,19 @@ export function keepSessionPreloaded(
 ): () => void {
   let released = false;
   let scheduled = false;
+  /** Each member that joins prepares all of them again: one that failed before fails with the same error, told once. */
+  let told: unknown;
+  const tell = (error: unknown): void => {
+    if (released || error === told) return;
+    told = error;
+    onError(error);
+  };
   const run = (): void => {
     scheduled = false;
     if (released || !canAllocate()) return;
     let pending: Promise<void>;
-    try { pending = session.preload(); } catch (error) { if (!released) onError(error); return; }
-    void pending.catch((error: unknown) => { if (!released) onError(error); });
+    try { pending = session.preload(); } catch (error) { tell(error); return; }
+    void pending.catch(tell);
   };
   const schedule = (): void => {
     if (scheduled || released) return;
