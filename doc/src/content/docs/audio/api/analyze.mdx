@@ -339,7 +339,7 @@ const onsets = detectOnsets(channels, clip.sampleRate, {thresholdFactor: 1.5});
 | Option | Default | Description |
 | --- | --- | --- |
 | `channelMode` | `'energy'` | Combine the powers of each frequency bin before calculating flux. Select `'mix'` for the previous mono mix. |
-| `fftSize` | `1024` | STFT window size. |
+| `fftSize` | power of two nearest 23 ms (`1024` at 44.1 and 48 kHz) | STFT window size. |
 | `hopSize` | `fftSize / 2` | Samples between frames. A longer hop can miss a click that falls between two windows. |
 | `windowFrames` | `6` | Sliding-window radius (frames) for the adaptive threshold. |
 | `thresholdFactor` | `1.5` | Multiplier on the local mean flux. |
@@ -502,9 +502,11 @@ its low end: about five kicks a second. A register the sample rate cannot hold
 
 ## Key
 
-`detectAudioKey` estimates the musical key: it builds a 12-bin chromagram from the spectral peaks of every frame and correlates that histogram against all 24 rotated Krumhansl–Schmuckler major/minor key profiles. The two building blocks are exported too — `computeChromagram` (channels → 12-bin `Float64Array`) and `keyFromChroma` (chroma → ranked result).
+`detectAudioKey` estimates the musical key: it builds a 12-bin chromagram from the spectral peaks of every frame and correlates that histogram against 24 profiles, one for each major and minor key (the Krumhansl–Schmuckler method). The two building blocks are exported too — `computeChromagram` (channels → 12-bin `Float64Array`) and `keyFromChroma` (chroma → ranked result).
 
 A partial is a local maximum of the magnitude spectrum. Its frequency is refined by a parabola through the peak and its two neighbours, and its magnitude goes to the one pitch class that frequency belongs to. Folding every bin onto its class instead puts a partial into each class its main lobe covers — three of them below about 250 Hz — which is enough to read a piano piece in E major as A major.
+
+The profiles are David Temperley's, as they sound: each note counts with its first four partials, every one half as strong as the one below. A histogram of a recording holds those partials too, and against profiles of bare notes its third partials read as the key a fifth higher. The profiles of `keyFromChroma` are the same, so give it the chroma of a sound; for notes there is [`detectScoreKey`](/score/api/analyze/).
 
 ```ts
 import {detectAudioKey, computeChromagram, keyFromChroma} from '@webmusic/audio/analyze';
@@ -519,7 +521,7 @@ const key = keyFromChroma(chroma);
 | Option | Default | Description |
 | --- | --- | --- |
 | `channelMode` | `'energy'` | Combine channel powers per bin, or choose `'mix'` to average samples before the FFT. |
-| `fftSize` | `4096` | STFT window size, a power of two. |
+| `fftSize` | power of two nearest 93 ms (`4096` at 44.1 and 48 kHz) | STFT window size, a power of two. |
 | `hopSize` | `fftSize / 2` | Samples between frames. |
 | `minFreq` | `32.7` (C1) | Lowest frequency folded into the chromagram, in Hz. The default lies under the notes of a bass: a limit inside its register counts the upper ones only, and the key leans toward them. |
 | `maxFreq` | `5000` | Highest frequency folded in (capped at Nyquist), in Hz. |
@@ -543,6 +545,11 @@ A recording without notes has no key, yet the peaks of its noise always lean
 toward one. `confidence` is therefore 0 when hardly any peak stands above the
 spectrum around it, as in silence and noise; check it before showing the key.
 `keyFromChroma` sees only the histogram and cannot tell.
+
+On 91 passages of written music in many styles, played by three sets of
+instruments, the key is right in 73 to 79%. Most of the others are read in the
+relative key, the parallel one, or one a fifth away. A passage that modulates,
+or stays on one chord, has no single key to find.
 
 ## Chroma over time
 
@@ -593,8 +600,8 @@ bin, as `FFTBackend.forward` returns — and `2 × length` for an even one, as a
 
 `chordFromChroma` names the chord a twelve-class histogram is closest to, the
 way `keyFromChroma` names a key: it correlates the classes against a template
-for every root and quality — 1 for each chord tone, 0 elsewhere — and takes
-the best. It returns `undefined` for a histogram with no energy or one that
+for every root and quality — its tones with their first four partials, as they
+sound in a recording — and takes the best. It returns `undefined` for a histogram with no energy or one that
 matches no chord better than chance.
 
 ```ts
@@ -677,8 +684,9 @@ bend with the playing, and up to three beats in a row may lack an attack. The
 result is the path that explains the music best: its beats are played, the
 pattern comes back after a beat and after bars of beats, and the notes between
 the beats divide them in two, three or four. The grid follows rubato, an
-accelerando or a new tempo after a rest. `bpm` is the mean over all tracked
-beats.
+accelerando or a new tempo after a rest. `bpm` is the tempo that three beats in
+four keep within a tenth, so that a few misplaced beats do not move it. If fewer
+agree, it is the mean over all tracked beats.
 
 ### Which level is reported
 
@@ -894,9 +902,9 @@ frequencies in Hz and clarity scores. Its `PitchOptions` extend the options abov
 | `frameSize` | Automatic for native | Integer samples per frame, from 2 to 32768. Explicit sizes take precedence. |
 | `hopSize` | `max(1, floor(frameSize / 4))` | Positive safe integer samples between frame starts. |
 
-Native tracking starts at 2048 samples and doubles the window until it
-covers at least 2048/48000 seconds and two periods of an explicit
-`minFrequency`, capped at 32768 samples. With `minFrequency: 40` it uses
+The native window holds at least 2048/48000 seconds, about 43 ms, and two
+periods of an explicit `minFrequency`, rounded up to a power of two and capped
+at 32768 samples. That is 2048 samples at 44.1 and 48 kHz and 512 at 8 kHz. With `minFrequency: 40` it uses
 4096 samples at 48 kHz and 8192 at 96 kHz. The optional external engines
 default to 2048. The live detector uses its analyser's window.
 

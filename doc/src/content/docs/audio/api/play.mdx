@@ -185,6 +185,13 @@ in dBTP, reduce all channels by the same gain to preserve their balance.
 Integer WAV export clamps samples outside ±1. A 32-bit float WAV retains
 those values for further processing.
 
+The two spectral algorithms can also come out quieter, because the partials of a
+dense mix no longer meet in their old phases. At double speed, recordings of
+bands and orchestras lose 1 dB or a little more on average and up to about 3 dB
+with `'phase-vocoder'`, and up to 2 dB with `'hybrid'`. `'wsola'` stays within a
+few tenths of a decibel. Where the level matters, measure both and raise the
+result.
+
 ## Offline pitch shifting
 
 `pitchShift(channels, sampleRate, options)` returns new planar
