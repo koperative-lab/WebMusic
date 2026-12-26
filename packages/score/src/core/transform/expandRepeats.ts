@@ -22,7 +22,9 @@ interface MeasureOccurrence {
  * repeat barlines (`MeasureData.repeat.start` / `.end`, play count
  * `repeat.times`, default 2) and volta brackets (`MeasureData.volta`: a
  * measure marked e.g. `[1]` is played only on pass 1 of the enclosing
- * repeat).
+ * repeat). Endings that follow the first one belong to the same repeat, each
+ * with its own backward barline or none, and the passage is played as often as
+ * its endings have numbers.
  *
  * Malformed structures degrade gracefully:
  * - a `start` with no matching `end` (or interrupted by another `start`)
@@ -49,7 +51,11 @@ function playbackOrder(measures: ReadonlyArray<Measure>): {order: number[]; chan
         }
       }
       if (end !== -1) {
-        const times = Math.max(1, measures[end].repeat?.times ?? 2);
+        let times = Math.max(1, measures[end].repeat?.times ?? 2);
+        if (measures[end].volta) {
+          while (measures[end + 1]?.volta && !measures[end + 1].repeat?.start) end++;
+          times = Math.max(times, new Set(measures.slice(i, end + 1).flatMap((measure) => measure.volta ?? [])).size);
+        }
         for (let pass = 1; pass <= times; pass++) {
           for (let k = i; k <= end; k++) {
             const volta = measures[k].volta;

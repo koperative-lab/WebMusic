@@ -409,8 +409,9 @@ retains at least one pass when set to 0. An unchanged playback order returns the
 original Score; an empty order returns a valid empty Score.
 
 The algorithm matches a start to its first end and filters in-span voltas by
-pass. It is not a full navigation engine for nested repeats, multiple backward
-endings, D.C. or D.S. Notes outside measure extents are omitted during expansion;
+pass. Endings that follow the first one belong to the same repeat, each with a
+backward barline or none, and the passage is played as often as the endings have
+numbers. It is not a full navigation engine for nested repeats, D.C. or D.S. Notes outside measure extents are omitted during expansion;
 notes crossing a boundary are not split. Explicit tempo/meter declarations and
 performed onset offsets are carried to each played occurrence. Part clef changes
 and directions are shifted to each occurrence too; a repeat jump restores the
