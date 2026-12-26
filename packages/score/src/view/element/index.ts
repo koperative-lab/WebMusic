@@ -11,6 +11,7 @@ export {
   type ScoreViewOptionsByType,
   type ScoreViewDirection,
 } from './score-view';
+export type {ScoreViewErrorDetail} from './internal/score-view-base';
 export {parseColorAttr} from './internal/color-attribute';
 export {
   ScoreGridViewElement,

@@ -181,6 +181,7 @@ while its applied document matches the editor's committed revision, as for
 | `webscore:editpreview` | `ScoreDraftResult` with `status: 'preview'` | A notehead drag produced a valid draft. |
 | `webscore:editcommit` | `ScoreEditResult` with `status: 'committed'` | An edit committed. |
 | `webscore:editerror` | `{error}` | An edit the score cannot take, such as a tuplet rhythm. |
+| `webscore:error` | `ScoreViewErrorDetail` `{operation, error}` | `src` did not load; `operation` is the tag, and the view shows the message too. |
 | `webscore:sheetsettingschange` | `{settings, changed}`: the `ScoreSheetSettings` (`layout`, `zoom`, `inputMode`, `duration`, `dotted`) and the changed key | The toolbar or keyboard changed a setting; `layout` and `zoom` are also reflected to their attributes. |
 
 ```ts

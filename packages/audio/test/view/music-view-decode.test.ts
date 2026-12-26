@@ -49,4 +49,14 @@ describe('a view reads what the browser decodes, as a player does', () => {
     vi.stubGlobal('fetch', async () => new Response(readMusic('ogg/zanahary-cloud-rap-beat.ogg')));
     expect(await outcome(document.createElement(tag) as AudioViewElement, '/zanahary-cloud-rap-beat.ogg')).toBeCloseTo(11.616, 1);
   });
+
+  it.each(['audio-view', 'audio-clip'] as const)('<%s src> tells a file that does not load, and draws the next one', async (tag) => {
+    vi.stubGlobal('OfflineAudioContext', undefined);
+    vi.stubGlobal('fetch', async (url: string) => url === '/gone' ? new Response(null, {status: 404}) : new Response(readMusic('ogg/zanahary-cloud-rap-beat.ogg')));
+    const view = document.createElement(tag) as AudioViewElement;
+    expect(await outcome(view, '/gone')).toMatch(/404/);
+    expect((view.shadowRoot ?? view).textContent).toMatch(/404/);
+    expect(await outcome(view, '/zanahary-cloud-rap-beat.ogg')).toBeCloseTo(11.616, 1);
+    expect((view.shadowRoot ?? view).textContent).not.toMatch(/404/);
+  });
 });

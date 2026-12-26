@@ -267,7 +267,9 @@ export class AudioClipElement extends HTMLElementBase {
     } finally {
       if (token === this.loadToken) { this.loading = false; this.loadController = undefined; }
     }
-    if (token === this.loadToken && this.isConnected) this.render();
+    if (token !== this.loadToken || !this.isConnected) return;
+    this.render();
+    if (this.loadError !== undefined) this.dispatchEvent(new CustomEvent('webaudio:error', {detail: {error: this.loadError}, bubbles: true, composed: true}));
   }
 
   private unbindEditor(): void {
