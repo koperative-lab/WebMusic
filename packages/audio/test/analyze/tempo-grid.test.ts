@@ -24,6 +24,15 @@ describe('tempo analysis to playback', () => {
     expect(bpm).toBeCloseTo(120, 1);
   });
 
+  it('counts every interval of a fast beat that differs by a few milliseconds', async () => {
+    // One interval in eight is 25 ms long, and the next five are 5 ms short.
+    const late = [0, .025, .02, .015, .01, .005, 0, 0], pcm = new Float32Array(Math.round(64 * .2 * rate));
+    for (let i = 0; i < 64; i++) pcm[Math.round((i * .2 + .035 + late[i % 8]) * rate)] = i % 4 ? .5 : 1;
+    const {bpm, grid} = await detectTempo(pcm, rate, {minBpm: 220, maxBpm: 420});
+    expect(grid.beats).toHaveLength(64);
+    expect(Math.abs(bpm - 300)).toBeLessThan(3);
+  });
+
   it.each([[4, 8], [3, 7], [5, 13]])('keeps elapsed beats and bar phase over rests in %i', async (meter, missed) => {
     const count = 12 * meter;
     const start = 5 * meter;

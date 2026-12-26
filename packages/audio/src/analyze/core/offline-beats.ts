@@ -642,7 +642,9 @@ function bassChanges(beats: TrackedBeat[], channels: readonly Float32Array[], ra
 // The interval that three beats in four keep, or none if fewer agree. A few
 // beats lie on the note beside their place, and in a mean of all they move the
 // tempo of steady music by one or two per cent. Where many do, the ones too
-// long make up for the ones too short.
+// long make up for the ones too short. An attack is found to within some 30 ms,
+// more than a tenth of a fast beat: without the intervals that differ by so
+// little the tempo would move too, as seldom as many are too long as too short.
 function keptInterval(paths: readonly BeatPath[]): number | undefined {
   const spans = paths.flatMap(({pulses, beats}) => beats.slice(1).flatMap(({index, steps}, k) =>
     steps ? {steps, interval: (pulses[index].time - pulses[beats[k].index].time) / steps} : []))
@@ -650,7 +652,7 @@ function keptInterval(paths: readonly BeatPath[]): number | undefined {
   const total = sum(spans.map(s => s.steps));
   let half = 0;
   const middle = spans.find(s => (half += s.steps) * 2 >= total)?.interval ?? 0;
-  const kept = spans.filter(s => Math.abs(s.interval / middle - 1) < .1), count = sum(kept.map(s => s.steps));
+  const kept = spans.filter(s => Math.abs(s.interval - middle) < Math.max(.1 * middle, .03)), count = sum(kept.map(s => s.steps));
   return count * 4 > total * 3 ? sum(kept.map(s => s.interval * s.steps)) / count : undefined;
 }
 
