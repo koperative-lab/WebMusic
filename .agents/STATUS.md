@@ -144,6 +144,8 @@ speeds while it plays, alone and in a loop. EDIT-01 has the Rack.
 and how a clip follows it on
 [the player's](../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#live-time-stretching).
 Open: unaccompanied melodies and music in three are often read at another level;
+below about 50 and above about 210 BPM, broken chords and crossing voices can go
+without a reading or have a wrong one for some seconds;
 after a sudden jump to a much faster tempo the reading can take longer than eight
 seconds, or stay at another level; speech, voices far away and sounds that pulse
 by themselves can show a tempo; nothing is measured with real microphones and
