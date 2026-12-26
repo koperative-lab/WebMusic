@@ -253,7 +253,7 @@ Numeric attributes ignore missing or non-numeric values and use their defaults.
 
 | Member | Kind | Default | Description |
 | --- | --- | --- | --- |
-| `src` / `format` | attributes | none | Decode one URL read-only, also with the browser's own decoders, with an optional decoder override. Conflicts with `.editor`. |
+| `src` / `format` | attributes | none | Decode one URL read-only, also with the browser's own decoders, at the sample rate of the file as in [`<audio-view>`](/audio/element/view/audio-view/). `format` counts where the bytes do not show one. Conflicts with `.editor`. |
 | `input` | attribute | none | Unique selector of a player to follow; absent, the enclosing `<audio-player>` is followed. |
 | `port` | attribute | none | A source port of the input module (DEC-169): without a clip of its own, the element draws the clip that port lends, read-only. |
 | `width` / `height` | attributes | 100% / ruler + 180 px lanes | Bare numbers are px; CSS lengths pass through. |

@@ -156,9 +156,35 @@ export function mpegFrameLength(bytes: Uint8Array, at: number): number {
   // Rate 0 is the "free" format, whose length no header tells; hardly a file uses it.
   if (version === 1 || layer === 4 || rate === 0 || rate === 15 || frequency === 3) return 0;
   const bits = MPEG_RATES[version === 3 ? layer - 1 : layer === 1 ? 3 : 4][rate - 1] * 1000;
-  const hertz = [44100, 48000, 32000][frequency] >> (version === 3 ? 0 : version === 2 ? 1 : 2);
+  const hertz = mpegSampleRate(bytes, at);
   if (layer === 1) return (Math.floor(12 * bits / hertz) + padding) * 4;
   return Math.floor((layer === 3 && version !== 3 ? 72 : 144) * bits / hertz) + padding;
+}
+
+/** The sample rate of the MPEG audio frame at `at`. */
+function mpegSampleRate(bytes: Uint8Array, at: number): number {
+  const version = bytes[at + 1] >> 3 & 3;
+  return [44100, 48000, 32000][bytes[at + 2] >> 2 & 3] >> (version === 3 ? 0 : version === 2 ? 1 : 2);
+}
+
+/** The sample rate an MP3, FLAC, Ogg Vorbis or Opus file gives in its first bytes, or `undefined` for any other. */
+export function fileSampleRate(bytes: Uint8Array): number | undefined {
+  const start = audioStart(bytes), format = formatAt(bytes, start);
+  const find = (text: string): number => {
+    for (let at = start; at < start + 512; at++) if (has(bytes, at, text)) return at;
+    return bytes.length;
+  };
+  let rate: number | undefined;
+  if (format === 'mp3') rate = mpegSampleRate(bytes, firstFrame(bytes, start, bytes.length, mpegFrameLength));
+  else if (format === 'opus') rate = 48000;
+  else if (format === 'flac' || format === 'ogg' && oggCodec(bytes, start) === 'flac') {
+    const at = find('fLaC') + 18;
+    rate = bytes[at] << 12 | bytes[at + 1] << 4 | bytes[at + 2] >> 4;
+  } else if (format === 'ogg') {
+    const at = find('\x01vorbis') + 12;
+    rate = bytes[at] | bytes[at + 1] << 8 | bytes[at + 2] << 16;
+  }
+  return rate || undefined;
 }
 
 /** The length of the ADTS frame (raw AAC) whose header is at `at`, or 0 when none is there. */

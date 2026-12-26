@@ -239,7 +239,7 @@ async function decodeOpus(data: Uint8Array): Promise<DecodedAudio> {
   const extra = decoded.channelData[0].length - header.frames;
   const channelData = extra > 0 && extra <= header.skip && header.frames > 0
     ? decoded.channelData.map((channel) => channel.slice(0, header.frames)) : decoded.channelData;
-  // The level the header asks for, which every player gives and the peer does not.
+  // The level the header asks for, which Chrome, Firefox and ffmpeg give and the peer does not.
   if (header.gain !== 1) for (const channel of channelData) for (let i = 0; i < channel.length; i++) channel[i] *= header.gain;
   // Only mapping family 1 has the channels of Vorbis.
   const whole = {sampleRate: decoded.sampleRate, channelData};
