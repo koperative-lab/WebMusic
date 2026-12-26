@@ -20,6 +20,7 @@ import type {ScoreParseResult} from '../../diagnostics';
 import {AbcDiagnostics} from './diagnostics';
 import {
   PLAIN_KEY,
+  abcSteps,
   accidentalAlter,
   defaultUnitQuarters,
   middleOctaves,
@@ -114,6 +115,7 @@ interface Voice {
   abbreviation?: string;
   program?: number;
   channel?: number;
+  readonly drums: Map<number, number>;
   staff: AbcStaffProperties;
   midiTranspose: number;
   key: AbcKey;
@@ -183,6 +185,8 @@ const SYMBOLS: Readonly<Record<string, string>> = {
 const DEFAULT_NORMAL: Readonly<Record<number, number>> = {2: 3, 3: 2, 4: 3, 6: 2, 8: 3};
 /** Bars a voice may be barred otherwise than the others before it is taken to be a mistake. */
 const RESYNC_BARS = 8;
+/** Channel 10 of General MIDI, counted from 0. */
+const DRUM_CHANNEL = 9;
 /** More than any score has; what a field says is told to every voice. */
 const MAX_VOICES = 256;
 
@@ -214,6 +218,8 @@ class AbcReader {
   private readonly diagnostics = new AbcDiagnostics();
   private readonly voices = new Map<string, Voice>();
   private readonly symbols = new Map(Object.entries(SYMBOLS));
+  /** The drums `%%MIDI drummap` gives to places on the staff, as steps above C0: for all voices that say nothing else. */
+  private readonly drums = new Map<number, number>();
   private readonly channelPrograms = new Map<number, number>();
   private readonly metadata: {title?: string; composer?: string; lyricist?: string; copyright?: string; source?: string} = {};
   private voice?: Voice;
@@ -372,6 +378,14 @@ class AbcReader {
       } else if (words[0] === 'channel' && voice && value >= 1 && value <= 16) {
         voice.channel ??= value - 1;
         return;
+      } else if (words[0] === 'drummap' && value >= 0 && value <= 127) {
+        const place = /^([A-Ga-g])([,']{0,8})$/.exec(words[1] ?? '');
+        if (place) {
+          const steps = abcSteps(place[1]!, place[2]!);
+          voice?.drums.set(steps, value);
+          if (!this.drums.has(steps)) this.drums.set(steps, value);
+          return;
+        }
       } else if (words[0] === 'transpose' && Math.abs(value) <= 60) {
         if (voice) voice.midiTranspose = value;
         else this.midiTranspose = value;
@@ -534,7 +548,7 @@ class AbcReader {
     if (this.voices.size >= MAX_VOICES) throw new ABCParseLimitError(`ABC resource limit exceeded: more than ${MAX_VOICES} voices`);
     const voice: Voice = {
       id, declared, staff: {}, midiTranspose: this.midiTranspose, key: this.key, meter: this.meter, unit: this.unit ?? new Rational(1, 2),
-      bars: [], bar: newBar(), next: {}, layer: 0, cursor: Rational.ZERO, length: Rational.ZERO, accidentals: new Map(), layers: new Map(), graceTies: new Map(),
+      bars: [], bar: newBar(), next: {}, layer: 0, cursor: Rational.ZERO, length: Rational.ZERO, accidentals: new Map(), layers: new Map(), graceTies: new Map(), drums: new Map(),
       slurStarts: 0, slurs: [], decorations: {articulations: [], ornaments: []}, directions: [], wedge: false,
       written: false, barred: false, lyricNotes: [],
     };
@@ -1105,7 +1119,9 @@ class AbcReader {
     const tempo = this.tempo === undefined ? undefined : parseAbcTempo(this.tempo, this.unit!);
     if (tempo) voices.find((voice) => voice.written)?.bars[0]!.tempos.unshift({at: Rational.ZERO, tempo});
     else if (this.tempo !== undefined) this.invalidField('Q', this.tempo);
-    const grid = this.layOut(voices.filter((voice) => voice.written));
+    const written = voices.filter((voice) => voice.written);
+    const grid = this.layOut(written);
+    this.keys(grid, written);
     this.repeats(grid);
     this.addMeasures(builder, grid);
     this.addParts(builder, voices);
@@ -1181,6 +1197,8 @@ class AbcReader {
   }
 
   private readonly placed = new Map<ReadBar, Rational>();
+  /** The keys of voices that are written in others than the bars show. */
+  private readonly ownKeys = new Map<Voice, readonly PlacedKey[]>();
 
   private endOf(voice: Voice): Rational {
     const last = voice.bars[voice.bars.length - 1];
@@ -1208,10 +1226,6 @@ class AbcReader {
   /** What any voice says of a bar holds for the score. */
   private merge(cell: GridBar | undefined, bar: ReadBar, last: GridBar | undefined): void {
     if (cell) {
-      if (bar.key && cell.key && (bar.key.signature.fifths !== cell.key.signature.fifths)) {
-        this.diagnostics.add('abc-voice-keys-differ', 'Voices have different key signatures; the score shows that of the first, and all sound as written');
-      }
-      cell.key ??= bar.key;
       cell.meter ??= bar.meter;
       cell.rehearsal ??= bar.rehearsal;
       cell.volta ??= bar.volta;
@@ -1225,15 +1239,27 @@ class AbcReader {
   }
 
   private metricGrid(voices: readonly Voice[]): GridBar[] {
-    const {meter, key} = voices[0]!.bars[0]!;
+    const {meter} = voices[0]!.bars[0]!;
     const {numerator, denominator} = (meter ?? this.meter) === 'none' ? {numerator: 4, denominator: 4} : (meter as Exclude<AbcMeter, 'none'>).signature;
     const length = new Rational(4 * numerator, denominator);
     const total = voices.reduce((most, voice) => later(most, this.endOf(voice)), Rational.ZERO);
     const count = Math.max(1, Math.ceil(total.div(length).toFloat()));
     if (!Number.isSafeInteger(count) || count > this.limits.maxMeasures) throw this.tooManyMeasures(count);
     return Array.from({length: count}, (_, index) => ({
-      onset: length.mul(new Rational(index)), length, ...(index === 0 ? {key, meter, rehearsal: voices[0]!.bars[0]!.rehearsal} : {}),
+      onset: length.mul(new Rational(index)), length, ...(index === 0 ? {meter, rehearsal: voices[0]!.bars[0]!.rehearsal} : {}),
     }));
+  }
+
+  /** The bars have the key of the first voice that does not transpose; a voice in others keeps its own. */
+  private keys(grid: readonly GridBar[], voices: readonly Voice[]): void {
+    const lists = new Map(voices.map((voice) => [voice, keysOf(voice, this.placed)]));
+    const main = lists.get(voices.find((voice) => (transposeOf(voice) ?? 0) % 12 === 0) ?? voices[0]!) ?? [];
+    let index = 0;
+    for (const {onset, key} of main) {
+      while (index < grid.length && grid[index]!.onset.lt(onset)) index += 1;
+      if (grid[index]) grid[index]!.key = key;
+    }
+    for (const [voice, keys] of lists) if (!sameKeys(keys, main)) this.ownKeys.set(voice, keys);
   }
 
   /** Give every repeat its start, and every bar of an ending its numbers. */
@@ -1313,11 +1339,16 @@ class AbcReader {
       const first = members[0]!.voice;
       const id = PartId(first.declared ? first.id : written.has('abc') ? '1' : 'abc');
       const of = <K extends 'name' | 'abbreviation' | 'program' | 'channel'>(key: K): Voice[K] => members.find((member) => member.voice[key] !== undefined)?.voice[key];
-      const transpose = members.flatMap(({voice: each}) => each.bars).flatMap((bar) => bar.notes).find((note) => !note.rest)?.transpose ?? 0;
+      const transpose = members.map(({voice: each}) => transposeOf(each)).find((each) => each !== undefined) ?? 0;
+      const keys = this.ownKeys.get(first);
+      if (members.some(({voice: each}) => each.written && first.written && !sameKeys(this.ownKeys.get(each), keys))) {
+        this.diagnostics.add('abc-voice-keys-differ', 'Voices of one part have different key signatures; the part shows that of the first, and all sound as written');
+      }
       builder.addPart({
         id, name: of('name') ?? (first.declared ? first.id : 'ABC'), abbreviation: of('abbreviation'),
         midiProgram: of('program') ?? this.channelPrograms.get(numbers.get(first.id)!) ?? this.channelPrograms.get(0),
         midiChannel: of('channel'),
+        keyChanges: keys?.map(({onset, key}) => ({onsetQuarters: onset, keySignature: key.signature})),
         staves: staves.length > 1 ? staves.length : undefined,
         transpose: transpose ? {chromatic: transpose % 12 || 0, ...(Math.trunc(transpose / 12) ? {octaveChange: Math.trunc(transpose / 12)} : {})} : undefined,
       });
@@ -1351,6 +1382,8 @@ class AbcReader {
       }
     }
     for (const bar of voice.bars) for (const note of bar.notes) {
+      const steps = abcSteps(note.step, '') + 7 * (note.octave - 4);
+      const drum = voice.channel === DRUM_CHANNEL && !note.rest ? voice.drums.get(steps) ?? this.drums.get(steps) : undefined;
       if (note.tied && !note.linked) this.unmatched('tie');
       builder.addNote(part, {
         id: builder.newNoteId(),
@@ -1359,6 +1392,7 @@ class AbcReader {
         voice: VoiceId(note.layer ? `${label}-${note.layer + 1}` : label),
         ...(staff ? {staff} : {}),
         ...(note.rest ? {rest: true, ...(note.rest === 'hidden' ? {printObject: false} : {})} : {pitch: this.notePitch(note, transpose)}),
+        ...(drum === undefined ? {} : {unpitched: true, percussion: drum}),
         ...(note.grace ? {grace: note.grace.slash ? {slash: true} : true} : {}),
         ...(note.chord ? {chord: true} : {}),
         ...(note.tieFrom || note.linked ? {tie: !note.linked ? 'stop' as const : note.tieFrom ? 'continue' as const : 'start' as const} : {}),
@@ -1404,6 +1438,29 @@ interface GridBar {
   volta?: readonly number[];
   /** The endings this bar belongs to. */
   voltas?: readonly number[];
+}
+
+interface PlacedKey { readonly onset: Rational; readonly key: AbcKey }
+
+/** The keys of a voice where they change. */
+function keysOf(voice: Voice, placed: ReadonlyMap<ReadBar, Rational>): PlacedKey[] {
+  const keys: PlacedKey[] = [];
+  for (const bar of voice.bars) {
+    const last = keys[keys.length - 1]?.key.signature;
+    if (bar.key && !(last && last.fifths === bar.key.signature.fifths && last.mode === bar.key.signature.mode)) keys.push({onset: placed.get(bar)!, key: bar.key});
+  }
+  return keys;
+}
+
+function sameKeys(a: readonly PlacedKey[] | undefined, b: readonly PlacedKey[] | undefined): boolean {
+  return a === b || (a !== undefined && b !== undefined && a.length === b.length &&
+    a.every(({onset, key}, index) => onset.eq(b[index]!.onset) && key.signature.fifths === b[index]!.key.signature.fifths));
+}
+
+/** Sounding minus written pitch of a voice's first note; none for a voice of rests. */
+function transposeOf(voice: Voice): number | undefined {
+  for (const bar of voice.bars) for (const note of bar.notes) if (!note.rest) return note.transpose;
+  return undefined;
 }
 
 /** A voice while the bars are laid out: the next bar to place, and how many of them end where the others do. */

@@ -353,8 +353,8 @@ metadata. Rendering support belongs to the selected [View](/score/api/view/).
 `measure.keySignature` is the key that sounds, for all parts.
 `Part.keyChanges` holds the keys of a part that is written in others, as a
 clarinet in B flat or one voice of old music is: a list of `PartKeyChange`,
-`{onsetQuarters: Rational, keySignature}`. MusicXML reads and writes them, and
-the staff draws them. Use `builder.setKeyChanges(partId, changes)` or pass
+`{onsetQuarters: Rational, keySignature}`. MusicXML and ABC read and write
+them, and the staff draws them. Use `builder.setKeyChanges(partId, changes)` or pass
 `keyChanges` to `addPart`.
 
 ## Clefs

@@ -320,6 +320,27 @@ describe('ABC that a score is written as', () => {
     expect(back.measures.map(({volta}) => volta?.join())).toEqual(score.measures.map(({volta}) => volta?.join()));
   });
 
+  it('keeps the key of a voice that is written in another', () => {
+    const keys = ({parts, measures}: Score) => [
+      parts.map((part) => part.keyChanges?.map((change) => `${change.keySignature.fifths}@${change.onsetQuarters}`).join(' ')), measures.map((bar) => bar.keySignature?.fifths),
+    ];
+    const {score, diagnostics} = parseABCDetailed('X:1\nL:1/4\nM:4/4\nV:1 transpose=-2\nV:2\nK:C\n[V:1][K:D]f4|[K:A]c4|\n[V:2]C4|[K:G]F4|');
+    expect(diagnostics).toEqual([]);
+    // The bars have the key that sounds, that of the voice which does not transpose.
+    expect(keys(score)).toEqual([['2@0 3@4', undefined], [0, 1]]);
+    const back = parseABC(serializeABC(score));
+    expect(keys(back)).toEqual(keys(score));
+    expect(notesOf(back)).toBe(notesOf(score));
+    expect(notesOf(back, 1)).toBe('C4@0+4 F#4@4+4');
+  });
+
+  it('keeps the drums that sound at places on the staff', () => {
+    const drums = ({parts}: Score) => parts.map((part) => part.notes.map((note) => [note.pitch?.toString(), note.unpitched, note.percussion]));
+    const score = parseABC('X:1\nL:1/4\nV:1\n%%MIDI channel 10\n%%MIDI drummap F 36\n%%MIDI drummap c 38\nV:2\nK:C\n[V:1]Fc|[V:2]Fc|');
+    expect(drums(score)).toEqual([[['F4', true, 36], ['C5', true, 38]], [['F4', undefined, undefined], ['C5', undefined, undefined]]]);
+    expect(drums(parseABC(serializeABC(score)))).toEqual(drums(score));
+  });
+
   it('writes the ties of grace notes, and passes over grace notes without a pitch', () => {
     expect(written(`${HEADER}C {c-}c z2 |`)).toBe('K:C\nC {c-}c z2 |');
     const builder = new ScoreBuilder();

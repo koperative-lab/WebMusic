@@ -133,6 +133,7 @@ class AbcWriter {
     this.placeTempi(layers);
     const {title, composer, lyricist, copyright, source} = score.metadata;
     const first = this.bars[0];
+    const signature = new PartKeys(score.parts[0]).at(first);
     const lines = ['X:1', `T:${fieldText(title ?? '') || 'Untitled'}`];
     if (composer) lines.push(`C:${fieldText(composer)}`);
     if (lyricist) lines.push(`C:Words: ${encodeAbcText(lyricist)}`);
@@ -145,9 +146,9 @@ class AbcWriter {
       // Voices in one brace are read back as one part, those in parentheses as one staff.
       if (parts.some((part) => part.length > 1)) lines.push(`%%score ${parts.map(scoreGroup).join(' ')}`);
       for (const part of parts) part.forEach((layer, index) => lines.push(...voiceLines(layer, index === 0)));
-    } else if (layers[0]?.clefs[0]?.at.isZero()) lines.push(`K:${abcKeyName(first?.measure?.keySignature)} ${clefText(layers[0].clefs[0].clef)}`.trimEnd());
-    if (!lines[lines.length - 1]!.startsWith('K:')) lines.push(`K:${abcKeyName(first?.measure?.keySignature)}`);
-    const writers = layers.map((layer, index) => new LayerWriter(layer, this.bars, this.unit, index === 0 ? this.rehearsals() : undefined));
+    } else if (layers[0]?.clefs[0]?.at.isZero()) lines.push(`K:${abcKeyName(signature)} ${clefText(layers[0].clefs[0].clef)}`.trimEnd());
+    if (!lines[lines.length - 1]!.startsWith('K:')) lines.push(`K:${abcKeyName(signature)}`);
+    const writers = layers.map((layer, index) => new LayerWriter(layer, this.bars, this.unit, signature, index === 0 ? this.rehearsals() : undefined));
     for (let from = 0; from < this.bars.length; from += BARS_PER_LINE) {
       const to = Math.min(this.bars.length, from + BARS_PER_LINE);
       writers.forEach((writer, index) => {
@@ -236,7 +237,9 @@ class AbcWriter {
         }
       }
       if (note.guitar) this.notWritten('guitar technique');
+      if (note.cue) this.notWritten('cue notes, which sound');
     }
+    if (drumMap(part).lost) this.notWritten('drums that share a place on the staff');
     for (const layer of layers) pairSlurs(layer.columns);
     this.placeDirections(part, layers);
     return layers;
@@ -605,6 +608,23 @@ function scoreGroup(layers: readonly Layer[]): string {
   return `{${[...staves].sort(([a], [b]) => a - b).map(([, ids]) => (ids.length > 1 ? `(${ids.join(' ')})` : ids[0]!)).join(' ')}}`;
 }
 
+/**
+ * The drum that sounds at each place of the staff. ABC has one for a place, and
+ * takes it for the notes of a voice on the drum channel.
+ */
+function drumMap(part: Part): {drums: Map<string, number>; only: boolean; lost: boolean} {
+  const drums = new Map<string, number>();
+  const only = part.notes.some((note) => note.unpitched) && part.notes.every((note) => note.unpitched || note.rest);
+  let lost = false;
+  for (const {unpitched, percussion, pitch} of part.notes) if (unpitched && pitch) {
+    const place = pitchText(pitch.step, pitch.octave);
+    const sound = percussion ?? pitch.midi;
+    if ((drums.get(place) ?? sound) !== sound || (!only && sound !== pitch.midi)) lost = true;
+    else drums.set(place, sound);
+  }
+  return {drums, only, lost};
+}
+
 function voiceLines({id, part, clefs}: Layer, first: boolean): string[] {
   const quoted = (value: string) => `"${encodeAbcText(value).replace(/"/g, '&quot;')}"`;
   const transpose = (part.transpose?.chromatic ?? 0) + 12 * (part.transpose?.octaveChange ?? 0);
@@ -613,20 +633,39 @@ function voiceLines({id, part, clefs}: Layer, first: boolean): string[] {
     `V:${id}`, clef, transpose ? `transpose=${transpose}` : '',
     first && part.name ? `name=${quoted(part.name)}` : '', first && part.abbreviation ? `snm=${quoted(part.abbreviation)}` : '',
   ].filter(Boolean).join(' ')];
-  if (part.midiChannel !== undefined) lines.push(`%%MIDI channel ${part.midiChannel + 1}`);
+  const {drums, only} = drumMap(part);
+  const channel = only ? 9 : part.midiChannel;
+  if (channel !== undefined) lines.push(`%%MIDI channel ${channel + 1}`);
+  if (only) for (const [place, sound] of drums) lines.push(`%%MIDI drummap ${place} ${sound}`);
   if (part.midiProgram !== undefined) lines.push(`%%MIDI program ${part.midiProgram}`);
   return lines;
 }
 
 // --- Music ---
 
+/** The keys a part is written in, asked bar by bar: its own, or those of the measures. */
+class PartKeys {
+  private next = 0;
+
+  constructor(private readonly part: Part | undefined) {}
+
+  /** The key named at a bar, and for the first bar also the one of a score that names none. */
+  at(bar: Bar | undefined): KeySignature | undefined {
+    if (!bar) return undefined;
+    const own = this.part?.keyChanges;
+    let signature = own ? undefined : bar.measure?.keySignature;
+    while (own && this.next < own.length && own[this.next]!.onsetQuarters.lte(bar.start)) signature = own[this.next++]!.keySignature;
+    return signature ?? (bar.start.isZero() ? {fifths: 0} : undefined);
+  }
+}
+
 /** Writes the lines of one voice, in order: clef, key and accidentals go on from one to the next. */
 class LayerWriter {
+  private readonly keys: PartKeys;
   private column = 0;
   private clef = 0;
   private mark = 0;
   private octaves = 0;
-  private fifths = 0;
   private keyName: string;
   private alters: Record<Step, number>;
   private meter: TimeSignature | undefined;
@@ -638,13 +677,14 @@ class LayerWriter {
     private readonly layer: Layer,
     private readonly bars: readonly Bar[],
     private readonly unit: Rational,
+    /** The key of the header. */
+    signature: KeySignature | undefined,
     /** The marks of the bars by place, for the first voice only. */
     private readonly rehearsals?: ReadonlyMap<string, string>,
   ) {
-    const signature = bars[0]?.measure?.keySignature;
-    this.fifths = signature?.fifths ?? 0;
+    this.keys = new PartKeys(layer.part);
     this.keyName = abcKeyName(signature);
-    this.alters = signatureAlters(this.fifths);
+    this.alters = signatureAlters(signature?.fifths ?? 0);
     this.meter = bars[0]?.meter;
     if (layer.clefs[0]?.at.isZero()) {
       this.octaves = clefOctaves(layer.clefs[0].clef);
@@ -670,7 +710,8 @@ class LayerWriter {
       text += `[M:${bar.meter.numerator}/${bar.meter.denominator}]`;
       this.meter = bar.meter;
     }
-    if (measure?.keySignature) text += this.changeKey(measure.keySignature);
+    const signature = this.keys.at(bar);
+    if (signature) text += this.changeKey(signature);
     const rehearsal = this.rehearsals && (measure?.rehearsal ?? this.rehearsals.get(key(bar.start)));
     if (rehearsal) text += `[P:${fieldText(rehearsal).replace(/\]/g, ')')}]`;
     return `${text}${this.pieces(bar, after === undefined)} ${endBarline(bar, after)}`;
@@ -823,7 +864,7 @@ class LayerWriter {
         this.accidentals.set(place, alter);
       }
     }
-    return `${text}${octave > 4 ? step.toLowerCase() : step}${octave > 4 ? "'".repeat(octave - 5) : ','.repeat(4 - octave)}`;
+    return `${text}${pitchText(step, octave)}`;
   }
 
   private gracesAt(at: Rational): string {
@@ -865,6 +906,9 @@ class LayerWriter {
     return text ? `[K:${text}]` : '';
   }
 }
+
+/** A letter with its octave marks: `c'`, `C,`. */
+const pitchText = (step: Step, octave: number) => (octave > 4 ? `${step.toLowerCase()}${"'".repeat(octave - 5)}` : `${step}${','.repeat(4 - octave)}`);
 
 /** The note values, tied to each other, that last as long: without, with one or with two dots. */
 function noteValues(length: Rational): Rational[] {
