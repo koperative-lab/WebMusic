@@ -41,7 +41,14 @@ export interface MusicXmlDirectionEvent {
   atQuarters: Rational;
 }
 
-export type MusicXmlMeasureEvent = MusicXmlNoteEvent | MusicXmlTempoEvent | MusicXmlAttributesEvent | MusicXmlDirectionEvent;
+/** A `<sound>`, alone or in a direction: how the music plays from here on. */
+export interface MusicXmlSoundEvent {
+  kind: 'sound';
+  attributes: Record<string, unknown>;
+  atQuarters: Rational;
+}
+
+export type MusicXmlMeasureEvent = MusicXmlSoundEvent | MusicXmlNoteEvent | MusicXmlTempoEvent | MusicXmlAttributesEvent | MusicXmlDirectionEvent;
 
 /**
  * Walk one measure in document order. Explicit backup/forward elements use one
@@ -105,6 +112,7 @@ export function walkMusicXmlMeasure(
           atQuarters: declarationPosition().add(offset),
         });
       }
+      emit?.({kind: 'sound', attributes: attrsOf(element), atQuarters: declarationPosition()});
       continue;
     }
     if (tag === 'direction') {
@@ -116,6 +124,7 @@ export function walkMusicXmlMeasure(
       emit?.({kind: 'direction', node: element, atQuarters: declarationPosition().add(offset)});
       for (const sound of childList(element, 'sound')) {
         const tempo = attrsOf(sound).tempo;
+        emit?.({kind: 'sound', attributes: attrsOf(sound), atQuarters: declarationPosition().add(offset)});
         if (tempo != null) {
           // MusicXML sound offsets override their enclosing direction offset.
           const soundOffsetText = childText(sound, 'offset');
