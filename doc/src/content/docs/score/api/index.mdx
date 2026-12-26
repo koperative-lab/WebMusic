@@ -357,8 +357,8 @@ clarinet in B flat or one voice of old music is: a list of `PartKeyChange`,
 them, and the staff draws them. Use `builder.setKeyChanges(partId, changes)` or pass
 `keyChanges` to `addPart`.
 
-A MusicXML file of transposing parts only, such as a clarinet alone, gives its
-bars the key worked out from the transposition. When `tx.updateMeasure` changes
+A MusicXML or ABC file of transposing parts only, such as a clarinet alone, gives
+its bars the key worked out from the transposition. When `tx.updateMeasure` changes
 the key of a bar, or a bar with a key is added, moved or removed, the parts with
 `keyChanges` follow, a transposing part by its interval.
 

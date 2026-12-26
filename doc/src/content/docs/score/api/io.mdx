@@ -288,7 +288,7 @@ are not re-exported by `/io`.
 | `ScoreLoadTimeoutError` | class | Deadline failure (`score-load-timeout`), with `timeoutMs`. |
 | `parseMIDI` | function | SMF `ArrayBuffer` to `Score`. |
 | `parseMIDIDetailed` | function | SMF import with normalization diagnostics. |
-| `serializeMIDI` | function | Score performance to SMF `Uint8Array`. |
+| `serializeMIDI` | function | Score performance to SMF `Uint8Array`. A pickup and any other bar that is not as long as its meter says gets a meter of its own length. |
 | `resolveMIDIParseLimits` | function | Validate/fill MIDI parser limits. |
 | `assertMIDIStructureLimits` | function | Preflight SMF bytes, tracks and event counts. |
 | `DEFAULT_MIDI_PARSE_LIMITS` | constant | Default MIDI resource caps. |

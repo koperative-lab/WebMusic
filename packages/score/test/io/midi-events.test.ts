@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {Duration, Pitch, Rational, ScoreBuilder, VoiceId, mergedTiedNotes, soundingPitch, type Score} from '../../src/core';
-import {parseMIDI, parseMIDIDetailed, parseMusicXML, serializeMIDI, serializeMusicXML} from '../../src/io';
+import {parseABC, parseMIDI, parseMIDIDetailed, parseMusicXML, serializeMIDI, serializeMusicXML} from '../../src/io';
 
 /** A MIDI file from `[tick, ...bytes]` per event, written here so that reader and writer are not tested by each other. */
 function midi(ppq: number, ...tracks: number[][][]): ArrayBuffer {
@@ -89,6 +89,16 @@ describe('the time, bars and keys of a MIDI file', () => {
       ['0', '3', -3, 'major'], ['3', '3', undefined, undefined], ['6', '2', 1, 'minor'],
     ]);
     expect(diagnostics).toEqual([]);
+  });
+
+  it('writes a meter for a pickup and for a bar of another length, and the usual one behind it', () => {
+    const score = parseABC('X:1\nL:1/4\nM:4/4\nK:C\nG|cdef|gfedc|cdef|[M:3/4]cd|cde|c|');
+    const again = parseMIDI(serializeMIDI(score).buffer as ArrayBuffer);
+    expect(again.measures.map((bar) => bar.durationQuarters.toFloat())).toEqual([1, 4, 5, 4, 2, 3, 1]);
+    expect(again.timeMap.meters.map(({atQuarters, timeSignature}) => `${timeSignature.numerator}/${timeSignature.denominator}@${atQuarters}`))
+      .toEqual(['1/4@0', '4/4@1', '5/4@5', '4/4@10', '2/4@14', '3/4@16', '1/4@19']);
+    // Written again it is the same: a bar that the next meter cuts short needs none of its own.
+    expect(serializeMIDI(again)).toEqual(serializeMIDI(parseMIDI(serializeMIDI(again).buffer as ArrayBuffer)));
   });
 
   it('spells its keys by the key signature', () => {

@@ -664,7 +664,7 @@ export function serializeMIDI(score: Score, opts: {ppq?: number} = {}): Uint8Arr
     const microseconds = Math.max(1, Math.min(0xffffff, Math.round(60_000_000 / (tempo.bpm * (tempo.unit ?? 1)))));
     conductor.push(metaEvent(ticksOf(tempo.atQuarters), META.tempo, [microseconds >> 16, microseconds >> 8 & 0xff, microseconds & 0xff]));
   }
-  for (const {atQuarters, timeSignature: {numerator, denominator}} of score.timeMap.meters) {
+  for (const {atQuarters, numerator, denominator} of barMeters(score)) {
     const power = Math.log2(denominator);
     // A bar of 300 quarters or of thirds of a note has no place in the format; the meter before it goes on.
     if (numerator <= 0xff && Number.isInteger(power)) conductor.push(metaEvent(ticksOf(atQuarters), META.meter, [numerator, power, 24, 8]));
@@ -728,6 +728,37 @@ export function serializeMIDI(score: Score, opts: {ppq?: number} = {}): Uint8Arr
     }
   });
   return writeSmf(ppq, [conductor, ...tracks]);
+}
+
+/**
+ * The meters of a score with those that its bars need. The format has no bars,
+ * and a reader counts them out from the meters: a pickup and any other bar that
+ * is not as long as its meter says gets a meter of its own length, as notation
+ * programs write it, and the bar behind it the usual one again.
+ */
+function barMeters(score: Score): {atQuarters: Rational; numerator: number; denominator: number}[] {
+  const meters = score.timeMap.meters.map(({atQuarters, timeSignature}) => ({atQuarters, ...timeSignature}));
+  const added = new Map<string, (typeof meters)[number]>();
+  let next = 0;
+  let usual = meters[0];
+  let restore = false;
+  for (const {onsetQuarters: start, offsetQuarters: end} of score.measures) {
+    while (meters[next]?.atQuarters.lte(start)) { usual = meters[next++]!; restore &&= !usual.atQuarters.eq(start); }
+    if (!usual) break;
+    const length = end.sub(start);
+    const beats = length.mul(new Rational(usual.denominator, 4));
+    const full = nominalMeasureLength([usual.numerator, usual.denominator]);
+    const change = meters[next]?.atQuarters;
+    // The next meter cuts a bar short by itself, and one inside a bar begins another in any case.
+    if (length.eq(full) || change?.lt(end) || change?.eq(end) && length.lt(full)) {
+      if (restore) added.set(start.toString(), {...usual, atQuarters: start});
+      restore = false;
+      continue;
+    }
+    added.set(start.toString(), {atQuarters: start, numerator: beats.num, denominator: usual.denominator * beats.den});
+    restore = true;
+  }
+  return [...meters.filter(({atQuarters}) => !added.has(atQuarters.toString())), ...added.values()].sort((left, right) => left.atQuarters.cmp(right.atQuarters));
 }
 
 /**

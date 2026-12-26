@@ -4,6 +4,11 @@ import {loadScore, parseMIDI, parseMusicXML, parseMXL, serializeMIDI, serializeM
 import {musicFiles, readMusic} from '../../../../test/music';
 
 const FILES = ['midi', 'musicxml', 'mxl'].flatMap(musicFiles);
+/** Where the bars of a score begin, as far as anything sounds. */
+const bars = (score: Score) => {
+  const last = Math.max(...score.parts.flatMap((part) => part.notes.map((note) => note.rest ? 0 : note.offsetQuarters.toFloat())));
+  return score.measures.map(({onsetQuarters}) => onsetQuarters.toFloat()).filter((onset) => onset < last);
+};
 
 /** Every sound with its ties joined, by its exact place. */
 function sounds(score: Score, withPart: boolean): string[] {
@@ -49,5 +54,11 @@ describe('written as MIDI and read again', () => {
     // MIDI counts the length of a quarter in whole microseconds.
     const beats = (one: Score) => one.timeMap.tempi.map(({atQuarters, bpm}) => [String(atQuarters), Math.round(60_000_000 / bpm)]);
     expect(beats(again)).toEqual(beats(score));
+    expect(bars(again)).toEqual(bars(score));
+  });
+
+  it.each(musicFiles('abc'))('%s keeps its bars', async (file) => {
+    const score = await loadScore(readMusic(file));
+    expect(bars(parseMIDI(serializeMIDI(score).buffer as ArrayBuffer))).toEqual(bars(score));
   });
 });

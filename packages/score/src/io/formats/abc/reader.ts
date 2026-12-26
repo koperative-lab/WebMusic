@@ -16,6 +16,7 @@ import {
   type Step,
   type TupletMark,
 } from '../../../core';
+import {transposedKey} from '../../../core/query/transposition';
 import type {ScoreParseResult} from '../../diagnostics';
 import {AbcDiagnostics} from './diagnostics';
 import {
@@ -1250,10 +1251,15 @@ class AbcReader {
     }));
   }
 
-  /** The bars have the key of the first voice that does not transpose; a voice in others keeps its own. */
+  /**
+   * The bars have the key that sounds: that of the first voice that does not
+   * transpose, or else worked out from the first. A voice in others keeps its own.
+   */
   private keys(grid: readonly GridBar[], voices: readonly Voice[]): void {
     const lists = new Map(voices.map((voice) => [voice, keysOf(voice, this.placed)]));
-    const main = lists.get(voices.find((voice) => (transposeOf(voice) ?? 0) % 12 === 0) ?? voices[0]!) ?? [];
+    const first = voices.find((voice) => (transposeOf(voice) ?? 0) % 12 === 0) ?? voices[0]!;
+    const main = (lists.get(first) ?? []).map(({onset, key}) =>
+      ({onset, key: {...key, signature: transposedKey(key.signature, transposeOf(first) ?? 0)}}));
     let index = 0;
     for (const {onset, key} of main) {
       while (index < grid.length && grid[index]!.onset.lt(onset)) index += 1;

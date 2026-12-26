@@ -334,6 +334,14 @@ describe('ABC that a score is written as', () => {
     expect(notesOf(back, 1)).toBe('C4@0+4 F#4@4+4');
   });
 
+  it('gives the bars the key that sounds where every voice transposes', () => {
+    const score = parseABC('X:1\nL:1/4\nM:4/4\nV:1 transpose=-2\nK:D\nf4|[K:A]c4|');
+    const keys = ({parts, measures}: Score) => [measures.map((bar) => bar.keySignature?.fifths), parts[0]!.keyChanges?.map((change) => change.keySignature.fifths)];
+    expect(keys(score)).toEqual([[0, 1], [2, 3]]);
+    expect(keys(parseABC(serializeABC(score)))).toEqual(keys(score));
+    expect(serializeABC(score)).toContain('K:D');
+  });
+
   it('keeps the drums that sound at places on the staff', () => {
     const drums = ({parts}: Score) => parts.map((part) => part.notes.map((note) => [note.pitch?.toString(), note.unpitched, note.percussion]));
     const score = parseABC('X:1\nL:1/4\nV:1\n%%MIDI channel 10\n%%MIDI drummap F 36\n%%MIDI drummap c 38\nV:2\nK:C\n[V:1]Fc|[V:2]Fc|');
