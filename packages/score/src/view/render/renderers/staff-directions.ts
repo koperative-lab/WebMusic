@@ -10,7 +10,8 @@ interface PointMark {source: PartDirection; x: number; y: number; width: number;
 export interface StaffDirectionLayoutOptions {
   xAtQuarter(quarter: number): number;
   endQuarters: number;
-  /** The drawing's right edge: text that would run past it begins earlier. */
+  /** The drawing's edges: text that would begin before the left one or run past the right one is moved inside. */
+  left?: number;
   right?: number;
   ink: string;
   /** Musical ink only, in unscaled staff coordinates (top line = 40). */
@@ -109,7 +110,7 @@ export function drawStaffDirections(ctx: SVGContext, directions: readonly PartDi
     const width = mark.kind === 'metronome' ? 55 + String(mark.perMinute).length * 8
       : sign ? Glyph.getWidth(sign, 30) : symbolicDynamic ? dynamicsWidth(text) : Math.max(size / 2, ctx.measureText(text).width || text.length * size * .55);
     const height = symbolicDynamic || sign ? 25 : size;
-    const x = Math.max(0, Math.min(xPosition(mark, options), (options.right ?? Infinity) - width));
+    const x = Math.max(options.left ?? 0, Math.min(xPosition(mark, options), (options.right ?? Infinity) - width));
     const y = place(x, width, baseline(mark), height, above(mark), occupied);
     if (symbolicDynamic) {
       let cursor = x;

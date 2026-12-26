@@ -402,7 +402,9 @@ function nextValue(bar: Bar, start: number, end: number, rest: boolean): number 
         if (rest && dotted && !(beat.compound && Math.abs(length - beat.length) < 1)) continue;
         return length;
       }
-      if (!isBeat(to)) continue;
+      // A dotted beat, such as a dotted quarter in 4/4, is read as easily as the beat itself.
+      const dottedBeat = !rest && dotted && !beat.compound && Math.abs(length - 1.5 * beat.length) < 1;
+      if (!isBeat(to) && !dottedBeat) continue;
       // A rest shows the halves of the bar; in a bar of three it shows every beat.
       if (rest && (middle === undefined || dotted && !beat.compound || !isMultiple(start, middle) || length > middle + 1)) continue;
       if (rest || middle === undefined || to <= middle + 1 || start >= middle - 1 || start < EPS || isBeat(to) && !dotted && length <= 2 * beat.length + 1) return length;

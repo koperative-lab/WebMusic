@@ -644,7 +644,8 @@ export class StaffSVGVisualizer extends BaseVisualizer {
       const lastHead = ordered[ordered.length - 1]?.tick.getMetrics();
       // The last column ends `HEAD_INSET` further on than its offset; what follows it is measured from its onset, like every other column.
       const width = Math.max(gap.min, startX - x + offset + Math.max(HEAD_INSET + gap.tail, tail * quarterWidth - (lastHead ? lastHead.notePx + lastHead.totalRightPx : 0)) + this.stretch * tail);
-      for (const stave of staves) stave.setWidth(width);
+      // A new width makes a stave forget where its notes begin.
+      for (const stave of staves) stave.setWidth(width).setNoteStartX(startX);
       // It stands in the middle of its bar, whatever the other staves play.
       for (const draw of events) if (draw.fillsBar) draw.note.setXShift((startX + x + width) / 2 - draw.note.getAbsoluteX() - draw.note.getGlyphWidth() / 2);
       for (const beam of beams) beam.postFormat();
@@ -749,7 +750,7 @@ export class StaffSVGVisualizer extends BaseVisualizer {
       if (this.staffConfig.showAnnotations !== false) ink.add(drawStaffDirections(ctx, directions, {
         xAtQuarter: (quarter) => this.xAtQuarter(quarter),
         endQuarters: this.system ? this.measures[this.measures.length - 1]?.stop ?? 0 : this.projection.measures[this.projection.measures.length - 1].endQuarters.toFloat(),
-        right: this.logicalWidth, ink: INK, obstacles: ink.all,
+        left: this.system ? 0 : this.headerWidth + 4, right: this.logicalWidth, ink: INK, obstacles: ink.all,
       }));
       ctx.closeGroup();
       this.rows[layerIndex].append(...marks.childNodes);
