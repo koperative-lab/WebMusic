@@ -54,6 +54,24 @@ export interface ChromaFrames {
 const DEFAULT_MIN_FREQ = 82.4;
 const DEFAULT_MAX_FREQ = 2000;
 
+// The first four partials of a note, in semitones above it.
+const PARTIALS = [0, 12, 19, 24];
+
+/**
+ * @internal The classes as they sound when each of `notes` is played: every
+ * partial of a note half as strong as the one below. A chroma holds the partials
+ * of a sound and not its notes, and the third one of a note is the fifth above
+ * it. Compared with the bare notes, music reads a fifth too high, F major as
+ * C major, and a major chord as the minor one on its third.
+ */
+export function sounding(notes: ArrayLike<number>): Float64Array {
+  const classes = new Float64Array(12);
+  for (let note = 0; note < 12; note++) {
+    PARTIALS.forEach((above, partial) => { classes[(note + above) % 12] += notes[note]! * 0.5 ** partial; });
+  }
+  return classes;
+}
+
 function resolveRange(minFreq: number | undefined, maxFreq: number | undefined): {min: number; max: number} {
   const min = minFreq ?? DEFAULT_MIN_FREQ;
   const max = maxFreq ?? DEFAULT_MAX_FREQ;

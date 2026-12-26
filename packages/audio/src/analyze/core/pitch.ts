@@ -17,7 +17,7 @@ import {frameCountOption, numberOption, readable} from '../../core/dsp/analysis-
 import {
   acceptedPitch, FundamentalTracker, validatePitchInput, validatePitchOptions, type PitchDetectionOptions,
 } from '../../core/dsp/fundamental';
-import {trackPitchFrames} from '../../core/dsp/pitch';
+import {pitchFrameSize, trackPitchFrames} from '../../core/dsp/pitch';
 import {filterTwice, median, nextPowerOfTwo, noteRange} from './signal';
 import type {PitchNote, PitchTrackResult} from './types';
 
@@ -28,8 +28,8 @@ export interface PitchOptions extends PitchDetectionOptions {
   /** Native Kernel FFT analysis by default. */
   engine?: PitchEngine;
   /**
-   * Sample count from 2 to 32768. The native default grows from 2048 with
-   * the sample rate and the period of the lowest requested frequency.
+   * Sample count from 2 to 32768. The native default holds about 43 ms, 2048
+   * at 44.1 and 48 kHz, or two periods of the lowest requested frequency.
    */
   frameSize?: number;
   /** Samples between successive frames. Default floor(frameSize / 4), at least 1. */
@@ -52,12 +52,8 @@ export interface PitchOptions extends PitchDetectionOptions {
 }
 
 function nativeFrameSize(sampleRate: number, minFrequency?: number) {
-  // Keep at least the duration of a 48 kHz frame at higher rates. Rounding
-  // up uses the full window available at the same Kernel FFT cost.
-  const needed = Math.max(2048 * (sampleRate / 48000), minFrequency ? 2 * (sampleRate / minFrequency) : 0);
-  let size = 2048;
-  while (size < 32768 && size < needed) size *= 2;
-  return size;
+  const size = pitchFrameSize(sampleRate);
+  return minFrequency ? Math.min(32768, Math.max(size, nextPowerOfTwo(2 * sampleRate / minFrequency))) : size;
 }
 
 /** Periods of the lowest pitch the default window holds. */

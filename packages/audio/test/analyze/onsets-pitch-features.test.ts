@@ -7,6 +7,23 @@ import {extractFeatures} from '../../src/analyze/core/features';
 import {clickTrain, sine, silence, midiToHz, openings} from './signals';
 
 describe('detectOnsets', () => {
+  it.each([8000, 16000, 44100, 96000, 192000])('finds each of sixteen fast notes once at %i Hz', async (sr) => {
+    // Sixteenths at 120 BPM: 256 ms, 2048 samples at 8 kHz, hold two of them.
+    const melody = [60, 64, 67, 72, 71, 67, 65, 62, 60, 64, 67, 72, 71, 67, 65, 62];
+    const pcm = Float32Array.from({length: 2.2 * sr}, (_, i) => {
+      const step = Math.floor(i / sr / .125), at = i / sr - step * .125;
+      if (step >= melody.length) return 0;
+      let sum = 0;
+      for (let k = 1; k <= 6; k++) sum += Math.sin(2 * Math.PI * midiToHz(melody[step]!) * k * at) / k;
+      return .3 * sum * Math.exp(-12 * at) * Math.min(1, at / .003, (.125 - at) / .02);
+    });
+    const task = (await analyzeAudioClip(createAudioClip({sampleRate: sr, channelData: [pcm]}), {tasks: ['onsets']})).onsets!;
+    for (const onsets of [detectOnsets(pcm, sr), task]) {
+      expect(onsets).toHaveLength(16);
+      onsets.forEach((time, i) => expect(Math.abs(time - i * .125)).toBeLessThan(.03));
+    }
+  });
+
   it('finds roughly one onset per click in a 120-BPM click train', () => {
     const sr = 44100;
     const channel = clickTrain(120, 4, sr); // 8 beats

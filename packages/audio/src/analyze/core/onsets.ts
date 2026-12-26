@@ -21,12 +21,15 @@
 // ============================================================================
 
 import {frameCountOption, nonNegativeOption, validateSampleRate, windowOption} from '../../core/dsp/analysis-input';
+import {nearestPowerOfTwo} from './signal';
 import {spectrumReader} from './spectrogram';
 
 export interface OnsetOptions {
   /** Combine per-bin powers (default) or mix samples before the FFT. */
   channelMode?: 'energy' | 'mix';
+  /** STFT window, a power of two. Default: the one nearest 23 ms, 1024 at 44.1 and 48 kHz. */
   fftSize?: number;
+  /** Samples between frames. Default `fftSize / 2`. */
   hopSize?: number;
   /** Sliding-window radius (frames) for the adaptive threshold. Default 6. */
   windowFrames?: number;
@@ -183,7 +186,7 @@ export function measureOnsets(
   reuse?: {previous: OnsetFrames; prefix: number; suffix: number},
 ): OnsetFrames {
   validateSampleRate(sampleRate);
-  const fftSize = windowOption(options.fftSize ?? 1024, 'fftSize');
+  const fftSize = windowOption(options.fftSize ?? nearestPowerOfTwo(0.0232 * sampleRate), 'fftSize');
   const hopSize = frameCountOption(options.hopSize ?? fftSize / 2, 'hopSize');
   const read = spectrumReader(channels, fftSize, options);
   const length = channels[0].length;

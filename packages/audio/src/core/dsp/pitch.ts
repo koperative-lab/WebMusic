@@ -22,7 +22,7 @@ export interface PitchTrackResult {
 }
 
 export interface PitchFrameOptions {
-  /** Analysis window length in samples (power of two). Default 2048. */
+  /** Analysis window length in samples (power of two). Default {@link pitchFrameSize}. */
   frameSize?: number;
   /** Samples between successive frames. Default `frameSize / 4`. */
   hopSize?: number;
@@ -37,6 +37,15 @@ export interface PitchFrameOptions {
 }
 
 /**
+ * A pitch window of about 43 ms, rounded up to a power of two: 2048 samples
+ * at 44.1 and 48 kHz. A fixed count would hold four notes of a fast line at
+ * 8 kHz, and at 96 kHz too little of a low one.
+ */
+export function pitchFrameSize(sampleRate: number): number {
+  return Math.min(32768, Math.max(128, 2 ** Math.ceil(Math.log2(2048 * sampleRate / 48000))));
+}
+
+/**
  * Track the monophonic pitch of one channel, frame by frame; given several
  * channels, each frame is their average. `frequencies[f]` is 0 for unvoiced or
  * sub-threshold frames.
@@ -46,7 +55,7 @@ export async function trackPitchFrames(
   sampleRate: number,
   options: PitchFrameOptions = {},
 ): Promise<PitchTrackResult> {
-  const frameSize = Math.max(2, Math.floor(options.frameSize ?? 2048));
+  const frameSize = Math.max(2, Math.floor(options.frameSize ?? pitchFrameSize(sampleRate)));
   const hopSize = Math.max(1, Math.floor(options.hopSize ?? frameSize / 4));
   const clarityThreshold = options.clarityThreshold ?? 0.6;
   const yieldEvery = Math.max(0, Math.floor(options.yieldEvery ?? 0));

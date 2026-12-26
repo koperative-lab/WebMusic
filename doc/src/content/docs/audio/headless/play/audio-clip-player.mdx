@@ -65,6 +65,11 @@ With decoded buffer or stretch playback, the default `pan: 0` passes
 three or more channels directly to the insert chain. Nonzero pan selects
 the stereo panner and returning to zero restores the original channel
 layout. Inserts, output routing and hardware can still downmix the signal.
+A clip of one or two channels always passes the panner. Its law keeps the power
+even, so a mono clip in the center sounds 3 dB below the same recording saved
+with two equal channels, and at full level when panned hard to one side. A
+stereo clip in the center is unchanged. To match a mono clip to stereo ones, set
+its `volume` 3 dB higher (1.41 times), or load it with two channels.
 
 ## Live time stretching
 
