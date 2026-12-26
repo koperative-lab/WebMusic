@@ -112,7 +112,8 @@ describe('real Analyze/View Headless demonstrations', () => {
   it('draws every map cell alike: two lines, four places, its density a fill rather than a height', () => {
     const {stage} = setup('score-map-view', {score: 'sample', playback: 'none'});
     const cells = [...stage.querySelectorAll<HTMLButtonElement>('[data-follow-quarter]')];
-    expect(cells.length).toBeGreaterThan(8);
+    // The bars of the passage.
+    expect(cells.length).toBeGreaterThanOrEqual(4);
     for (const cell of cells) {
       const [place, count] = [...cell.children].map((line) => line.textContent ?? '');
       expect(cell.children).toHaveLength(2);

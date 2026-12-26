@@ -405,7 +405,7 @@ export function parseMIDIDetailed(buffer: ArrayBuffer, options: MIDIParseOptions
   // same-tick event cannot advance a label that never reaches the TimeMap.
   const canonicalMeterEntries = retainLastEntryAtEachTick(meterEntries);
 
-  // MIDI has meters and no bars. Derive the same labels as TimeMap's no-grid
+  // MIDI has meters and writes no bars. Derive the same labels as TimeMap's no-grid
   // path: any consumed fraction of the preceding nominal bar advances the next
   // label (ceil, not floor). That prevents a mid-bar change from arriving as
   // m2 and being canonically exposed as m3.
