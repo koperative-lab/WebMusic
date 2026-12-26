@@ -386,7 +386,11 @@ do everything a decoded clip does.
 - **Interruptions.** Where its context stops, as in a phone call, the stream waits and
   goes on from there with it. When the browser pauses the stream by itself, as for the
   key of a headset, a player that plays alone is paused, and a press goes on.
-- **Length.** A stream may tell none, or be live. The clock then shows `—` in place
+- **WebM.** Safari plays a WebM stream without sound in every audio graph, so also
+  here, and reports nothing. Use `buffer` for WebM files there.
+- **Length.** Of some files the browser guesses the length: of MP3 and AAC files with
+  a wrong header or none, and in Safari and Firefox of Ogg files. `buffer` counts it.
+  A stream may also tell none, or be live. The clock then shows `—` in place
   of the length and the seek slider is disabled; `.duration` is 0, and
   `seekFraction()` goes back to 0 but nowhere else. It plays until it ends, and from
   then on its length is known. With `loop` it goes round from there, as does a stream
