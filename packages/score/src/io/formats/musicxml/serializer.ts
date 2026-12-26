@@ -21,6 +21,7 @@ import {
   type Score,
   type TupletMark,
 } from '../../../core';
+import {getPartQueryIndex} from '../../../core/model/Part';
 import {exactPpq} from '../exact-ppq';
 import {SILENCE_ID} from './silence';
 
@@ -210,7 +211,7 @@ function serializeMeasure(
 ): XmlBuildNode {
   const {part} = serialized;
   const {ppq} = context;
-  const notes = notesForMeasure(part.notes, measure);
+  const notes = notesForMeasure(notesNear(part, measure), measure);
   const content: XmlBuildNode[] = [];
   content.push(...barline('left', measure.barlineStart, grid, index));
   const measureStartTicks = Math.round(measure.onsetQuarters.toFloat() * ppq);
@@ -403,6 +404,21 @@ function tempoSoundsInMeasure(
     .map((tempo) => element('sound', [
       ...(tempo.tick === startTick ? [] : [leaf('offset', tempo.tick - startTick)]),
     ], {tempo: tempo.bpm}));
+}
+
+/** The notes that can reach into a measure, so that a long score is not read whole for every bar. */
+function notesNear(part: Part, measure: GridMeasure): readonly Note[] {
+  const {onsetFloats, maxDurationFloat} = getPartQueryIndex(part);
+  // A little more on both sides: the exact places decide.
+  const first = (at: number): number => {
+    let low = 0, high = onsetFloats.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (onsetFloats[middle] < at) low = middle + 1; else high = middle;
+    }
+    return low;
+  };
+  return part.notes.slice(first(measure.onsetQuarters.toFloat() - maxDurationFloat - 0.01), first(measure.offsetQuarters.toFloat() + 0.01));
 }
 
 /**

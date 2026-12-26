@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {Rational, expandRepeats, scoreFromJSON, soundingPitch, type Score} from '../../src/core';
+import {Duration, NoteId, PartId, Pitch, Rational, ScoreBuilder, VoiceId, expandRepeats, scoreFromJSON, soundingPitch, type Score} from '../../src/core';
 import {ScoreTimeline} from '../../src/play/headless/score-timeline';
 import {parseMIDI, parseMusicXML, parseMusicXMLDetailed, serializeMIDI, serializeMusicXML} from '../../src/io';
 
@@ -176,6 +176,24 @@ describe('what other programs read of a written file', () => {
     expect(ids.every((id) => /^[A-Za-z_][\w.-]*$/.test(id))).toBe(true);
     expect(ids.slice(0, 2)).toEqual(ids.slice(2));
     expect(new Set(ids).size).toBe(2);
+  });
+
+  it('writes a score of thousands of bars without reading all its notes for each of them', () => {
+    const builder = new ScoreBuilder();
+    const part = builder.addPart({id: PartId('P1'), name: 'Long'});
+    for (let index = 0; index < 24_000; index += 1) builder.addNote(part, {
+      id: NoteId(`n${index}`), pitch: Pitch.fromMidi(48 + index % 24), voice: VoiceId('1'), onsetQuarters: new Rational(index, 2), duration: new Duration({base: new Rational(1, 2)}),
+    });
+    const score = builder.build();
+    const {gt} = Rational.prototype;
+    let compared = 0;
+    Rational.prototype.gt = function (other) { compared += 1; return gt.call(this, other); };
+    let xml: string;
+    try { xml = serializeMusicXML(score); } finally { Rational.prototype.gt = gt; }
+    // It was 72 million when every bar went through the 24,000 notes.
+    expect(compared).toBeLessThan(200_000);
+    expect(xml.split('<pitch>')).toHaveLength(24_001);
+    expect(xml.split('<measure ')).toHaveLength(3_001);
   });
 
   it('writes a place no 480th part of a quarter can hold', () => {
