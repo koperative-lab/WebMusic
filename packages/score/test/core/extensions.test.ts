@@ -253,6 +253,46 @@ describe('tie chains', () => {
     expect(chains).toHaveLength(2);
     expect(chains.every((c) => c.length === 1)).toBe(true);
   });
+
+  it('attacks the main note a grace note is tied to', () => {
+    const b = builderWithMeasures(1);
+    const partId = b.addPart({id: b.newPartId(), name: 'Piano'});
+    const v = b.newVoiceId();
+    b.addNote(partId, quarterNote(b, v, 'E2', Rational.ONE, {tie: 'start', grace: true, duration: new Duration({base: 0})}));
+    const main = quarterNote(b, v, 'E2', Rational.ONE, {tie: 'stop'});
+    b.addNote(partId, main);
+    const [event, ...others] = mergedTiedNotes(b.build().parts[0]);
+    expect(others).toEqual([]);
+    expect(event.first.id).toBe(main.id);
+    expect(event.onsetQuarters.eq(Rational.ONE)).toBe(true);
+    expect(event.durationQuarters.eq(Rational.ONE)).toBe(true);
+  });
+
+  it('joins a tie that goes on in another voice, and keeps a tie of the same voice', () => {
+    const b = builderWithMeasures(2);
+    const partId = b.addPart({id: b.newPartId(), name: 'Piano'});
+    const upper = b.newVoiceId(), lower = b.newVoiceId();
+    const add = (voice: typeof upper, pitch: string, onset: number, tie: NoteData['tie']) =>
+      b.addNote(partId, quarterNote(b, voice, pitch, new Rational(onset), {tie}));
+    add(upper, 'B3', 0, 'start');
+    add(lower, 'B3', 1, 'continue');
+    add(upper, 'B3', 2, 'stop');
+    // Both voices tie the same pitch at the same time: each keeps its own.
+    add(upper, 'C4', 3, 'start');
+    add(lower, 'C4', 3, 'start');
+    add(upper, 'C4', 4, 'stop');
+    add(lower, 'C4', 4, 'stop');
+    // No end where the first stops: they stay two notes.
+    add(upper, 'D4', 5, 'start');
+    add(lower, 'D4', 7, 'stop');
+    const chains = tieChains(b.build().parts[0]).map((chain) => chain.map((note) => `${note.pitch} ${note.onsetQuarters} ${note.voice === upper ? 'upper' : 'lower'}`));
+    expect(chains).toHaveLength(5);
+    expect(chains[0]).toEqual(['B3 0 upper', 'B3 1 lower', 'B3 2 upper']);
+    expect(chains).toContainEqual(['C4 3 upper', 'C4 4 upper']);
+    expect(chains).toContainEqual(['C4 3 lower', 'C4 4 lower']);
+    expect(chains).toContainEqual(['D4 5 upper']);
+    expect(chains).toContainEqual(['D4 7 lower']);
+  });
 });
 
 describe('expandRepeats', () => {

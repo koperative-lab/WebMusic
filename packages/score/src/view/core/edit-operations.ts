@@ -5,7 +5,7 @@ import {Score} from '../../core/model/Score';
 import {Duration} from '../../core/primitives/Duration';
 import {Pitch} from '../../core/primitives/Pitch';
 import {Rational} from '../../core/primitives/Rational';
-import {tieChains} from '../../core/query/ties';
+import {mergedTiedNotes} from '../../core/query/ties';
 import type {NoteId} from '../../core/types/ids';
 import type {Alter, Step} from '../../core/types/pitch';
 import {validateScore} from '../../core/validate';
@@ -460,7 +460,7 @@ function applyOperation(score: Score, operation: ScoreEditOperation, affected: S
           // Playback and MIDI export sound a tie chain once, with its first note's velocity; clearing stays allowed.
           if (value !== undefined && note.rest) throw new ScoreEditError('unsupported-structure', `Rest ${note.id} cannot have a velocity`);
           if (value !== undefined && (note.tie === 'continue' || note.tie === 'stop') &&
-              !(tieHeads ??= new Set(score.parts.flatMap((part) => tieChains(part).map((chain) => chain[0])))).has(note)) {
+              !(tieHeads ??= new Set(score.parts.flatMap((part) => mergedTiedNotes(part).map(({first}) => first)))).has(note)) {
             throw new ScoreEditError('unsupported-structure', `Note ${note.id} continues a tie; set the velocity of its first tied note`);
           }
           if (note.velocityOverride !== value) patch = {velocityOverride: value};

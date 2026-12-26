@@ -550,6 +550,8 @@ say what a host upgrading from `0.4.0` has to know.
 - A loop or a seek at a bar line sounds no trace of the note that ends or begins
   there, at any rate. A sound that takes its notes ahead of time attacked it for
   less than a microsecond.
+- A main note tied to its grace note sounds in full, where the pair was silent, and
+  a tie that goes on in another voice is one note.
 - `MidiClockSink` sends its first pulse with Start and follows a loop with Stop,
   Song Position and Continue.
 - `recordNoteOutput` and `<score-recorder>` keep a held note when another one is

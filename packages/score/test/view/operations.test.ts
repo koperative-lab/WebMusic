@@ -300,6 +300,10 @@ describe('Score operation spelling, velocity and structure rules', () => {
     const stale = score([note({tie: 'start'}), note({id: NoteId('b'), onsetQuarters: new Rational(2), tie: 'stop', velocityOverride: 50})]);
     expect(applyScoreOperations(stale, [{type: 'set-velocity', noteIds: [NoteId('b')], velocity: null}])
       .score.getNote(NoteId('b'))?.velocityOverride).toBeUndefined();
+    // A grace note gives its attack to the main note it is tied to, and that note is heard.
+    const graced = score([note({tie: 'start', grace: true, duration: new Duration({base: 0})}), note({id: NoteId('b'), tie: 'stop'})]);
+    expect(applyScoreOperations(graced, [{type: 'set-velocity', noteIds: [NoteId('b')], velocity: 90}])
+      .score.getNote(NoteId('b'))?.velocity).toBe(90);
   });
 
   it('reports only notes whose content differs between the input and the result', () => {

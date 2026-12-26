@@ -306,7 +306,7 @@ Optional `restDisplay: {step, octave}` preserves a rest's authored staff positio
 `step` is `A…G` and `octave` is an integer `0…9`; this does not give the rest a
 sounding pitch. The value is copied and frozen and requires `rest: true`.
 
-A grace note carries `grace: true` or `grace: { slash?, stealQuarters? }` and a zero notated duration. Playback in `@webmusic/score/play` skips grace notes.
+A grace note carries `grace: true` or `grace: { slash?, stealQuarters? }` and a zero notated duration. Playback in `@webmusic/score/play` skips grace notes; a main note tied to one sounds at its own place.
 
 Both flags round-trip through `toJSON()` / `scoreFromJSON()` and through MusicXML (`<rest/>`, `<grace/>`).
 
@@ -446,7 +446,10 @@ Playback in `@webmusic/score/play` uses merged ties, so tied notes are attacked 
 Each connection must join the previous note's exact notated endpoint. A gap or
 overlap closes the earlier chain; a disconnected `continue` starts another chain
 and a disconnected `stop` remains a separate note. Valid ties may cross staves
-within the same voice. Performed timing remains a separate playback projection.
+within the same voice, and a tie that one voice leaves open and another closes at
+the same place joins the two. A grace note tied to its main note is left out of
+the merged event: the main note is its `first`. Performed timing remains a
+separate playback projection.
 
 ## Coordinate Events
 

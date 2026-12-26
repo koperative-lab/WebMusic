@@ -4,9 +4,9 @@ import type {Rational} from '../primitives/Rational';
 
 /** A merged sounding event produced by `mergedTiedNotes`. */
 export interface MergedNoteEvent {
-  /** The first (attack) note of the tie chain. */
+  /** The attack: the first note of the tie chain that is no grace note, or the grace note of a chain of those alone. */
   first: Note;
-  /** All notes in the chain, in onset order (length 1 for untied notes). */
+  /** The notes that sound, from `first` on, in onset order (length 1 for untied notes). */
   notes: ReadonlyArray<Note>;
   /** Onset of the first note, in quarters. */
   onsetQuarters: Rational;
@@ -14,7 +14,7 @@ export interface MergedNoteEvent {
   durationQuarters: Rational;
 }
 
-/** Chain key: ties only connect notes in the same voice at the same (MIDI) pitch. */
+/** Chain key: a tie connects notes of one voice at the same (MIDI) pitch. */
 function tieKey(n: Note): string {
   return `${n.voice}|${n.pitch.midi}`;
 }
@@ -31,6 +31,9 @@ function tieKey(n: Note): string {
  * - a gap or overlap at a connection closes the previous chain; the next
  *   'continue' starts a new chain and the next 'stop' stands alone;
  * - chains left open at the end of the part are emitted as-is.
+ *
+ * A tie left open in one voice and closed in another, where a file moves a held
+ * note to the voice that goes on, joins them at the place they share.
  *
  * Chains are returned ordered by their first note's onset.
  */
@@ -80,17 +83,46 @@ export function tieChains(part: Part): Note[][] {
   // Unterminated chains (missing 'stop') are still valid groups.
   for (const chain of open.values()) chains.push(chain);
 
-  chains.sort((a, b) => a[0].onsetQuarters.cmp(b[0].onsetQuarters));
-  return chains;
+  const joined = joinAcrossVoices(chains);
+  joined.sort((a, b) => a[0].onsetQuarters.cmp(b[0].onsetQuarters));
+  return joined;
+}
+
+/** Give each chain that begins with the end of a tie to the open chain of its pitch that stops there. */
+function joinAcrossVoices(chains: Note[][]): Note[][] {
+  const place = (note: Note, quarters: Rational) => `${note.pitch.midi}|${quarters}`;
+  const orphans = chains.filter(([first]) => first.tie === 'stop' || first.tie === 'continue');
+  if (orphans.length === 0) return chains;
+  const open = new Map<string, Note[]>();
+  for (const chain of chains) {
+    const last = chain[chain.length - 1];
+    if (last.tie === 'start' || last.tie === 'continue') open.set(place(last, last.offsetQuarters), chain);
+  }
+  const joined = new Set<Note[]>();
+  orphans.sort((a, b) => a[0].onsetQuarters.cmp(b[0].onsetQuarters));
+  for (const orphan of orphans) {
+    const key = place(orphan[0], orphan[0].onsetQuarters);
+    const chain = open.get(key);
+    if (!chain || chain === orphan) continue;
+    open.delete(key);
+    chain.push(...orphan);
+    joined.add(orphan);
+    const last = orphan[orphan.length - 1];
+    if (last.tie === 'continue') open.set(place(last, last.offsetQuarters), chain);
+  }
+  return chains.filter((chain) => !joined.has(chain));
 }
 
 /**
  * Effective sounding events of a part: each tie chain merged into one event
  * with the chain's first onset and the summed duration. Untied notes become
- * single-element events. See `tieChains` for malformed-tie handling.
+ * single-element events. A grace note tied to its main note gives that note its
+ * attack and takes no time. See `tieChains` for malformed-tie handling.
  */
 export function mergedTiedNotes(part: Part): MergedNoteEvent[] {
-  return tieChains(part).map((notes) => {
+  return tieChains(part).map((chain) => {
+    const main = chain.findIndex((note) => !note.grace);
+    const notes = main > 0 ? chain.slice(main) : chain;
     let duration = notes[0].duration.quarters;
     for (let i = 1; i < notes.length; i++) duration = duration.add(notes[i].duration.quarters);
     return {
