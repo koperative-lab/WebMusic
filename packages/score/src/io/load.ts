@@ -16,8 +16,10 @@ import {
 import {parseMIDIDetailed, type MIDIParseOptions} from './formats/midi';
 import {parseMusicXMLDetailed, type MusicXMLParseOptions} from './formats/musicxml';
 import {parseMXLDetailed, resolveMXLParseLimits, type MXLParseOptions} from './formats/mxl';
+import {blobFormat, detectFormat, isBlob, namedFormat, type ScoreFormat, type ScoreInput} from './input';
+import {decodeScoreText} from './text';
 
-export type ScoreFormat = 'midi' | 'mxl' | 'musicxml' | 'abc';
+export {detectFormat, formatFromExtension, type ScoreFormat, type ScoreInput} from './input';
 
 /** Limits applied before score data is decoded or passed to a parser. */
 export interface LoadScoreLimits {
@@ -65,28 +67,11 @@ export interface LoadScoreOptions {
 }
 
 /**
- * Detect the encoding of a score input. Binary buffers are sniffed by magic
- * bytes (`MThd` for SMF, `PK` for the zip-based .mxl); text is classified as
- * MusicXML when it opens with `<`, otherwise ABC.
- */
-export function detectFormat(input: ArrayBuffer | Uint8Array | string): ScoreFormat {
-  if (typeof input === 'string') {
-    return startsWithMusicXmlText(input) ? 'musicxml' : 'abc';
-  }
-
-  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
-  if (bytes[0] === 0x4d && bytes[1] === 0x54 && bytes[2] === 0x68 && bytes[3] === 0x64) return 'midi';
-  if (bytes[0] === 0x50 && bytes[1] === 0x4b) return 'mxl';
-
-  return startsWithMusicXml(bytes) ? 'musicxml' : 'abc';
-}
-
-/**
  * Parse any supported score input into a Score, auto-detecting the format
  * unless one is given explicitly. Always async since .mxl decoding is.
  */
 export async function loadScore(
-  input: ArrayBuffer | Uint8Array | string,
+  input: ScoreInput,
   opts: LoadScoreOptions = {},
 ): Promise<Score> {
   return (await loadScoreDetailed(input, opts)).score;
@@ -97,14 +82,20 @@ export async function loadScore(
  * currently detects. An empty diagnostics list does not imply a lossless file.
  */
 export async function loadScoreDetailed(
-  input: ArrayBuffer | Uint8Array | string,
+  input: ScoreInput,
   opts: LoadScoreOptions = {},
 ): Promise<ScoreParseResult> {
   const cancellation = createScoreCancellationContext(opts);
   try {
     cancellation.throwIfAborted();
     const result = await raceWithScoreAbort(
-      Promise.resolve().then(() => parseScoreDetailed(input, opts)),
+      Promise.resolve().then(async () => {
+        if (!isBlob(input)) return parseScoreDetailed(input, opts);
+        assertScoreInputByteLength(input.size, resolveLoadScoreLimits(opts).maxInputBytes, 'input');
+        const bytes = await input.arrayBuffer();
+        cancellation.throwIfAborted();
+        return parseScoreDetailed(bytes, {...opts, format: opts.format ?? blobFormat(bytes, input)});
+      }),
       cancellation.signal,
     );
     cancellation.throwIfAborted();
@@ -153,8 +144,8 @@ async function parseScoreDetailed(
 
 /**
  * Fetch a score file from a URL and parse it. The format is taken from
- * `opts.format`, otherwise inferred from the file extension, otherwise sniffed
- * from the bytes. Used by the `src` attribute of WebScore custom elements.
+ * `opts.format`, otherwise from the magic bytes of MIDI and MXL, otherwise from
+ * the file extension, otherwise sniffed from the text. Used by the `src` attribute of WebScore custom elements.
  */
 export async function loadScoreFromUrl(url: string, opts: LoadScoreOptions = {}): Promise<Score> {
   return (await loadScoreFromUrlDetailed(url, opts)).score;
@@ -183,7 +174,7 @@ export async function loadScoreFromUrlDetailed(
     cancellation.throwIfAborted();
     const result = await raceWithScoreAbort(
       Promise.resolve().then(() =>
-        parseScoreDetailed(buffer, {...opts, format: opts.format ?? formatFromExtension(url)}),
+        parseScoreDetailed(buffer, {...opts, format: opts.format ?? namedFormat(buffer, url)}),
       ),
       cancellation.signal,
     );
@@ -282,26 +273,6 @@ export async function readScoreResponse(
 
 export {ScoreLoadAbortError, ScoreLoadTimeoutError};
 
-/** Infer the score format from a URL/path file extension, if recognizable. */
-export function formatFromExtension(url: string): ScoreFormat | undefined {
-  const path = url.split(/[?#]/, 1)[0] ?? url;
-  const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
-  switch (ext) {
-    case 'mid':
-    case 'midi':
-      return 'midi';
-    case 'mxl':
-      return 'mxl';
-    case 'xml':
-    case 'musicxml':
-      return 'musicxml';
-    case 'abc':
-      return 'abc';
-    default:
-      return undefined;
-  }
-}
-
 function toArrayBuffer(input: ArrayBuffer | Uint8Array | string): ArrayBuffer {
   if (typeof input === 'string') return encodeUtf8(input).buffer as ArrayBuffer;
   if (input instanceof Uint8Array) {
@@ -312,11 +283,7 @@ function toArrayBuffer(input: ArrayBuffer | Uint8Array | string): ArrayBuffer {
 
 function toText(input: ArrayBuffer | Uint8Array | string): string {
   if (typeof input === 'string') return input;
-  return decodeUtf8(input instanceof Uint8Array ? input : new Uint8Array(input));
-}
-
-function decodeUtf8(bytes: Uint8Array): string {
-  return new TextDecoder().decode(bytes);
+  return decodeScoreText(input instanceof Uint8Array ? input : new Uint8Array(input));
 }
 
 function encodeUtf8(text: string): Uint8Array {
@@ -400,30 +367,4 @@ function cancelReader(reader: ReadableStreamDefaultReader<Uint8Array>): void {
   } catch {
     // Cancellation is best-effort. The error below remains the useful cause.
   }
-}
-
-/** Sniff only the leading bytes; avoid decoding a whole untrusted file. */
-function startsWithMusicXml(bytes: Uint8Array): boolean {
-  let index = 0;
-  const scanLimit = Math.min(bytes.length, 8 * 1024);
-  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) index = 3;
-  while (index < scanLimit) {
-    const byte = bytes[index];
-    if (byte === 0x20 || byte === 0x09 || byte === 0x0a || byte === 0x0d) {
-      index += 1;
-      continue;
-    }
-    return byte === 0x3c; // '<'
-  }
-  return false;
-}
-
-function startsWithMusicXmlText(text: string): boolean {
-  const scanLimit = Math.min(text.length, 8 * 1024);
-  for (let index = text.charCodeAt(0) === 0xfeff ? 1 : 0; index < scanLimit; index += 1) {
-    const character = text[index];
-    if (character === ' ' || character === '\t' || character === '\n' || character === '\r') continue;
-    return character === '<';
-  }
-  return false;
 }
