@@ -92,6 +92,7 @@ import {
   type SurfaceSliderHandle,
 } from '@webmusic/ui/stage';
 import {mountStatus, mountStatusOver, type StatusHandle, type StatusState} from '@webmusic/ui/status';
+import {viewDecodeContext} from './internal/decode-context';
 import {AUDIO_VIEW_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /** The union of option bags `<audio-view>` accepts across its three types. */
@@ -1959,8 +1960,10 @@ export class AudioViewElement extends WebMusicElement {
       const io = await import('../../io');
       if (token !== this.sourceToken || !this.isConnected) return;
       const format = audioFormatAttr(this.getAttribute('format'));
+      const context = viewDecodeContext();
       const clip = await io.loadClipFromUrl(src, {
         ...(format ? {format} : {}),
+        ...(context ? {context} : {}),
         signal: controller.signal,
       });
       if (token !== this.sourceToken || !this.isConnected) return;
