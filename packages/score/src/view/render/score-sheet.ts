@@ -581,11 +581,12 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
         visualizer = new StaffSVGVisualizer(sequence, surface, config, source, {start: first, end: last, width: lineWidth - STAFF_SYSTEM_INDENT, projection});
       }
       const height = visualizer.systemMetrics.height * fit;
-      // An orchestra's staves are drawn smaller until its tallest system stands on a page.
+      // An orchestra's staves and a crowded bar are drawn smaller until the tallest system stands on a page and the longest bar in a line.
       const room = pageHeight - margin - (index === 0 ? pageTop : margin);
-      if (settings.layout === 'page' && height > room && fit > SMALLEST_FIT) {
+      const share = Math.min(room / height, lineWidth / Math.max(1, visualizer.systemMetrics.width - 2));
+      if (settings.layout === 'page' && share < 1 && fit > SMALLEST_FIT) {
         visualizer.dispose();
-        engrave(Math.max(SMALLEST_FIT, fit * room / height * .98));
+        engrave(Math.max(SMALLEST_FIT, fit * share * .98));
         return;
       }
       if (settings.layout === 'page' && y + height > pageHeight - margin && page!.querySelectorAll('[part~="system"]').length > 1) {
