@@ -269,9 +269,15 @@ interface SystemView {
   readonly pageTop: number;
 }
 
+/** Staves smaller than this against the page are not read any more; a system that needs it runs over the page instead. */
+const SMALLEST_FIT = .35;
+
 /** Geometry shared by every system of one engraving. */
 interface SheetGeometry {
   readonly scale: number;
+  /** Size of the staves against the page: below 1 where a system of many staves is taller than a page. */
+  readonly fit: number;
+  /** Width of a system at that size. */
   readonly lineWidth: number;
   readonly margin: number;
   readonly config: {noteHeight: number; noteColor?: string; activeNoteColor?: string};
@@ -467,7 +473,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     pages.replaceChildren();
   }
 
-  function engrave(): void {
+  function engrave(fit = 1): void {
     if (disposed) return;
     const source = score();
     const scrollTop = viewport.scrollTop;
@@ -490,13 +496,13 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     const sequence = scoreToNoteSequence(source);
     tempos = sequence.tempos;
     projection = projectStaffNotation(source, {});
-    const config = {noteHeight: scale * 10, noteColor: options.noteColor, activeNoteColor: options.activeNoteColor};
+    const config = {noteHeight: scale * fit * 10, noteColor: options.noteColor, activeNoteColor: options.activeNoteColor};
     const scratch = document.createElement('div');
     const natural = new StaffSVGVisualizer(sequence, scratch, config, source,
       {start: 0, end: projection.measures.length, measureOnly: true, projection}).measureWidths();
     const pageWidth = settings.layout === 'page' ? PAGE.width : Math.max(300, (width - 2) / scale);
     const margin = settings.layout === 'page' ? PAGE.margin : 8;
-    const lineWidth = pageWidth - 2 * margin;
+    const lineWidth = (pageWidth - 2 * margin) / fit;
     // A system restates its clef and key; reserve their width when breaking lines.
     const opening = 90 + Math.abs(projection.measures[0]?.keySignature.fifths ?? 0) * 10;
     const breaks: Array<[number, number]> = [];
@@ -508,7 +514,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     }
     if (start < natural.length) breaks.push([start, natural.length]);
 
-    geometry = {scale, lineWidth, margin, config};
+    geometry = {scale, fit, lineWidth, margin, config};
     let page: HTMLDivElement | undefined;
     let y = 0;
     let pageTop = 0;
@@ -574,7 +580,15 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
         else breaks.push([last, end]);
         visualizer = new StaffSVGVisualizer(sequence, surface, config, source, {start: first, end: last, width: lineWidth - STAFF_SYSTEM_INDENT, projection});
       }
-      const height = visualizer.systemMetrics.height;
+      const height = visualizer.systemMetrics.height * fit;
+      // An orchestra's staves and a crowded bar are drawn smaller until the tallest system stands on a page and the longest bar in a line.
+      const room = pageHeight - margin - (index === 0 ? pageTop : margin);
+      const share = Math.min(room / height, lineWidth / Math.max(1, visualizer.systemMetrics.width - 2));
+      if (settings.layout === 'page' && share < 1 && fit > SMALLEST_FIT) {
+        visualizer.dispose();
+        engrave(Math.max(SMALLEST_FIT, fit * share * .98));
+        return;
+      }
       if (settings.layout === 'page' && y + height > pageHeight - margin && page!.querySelectorAll('[part~="system"]').length > 1) {
         newPage(false);
         page!.append(element);
@@ -639,7 +653,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
   /** Recompute system tops page by page; false when a page would overflow. */
   function restack(): boolean {
     if (!geometry) return false;
-    const {scale, margin} = geometry;
+    const {scale, fit, margin} = geometry;
     let page: HTMLDivElement | undefined;
     let y = 0;
     for (const system of systems) {
@@ -648,8 +662,8 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
         page = system.page;
         y = system.pageTop;
       }
-      const height = system.visualizer.systemMetrics.height;
-      if (settings.layout === 'page' && y + height > PAGE.height - margin && y > system.pageTop) return false;
+      const height = system.visualizer.systemMetrics.height * fit;
+      if (settings.layout === 'page' && y + height > PAGE.height - margin && (y > system.pageTop || fit > SMALLEST_FIT)) return false;
       system.host.style.top = `${y * scale}px`;
       y += height + SYSTEM_GAP;
     }

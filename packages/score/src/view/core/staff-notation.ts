@@ -3,6 +3,7 @@ import {
   type Clef, type KeySignature, type Measure, type Note, type Part, type PartClefChange,
   type PartDirection, type Score, type TimeSignature,
 } from '../../core';
+import {isPerformedTimeline, writePerformedRhythm} from './performed-rhythm';
 
 export interface StaffNotationOptions {
   instruments?: readonly number[];
@@ -29,8 +30,18 @@ export interface StaffNotationMeasure {
   synthetic: boolean;
 }
 
+/** Where a head stands when it does not stand at its note's pitch. */
+export interface StaffNotationHead {
+  step: Note['pitch']['step'];
+  octave: number;
+  shape?: 'x';
+}
+
 export interface StaffNotationEvent {
-  /** Original immutable model objects, including rests and hidden notes. */
+  /**
+   * Original immutable model objects, including rests and hidden notes. Empty
+   * for a silence between the notes of a score that has no written measures.
+   */
   notes: readonly Note[];
   onsetQuarters: Rational;
   duration: Duration;
@@ -40,6 +51,10 @@ export interface StaffNotationEvent {
   continuesToNext: boolean;
   /** Effective written clef at this fragment's onset, including timed changes. */
   clef: Clef;
+  /** The tuplet this belongs to when the rhythm was read from the performance. */
+  tupletId?: string;
+  /** Places of a drum kit's heads, one for each note. */
+  heads?: readonly StaffNotationHead[];
 }
 
 type RhythmEvent = Omit<StaffNotationEvent, 'clef'>;
@@ -87,25 +102,31 @@ export interface StaffNotationProjection {
 
 const MAX_MEASURES = 16384;
 const MAX_DURATION_FRAGMENTS = 256;
+/** General MIDI plays its drum kit on channel 10. */
+export const PERCUSSION_CHANNEL = 9;
 const DEFAULT_METER: TimeSignature = Object.freeze({numerator: 4, denominator: 4});
 const KEY_FIFTHS = [0, -5, 2, -3, 4, -1, 6, 1, -4, 3, -2, 5];
 const DURATION_BASES = [8, 4, 2, 1, 1 / 2, 1 / 4, 1 / 8, 1 / 16, 1 / 32, 1 / 64];
 
 /**
- * Exact written-time projection. Playback seconds and sounding transposition
- * do not participate in notation: source pitches, voices and spelling survive.
+ * Written-time projection, exact for written music. Playback seconds and
+ * sounding transposition do not participate in notation: source pitches, voices
+ * and spelling survive. Notes that only have times, as in a performed MIDI
+ * file, are given the written rhythm they are nearest to.
  */
 export function projectStaffNotation(score: Score, options: StaffNotationOptions = {}): StaffNotationProjection {
   const diagnostics: StaffNotationDiagnostic[] = [];
   const measures = measureGrid(score, options.defaultKey, diagnostics);
   const layers: StaffNotationLayer[] = [];
+  const timeline = isPerformedTimeline(score.measures.length > 0, score.parts.flatMap((part) => part.notes));
   score.parts.forEach((part, partIndex) => {
     if (options.instruments?.length && !options.instruments.includes(partIndex)) return;
     const byStaff = new Map<number, Note[]>();
+    const staves = part.staves ?? (part.midiChannel !== PERCUSSION_CHANNEL && isPerformedTimeline(score.measures.length > 0, part.notes) && needsGrandStaff(part.notes) ? 2 : 1);
     // Keep explicitly declared empty staves: an all-rest voice still belongs
     // in a grand staff, and silence does not erase source structure.
     const partMeasures = part.keyChanges ? withPartKeys(measures, part.keyChanges) : measures;
-    const count = options.splitStaves === false ? 1 : Math.max(1, part.staves ?? 1);
+    const count = options.splitStaves === false ? 1 : Math.max(1, staves);
     for (let staff = 1; staff <= count; staff += 1) byStaff.set(staff, []);
     if (options.splitStaves !== false) {
       for (const change of part.clefChanges ?? []) if (!byStaff.has(change.staff)) byStaff.set(change.staff, []);
@@ -113,7 +134,7 @@ export function projectStaffNotation(score: Score, options: StaffNotationOptions
     }
     for (const note of part.notes) {
       const staff = options.splitStaves === false ? 1 : note.staff ?? (
-        (part.staves ?? 1) > 1 && !note.rest && note.pitch.midi < 60 ? 2 : 1
+        staves > 1 && !note.rest && note.pitch.midi < 60 ? 2 : 1
       );
       let notes = byStaff.get(staff);
       if (!notes) byStaff.set(staff, notes = []);
@@ -121,8 +142,20 @@ export function projectStaffNotation(score: Score, options: StaffNotationOptions
     }
     for (const [staff, notes] of [...byStaff].sort(([a], [b]) => a - b)) {
       const voiceMaps = measures.map(() => new Map<string, RhythmEvent[]>());
-      for (const event of chordEvents(notes)) distributeEvent(event, measures, voiceMaps, diagnostics);
-      const clefChanges = layerClefs(part, notes, measures, staff, count);
+      const performed = notes.length ? isPerformedTimeline(score.measures.length > 0, notes) : timeline;
+      const percussion = performed && part.midiChannel === PERCUSSION_CHANNEL;
+      if (performed) {
+        const end = measures[measures.length - 1].endQuarters;
+        const placed = notes.filter((note) => note.onsetQuarters.lt(end));
+        for (const note of notes) if (note.onsetQuarters.gte(end)) diagnostics.push({code: 'outside-measures', note,
+          message: `Note ${note.id} begins outside the available measure grid.`});
+        for (const {measure, voice, ...event} of writePerformedRhythm(placed, measures, {percussion})) {
+          const events = voiceMaps[measure].get(voice);
+          if (events) events.push(event); else voiceMaps[measure].set(voice, [event]);
+        }
+      } else for (const event of chordEvents(notes)) distributeEvent(event, measures, voiceMaps, diagnostics);
+      const clefChanges: readonly StaffNotationClefChange[] = percussion && part.clefChanges === undefined
+        ? [{onsetQuarters: Rational.ZERO, clef: {sign: 'percussion'}, inferred: true}] : layerClefs(part, notes, measures, staff, count);
       const directions = (part.directions ?? []).filter((direction) => options.splitStaves === false || (direction.staff ?? 1) === staff);
       const directionsByMeasure = measures.map(() => [] as PartDirection[]);
       for (const direction of directions) {
@@ -375,13 +408,32 @@ export function inferStaffClefChanges(
     : []);
 }
 
+/**
+ * Whether a part of a performance, which says nothing of staves, is a keyboard's
+ * two hands: many of its notes would stand far off a single staff, even with
+ * the clef changes that suit them best.
+ */
+function needsGrandStaff(notes: readonly Note[]): boolean {
+  if (!notes.some((note) => note.pitch.midi < 60) || !notes.some((note) => note.pitch.midi >= 60)) return false;
+  const changes = inferStaffClefChanges(notes, inferClef(notes, 1, 1));
+  const far = notes.filter((note) => {
+    const step = note.pitch.octave * 7 + 'CDEFGAB'.indexOf(note.pitch.step);
+    const bottom = clefAt(changes, note.onsetQuarters).sign === 'F' ? 18 : 30;
+    return step < bottom - 7 || step > bottom + 15;
+  });
+  return far.length > notes.length * .08;
+}
+
 function chordEvents(notes: readonly Note[]): RhythmEvent[] {
   const groups = new Map<string, {notes: Note[]; event: RhythmEvent}>();
+  let graces = 0;
   for (const note of notes) {
     const duration = note.duration;
+    // Grace notes take no time, so a run of them shares one onset; only a chord sounds together.
+    if (note.grace && !note.chord) graces += 1;
     const key = JSON.stringify([
       note.voice, note.onsetQuarters.toString(), duration.base.toString(), duration.dots,
-      duration.tuplet, note.tupletId, !!note.rest, !!note.grace,
+      duration.tuplet, note.tupletId, !!note.rest, note.grace ? graces : 0,
       // A hidden spacing rest must not suppress an audible chord's drawing.
       'printObject' in note ? note.printObject : undefined,
     ]);
@@ -395,7 +447,8 @@ function chordEvents(notes: readonly Note[]): RhythmEvent[] {
       groups.set(previous ? `${key}:${note.id}` : key, {notes: chord, event});
     }
   }
-  return [...groups.values()].map(({event}) => event).sort((a, b) => a.onsetQuarters.cmp(b.onsetQuarters));
+  return [...groups.values()].map(({event}) => event).sort((a, b) => a.onsetQuarters.cmp(b.onsetQuarters) ||
+    Number(!a.notes[0].grace) - Number(!b.notes[0].grace));
 }
 
 /**

@@ -1,5 +1,6 @@
 import {Glyph, TextDynamics, type SVGContext} from 'vexflow/bravura';
 import type {PartDirection} from '../../../core';
+import {StaffInkIndex} from './staff-ink';
 import type {StaffInkBounds} from './staff-spacing';
 
 type SpanMark = Extract<PartDirection, {kind: 'pedal' | 'wedge'}>;
@@ -9,6 +10,9 @@ interface PointMark {source: PartDirection; x: number; y: number; width: number;
 export interface StaffDirectionLayoutOptions {
   xAtQuarter(quarter: number): number;
   endQuarters: number;
+  /** The drawing's edges: text that would begin before the left one or run past the right one is moved inside. */
+  left?: number;
+  right?: number;
   ink: string;
   /** Musical ink only, in unscaled staff coordinates (top line = 40). */
   obstacles: readonly StaffInkBounds[];
@@ -47,8 +51,9 @@ function xPosition(mark: PartDirection, options: StaffDirectionLayoutOptions): n
 function intersects(a: StaffInkBounds, b: StaffInkBounds, gap = 4): boolean {
   return a.left < b.right + gap && a.right + gap > b.left && a.top < b.bottom + gap && a.bottom + gap > b.top;
 }
-function place(left: number, width: number, preferred: number, height: number, isAbove: boolean, obstacles: readonly StaffInkBounds[]): number {
+function place(left: number, width: number, preferred: number, height: number, isAbove: boolean, ink: StaffInkIndex): number {
   let y = preferred;
+  const obstacles = ink.near(left - 4, left + width + 4);
   // Move outwards only. Source positioning is retained when it is readable.
   for (let pass = 0; pass <= obstacles.length; pass += 1) {
     const colliding = obstacles.filter((box) => intersects({left, right: left + width, top: y - height, bottom: y + 3}, box));
@@ -65,6 +70,15 @@ function plainText(mark: PartDirection): string {
   if (mark.kind === 'dynamics') return mark.values.join(' ');
   return '';
 }
+/** Notation signs in the private code points of music fonts, which no text font can show, with their Unicode ones. */
+const SIGNS: Readonly<Record<string, string>> = {
+  '\ue047': '\u{1d10b}', '\ue048': '\u{1d10c}', '\ue260': '\u266d', '\ue261': '\u266e', '\ue262': '\u266f', '\ue4c0': '\u{1d110}',
+};
+const SIGN_GLYPHS: Readonly<Record<string, string>> = {'\u{1d10b}': 'segno', '\u{1d10c}': 'coda'};
+/** Source text as it can be read: notation programs leave their own markup and font codes in it. */
+function readable(text: string): string {
+  return text.replace(/<\/?(?:font|b|i|u|s|sub|sup|sym)\b[^>]*>/gi, '').replace(/[\ue000-\uf8ff]/g, (sign) => SIGNS[sign] ?? '');
+}
 function dynamicsWidth(text: string): number {
   return [...text].reduce((sum, letter) => sum + (TextDynamics.GLYPHS[letter]?.width ?? 8), 0);
 }
@@ -73,8 +87,8 @@ function dynamicsWidth(text: string): number {
 export function drawStaffDirections(ctx: SVGContext, directions: readonly PartDirection[], options: StaffDirectionLayoutOptions): StaffInkBounds[] {
   // Expressions can approach the staff, but never its lines. The renderer's
   // note/curve obstacles alone do not include otherwise empty staff columns.
-  const musicalInk = [...options.obstacles, {left: 0, right: options.xAtQuarter(options.endQuarters), top: 40, bottom: 80}];
-  const occupied = [...musicalInk];
+  const occupied = new StaffInkIndex([...options.obstacles, {left: 0, right: options.xAtQuarter(options.endQuarters), top: 40, bottom: 80}]);
+  const musicalInk = occupied.all.length;
   const points: PointMark[] = [];
   const groupFor = (mark: PartDirection) => {
     const group = ctx.openGroup('staff-direction');
@@ -85,16 +99,18 @@ export function drawStaffDirections(ctx: SVGContext, directions: readonly PartDi
   };
   for (const mark of directions) {
     if (mark.printObject === false || mark.kind === 'pedal' || mark.kind === 'wedge') continue;
+    const text = readable(plainText(mark));
+    if (!text.trim() && plainText(mark).trim()) continue;
     const group = groupFor(mark);
-    const text = plainText(mark);
+    const sign = mark.kind === 'words' ? SIGN_GLYPHS[text.trim()] : undefined;
     const size = textSize(mark);
     const symbolicDynamic = mark.kind === 'dynamics' && [...text].every((letter) => !!TextDynamics.GLYPHS[letter]);
     ctx.save(); ctx.setFillStyle(options.ink).setStrokeStyle(options.ink);
     ctx.setFont('Times New Roman, serif', size, 'fontWeight' in mark ? mark.fontWeight : undefined, 'fontStyle' in mark ? mark.fontStyle : undefined);
     const width = mark.kind === 'metronome' ? 55 + String(mark.perMinute).length * 8
-      : symbolicDynamic ? dynamicsWidth(text) : Math.max(size / 2, ctx.measureText(text).width || text.length * size * .55);
-    const height = symbolicDynamic ? 25 : size;
-    const x = xPosition(mark, options);
+      : sign ? Glyph.getWidth(sign, 30) : symbolicDynamic ? dynamicsWidth(text) : Math.max(size / 2, ctx.measureText(text).width || text.length * size * .55);
+    const height = symbolicDynamic || sign ? 25 : size;
+    const x = Math.max(options.left ?? 0, Math.min(xPosition(mark, options), (options.right ?? Infinity) - width));
     const y = place(x, width, baseline(mark), height, above(mark), occupied);
     if (symbolicDynamic) {
       let cursor = x;
@@ -103,6 +119,9 @@ export function drawStaffDirections(ctx: SVGContext, directions: readonly PartDi
         cursor += TextDynamics.GLYPHS[letter].width;
       }
       group.dataset.webscoreDirectionText = text;
+    } else if (sign) {
+      Glyph.renderGlyph(ctx, x, y - 10, 30, sign);
+      group.dataset.webscoreDirectionText = text.trim();
     } else if (mark.kind === 'metronome') {
       // Use real notation glyphs; a text font need not include musical Unicode.
       const whole = mark.beatUnit.base.toFloat() >= 4;
@@ -125,7 +144,7 @@ export function drawStaffDirections(ctx: SVGContext, directions: readonly PartDi
     }
     ctx.restore(); ctx.closeGroup();
     const point = {source: mark, x, y, width, height};
-    points.push(point); occupied.push({left: x, right: x + width, top: y - height, bottom: y + 4});
+    points.push(point); occupied.add([{left: x, right: x + width, top: y - height, bottom: y + 4}]);
   }
   for (const span of pairStaffDirectionSpans(directions)) {
     const mark = span.start;
@@ -156,7 +175,7 @@ export function drawStaffDirections(ctx: SVGContext, directions: readonly PartDi
         const tip = narrow + (crescendo ? radius * 2 : -radius * 2);
         ctx.beginPath().moveTo(wide, y - opening / 2).lineTo(tip, y).lineTo(wide, y + opening / 2).stroke();
         if (radius) ctx.beginPath().arc(narrow + (crescendo ? radius : -radius), y, radius, 0, Math.PI * 2, false).stroke();
-        occupied.push({left, right, top: y - opening / 2, bottom: y + opening / 2});
+        occupied.add([{left, right, top: y - opening / 2, bottom: y + opening / 2}]);
       }
     } else {
       const showSign = mark.sign !== false && mark.type !== 'resume';
@@ -195,10 +214,10 @@ export function drawStaffDirections(ctx: SVGContext, directions: readonly PartDi
         }
         if (span.end && span.end.type !== 'discontinue') Glyph.renderGlyph(ctx, right - 12, y, 39, 'keyboardPedalUp', {category: 'pedalMarking'});
       }
-      if (showSign) occupied.push({left, right: left + textWidth, top: y - 24, bottom: y + 2});
-      occupied.push({left: left + textWidth + (showSign ? 5 : 0), right, top: y - (line ? 9 : 24), bottom: y + 2});
+      if (showSign) occupied.add([{left, right: left + textWidth, top: y - 24, bottom: y + 2}]);
+      occupied.add([{left: left + textWidth + (showSign ? 5 : 0), right, top: y - (line ? 9 : 24), bottom: y + 2}]);
     }
     ctx.restore(); ctx.closeGroup();
   }
-  return occupied.slice(musicalInk.length);
+  return occupied.all.slice(musicalInk);
 }

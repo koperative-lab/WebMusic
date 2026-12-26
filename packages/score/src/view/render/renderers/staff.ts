@@ -8,11 +8,12 @@ import {
   type Clef, type Note, type Score,
 } from '../../../core';
 import {secondsToQuarters} from '../../core/note-sequence';
-import {projectStaffNotation, type StaffNotationEvent} from '../../core/staff-notation';
+import {projectStaffNotation, type StaffNotationEvent, type StaffNotationVoice} from '../../core/staff-notation';
 import {groupStaffBeams} from '../../core/staff-beaming';
 import type {ScoreNoteSequence, ScoreSequenceNote, StaffRenderOptions} from '../../core/types';
 import {BaseVisualizer, makeClipped, makeScrollable, readLeftToRight, ScrollType, setExplicitSize, SCROLL_BOX_ATTRIBUTE} from './base';
 import {getStaffOverlap, type StaffInkBounds} from './staff-spacing';
+import {StaffInkIndex} from './staff-ink';
 import {drawStaffDirections} from './staff-directions';
 import {drawStaffBarline} from './staff-barlines';
 import {layoutStaffCurve, pairStaffCurves, staffBeamInk, type StaffCurveAnchor, type StaffCurveEvent, type StaffCurveObstacle} from './staff-curves';
@@ -55,7 +56,7 @@ export interface StaffSystemPosition {
   readonly step: number;
   readonly clef: Clef;
 }
-interface DrawnEvent {event: StaffNotationEvent; note: StaveNote; voice: string; layer: number; measure: number}
+interface DrawnEvent {event: StaffNotationEvent; note: StaveNote; voice: string; layer: number; measure: number; /** A rest for the whole bar. */ fillsBar?: boolean; /** A grace note's place before its note, 1 for the nearest. */ before?: number}
 interface Paint {element: SVGElement; ids: readonly string[]}
 interface Anchor {quarter: number; x: number}
 interface DrawnClef {note: ClefNote; layer: number; onset: Rational; clef: Clef}
@@ -74,9 +75,85 @@ function noteKey(note: Note): string { return `${note.pitch.step.toLowerCase()}$
 function durationCode(duration: Duration): string {
   if (duration.base.eq(new Rational(8, 1))) return '1/2';
   const value = 4 / duration.base.toFloat();
-  // Imported written values are exact. Non-notated MIDI durations use the
-  // nearest readable head; their exact onset/duration still owns the timeline.
-  return String(Math.max(1, Math.min(256, 2 ** Math.round(Math.log2(value || 8)))));
+  // Imported written values are exact. A length that no value writes takes the
+  // nearest readable head; its exact onset/duration still owns the timeline.
+  // VexFlow has no 256th: it would draw a quarter note, and a beam of NaN.
+  return String(Math.max(1, Math.min(128, 2 ** Math.round(Math.log2(value || 8)))));
+}
+/** Quarters of the head that is drawn, which decides whether a beam can join it. */
+function headQuarters(code: string): number { return code === '1/2' ? 8 : 4 / Number(code); }
+
+/** VexFlow's distance from a column's x to its notehead. */
+const HEAD_INSET = 12;
+
+/**
+ * The side of the staff each voice's stems point to when several share a bar:
+ * the highest up, the lowest down, whatever order the source lists them in.
+ * Voices as high as each other keep the source's order.
+ */
+function voiceSides(voices: readonly StaffNotationVoice[]): Map<string, number> | undefined {
+  const shown = voices.filter((voice) => !voice.events.every(isHidden));
+  if (shown.length < 2) return undefined;
+  const height = (voice: StaffNotationVoice): number | undefined => {
+    const steps = voice.events.flatMap((event) => event.rest ? [] : event.notes.map((note) => note.pitch.octave * 7 + 'CDEFGAB'.indexOf(note.pitch.step)));
+    return steps.length ? steps.reduce((sum, step) => sum + step, 0) / steps.length : undefined;
+  };
+  // A voice of rests says nothing about its height: it keeps its place in the source.
+  const sides = new Map(voices.map((voice) => [voice.id, shown.indexOf(voice) % 2 === 1 ? Stem.DOWN : Stem.UP]));
+  const ranked = shown.map((voice) => ({voice, height: height(voice)})).filter((entry) => entry.height !== undefined)
+    .sort((a, b) => b.height! - a.height!).map(({voice}) => voice);
+  if (ranked.length < 2) return sides;
+  // A middle voice turns to the side where fewer of its notes meet another's.
+  const together = (voice: StaffNotationVoice, other: StaffNotationVoice): number => voice.events.filter((event) => !event.rest &&
+    other.events.some((candidate) => !candidate.rest && candidate.onsetQuarters.eq(event.onsetQuarters))).length;
+  ranked.forEach((voice, index) => sides.set(voice.id, index === 0 ? Stem.UP : index === ranked.length - 1 ? Stem.DOWN
+    : ranked.length > 3 ? index < ranked.length / 2 ? Stem.UP : Stem.DOWN
+      : together(voice, ranked[0]) < together(voice, ranked[ranked.length - 1]) ? Stem.UP : Stem.DOWN));
+  return sides;
+}
+
+function isGrace(draw: DrawnEvent): boolean { return !draw.event.rest && !!draw.event.notes[0]?.grace; }
+
+/** Notes kept only for their time; a silence with no note of the source is drawn. */
+function isHidden(event: StaffNotationEvent): boolean { return event.notes.length > 0 && event.notes.every((note) => note.printObject === false); }
+
+/** Move the rests of one voice off the notes, stems and beams another plays meanwhile. */
+function clearRests(draws: readonly DrawnEvent[], sides: ReadonlyMap<string, number>): void {
+  const span = (draw: DrawnEvent) => [draw.event.onsetQuarters.toFloat(), draw.event.onsetQuarters.add(draw.event.duration.quarters).toFloat()] as const;
+  for (const rest of draws) {
+    if (!rest.event.rest || rest.event.notes[0]?.restDisplay) continue;
+    const [start, end] = span(rest);
+    const up = sides.get(rest.voice) === Stem.UP;
+    let edge: number | undefined;
+    for (const other of draws) {
+      if (other.event.rest || other.voice === rest.voice || isHidden(other.event)) continue;
+      const [from, to] = span(other);
+      if (!(from < end && to > start) && from !== start) continue;
+      const lines = other.note.getKeyProps().map((key) => key.line);
+      // A stem is three and a half spaces long, and half a space keeps the rest off it.
+      const stem = other.note.hasStem() ? 4 : 0;
+      const reach = up ? Math.max(...lines) + (other.note.getStemDirection() === Stem.UP ? stem : 0) : Math.min(...lines) - (other.note.getStemDirection() === Stem.DOWN ? stem : 0);
+      edge = edge === undefined ? reach : up ? Math.max(edge, reach) : Math.min(edge, reach);
+    }
+    if (edge === undefined) continue;
+    const {line_above: above, line_below: below} = rest.note.getGlyphProps();
+    const line = rest.note.getKeyLine(0);
+    const moved = up ? Math.max(line, Math.ceil(edge + below)) : Math.min(line, Math.floor(edge - above));
+    if (moved !== line) rest.note.setKeyLine(0, moved);
+  }
+}
+
+/** VexFlow draws one of two rests that begin together, which is right only when they are equally long. */
+function keepUnequalRests(events: readonly DrawnEvent[]): void {
+  for (const rest of events) {
+    if (!rest.event.rest || rest.note.render_options.draw !== false) continue;
+    const others = events.filter((other) => other !== rest && other.event.rest && other.layer === rest.layer && !isHidden(other.event) &&
+      other.note.render_options.draw !== false && other.event.onsetQuarters.eq(rest.event.onsetQuarters));
+    if (others.some((other) => other.event.duration.quarters.eq(rest.event.duration.quarters))) continue;
+    rest.note.render_options.draw = true;
+    const line = rest.note.getKeyLine(0);
+    if (others.some((other) => Math.abs(other.note.getKeyLine(0) - line) < 3)) rest.note.setKeyLine(0, Math.min(...others.map((other) => other.note.getKeyLine(0))) - 3);
+  }
 }
 
 function staffContext(element: HTMLDivElement): SVGContext {
@@ -398,6 +475,8 @@ export class StaffSVGVisualizer extends BaseVisualizer {
           note.setStyle({fillStyle: INK, strokeStyle: INK});
           clefs.push({note, layer: layerIndex, onset: change.onsetQuarters, clef});
         }
+        const layerDraws: DrawnEvent[] = [];
+        const sides = voiceSides(layerMeasure.voices);
         const accidentalState = new Map<string, number>();
         const fifths = measure.keySignature.fifths;
         const keyAlter = new Map<string, number>();
@@ -412,43 +491,64 @@ export class StaffSVGVisualizer extends BaseVisualizer {
             const clef = event.clef;
             const direction = source?.stem === 'up' ? Stem.UP : source?.stem === 'down' ? Stem.DOWN : undefined;
             const NoteClass = source?.grace ? GraceNote : StaveNote;
+            // A rest that fills its bar is a whole rest in every meter.
+            const fillsBar = event.rest && voice.events.length === 1 && event.onsetQuarters.eq(measure.startQuarters) &&
+              event.onsetQuarters.add(event.duration.quarters).eq(measure.endQuarters) &&
+              measure.endQuarters.sub(measure.startQuarters).gte(new Rational(4 * measure.timeSignature.numerator, measure.timeSignature.denominator));
+            const dots = fillsBar ? 0 : event.duration.dots;
             const note = new NoteClass({
-              keys: event.rest ? [source?.restDisplay ? `${source.restDisplay.step.toLowerCase()}/${source.restDisplay.octave}` : 'r/4'] : notes.map(noteKey),
-              duration: `${source?.grace ? '8' : durationCode(event.duration)}${event.rest ? 'r' : ''}`,
-              dots: event.duration.dots,
-              ...(source?.grace ? {slash: typeof source.grace === 'object' && source.grace.slash === true} : {}),
+              keys: event.rest ? [source?.restDisplay ? `${source.restDisplay.step.toLowerCase()}/${source.restDisplay.octave}` : 'r/4']
+                : event.heads ? event.heads.map((head) => `${head.step.toLowerCase()}/${head.octave}${head.shape ? '/x' : ''}`) : notes.map(noteKey),
+              duration: `${source?.grace ? source.beams?.some((beam) => beam.number === 2) ? '16' : '8' : fillsBar ? '1' : durationCode(event.duration)}${event.rest ? 'r' : ''}`,
+              dots,
+              ...(source?.grace ? {slash: typeof source.grace === 'object' && source.grace.slash === true && source.stem !== 'none'} : {}),
               clef: clefName(clef), octave_shift: clef.octaveChange ?? 0,
-              ...(direction ? {stem_direction: direction} : layerMeasure.voices.length > 1 ? {stem_direction: layerMeasure.voices.indexOf(voice) % 2 ? Stem.DOWN : Stem.UP} : {auto_stem: true}),
+              ...(direction ? {stem_direction: direction} : event.heads || source?.grace && !sides ? {stem_direction: Stem.UP} : sides ? {stem_direction: sides.get(voice.id)!} : {auto_stem: true}),
             }).setStave(staves[layerIndex]).setContext(context);
             note.setStyle({fillStyle: INK, strokeStyle: INK});
             if (source?.stem === 'none') {
               note.getStem()?.setVisibility(false);
               note.setFlagStyle({fillStyle: 'transparent', strokeStyle: 'transparent'});
             }
-            for (let dot = 0; dot < event.duration.dots; dot += 1) Dot.buildAndAttach([note], {all: true});
+            for (let dot = 0; dot < dots; dot += 1) Dot.buildAndAttach([note], {all: true});
             if (!event.continuedFromPrevious) {
               const codes = {staccato: 'a.', accent: 'a>', tenuto: 'a-', marcato: 'a^', staccatissimo: 'av'};
               for (const type of new Set(notes.flatMap((source) => source.articulations ?? []))) {
                 note.addModifier(new Articulation(codes[type]).setPosition(note.getStemDirection() === Stem.UP ? Modifier.Position.BELOW : Modifier.Position.ABOVE));
               }
             }
-            const result = {event: {...event, notes}, note, voice: voice.id, layer: layerIndex, measure: index};
+            const result: DrawnEvent = {event: {...event, notes}, note, voice: voice.id, layer: layerIndex, measure: index, ...(fillsBar ? {fillsBar} : {})};
             events.push(result);
+            layerDraws.push(result);
             return result;
           });
           const groups = groupStaffBeams(drawn.map(({event}) => ({
-            onset: event.onsetQuarters.toFloat(), duration: event.duration.quarters.toFloat(), base: event.duration.base.toFloat(),
-            rest: event.rest, voice: voice.id, tupletId: event.notes[0]?.tupletId, beams: event.continuedFromPrevious ? undefined : event.notes[0]?.beams,
+            onset: event.onsetQuarters.toFloat(), duration: event.duration.quarters.toFloat(), base: headQuarters(durationCode(event.duration)),
+            rest: event.rest, voice: voice.id, tupletId: event.tupletId ?? event.notes[0]?.tupletId, beams: event.continuedFromPrevious ? undefined : event.notes[0]?.beams,
           })), {start: measure.startQuarters.toFloat(), ...measure.timeSignature});
           for (const group of groups) {
             const notes = group.indices.map((i) => drawn[i].note);
             const direction = group.indices.map((i) => drawn[i].event.notes[0]?.stem).find((stem) => stem === 'up' || stem === 'down');
             const authored = direction !== undefined;
             if (authored) for (const note of notes) note.setStemDirection(direction === 'up' ? Stem.UP : Stem.DOWN);
-            const beam = new Beam(notes, !authored);
+            // Voices that share a staff keep their sides when they are beamed.
+            const beam = new Beam(notes, !authored && !sides && !drawn[group.indices[0]].event.heads);
             beam.breakSecondaryAt(group.secondaryBreaks.map((index) => group.indices.indexOf(index)));
             for (const hook of group.hooks) beam.setPartialBeamSideAt(group.indices.indexOf(hook.index), hook.direction === 'forward' ? 'R' : 'L');
             beams.push(beam);
+          }
+          // Grace notes stand before their note, each in a place of its own.
+          for (let index = 0; index < drawn.length;) {
+            let end = index;
+            while (end < drawn.length && isGrace(drawn[end]) && drawn[end].event.onsetQuarters.eq(drawn[index].event.onsetQuarters)) end += 1;
+            for (let grace = index; grace < end; grace += 1) drawn[grace].before = end - grace;
+            if (end - index > 1) {
+              const beam = new Beam(drawn.slice(index, end).map((draw) => draw.note));
+              beam.render_options.beam_width = 3;
+              beam.render_options.partial_beam_length = 4;
+              beams.push(beam);
+            }
+            index = Math.max(end, index + 1);
           }
           const tupletGroups = new Map<string, DrawnEvent[]>();
           let automatic = 0;
@@ -464,7 +564,7 @@ export class StaffSVGVisualizer extends BaseVisualizer {
             if (ratio !== previousRatio || complete || Math.abs(draw.event.onsetQuarters.toFloat() - previousEnd) > 1e-8) {
               automatic += 1; automaticWritten = 0; automaticBase = Infinity;
             }
-            const id = draw.event.notes[0]?.tupletId ?? `inferred-${automatic}`;
+            const id = draw.event.tupletId ?? draw.event.notes[0]?.tupletId ?? `inferred-${automatic}`;
             const group = tupletGroups.get(id) ?? [];
             group.push(draw); tupletGroups.set(id, group);
             previousRatio = ratio;
@@ -477,7 +577,7 @@ export class StaffSVGVisualizer extends BaseVisualizer {
             const [actual, normal] = group[0].event.duration.tuplet;
             const mark = group.flatMap((draw) => draw.event.notes[0]?.tupletMarks ?? []).find((mark) => mark.type === 'start');
             if (mark?.showNumber === 'none' && mark.bracket !== true) continue;
-            const location = mark?.placement === 'below' ? -1 : mark?.placement === 'above' ? 1 : group[0].note.getStemDirection() === Stem.DOWN ? -1 : 1;
+            const location = mark?.placement === 'below' ? -1 : mark?.placement === 'above' ? 1 : (group.find((draw) => !draw.event.rest) ?? group[0]).note.getStemDirection() === Stem.DOWN ? -1 : 1;
             const tuplet = new Tuplet(group.map((draw) => draw.note), {
               num_notes: actual, notes_occupied: normal,
               ratioed: mark?.showNumber === 'both',
@@ -488,15 +588,16 @@ export class StaffSVGVisualizer extends BaseVisualizer {
             if (mark?.showNumber === 'none') this.hiddenTupletNumbers.set(tuplet, location);
           }
         }
+        if (sides) clearRests(layerDraws, sides);
         // Accidentals are shared by a staff in chronological order, rather
         // than letting the last event in voice 1 affect the start of voice 2.
-        const chronological = events.filter((draw) => draw.layer === layerIndex)
+        const chronological = [...layerDraws]
           .sort((a, b) => a.event.onsetQuarters.toFloat() - b.event.onsetQuarters.toFloat());
         for (let first = 0; first < chronological.length;) {
           let last = first + 1;
           while (last < chronological.length && chronological[last].event.onsetQuarters.eq(chronological[first].event.onsetQuarters)) last += 1;
           const changes = new Map<string, number>();
-          for (const draw of chronological.slice(first, last)) if (!draw.event.rest) draw.event.notes.forEach((sourceNote, noteIndex) => {
+          for (const draw of chronological.slice(first, last)) if (!draw.event.rest && !draw.event.heads) draw.event.notes.forEach((sourceNote, noteIndex) => {
             const pitch = sourceNote.pitch;
             const position = `${pitch.step}/${pitch.octave}`;
             const previous = accidentalState.get(position) ?? keyAlter.get(pitch.step) ?? 0;
@@ -509,12 +610,14 @@ export class StaffSVGVisualizer extends BaseVisualizer {
           first = last;
         }
       });
-      const columns = new Map<string, {quarter: number; tick: TickContext; modifiers: Map<number, ModifierContext>; clefs: DrawnClef[]}>();
+      const columns = new Map<string, {quarter: number; before: number; tick: TickContext; modifiers: Map<number, ModifierContext>; clefs: DrawnClef[]}>();
       for (const draw of events) {
-        const key = draw.event.onsetQuarters.toString();
+        const before = draw.before ?? 0;
+        const key = `${draw.event.onsetQuarters}${before ? `-${before}` : ''}`;
         let column = columns.get(key);
-        if (!column) { column = {quarter: draw.event.onsetQuarters.toFloat(), tick: new TickContext(), modifiers: new Map(), clefs: []}; columns.set(key, column); }
-        let modifiers = column.modifiers.get(draw.layer);
+        if (!column) { column = {quarter: draw.event.onsetQuarters.toFloat(), before, tick: new TickContext(), modifiers: new Map(), clefs: []}; columns.set(key, column); }
+        // What is not shown must not push a note aside, nor stand in for another voice's rest.
+        let modifiers = isHidden(draw.event) ? new ModifierContext() : column.modifiers.get(draw.layer);
         if (!modifiers) { modifiers = new ModifierContext(); column.modifiers.set(draw.layer, modifiers); }
         draw.note.addToModifierContext(modifiers);
         column.tick.addTickable(draw.note);
@@ -522,21 +625,22 @@ export class StaffSVGVisualizer extends BaseVisualizer {
       for (const clef of clefs) {
         const key = clef.onset.toString();
         let column = columns.get(key);
-        if (!column) { column = {quarter: clef.onset.toFloat(), tick: new TickContext(), modifiers: new Map(), clefs: []}; columns.set(key, column); }
+        if (!column) { column = {quarter: clef.onset.toFloat(), before: 0, tick: new TickContext(), modifiers: new Map(), clefs: []}; columns.set(key, column); }
         column.clefs.push(clef);
       }
-      const ordered = [...columns.values()].sort((a, b) => a.quarter - b.quarter);
+      const ordered = [...columns.values()].sort((a, b) => a.quarter - b.quarter || b.before - a.before);
       // A page system packs columns tighter than the scrolling staff; justification adds the rest.
-      const gap = system ? {start: 6, left: 3, right: 5, tail: 10, min: 40} : {start: 12, left: 8, right: 12, tail: 18, min: 100};
+      const gap = system ? {start: 6, left: 3, right: 1, tail: 8, min: 40} : {start: 12, left: 8, right: 1, tail: 8, min: 100};
       let offset = gap.start;
       let previousQuarter = measure.startQuarters.toFloat();
+      let afterGrace = false;
       const quarterWidth = this.staffConfig.pixelsPerSecond && this.staffConfig.pixelsPerSecond > 0
         ? this.staffConfig.pixelsPerSecond * 60 / (this.noteSequence.tempos[0]?.qpm ?? 120) / this.scale : system ? 22 : 54;
       for (const column of ordered) {
         for (const modifiers of column.modifiers.values()) modifiers.preFormat();
         column.tick.preFormat();
         const metrics = column.tick.getMetrics();
-        const weight = column.quarter - previousQuarter + .25;
+        const weight = afterGrace ? 0 : column.quarter - previousQuarter + .25;
         this.stretchWeight += weight;
         offset += Math.max((column.quarter - previousQuarter) * quarterWidth, metrics.totalLeftPx + gap.left) + this.stretch * weight;
         if (column.clefs.length) {
@@ -544,17 +648,24 @@ export class StaffSVGVisualizer extends BaseVisualizer {
           offset += Math.max(...column.clefs.map((clef) => clef.note.getWidth())) + 12;
         }
         column.tick.setX(offset);
-        this.anchors.push({quarter: column.quarter, x: startX + offset + 12});
-        offset += metrics.totalRightPx + gap.right + this.config.noteSpacing / this.scale;
+        afterGrace = column.before > 0;
+        if (!afterGrace) this.anchors.push({quarter: column.quarter, x: startX + offset + HEAD_INSET});
+        offset += metrics.notePx + metrics.totalRightPx + gap.right + this.config.noteSpacing / this.scale;
         previousQuarter = column.quarter;
       }
+      keepUnequalRests(events);
       const tail = measure.endQuarters.toFloat() - previousQuarter;
       this.stretchWeight += tail;
-      const width = Math.max(gap.min, startX - x + offset + Math.max(gap.tail, tail * quarterWidth) + this.stretch * tail);
-      for (const stave of staves) stave.setWidth(width);
+      const lastHead = ordered[ordered.length - 1]?.tick.getMetrics();
+      // The last column ends `HEAD_INSET` further on than its offset; what follows it is measured from its onset, like every other column.
+      const width = Math.max(gap.min, startX - x + offset + Math.max(HEAD_INSET + gap.tail, tail * quarterWidth - (lastHead ? lastHead.notePx + lastHead.totalRightPx : 0)) + this.stretch * tail);
+      // A new width makes a stave forget where its notes begin.
+      for (const stave of staves) stave.setWidth(width).setNoteStartX(startX);
+      // It stands in the middle of its bar, whatever the other staves play.
+      for (const draw of events) if (draw.fillsBar) draw.note.setXShift((startX + x + width) / 2 - draw.note.getAbsoluteX() - draw.note.getGlyphWidth() / 2);
       for (const beam of beams) beam.postFormat();
       this.measures.push({x, end: x + width, start: measure.startQuarters.toFloat(), stop: measure.endQuarters.toFloat(), staves, events, beams, tuplets, clefs});
-      if (!this.anchors.some((anchor) => anchor.quarter === measure.startQuarters.toFloat())) this.anchors.push({quarter: measure.startQuarters.toFloat(), x: startX + 12});
+      if (!this.anchors.some((anchor) => anchor.quarter === measure.startQuarters.toFloat())) this.anchors.push({quarter: measure.startQuarters.toFloat(), x: startX + HEAD_INSET});
       x += width;
     }
     this.logicalWidth = system ? x + 2 : x + 20;
@@ -564,13 +675,12 @@ export class StaffSVGVisualizer extends BaseVisualizer {
 
   private drawRows(): void {
     const ctx = this.context;
-    this.projection.layers.forEach((layer, layerIndex) => {
+    const drawn = this.projection.layers.map((layer, layerIndex) => {
       const row = ctx.openGroup('staff-layer');
       row.dataset.webscoreStaffLayer = String(layer.staff);
       row.dataset.webscorePart = String(layer.partIndex);
       this.rows.push(row);
-      const ink: StaffCurveObstacle[] = [];
-      const partDraws = this.measures.flatMap((measure) => measure.events.filter((draw) => this.projection.layers[draw.layer].partIndex === layer.partIndex));
+      const ink: Array<StaffCurveObstacle | {element: SVGElement; kind: StaffCurveObstacle['kind']}> = [];
       for (const [measureIndex, measure] of this.measures.entries()) {
         measure.staves[layerIndex].draw();
         const source = this.projection.measures[measureIndex + (this.system?.start ?? 0)].source;
@@ -586,7 +696,7 @@ export class StaffSVGVisualizer extends BaseVisualizer {
         for (const draw of draws) {
           draw.note.draw();
           const group = draw.note.getSVGElement();
-          if (draw.event.notes.every((note) => note.printObject === false)) group?.setAttribute('visibility', 'hidden');
+          if (isHidden(draw.event)) group?.setAttribute('visibility', 'hidden');
           if (group) {
             group.dataset.webscoreOnset = draw.event.onsetQuarters.toString(); group.dataset.webscoreVoice = draw.voice;
             if (draw.event.rest && draw.event.notes[0]) group.dataset.noteId = String(draw.event.notes[0].id);
@@ -600,8 +710,8 @@ export class StaffSVGVisualizer extends BaseVisualizer {
             if (element) { element.dataset.webscoreNote = String(note.pitch.midi); element.dataset.noteId = String(note.id); }
             this.register(element, [String(note.id)]);
           });
-          if (!draw.event.notes.every((note) => note.printObject === false)) {
-            if (group) ink.push(...this.pathInk(group, 'note'));
+          if (!isHidden(draw.event)) {
+            if (group) ink.push({element: group, kind: 'note'});
             for (const head of draw.note.noteHeads) {
               const box = head.getBoundingBox();
               ink.push({left: box.getX(), right: box.getX() + box.getW(), top: box.getY(), bottom: box.getY() + box.getH(), kind: 'note'});
@@ -618,7 +728,7 @@ export class StaffSVGVisualizer extends BaseVisualizer {
           element.dataset.webscoreBeam = '';
           beam.setContext(ctx).setStyle({fillStyle: INK, strokeStyle: INK}); beam.draw();
           ctx.closeGroup();
-          ink.push(...this.pathInk(element, 'beam'));
+          ink.push({element, kind: 'beam'});
           this.register(element, draws.filter((draw) => beam.getNotes().includes(draw.note)).flatMap((draw) => draw.event.notes.map((note) => String(note.id))));
         }
         for (const tuplet of measure.tuplets) {
@@ -634,21 +744,33 @@ export class StaffSVGVisualizer extends BaseVisualizer {
             ctx.fillRect(x, y, 1, hiddenLocation * 10); ctx.fillRect(right, y, 1, hiddenLocation * 10);
           } else tuplet.draw();
           ctx.closeGroup();
-          ink.push(...this.pathInk(element, 'tuplet'));
+          ink.push({element, kind: 'tuplet'});
         }
       }
-      this.drawCurves(partDraws, ink, layerIndex);
-      this.rowInk[layerIndex] = ink;
+      ctx.closeGroup();
+      return ink;
+    });
+    // The browser lays out what was drawn at the first question about its
+    // size. Every question comes after every note, so it lays out once, not
+    // once for each note of a long score.
+    const inks = drawn.map((ink) => new StaffInkIndex<StaffCurveObstacle>(ink.flatMap((mark) => 'element' in mark ? this.pathInk(mark.element, mark.kind) : [mark])));
+    this.projection.layers.forEach((layer, layerIndex) => {
+      const ink = inks[layerIndex];
+      const marks = ctx.openGroup('staff-marks');
+      this.drawCurves(this.measures.flatMap((measure) => measure.events.filter((draw) => this.projection.layers[draw.layer].partIndex === layer.partIndex)), ink, layerIndex);
       const directions = this.system ? layer.directions.filter((direction) => {
         const at = direction.onsetQuarters.toFloat();
         return at >= (this.measures[0]?.start ?? 0) && at < (this.measures[this.measures.length - 1]?.stop ?? 0);
       }) : layer.directions;
-      if (this.staffConfig.showAnnotations !== false) ink.push(...drawStaffDirections(ctx, directions, {
+      if (this.staffConfig.showAnnotations !== false) ink.add(drawStaffDirections(ctx, directions, {
         xAtQuarter: (quarter) => this.xAtQuarter(quarter),
         endQuarters: this.system ? this.measures[this.measures.length - 1]?.stop ?? 0 : this.projection.measures[this.projection.measures.length - 1].endQuarters.toFloat(),
-        ink: INK, obstacles: ink,
+        left: this.system ? 0 : this.headerWidth + 4, right: this.logicalWidth, ink: INK, obstacles: ink.all,
       }));
       ctx.closeGroup();
+      this.rows[layerIndex].append(...marks.childNodes);
+      marks.remove();
+      this.rowInk[layerIndex] = ink.all;
     });
   }
 
@@ -667,13 +789,15 @@ export class StaffSVGVisualizer extends BaseVisualizer {
       }
       try {
         const box = path.getBBox();
-        if (box.width || box.height) boxes.push({left: box.x, right: box.x + box.width, top: box.y, bottom: box.y + box.height, kind});
+        // What is neither a head nor a mark on it is the note's stem, flag or ledger line.
+        const own = kind === 'note' && !path.closest('.vf-notehead,.vf-modifiers') ? 'stem' : kind;
+        if (box.width || box.height) boxes.push({left: box.x, right: box.x + box.width, top: box.y, bottom: box.y + box.height, kind: own});
       } catch { /* Nonvisual DOM: note/stem metrics still provide obstacles. */ }
     }
     return boxes;
   }
 
-  private drawCurves(draws: readonly DrawnEvent[], ink: StaffCurveObstacle[], layerIndex?: number): void {
+  private drawCurves(draws: readonly DrawnEvent[], ink: StaffInkIndex<StaffCurveObstacle>, layerIndex?: number): void {
     const events: StaffCurveEvent[] = [];
     const anchors = new Map<string, {draw: DrawnEvent; note: Note; index: number}>();
     for (const draw of draws) draw.event.notes.forEach((note, index) => {
@@ -698,7 +822,7 @@ export class StaffSVGVisualizer extends BaseVisualizer {
       return {head: box,
         stem: draw.note.hasStem() && draw.event.notes[0]?.stem !== 'none' ? {x: draw.note.getStemX(), tipY: shift + draw.note.getStemExtents().topY} : undefined,
         stemDirection: draw.note.getStemDirection() === Stem.UP ? 'up' : 'down',
-        voiceSide: voices.length > 1 ? voices.findIndex((voice) => voice.id === draw.voice) % 2 ? 'below' : 'above' : undefined,
+        voiceSide: voices.length > 1 ? draw.note.getStemDirection() === Stem.UP ? 'above' : 'below' : undefined,
         chordPosition: ys.length > 1 ? ys[index] === Math.min(...ys) ? 'top' : ys[index] === Math.max(...ys) ? 'bottom' : 'inner' : undefined,
       };
     };
@@ -713,13 +837,17 @@ export class StaffSVGVisualizer extends BaseVisualizer {
         staffLines: layerIndex === undefined ? this.rowY.flatMap((y) => [40, 50, 60, 70, 80].map((line) => line + y)) : [40, 50, 60, 70, 80],
         stemDirections: interior.map((draw): 'up' | 'down' => draw.note.getStemDirection() === Stem.UP ? 'up' : 'down'),
       };
-      let curve = layoutStaffCurve({...request, obstacles: layerIndex === undefined ? [] : ink});
+      // A curve reaches a stem's width past the heads it joins.
+      const beside = ink.near(request.start.head.left - 30, request.end.head.right + 30)
+        // A tie stays at its heads, across the stems, beams and brackets there.
+        .filter((box) => connection.kind === 'slur' || box.kind !== 'stem' && box.kind !== 'beam' && box.kind !== 'tuplet');
+      let curve = layoutStaffCurve({...request, obstacles: layerIndex === undefined ? [] : beside});
       if (!curve) continue;
       if (layerIndex === undefined) {
         // A cross-staff slur passes through the inter-staff corridor; it need
         // not clear every unrelated note on the far side of either staff.
         const path = curve.obstacles;
-        const nearby = ink.filter((box) => path.some((strip) => box.left < strip.right + 2 && box.right + 2 > strip.left &&
+        const nearby = beside.filter((box) => path.some((strip) => box.left < strip.right + 2 && box.right + 2 > strip.left &&
           box.top < strip.bottom + 2 && box.bottom + 2 > strip.top));
         if (nearby.length) curve = layoutStaffCurve({...request, obstacles: nearby}) ?? curve;
       }
@@ -730,15 +858,16 @@ export class StaffSVGVisualizer extends BaseVisualizer {
       group.dataset.webscoreCurveSide = curve.side;
       const path = this.context.create('path'); path.setAttribute('d', curve.path); path.setAttribute('fill', INK); path.setAttribute('stroke', 'none');
       this.context.add(path); this.context.closeGroup();
-      ink.push(...curve.obstacles);
+      ink.add(curve.obstacles);
       if (connection.kind === 'tie') this.register(group, [String(first.note.id), String(last.note.id)]);
     }
   }
 
   private drawCrossStaffCurves(): void {
-    const ink: StaffCurveObstacle[] = this.rowInk.flatMap((boxes, index) => boxes.map((box) => ({...box,
+    if (!this.projection.layers.some((layer, index) => index > 0 && this.projection.layers[index - 1].partIndex === layer.partIndex)) return;
+    const ink = new StaffInkIndex<StaffCurveObstacle>(this.rowInk.flatMap((boxes, index) => boxes.map((box) => ({...box,
       top: box.top + this.rowY[index], bottom: box.bottom + this.rowY[index],
-    })));
+    }))));
     for (const partIndex of new Set(this.projection.layers.map((layer) => layer.partIndex))) {
       const draws = this.measures.flatMap((measure) => measure.events.filter((draw) => this.projection.layers[draw.layer].partIndex === partIndex));
       this.drawCurves(draws, ink);

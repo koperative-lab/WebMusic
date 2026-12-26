@@ -93,7 +93,9 @@ describe('staff notation projection', () => {
       {numerator: 6, denominator: 8}, {numerator: 6, denominator: 8},
     ]);
     expect(projection.measures.every((measure) => measure.synthetic)).toBe(true);
-    expect(projection.layers[0].measures[3].voices[0].events[0].onsetQuarters.toString()).toBe('21/2');
+    const last = projection.layers[0].measures[3].voices[0].events;
+    expect(last.map((event) => [event.rest, event.onsetQuarters.toString(), event.duration.quarters.toString()]))
+      .toEqual([[true, '8', '3/2'], [true, '19/2', '1'], [false, '21/2', '1/2']]);
   });
 
   it('preserves explicit rests and empty staves when splitting and keeps parts separate when collapsing', () => {
@@ -131,7 +133,7 @@ describe('staff notation projection', () => {
   });
 
   it('preserves exact unsupported performance durations with diagnostics instead of silently rounding', () => {
-    const score = music([note('micro', q(0), {duration: new Duration({base: [17, 480]})})]);
+    const score = music([note('micro', q(0), {voice: VoiceId('1'), stem: 'up', duration: new Duration({base: [17, 480]})})]);
     const projection = projectStaffNotation(score);
     const event = projection.layers[0].measures[0].voices[0].events[0];
     expect(event.duration.quarters.toString()).toBe('17/480');
@@ -266,7 +268,8 @@ describe('timed part notation projection', () => {
       {onsetQuarters: q(0), staff: 1, clef: {sign: 'G', line: 2}},
       {onsetQuarters: q(4), staff: 1, clef: {sign: 'F', line: 4}},
     ]}));
-    const events = projectStaffNotation(score).layers[0].measures.flatMap((measure) => measure.voices.flatMap((voice) => voice.events));
+    const events = projectStaffNotation(score).layers[0].measures.flatMap((measure) => measure.voices.flatMap((voice) => voice.events))
+      .filter((event) => !event.rest);
     expect(events.map((event) => [event.onsetQuarters.toString(), event.clef.sign, event.continuedFromPrevious]))
       .toEqual([['3', 'G', false], ['4', 'F', true]]);
     expect(events.every((event) => event.notes[0] === score.parts[0].notes[0])).toBe(true);

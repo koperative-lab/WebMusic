@@ -85,7 +85,7 @@ indicator in the `waiting` part; `.score` stays `undefined`.
 
 | Layout | Drawing |
 | --- | --- |
-| `page` (default) | A4 paper pages stacked in a scrolling desk. The first page carries the title and composer from the score's metadata. With `zoom` absent a page fits the element width. |
+| `page` (default) | A4 paper pages stacked in a scrolling desk. The first page carries the title and composer from the score's metadata. With `zoom` absent a page fits the element width. When a system is taller than a page, as an orchestra's can be, or one bar is longer than a line, all staves are drawn smaller until it fits, down to about a third of their size. |
 | `flow` | Systems as wide as the element, one after another, without pages. |
 
 Measures are spaced by duration, broken into systems at the line width and

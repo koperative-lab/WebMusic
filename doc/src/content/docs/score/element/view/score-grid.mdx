@@ -13,7 +13,10 @@ import ScoreGridViewDemo from '../../../../../components/elements/ScoreGridViewD
 bar, beat and snap lines, with piano keys on the left, a bar ruler on top and an
 optional velocity lane below. It follows a bound player's playhead and sounding
 notes. Positions are written quarters, so the grid stays aligned with the bar
-lines when the tempo changes.
+lines when the tempo changes. The bars are the score's own, a pickup included,
+and the grid opens on its first notes. Percussion without a pitch, as a drum part
+of a MusicXML file has it, has no row and is not drawn; a drum part of a MIDI
+file has its key numbers.
 
 Assign a [ScoreEditor](/score/headless/view/score-editor/) to `.editor` and add
 `editable` to edit it. A one-row toolbar of icon buttons then appears along the
