@@ -55,12 +55,13 @@ export function parseWav(buffer: ArrayBuffer): DecodedWav {
   const coefficients: [number, number][] = [];
   let dataOffset = -1;
   let dataLength = 0;
+  let largeLength = 0;
 
   // Walk the chunk list starting after "RIFF<size>WAVE".
   let offset = 12;
   while (offset + 8 <= buffer.byteLength) {
     const id = readTag(view, offset);
-    const size = view.getUint32(offset + 4, true);
+    let size = view.getUint32(offset + 4, true);
     const body = offset + 8;
     if (id === 'fmt ') {
       if (body + 16 > buffer.byteLength) throw new Error('Truncated "fmt " chunk');
@@ -78,13 +79,18 @@ export function parseWav(buffer: ArrayBuffer): DecodedWav {
         const pairs = Math.min(view.getUint16(body + 20, true), Math.floor((Math.min(size, buffer.byteLength - body) - 22) / 4));
         for (let i = 0; i < pairs; i++) coefficients.push([view.getInt16(body + 22 + 4 * i, true), view.getInt16(body + 24 + 4 * i, true)]);
       }
+    } else if (id === 'ds64' && body + 16 <= buffer.byteLength) {
+      largeLength = view.getUint32(body + 8, true) + view.getUint32(body + 12, true) * 2 ** 32;
     } else if (id === 'data') {
       dataOffset = body;
+      if (size === 0xffffffff && largeLength > 0) size = largeLength;
+      // A recorder that was interrupted never wrote the sizes: by them the file ends here, and yet it goes on.
+      else if (size === 0 && view.getUint32(4, true) + 8 <= body) size = buffer.byteLength - body;
       // Clamp a bogus/streamed (0xFFFFFFFF) size to the remaining bytes.
       dataLength = Math.min(size, buffer.byteLength - body);
     }
     // Chunks are word-aligned: an odd size is followed by one pad byte.
-    offset = body + size + (size & 1);
+    offset = body + size + size % 2;
   }
 
   if (numChannels <= 0) throw new Error('WAV "fmt " chunk missing or declares no channels');
@@ -191,8 +197,8 @@ type SampleWriter = (view: DataView, byteOffset: number, value: number) => void;
 
 function sampleReader(format: number, bits: number): SampleReader {
   if (format === FMT_FLOAT) {
-    if (bits === 32) return (v, o) => v.getFloat32(o, true);
-    if (bits === 64) return (v, o) => v.getFloat64(o, true);
+    if (bits === 32) return (v, o) => finiteSample(v.getFloat32(o, true));
+    if (bits === 64) return (v, o) => finiteSample(v.getFloat64(o, true));
     throw new Error(`Unsupported float WAV bit depth: ${bits}`);
   }
   if (bits === 8 && format === FMT_A_LAW) return (v, o) => A_LAW[v.getUint8(o)];
@@ -214,6 +220,11 @@ function sampleReader(format: number, bits: number): SampleReader {
     default:
       throw new Error(`Unsupported PCM WAV bit depth: ${bits}`);
   }
+}
+
+/** A float sample, or silence for one that is no number: a single NaN silences every filter it goes through for good. */
+export function finiteSample(value: number): number {
+  return Number.isFinite(Math.fround(value)) ? value : 0;
 }
 
 function sampleWriter(format: number, bits: number): SampleWriter {

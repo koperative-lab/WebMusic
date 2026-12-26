@@ -151,6 +151,28 @@ describe('codecs of WAV', () => {
     expect(detectAudioFormat(wav(1, 1, 16, 2, [], [], 'RF64'))).toBe('wav');
   });
 
+  it('ends the sound of a large file where its ds64 chunk says', () => {
+    const ds64 = [...text('ds64'), ...le32(28), ...le32(0), ...le32(0), ...le32(4), ...le32(0), ...le32(2), ...le32(0), ...le32(0)];
+    const large = (id: string, ...rest: number[][]) => buffer(text(id), le32(-1), text('WAVE'), ds64, text('fmt '), le32(16), le16(1), le16(1), le32(8000), le32(16000), le16(2), le16(16), text('data'), le32(-1), ...rest);
+    const markers = [...text('LIST'), ...le32(4), ...text('adtl')];
+    for (const id of ['RF64', 'BW64']) expect(samples(large(id, le16(16384), le16(-16384), markers))).toEqual([[16384, -16384]]);
+    expect(samples(large('RF64', le16(16384)))).toEqual([[16384]]);
+  });
+
+  it('reads a recording whose sizes were never written, and leaves an empty one empty', () => {
+    const file = (riff: number, ...rest: number[][]) => buffer(text('RIFF'), le32(riff), text('WAVEfmt '), le32(16), le16(1), le16(1), le32(8000), le32(16000), le16(2), le16(16), text('data'), le32(0), ...rest);
+    for (const riff of [0, 36]) expect(samples(file(riff, le16(16384), le16(-16384)))).toEqual([[16384, -16384]]);
+    expect(samples(file(36))).toEqual([[]]);
+    expect(samples(file(48, [...text('LIST'), ...le32(4), ...text('INFO')]))).toEqual([[]]);
+  });
+
+  it('takes a float that is no number as silence', () => {
+    const odd = [NaN, Infinity, -Infinity, .5];
+    expect(samples(wav(3, 1, 32, 4, [...new Uint8Array(new Float32Array(odd).buffer)]))).toEqual([[0, 0, 0, 16384]]);
+    // 1e300 is a number of 64 bits, but none of the 32 that a clip holds.
+    expect(samples(wav(3, 1, 64, 8, [...new Uint8Array(new Float64Array([...odd, 1e300]).buffer)]))).toEqual([[0, 0, 0, 16384, 0]]);
+  });
+
   it('names a codec it does not read, and lets a browser try it', async () => {
     const mp3 = wav(0x55, 1, 0, 1, [1, 2, 3]);
     expect(() => parseWav(mp3)).toThrow('Unsupported WAV codec: MP3 (format code 0x0055)');
@@ -205,6 +227,12 @@ describe('parseAiff', () => {
     expect(mono('ulaw', 16, [0x80, 0x00])).toEqual([32124 / 32768, -32124 / 32768]);
     expect(mono('alaw', 16, [0xaa, 0x2a])).toEqual([32256 / 32768, -32256 / 32768]);
     expect(() => parseAiff(aifc('ima4', 16, [0, 0]))).toThrow('Unsupported AIFF codec: "ima4" (IMA ADPCM)');
+  });
+
+  it('takes a float that is no number as silence', () => {
+    const odd = [NaN, Infinity, -Infinity, .5], silent = [0, 0, 0, .5];
+    expect([...parseAiff(aifc('fl32', 32, float(new Float32Array(odd)), 4)).channelData[0]]).toEqual(silent);
+    expect([...parseAiff(aifc('fl64', 64, float(new Float64Array(odd)), 4)).channelData[0]]).toEqual(silent);
   });
 
   it('takes the chunks in any order, an offset, and a file that is cut', () => {
