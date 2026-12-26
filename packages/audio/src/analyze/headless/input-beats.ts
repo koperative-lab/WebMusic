@@ -9,7 +9,7 @@ const SPLICE_SECONDS = .15;
 const DETECTION_SECONDS = .1;
 /** Less than a performer's own liberties. A change of speakers pauses the context this long. */
 const SLIGHT_SECONDS = .04;
-/** The follower gives its pulse up three periods after the last attack. So many after its last beat it still has it for sure. */
+/** The follower gives its pulse up three periods after the last attack, or later in sparse music. So many after its last beat it still has it for sure. */
 const REACH = 2.93;
 /** So far from the forecast an attack can still be its beat. */
 const tolerance = (period: number) => Math.min(.07, period / 6);

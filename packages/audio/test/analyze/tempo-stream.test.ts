@@ -209,6 +209,18 @@ describe('streaming tempo and beat tracking', () => {
     expect(tracker.read(last + 2.5).status).toBe('lost');
   });
 
+  it('keeps the beat through a fill whose beats are only touched', () => {
+    // Four beats of loud off-beats over ghost notes, then the kit goes on as before.
+    const tracker = new StreamingBeats(0, Infinity, 128);
+    for (let i = 0; i < 48; i++) for (const half of [0, .5]) {
+      const fill = i >= 33 && i < 37, time = .5 + (i + half) * .5;
+      tracker.accept(fill
+        ? {time, strength: half ? 1 : .05, bass: half ? .5 : .1, broadband: true, aboveFloor: half ? 20 : 2.5}
+        : {time, strength: half ? .4 : 1, bass: half ? 0 : i % 2 ? .1 : .9, broadband: !!half || i % 2 === 1, aboveFloor: 20});
+      if (i >= 33 && !half) expect(tracker.read(time + .05).nextBeat, `beat ${i}`).toBeCloseTo(time + .5, 1);
+    }
+  });
+
   it('counts the last beat of very fast music, a sixth of whose beat is the jitter of its attacks', () => {
     const {left, right, sampleRate, bpm, firstDownbeat, beatSeconds} = beatFixture({sampleRate: 32000, bpm: 420, firstDownbeat: .327});
     const tracker = createTempoTracker({sampleRate, minBpm: bpm / 1.4, maxBpm: bpm * 1.4});

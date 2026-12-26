@@ -235,11 +235,10 @@ notes. Consistent changes in spacing allow a short acceleration or
 deceleration forecast. Predictions never enter the history as observations.
 
 Confidence decays during missed beats. After three unsupported periods the
-status becomes `'lost'`. Music that keeps leaving out more beats than that
-is given one period more than such a gap. While listening or lost, BPM
-and confidence are zero and the grid, bar length, phase and prediction are
-absent. For a completed
-recording, [`detectTempo`](/audio/api/analyze/#tempo) uses evidence on both
+status becomes `'lost'`. Music that keeps striking only every third beat, or
+less often, is given one period more than such a gap. While listening or lost,
+BPM and confidence are zero and the grid, bar length, phase and prediction are
+absent. For a completed recording, [`detectTempo`](/audio/api/analyze/#tempo) uses evidence on both
 sides of a rest to estimate elapsed beats for playback. Playback and
 scheduling remain under the caller's control.
 
@@ -465,10 +464,11 @@ predicted again. Schedule nothing from a snapshot without `nextBeat`.
 Elapsed wall time only serves to find the beat again. The dates of beats
 always come from audio frames.
 
-If the pause outlasts the three-beat forecast, the pulse of a live input is
+If the pause outlasts the forecast, which is three beats and longer for sparse
+music, the pulse of a live input is
 discarded and the tracker listens anew on the same input clock. After a
-shorter one it is given up as after any rest: if no attack confirms it by the
-third beat after the last one heard. Before lock, the limit is six seconds,
+shorter one it is given up as after any rest, if no attack confirms it before
+the forecast ends. Before lock, the limit is six seconds,
 or three periods at an explicit `minBpm`.
 
 A borrowed stream without a device ID or with a dedicated calibration return

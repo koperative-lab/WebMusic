@@ -305,14 +305,14 @@ export class MetricalLevel implements FollowedPulse {
     const now = line[line.length - 1].time, last = changed ? undefined : this.beats[this.beats.length - 1];
     const recent = line.filter(p => now - p.time < 12.5 * period);
     // What a room or a drum skin adds after a strike is weak and hardly stands above the quiet moments. It
-    // does not carry the phase away. `line` is evened out, so the attacks themselves are compared.
+    // can speak for the running phase, as a soft hit does, but not carry it away. `line` is evened out, so the attacks themselves are compared.
     const heard = last ? this.notes.filter(p => now - p.time < 12.5 * period) : [], faint = .2 * median(heard.map(p => p.strength));
     const ripples = new Set(heard.filter(p => p.strength < faint && (p.aboveFloor ?? Infinity) < CLEAR).map(p => p.time));
     let most = 0, own = 0, origin = line[line.length - 1];
     for (const p of recent) {
-      if (now - p.time > 2.2 * period || ripples.has(p.time)) continue;
+      if (now - p.time > 2.2 * period) continue;
       const path = walk(recent, period, p, now), level = path.reduce((sum, b) => sum + b.accent, 0) / path.length;
-      if (level > most) { most = level; origin = p; }
+      if (level > most && !ripples.has(p.time)) { most = level; origin = p; }
       const steps = last ? (p.time - last.time) / period : .5;
       if (Math.abs(steps - Math.round(steps)) < .12) own = Math.max(own, level);
     }
