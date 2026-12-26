@@ -10,6 +10,8 @@ interface PointMark {source: PartDirection; x: number; y: number; width: number;
 export interface StaffDirectionLayoutOptions {
   xAtQuarter(quarter: number): number;
   endQuarters: number;
+  /** The drawing's right edge: text that would run past it begins earlier. */
+  right?: number;
   ink: string;
   /** Musical ink only, in unscaled staff coordinates (top line = 40). */
   obstacles: readonly StaffInkBounds[];
@@ -67,6 +69,15 @@ function plainText(mark: PartDirection): string {
   if (mark.kind === 'dynamics') return mark.values.join(' ');
   return '';
 }
+/** Notation signs in the private code points of music fonts, which no text font can show, with their Unicode ones. */
+const SIGNS: Readonly<Record<string, string>> = {
+  '\ue047': '\u{1d10b}', '\ue048': '\u{1d10c}', '\ue260': '\u266d', '\ue261': '\u266e', '\ue262': '\u266f', '\ue4c0': '\u{1d110}',
+};
+const SIGN_GLYPHS: Readonly<Record<string, string>> = {'\u{1d10b}': 'segno', '\u{1d10c}': 'coda'};
+/** Source text as it can be read: notation programs leave their own markup and font codes in it. */
+function readable(text: string): string {
+  return text.replace(/<\/?(?:font|b|i|u|s|sub|sup|sym)\b[^>]*>/gi, '').replace(/[\ue000-\uf8ff]/g, (sign) => SIGNS[sign] ?? '');
+}
 function dynamicsWidth(text: string): number {
   return [...text].reduce((sum, letter) => sum + (TextDynamics.GLYPHS[letter]?.width ?? 8), 0);
 }
@@ -87,16 +98,18 @@ export function drawStaffDirections(ctx: SVGContext, directions: readonly PartDi
   };
   for (const mark of directions) {
     if (mark.printObject === false || mark.kind === 'pedal' || mark.kind === 'wedge') continue;
+    const text = readable(plainText(mark));
+    if (!text.trim() && plainText(mark).trim()) continue;
     const group = groupFor(mark);
-    const text = plainText(mark);
+    const sign = mark.kind === 'words' ? SIGN_GLYPHS[text.trim()] : undefined;
     const size = textSize(mark);
     const symbolicDynamic = mark.kind === 'dynamics' && [...text].every((letter) => !!TextDynamics.GLYPHS[letter]);
     ctx.save(); ctx.setFillStyle(options.ink).setStrokeStyle(options.ink);
     ctx.setFont('Times New Roman, serif', size, 'fontWeight' in mark ? mark.fontWeight : undefined, 'fontStyle' in mark ? mark.fontStyle : undefined);
     const width = mark.kind === 'metronome' ? 55 + String(mark.perMinute).length * 8
-      : symbolicDynamic ? dynamicsWidth(text) : Math.max(size / 2, ctx.measureText(text).width || text.length * size * .55);
-    const height = symbolicDynamic ? 25 : size;
-    const x = xPosition(mark, options);
+      : sign ? Glyph.getWidth(sign, 30) : symbolicDynamic ? dynamicsWidth(text) : Math.max(size / 2, ctx.measureText(text).width || text.length * size * .55);
+    const height = symbolicDynamic || sign ? 25 : size;
+    const x = Math.max(0, Math.min(xPosition(mark, options), (options.right ?? Infinity) - width));
     const y = place(x, width, baseline(mark), height, above(mark), occupied);
     if (symbolicDynamic) {
       let cursor = x;
@@ -105,6 +118,9 @@ export function drawStaffDirections(ctx: SVGContext, directions: readonly PartDi
         cursor += TextDynamics.GLYPHS[letter].width;
       }
       group.dataset.webscoreDirectionText = text;
+    } else if (sign) {
+      Glyph.renderGlyph(ctx, x, y - 10, 30, sign);
+      group.dataset.webscoreDirectionText = text.trim();
     } else if (mark.kind === 'metronome') {
       // Use real notation glyphs; a text font need not include musical Unicode.
       const whole = mark.beatUnit.base.toFloat() >= 4;
