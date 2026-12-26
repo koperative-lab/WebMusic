@@ -144,6 +144,15 @@ describe('the browser adapter of a streamed clip', () => {
     expect(onerror).toHaveBeenCalledTimes(2);
   });
 
+  it('says it in the same words where the start is refused before the error is told', async () => {
+    const adapter = browserMediaAdapterFactory(context(), '/a.mp3'), media = elements[0]!;
+    media.say('canplay', {readyState: 4});
+    media.play = () => Promise.reject(Object.assign(new Error('The media resource was not suitable.'), {name: 'NotSupportedError'}));
+    await expect(adapter.play()).rejects.toThrow('The audio stream cannot be played: the browser does not know its format');
+    media.play = () => Promise.reject(Object.assign(new Error('not allowed'), {name: 'NotAllowedError'}));
+    await expect(adapter.play()).rejects.toMatchObject({name: 'NotAllowedError'});
+  });
+
   it('plays what has come of a stream whose connection breaks off, and says so where that ends', async () => {
     vi.useFakeTimers();
     try {

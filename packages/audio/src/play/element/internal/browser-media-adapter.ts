@@ -260,7 +260,10 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
     begin(heard ?? media.currentTime);
     heard = undefined;
     if (closedAt !== undefined) openGate();
-    const started = media.play() as Promise<void> | undefined;
+    // Firefox refuses the start of what it cannot play before its element tells the error.
+    const started = (media.play() as Promise<void> | undefined)?.catch((error: unknown) => {
+      throw (error as {name?: string} | null)?.name === "NotSupportedError" ? mediaError(media) : error;
+    });
     void started?.then(() => {
       stage.granted = true;
       if (webkit && !disposed && !media.paused) insist();
