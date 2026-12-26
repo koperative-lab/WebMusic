@@ -123,6 +123,8 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
   let disposed = false;
   /** Ends the wait of a preparation that is no longer wanted. */
   const releases = new Set<() => void>();
+  /** Tells a preparation under way that the stream failed. */
+  const refusals = new Set<() => void>();
   // Set while an element that has run out is on its way to another place.
   // WebKit, told to play before it has left its end, runs into that end again
   // at the new place, takes it for the length of the file and stops there.
@@ -240,6 +242,8 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
   };
   const failed = () => {
     told = media.duration;
+    // They hear of it first: the listener gives the adapter up, which ends their wait as if nothing were wrong.
+    for (const broken of [...refusals]) broken();
     if (media.error?.code === NETWORK_ERROR) drain();
     else if (!disposed) errorListener?.(mediaError(media));
   };
@@ -377,7 +381,7 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
           releases.delete(release);
           media.removeEventListener("canplay", release);
           media.removeEventListener("suspend", idle);
-          media.removeEventListener("error", broken);
+          refusals.delete(broken);
           finish();
         };
         const release = () => settle(resolve);
@@ -392,7 +396,7 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
         releases.add(release);
         media.addEventListener("canplay", release);
         media.addEventListener("suspend", idle);
-        media.addEventListener("error", broken);
+        refusals.add(broken);
         idle();
       });
     },

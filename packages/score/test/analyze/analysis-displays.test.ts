@@ -329,6 +329,25 @@ describe('what each display paints', () => {
     expect(display.hit!(frame.width, 10, frame, state(score, 6))).toBeCloseTo(8);
   });
 
+  it('keyscape: names no key where nothing with a pitch sounds', () => {
+    // A chord at either end of 16 quarters of rest; and the same score heard as drums, which have no pitches.
+    const builder = new ScoreBuilder();
+    const part = builder.newPartId();
+    builder.addPart({id: part, name: 'Piano'});
+    for (const at of [0, 16]) for (const pitch of ['C4', 'E4', 'G4']) builder.addNote(part, {
+      id: builder.newNoteId(), pitch: Pitch.parse(pitch), onsetQuarters: new Rational(at), duration: Duration.quarter(), voice: VoiceId('1'),
+    });
+    const score = builder.build();
+    for (const [notes, said] of [[timedPitches(score), 'here —, whole piece C major'], [[], 'here —, whole piece —']] as const) {
+      const {frame, texts} = recorder();
+      const timeline = new PitchTimeline(notes);
+      const display = createScaleDisplay('keyscape', {timeline: () => timeline, reference: () => undefined});
+      display.paint(frame, state(score, 8.5));
+      expect(display.describe(state(score, 8.5))).toBe(said);
+      expect(texts.filter((text) => text === '—')).toHaveLength(notes.length ? 1 : 2);
+    }
+  });
+
   it('keyscape: the playhead stays in the triangle, clear of the readings in its corners (DEC-182)', () => {
     const score = twoKeys();
     const timeline = new PitchTimeline(timedPitches(score));

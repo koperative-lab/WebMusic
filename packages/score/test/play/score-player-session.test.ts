@@ -6,6 +6,10 @@ import type {HeadlessSynth} from '../../src/play/headless';
 import {defineScorePlayerElement, type ScorePlayerElement} from '../../src/play/element/score-player';
 import {createScoreEditor} from '../../src/view/headless';
 
+// Files come when a test lets them: `another.mid` is a piece of two seconds.
+const files = new Map<string, () => void>();
+vi.mock('../../src/io/load', () => ({loadScoreFromUrl: (url: string) => new Promise((resolve) => { files.set(url, () => resolve(score())); })}));
+
 defineScorePlayerElement();
 
 /** One measure of 4/4 at 120 BPM: two seconds. */
@@ -221,6 +225,59 @@ describe('the strip of a <score-player> that conducts a longer Session', () => {
       expect(session.snapshot.paused).toBe(paused);
       errors.mockRestore();
     });
+});
+
+describe('the next src of a <score-player>', () => {
+  const arrives = async (url: string) => {
+    await vi.dynamicImportSettled();
+    await settle();
+    files.get(url)!();
+    await settle();
+  };
+
+  it('plays on from its start while the last one plays, however long it loads', async () => {
+    const element = await player((element) => { element.setAttribute('src', 'first.mid'); });
+    await arrives('first.mid');
+    const session = element.sessionTransport!;
+    void element.play();
+    await runTo(1.5);
+    expect(session.position).toBeGreaterThan(1.2);
+    element.setAttribute('src', 'another.mid');
+    await runTo(3);
+    expect([session.position, session.snapshot.waiting]).toEqual([0, true]);
+    await arrives('another.mid');
+    await runTo(3.5);
+    expect(element.currentTime).toBeGreaterThan(0.3);
+    expect(element.currentTime).toBeLessThan(0.6);
+  });
+
+  it.each(['set', 'taken away and set'])('waits at its start when the last one was paused and it is %s', async (how) => {
+    const element = await player((element) => { element.setAttribute('src', 'first.mid'); });
+    await arrives('first.mid');
+    const session = element.sessionTransport!;
+    void element.play();
+    await runTo(1.5);
+    if (how === 'set') element.pause();
+    else { element.removeAttribute('src'); await settle(); }
+    element.setAttribute('src', 'another.mid');
+    await arrives('another.mid');
+    await runTo(3);
+    expect([element.currentTime, session.position, session.snapshot.paused]).toEqual([0, 0, true]);
+  });
+
+  it('keeps the place of the same piece on another engine', async () => {
+    const element = await player((element) => { element.setAttribute('src', 'first.mid'); });
+    await arrives('first.mid');
+    const session = element.sessionTransport!;
+    void element.play();
+    await runTo(1);
+    element.pause();
+    await settle();
+    const place = session.position;
+    element.sound = undefined;
+    await arrives('first.mid');
+    expect([place > 0.7, session.position]).toEqual([true, place]);
+  });
 });
 
 describe('the strip of a <score-player> without a score of its own', () => {

@@ -281,7 +281,8 @@ function keyscapeDisplay(source: ScaleSource): AnalysisDisplay {
     }
     return {home, here};
   };
-  const name = (cell: KeyscapeCell | undefined) => cell ? `${cell.tonic} ${cell.mode}` : '';
+  // A window of rests or of drums has no key: its cell's names stand for nothing.
+  const name = (cell: KeyscapeCell | undefined) => cell && cell.score > 0 ? `${cell.tonic} ${cell.mode}` : '—';
   let lastRows = 24;
   return {
     label: 'Keyscape',
