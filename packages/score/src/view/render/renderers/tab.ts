@@ -6,6 +6,7 @@
 import {stylePlayhead} from '@webmusic/ui/stage';
 import type {Score} from '../../../core';
 import {arrangeForGuitar, type GuitarArrangement, type GuitarPosition} from '../../core/guitar-arrangement';
+import {metricGroupAt} from '../../core/staff-beaming';
 import {staffMeasureGrid} from '../../core/staff-notation';
 import {secondsToQuarters} from '../../core/note-sequence';
 import type {ScoreNoteSequence, ScoreSequenceNote, TabRenderOptions} from '../../core/types';
@@ -188,12 +189,12 @@ export function layoutGuitarTab(score: Score, arrangement: GuitarArrangement): T
 
 /** Columns that share a beam: within one beat of the meter in force, each an eighth or shorter. */
 export function beamGroups(bar: TabBar): TabColumn[][] {
-  const {numerator, denominator} = bar.meter;
-  const beat = denominator === 8 && numerator % 3 === 0 ? 1.5 : 4 / denominator;
+  const {denominator} = bar.meter;
+  const beatAt = denominator >= 8 ? metricGroupAt({start: 0, ...bar.meter}) : (offset: number) => Math.floor((offset + 1e-6) * denominator / 4);
   const groups: TabColumn[][] = [];
   let beatIndex = -1;
   for (const column of bar.columns) {
-    const index = Math.floor((column.quarter - bar.start + 1e-6) / beat);
+    const index = beatAt(column.quarter - bar.start);
     const group = groups[groups.length - 1];
     if (column.rhythm.beams > 0 && group && group[0]!.rhythm.beams > 0 && index === beatIndex) group.push(column);
     else groups.push([column]);
