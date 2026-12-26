@@ -15,6 +15,15 @@ function accented(pattern: number[], count: number, spacing = .5) {
 }
 
 describe('tempo analysis to playback', () => {
+  it('keeps the tempo of steady music when a beat is played off its place', async () => {
+    const pcm = accented([1, .5, .5, .5], 40);
+    pcm.fill(0, 39 * rate / 2);
+    pcm[Math.round((39 * .5 + .035 - .07) * rate)] = 1; // The last beat comes 70 ms early.
+    const {bpm, grid} = await detectTempo(pcm, rate);
+    expect(grid.beats.at(-1)! - grid.beats.at(-2)!).toBeCloseTo(.43, 1);
+    expect(bpm).toBeCloseTo(120, 1);
+  });
+
   it.each([[4, 8], [3, 7], [5, 13]])('keeps elapsed beats and bar phase over rests in %i', async (meter, missed) => {
     const count = 12 * meter;
     const start = 5 * meter;
