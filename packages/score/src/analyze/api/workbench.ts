@@ -51,6 +51,7 @@ import {
   type Note,
   type Score,
 } from '../../core';
+import {concertScore} from '../core/concert-score';
 import {
   buildVoiceLanes,
   CLEF_GLYPHS,
@@ -458,7 +459,7 @@ export function soundingMidisAt(
   // The query range is only a superset — a `Rational` quantises to 1/480, so an
   // epsilon-wide range is not expressible. The `onset <= at` filter below is
   // what makes the answer a backward read rather than a forward one.
-  const notes = notesOverlapping(score, Rational.from(from), Rational.from(at + window));
+  const notes = notesOverlapping(concertScore(score), Rational.from(from), Rational.from(at + window));
   const held = new Set<number>();
   const latest = new Map<number, number>();
   let latestOnset = -1;
@@ -565,7 +566,7 @@ function chordLane(
  * rather than truncated, because half a roll reads as a piece that stops.
  */
 function rollBands(score: Score, clock: (quarters: number) => number): FlowBandView[] {
-  const notes = score.notes.filter(isPitchedNote);
+  const notes = concertScore(score).notes.filter(isPitchedNote);
   if (notes.length === 0 || notes.length > MAX_ROLL_NOTES) return [];
   const midis = notes.map(noteMidi);
   const low = Math.min(...midis);
@@ -709,6 +710,7 @@ export function projectKeyFlow(
   const span = spanOf(score, clock);
   const window = Math.max(1, options.windowQuarters ?? DEFAULT_KEY_WINDOW_QUARTERS);
   const duration = score.durationQuarters.toFloat();
+  const concert = concertScore(score);
   const readings: {start: number; end: number; value: string}[] = [];
   const readingAt = new Map<number, ScoreKeyResult>();
 
@@ -716,7 +718,7 @@ export function projectKeyFlow(
     const end = Math.min(duration, start + window);
     const histogram = new Array<number>(12).fill(0);
     let total = 0;
-    for (const note of notesOverlapping(score, Rational.from(start), Rational.from(end))) {
+    for (const note of notesOverlapping(concert, Rational.from(start), Rational.from(end))) {
       if (!isPitchedNote(note)) continue;
       const weight = Math.max(
         0,
@@ -840,7 +842,7 @@ export function projectVoiceFlow(result: ScoreAnalysisResult, score: Score): Flo
   const clock = secondsClock(score);
   const span = spanOf(score, clock);
   const lanes: {partId: string; voice: string; notes: readonly Note[]}[] = [];
-  for (const part of score.parts) {
+  for (const part of concertScore(score).parts) {
     for (const lane of buildVoiceLanes(part)) {
       if (lanes.length >= MAX_VOICE_TRACKS) break;
       lanes.push({partId: part.id, voice: lane.voice, notes: lane.notes});

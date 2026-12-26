@@ -497,6 +497,16 @@ say what a host upgrading from `0.4.0` has to know.
 - `createPlayerIcon` draws its glyph with `stroke`, not with `fill`. It is
   deprecated; use a toggle with `glyph: 'play'`.
 - `fast-xml-parser` is at 5.12.
+- Every analysis but the four elementary ones reads a transposing instrument as it
+  sounds, and no analysis of pitch reads a part on the drum channel. Chords, keys,
+  histograms and voice leading of an orchestral score or a MIDI file with drums
+  change with it.
+- `detectScoreKey`, `projectKeyFlow`, the sessions and the live key tracker compare
+  with the key profiles of Albrecht and Shanahan. They took those of Krumhansl and
+  Kessler, which find fewer keys of real music.
+- `chordTimeline` leaves out short passing notes where the pitches of a window form
+  no chord, before it says `N.C.`.
+- `romanNumerals` gives a single note its name, not the numeral of a major chord.
 
 **Removed:**
 

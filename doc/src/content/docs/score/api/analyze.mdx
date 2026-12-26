@@ -65,7 +65,7 @@ console.log({
 | `parts`, `measures`, `notes` | Part/measure counts and sounding-note count; explicit rests are excluded from `notes`. |
 | `durationQuarters`, `durationSeconds` | Total length in quarters and seconds. |
 | `tempoBpm`, `timeSignature`, `keySignature` | First tempo, meter, and key. |
-| `pitchRange` | `{ low, high }` spelled pitches, when notes exist. |
+| `pitchRange` | `{ low, high }` spelled sounding pitches, when pitched notes exist. |
 
 ## Distributions
 
@@ -99,7 +99,9 @@ including notes that do not sound simultaneously, and names the combined set.
 It shares the Tonal-backed naming policy with [`segmentChords`](#segment-chords),
 but answers a coarser question. It also emits parsed `root` and `quality` when
 recognized, `N.C.` below the pitch-class threshold or when unnamed, and `rest`
-for a window with no pitched notes.
+for a window with no pitched notes. When the whole set forms no chord, the pitch
+classes that sound shortest are left out, up to 15% of the sounding time and down
+to three, until the others do; `pitchClasses` and `notes` still hold them.
 
 `windowQuarters` defaults to `1` and clamps to at least `0.125`; `minNotes`
 counts distinct pitch classes, defaults to `2`, and clamps to at least `1`
@@ -126,7 +128,7 @@ console.table(
 
 ## Detect key
 
-`detectScoreKey` estimates the tonal center and mode from pitch-class duration weights (a Krumhansl-style profile correlation). The result includes the best key, a confidence value, and the ranked candidate scores.
+`detectScoreKey` estimates the tonal center and mode from pitch-class duration weights. They are correlated with a profile of each of the 24 keys, the method of Krumhansl and Schmuckler with the profiles that [Albrecht and Shanahan](https://doi.org/10.1525/mp.2013.31.1.59) counted in a large body of tonal music. The result includes the best key, a confidence value, and the ranked candidate scores.
 
 ```ts
 import { detectScoreKey } from '@webmusic/score/analyze';
@@ -147,8 +149,8 @@ Output:
 {
   "tonic": "C",
   "mode": "major",
-  "confidence": 0.607,
-  "top3": ["C major", "G major", "E minor"]
+  "confidence": 0.965,
+  "top3": ["C major", "C minor", "G major"]
 }
 ```
 
@@ -195,20 +197,21 @@ Sounding applies each part's declared transposition once while retaining
 original note IDs and written-pitch evidence; the Score itself is unchanged.
 The matching chord, interval and scale Elements expose `pitch-mode`.
 
-Legacy `detectScoreKey`, `segmentChords`, pitch distributions and cross-part
-voice-leading comparisons still read stored `Note.pitch` values. The
-incremental analysis session and its worker/projection paths retain that
-written-pitch basis. Their results for mixed concert-pitch and transposing
-instruments must not be presented as concert-pitch harmony without an explicit
-normalized analysis input.
+Every other analysis reads the music as it sounds: `detectScoreKey`,
+`segmentChords`, `chordTimeline`, `distributions`, `findMotifs`,
+`voiceLeading`, the pitch range of `summarizeScore`, the projections, the
+incremental session and its worker apply each part's transposition once. The
+notes that `chordTimeline` returns are the Score's own, with their written
+pitch.
 
-For example, piano C/E plus B♭ clarinet written A sounds C/E/G. Elementary
-chord inspection with `pitchMode: 'sounding'` uses C/E/G; the legacy written
-path uses C/E/A. `soundingPitch(note, part)` from the root API can convert
-individual notes for an application-owned analysis copy where a legacy
-algorithm is required; clear that copy's part transposition to avoid applying
-it again in playback. Retain the original Score for notation. No exported
-whole-Score normalizer spans every legacy analysis path yet.
+For example, piano C/E plus B♭ clarinet written A sounds C/E/G. `segmentChords`
+names it `CM`, and so does elementary chord inspection with
+`pitchMode: 'sounding'`; with `pitchMode: 'written'` it uses C/E/A.
+
+A part on MIDI channel 10 (`midiChannel: 9`) is percussion: its key numbers name
+drums. No analysis of pitch reads it, as none reads a note marked `unpitched`,
+so a file of drums alone has an unknown key and no chords. Drums on another
+channel cannot be told from pitches. Rhythm reads every part.
 
 `spellingInferred` marks spelling derived during analysis-time transposition
 when exact diatonic spelling is unavailable or unrepresentable. It does not
@@ -400,7 +403,8 @@ neighbor for chromatic roots. Case and suffix retain chord quality (`ii7`,
 `Imaj7`, `viiø7`, `III+`); slash basses do not add inversion figures. This is a
 coarse pitch-class-relative label, not contextual harmonic analysis: for
 example, B major in C minor produces `bI` under the flat-neighbor rule.
-Unparsable chord or key names return the original chord label. Secondary
+Unparsable chord or key names return the original chord label, and a segment of a
+single pitch class keeps its note name: one note is no harmony. Secondary
 functions, modulation and figured-bass inference are outside this API.
 
 ```ts

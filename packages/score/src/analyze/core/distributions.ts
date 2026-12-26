@@ -16,6 +16,7 @@ import {
   scoreNotes,
   type Score,
 } from '../../core';
+import {concertScore} from './concert-score';
 import {NOTE_NAMES, pitchClass} from './pitch-class';
 import {buildVoiceLanes} from './voice-leading';
 import type {Distributions, DistributionBin} from './types';
@@ -76,13 +77,14 @@ function formatQuarters(quarters: number): string {
 }
 
 /**
- * Duration-weighted pitch-class histogram, melodic interval counts and note
+ * Duration-weighted pitch-class histogram (at concert pitch, without percussion), melodic interval counts and note
  * duration counts for one score. Every bin carries a display `label` and a
  * numeric `key` so callers can sort or filter without re-deriving it.
  */
 export function distributions(score: Score): Distributions {
+  const concert = concertScore(score);
   const pitchWeights = Array.from({length: 12}, () => 0);
-  for (const note of scoreNotes(score)) {
+  for (const note of scoreNotes(concert)) {
     if (!isPitchedNote(note)) continue;
     pitchWeights[pitchClass(noteMidi(note))] += noteDurationTicks(note);
   }
@@ -93,7 +95,7 @@ export function distributions(score: Score): Distributions {
       value,
       key: index,
     })),
-    intervals: intervalBins(score),
+    intervals: intervalBins(concert),
     durations: durationBins(score),
   };
 }

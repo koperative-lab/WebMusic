@@ -1,4 +1,5 @@
 import {isPitchedNote, noteMidi, noteVoiceString, type Note, type Part, type Score} from '../../core';
+import {concertPart} from './concert-score';
 import type {Motif, MotifOptions, RhythmPattern} from './types';
 
 /** @internal Resolve motif options consistently for one-shot and session analysis. */
@@ -52,7 +53,7 @@ interface IndexedNote {
 export function findMotifs(score: Score, opts: MotifOptions = {}): Motif[] {
   const {length, minOccurrences} = resolveMotifOptions(opts);
   return motifsFromEntries(
-    score.parts.map((part) => partMotifEntries(part, length)),
+    score.parts.map((part) => partMotifEntries(concertPart(part), length)),
     minOccurrences,
   );
 }

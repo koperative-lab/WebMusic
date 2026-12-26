@@ -1,13 +1,18 @@
 import {isPitchedNote, noteDurationTicks, noteMidi, scoreNotes, type Score} from '../../core';
+import {concertScore} from './concert-score';
 import {NOTE_NAMES, pitchClass} from './pitch-class';
 import type {ScoreKeyResult} from './types';
 
-const MAJOR_PROFILE = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
-const MINOR_PROFILE = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+// How often each degree of a key occurs in tonal music, from the tonic up in semitones:
+// Joshua Albrecht and Daniel Shanahan, "The Use of Large Corpora to Train a New Type of
+// Key-Finding Algorithm", Music Perception 31(1), 2013.
+const MAJOR_PROFILE = [0.238, 0.006, 0.111, 0.006, 0.137, 0.094, 0.016, 0.214, 0.009, 0.080, 0.008, 0.081];
+const MINOR_PROFILE = [0.220, 0.006, 0.104, 0.123, 0.019, 0.103, 0.012, 0.214, 0.062, 0.022, 0.061, 0.052];
 
 /**
- * Krumhansl–Schmuckler key detection over the duration-weighted pitch-class
- * histogram of the score.
+ * Estimate the key of the score: its duration-weighted pitch-class histogram,
+ * at concert pitch and without percussion, correlated with the profile of each
+ * of the 24 keys, as Krumhansl and Schmuckler proposed.
  *
  * For an EMPTY score (no notes) there is nothing to detect: the result keeps
  * the non-null shape for backward compatibility but reports `confidence: 0`
@@ -22,7 +27,7 @@ export function detectScoreKey(score: Score): ScoreKeyResult {
   const histogram = Array.from({length: 12}, () => 0);
   let total = 0;
 
-  for (const note of scoreNotes(score)) {
+  for (const note of scoreNotes(concertScore(score))) {
     if (!isPitchedNote(note)) continue;
     const weight = noteDurationTicks(note);
     histogram[pitchClass(noteMidi(note))] += weight;
@@ -33,7 +38,7 @@ export function detectScoreKey(score: Score): ScoreKeyResult {
 }
 
 /**
- * @internal Rank the 24 Krumhansl–Schmuckler profiles against a precomputed
+ * @internal Rank the 24 key profiles against a precomputed
  * duration-weighted pitch-class histogram. Exported for the incremental
  * analyzer, which maintains the histogram under edits and re-ranks in O(1).
  * The histogram weights are integer tick counts, so incremental adds and

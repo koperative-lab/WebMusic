@@ -182,11 +182,11 @@ describe('Analyze Headless independent boundary regressions', () => {
   });
 
   it('ranks all 24 transposed published key profiles without changing their tonic', () => {
-    // Krumhansl/Kessler 1982 profile values, as published by Humdrum keycor.
+    // Albrecht/Shanahan 2013 profile values, as published with their paper.
     // Integer scaling avoids rounding the independently specified weights.
     const profiles = {
-      major: [635, 223, 348, 233, 438, 409, 252, 519, 239, 366, 229, 288],
-      minor: [633, 268, 352, 538, 260, 353, 254, 475, 398, 269, 334, 317],
+      major: [238, 6, 111, 6, 137, 94, 16, 214, 9, 80, 8, 81],
+      minor: [220, 6, 104, 123, 19, 103, 12, 214, 62, 22, 61, 52],
     };
     const names = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
     for (const [mode, weights] of Object.entries(profiles)) {
