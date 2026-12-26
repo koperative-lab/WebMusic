@@ -41,6 +41,11 @@ describe('what a score file is', () => {
     await expect(loadScoreFromUrl('/tune.abc')).rejects.toThrow(message);
   });
 
+  it('says of a compressed score that was cut off that the file is damaged', async () => {
+    const music = readMusic(mxl!);
+    for (const part of [0.1, 0.5, 0.99]) await expect(loadScore(music.slice(0, music.length * part))).rejects.toThrow('This compressed MusicXML (.mxl) file is damaged or incomplete');
+  });
+
   it('reads a scrap of ABC as text, by its name and by its fields', async () => {
     expect(scoreNotes(await loadScore('CDE'))).toHaveLength(3);
     expect(scoreNotes(await loadScore(bytes('% a tune\nX:1\nK:C\nCDE')))).toHaveLength(3);
