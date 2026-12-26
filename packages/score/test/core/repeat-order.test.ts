@@ -34,7 +34,7 @@ function bars(text: string): Bar[] {
 function tunes(seed: number) {
   let state = seed;
   const random = (from: number, to: number) => {
-    state = (state * 1_103_515_245 + 12_345) & 0x7fffffff;
+    state = (Math.imul(state, 1_103_515_245) + 12_345) & 0x7fffffff;
     return from + Math.floor((state / 0x80000000) * (to - from + 1));
   };
   return () => {
