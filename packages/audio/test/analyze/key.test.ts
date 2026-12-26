@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {computeChromagram, detectAudioKey, keyFromChroma} from '../../src/analyze/core/key';
 import {analyzeAudioClip} from '../../src/analyze/core/analyze-clip';
 import {createAudioClip} from '../../src/core';
+import {detectAudioChords} from '../../src/analyze/core/chords';
 import {beatFixture} from './beat-fixture';
 import {cMajorArpeggio, darkNoise, midiToHz, silence, sine, struckChords, whiteNoise} from './signals';
 
@@ -154,6 +155,13 @@ describe('detectAudioKey', () => {
       expect(key).toMatchObject({tonic: 'A', mode: 'minor'});
       expect(detectAudioKey([pcm], rate).confidence).toBe(key!.confidence);
     }
+  });
+
+  it.each([[44100, 0.3], [96000, 0.5], [192000, -0.1]])('finds no key and no chord in a constant sample at %i Hz', (rate, level) => {
+    // Nothing but the rounding of the transform lies outside its first bins.
+    const pcm = new Float32Array(rate * 2).fill(level);
+    expect(detectAudioKey([pcm], rate).confidence).toBe(0);
+    expect(detectAudioChords(pcm, rate)).toEqual([]);
   });
 
   it('does not crash on silence and returns zero confidence', () => {

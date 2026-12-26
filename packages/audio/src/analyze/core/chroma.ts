@@ -130,6 +130,14 @@ export function foldPeaks(
   const [low, high] = noteRange(min, max);
   const first = Math.max(1, Math.floor(low / binHz));
   const last = Math.min(count - 2, Math.ceil(high / binHz));
+  // What lies 120 dB under the loudest bin is the rounding of the transform. A
+  // frame with no peak above that, such as a constant sample, holds no notes.
+  let loudest = -Infinity;
+  for (let bin = 0; bin < count; bin++) if (magnitudes[bin]! > loudest && magnitudes[bin]! < Infinity) loudest = magnitudes[bin]!;
+  const floor = decibels ? loudest - 120 : loudest * 1e-6;
+  let peak = first;
+  while (peak <= last && !(magnitudes[peak]! > floor && magnitudes[peak]! > magnitudes[peak - 1]! && magnitudes[peak]! >= magnitudes[peak + 1]!)) peak++;
+  if (peak > last) return;
   let below = first > 0 ? linear(first - 1) : 0;
   let here = first <= last ? linear(first) : 0;
   for (let bin = first; bin <= last; bin++) {
