@@ -456,7 +456,7 @@ export class StaffSVGVisualizer extends BaseVisualizer {
         stave.setStyle({fillStyle: INK, strokeStyle: INK});
         const previousClef = previous?.clefChanges[previous.clefChanges.length - 1]?.clef ?? previous?.clef;
         if (!previous || !same(current.clef, previousClef)) stave.addClef(clefName(current.clef), undefined, current.clef.octaveChange === 1 ? '8va' : current.clef.octaveChange === -1 ? '8vb' : undefined);
-        if (!previous || !same(measure.keySignature, previous.measure.keySignature)) stave.addKeySignature(keyName(measure.keySignature.fifths));
+        if (!previous || !same(current.measure.keySignature, previous.measure.keySignature)) stave.addKeySignature(keyName(current.measure.keySignature.fifths));
         if (!previousMeter || !same(measure.timeSignature, previousMeter)) stave.addTimeSignature(`${measure.timeSignature.numerator}/${measure.timeSignature.denominator}`);
         return stave;
       });
@@ -478,7 +478,7 @@ export class StaffSVGVisualizer extends BaseVisualizer {
         const layerDraws: DrawnEvent[] = [];
         const sides = voiceSides(layerMeasure.voices);
         const accidentalState = new Map<string, number>();
-        const fifths = measure.keySignature.fifths;
+        const {fifths} = layerMeasure.measure.keySignature;
         const keyAlter = new Map<string, number>();
         const order = fifths >= 0 ? ['F', 'C', 'G', 'D', 'A', 'E', 'B'] : ['B', 'E', 'A', 'D', 'G', 'C', 'F'];
         for (let i = 0; i < Math.abs(fifths); i += 1) keyAlter.set(order[i % 7], fifths > 0 ? 1 : -1);

@@ -2,6 +2,7 @@ import {
   NoteId, Rational, ScoreEditError, VoiceId, makeId,
   type Clef, type Note, type Part, type Score, type ScoreDraftResult, type ScoreEditOperation, type ScoreEditResult,
 } from '../../core';
+import {getPartNoteLookup} from '../../core/model/Part';
 import type {Step} from '../../core/types/pitch';
 import {scoreToNoteSequence, secondsToQuarters} from '../core/note-sequence';
 import {projectStaffNotation} from '../core/staff-notation';
@@ -446,11 +447,17 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     return true;
   }
 
-  function keyFifths(quarter: Rational | number): number {
+  /** The key a part is written in at a place, which need not be that of the others. */
+  function keyFifths(quarter: Rational | number, partIndex: number): number {
     const at = typeof quarter === 'number' ? quarter : quarter.toFloat();
-    const measures = projection?.measures ?? [];
-    const measure = measures.find((candidate) => candidate.startQuarters.toFloat() <= at && at < candidate.endQuarters.toFloat()) ?? measures[measures.length - 1];
-    return measure?.keySignature.fifths ?? 0;
+    const measures = projection?.layers.find((layer) => layer.partIndex === partIndex)?.measures ?? [];
+    const found = measures.find(({measure}) => measure.startQuarters.toFloat() <= at && at < measure.endQuarters.toFloat()) ?? measures[measures.length - 1];
+    return found?.measure.keySignature.fifths ?? 0;
+  }
+
+  /** The key a note of the score is written in. */
+  function keyOf(note: Note): number {
+    return keyFifths(note.onsetQuarters, committed()!.parts.findIndex((part) => getPartNoteLookup(part).lookup(note.id)));
   }
 
   function laneOfNote(note: Note): Lane | undefined {
@@ -504,7 +511,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     const margin = settings.layout === 'page' ? PAGE.margin : 8;
     const lineWidth = (pageWidth - 2 * margin) / fit;
     // A system restates its clef and key; reserve their width when breaking lines.
-    const opening = 90 + Math.abs(projection.measures[0]?.keySignature.fifths ?? 0) * 10;
+    const opening = 90 + Math.max(0, ...projection.layers.map((layer) => Math.abs(layer.measures[0]?.measure.keySignature.fifths ?? 0))) * 10;
     const breaks: Array<[number, number]> = [];
     let start = 0;
     let used = opening;
@@ -909,12 +916,12 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
   function transpose(semitones: number): void {
     respell(selectedNotes(), (note) => {
       if (semitones % 12 === 0) return {step: note.pitch.step, alter: note.pitch.alter, octave: note.pitch.octave + semitones / 12} as WrittenPitch;
-      return spellPitch(note.pitch.midi + semitones, keyFifths(note.onsetQuarters), semitones > 0 ? 1 : -1);
+      return spellPitch(note.pitch.midi + semitones, keyOf(note), semitones > 0 ? 1 : -1);
     }, semitones % 12 === 0 ? 'Move octave' : 'Move pitch');
   }
 
   function diatonic(steps: number): void {
-    respell(selectedNotes(), (note) => fromDiatonic(diatonicIndex(note.pitch) + steps, keyFifths(note.onsetQuarters)), 'Move pitch');
+    respell(selectedNotes(), (note) => fromDiatonic(diatonicIndex(note.pitch) + steps, keyOf(note)), 'Move pitch');
   }
 
   function accidental(alter: -1 | 0 | 1): void {
@@ -1015,7 +1022,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
   function pitchForLetter(step: Step): WrittenPitch {
     const source = committed()!;
     const part = source.parts[cursor!.partIndex];
-    const fifths = keyFifths(cursor!.quarter);
+    const fifths = keyFifths(cursor!.quarter, cursor!.partIndex);
     const lane = lanes.get(laneKey(part.id, cursor!.staff, cursor!.voice));
     const previous = [...lane?.events ?? []].reverse().find((event) => event.onset.lt(cursor!.quarter) && !event.notes[0].rest)?.notes[0];
     // Without a previous note, start around the middle of the staff (B4 treble, D3 bass).
@@ -1100,7 +1107,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     const lane = [...lanes.values()].find((candidate) => candidate.partIndex === position.partIndex && candidate.staff === position.staff);
     cursor = {partIndex: position.partIndex, staff: position.staff, voice: cursor?.partIndex === position.partIndex && cursor.staff === position.staff ? cursor.voice : lane?.voice ?? '1',
       quarter: Rational.from(position.quarter)};
-    write(fromDiatonic(topLineIndex(position.clef) - position.step, keyFifths(position.quarter)));
+    write(fromDiatonic(topLineIndex(position.clef) - position.step, keyFifths(position.quarter, position.partIndex)));
   });
 
   // The browser scrolls the pages with a finger, but not with the one that drags a head. `touch-action` cannot say
@@ -1113,7 +1120,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     if (steps === drag.steps) return;
     drag.steps = steps;
     if (steps === 0) { editing.cancel(); return; }
-    const pitch = fromDiatonic(diatonicIndex(drag.note.pitch) + steps, keyFifths(drag.note.onsetQuarters));
+    const pitch = fromDiatonic(diatonicIndex(drag.note.pitch) + steps, keyOf(drag.note));
     const result = editing.preview([{type: 'set-pitches', changes: [{noteId: drag.note.id, pitch}]}]);
     if (result.status === 'preview') options.onPreview?.(result);
   });

@@ -163,8 +163,10 @@ export function projectStaffNotation(score: Score, options: StaffNotationOptions
         if (index >= 0) directionsByMeasure[index].push(direction);
       }
       const layerMeasures = partMeasures.map((measure, index): StaffNotationLayerMeasure => {
+        const clef = clefAt(clefChanges, measure.startQuarters);
         return {
-          measure, clef: clefAt(clefChanges, measure.startQuarters),
+          // Drums have no key, whatever the other staves are in.
+          measure: clef.sign === 'percussion' && measure.keySignature.fifths ? {...measure, keySignature: {fifths: 0}} : measure, clef,
           clefChanges: clefChanges.filter((change) => change.onsetQuarters.gt(measure.startQuarters) &&
             (change.onsetQuarters.lt(measure.endQuarters) || index === measures.length - 1 && change.onsetQuarters.eq(measure.endQuarters))),
           directions: directionsByMeasure[index],
