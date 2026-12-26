@@ -7,6 +7,7 @@ import {
   childrenOf,
   requireNumber,
   tagOf,
+  textOf,
   type OrderedXmlNode,
 } from './ordered-tree';
 
@@ -41,15 +42,47 @@ export interface MusicXmlDirectionEvent {
   atQuarters: Rational;
 }
 
-export type MusicXmlMeasureEvent = MusicXmlNoteEvent | MusicXmlTempoEvent | MusicXmlAttributesEvent | MusicXmlDirectionEvent;
+/** A `<sound>`, alone or in a direction: how the music plays from here on. */
+export interface MusicXmlSoundEvent {
+  kind: 'sound';
+  attributes: Record<string, unknown>;
+  atQuarters: Rational;
+}
+
+export type MusicXmlMeasureEvent = MusicXmlSoundEvent | MusicXmlNoteEvent | MusicXmlTempoEvent | MusicXmlAttributesEvent | MusicXmlDirectionEvent;
 
 /**
- * Walk one measure in document order. Explicit backup/forward elements use one
- * global cursor; legacy files without them retain independent voice cursors.
+ * The meter of an `<attributes>`. `<beats>` may be a sum (3+2), and an additive
+ * meter has several pairs (2/4+3/8): both are one bar length. Senza misura is
+ * no meter.
+ */
+export function readMeter(attributes: OrderedXmlNode): {numerator: number; denominator: number} | undefined {
+  const time = childOf(attributes, 'time');
+  if (!time || childOf(time, 'senza-misura')) return undefined;
+  const units = childList(time, 'beat-type').map((node) => requireNumber(textOf(node), '<time><beat-type>'));
+  const beats = childList(time, 'beats').map((node) => (textOf(node) ?? '').split('+')
+    .reduce((sum, term) => sum + requireNumber(term, '<time><beats>'), 0));
+  if (beats.length === 0) return {numerator: 4, denominator: 4};
+  if (beats.length === 1) return {numerator: beats[0], denominator: units[0] ?? 4};
+  const denominator = Math.max(4, ...units);
+  return {numerator: beats.reduce((sum, count, index) => sum + count * denominator / (units[index] ?? 4), 0), denominator};
+}
+
+/** What holds from bar to bar of a part. */
+export interface MusicXmlWalkState {
+  divisions: number;
+  /** The length of a bar by its meter, once one is stated. */
+  barQuarters?: number;
+}
+
+/**
+ * Walk one measure in document order with the one cursor `<backup>` and
+ * `<forward>` move. Some files leave these out and write the voices one after
+ * another: where that overfills the bar, each voice starts at its beginning.
  */
 export function walkMusicXmlMeasure(
   measure: OrderedXmlNode,
-  state: { divisions: number },
+  state: MusicXmlWalkState,
   emit?: (event: MusicXmlMeasureEvent) => void,
 ): Rational {
   const elements = childrenOf(measure);
@@ -57,6 +90,7 @@ export function walkMusicXmlMeasure(
     const tag = tagOf(element);
     return tag === 'backup' || tag === 'forward';
   });
+  const oneCursor = fillsOneAfterAnother(elements, state) || hasMoves;
   let cursor = Rational.ZERO;
   const voiceCursors = new Map<string, Rational>();
   let maximum = Rational.ZERO;
@@ -67,7 +101,7 @@ export function walkMusicXmlMeasure(
   // that compact form `cursor` remains at zero while `maximum` is the only
   // reliable musical position. Explicit moves, on the other hand, make the
   // document cursor authoritative (including after a backup).
-  const declarationPosition = () => (hasMoves ? cursor : maximum);
+  const declarationPosition = () => (oneCursor ? cursor : maximum);
 
   for (const element of elements) {
     const tag = tagOf(element);
@@ -105,6 +139,7 @@ export function walkMusicXmlMeasure(
           atQuarters: declarationPosition().add(offset),
         });
       }
+      emit?.({kind: 'sound', attributes: attrsOf(element), atQuarters: declarationPosition()});
       continue;
     }
     if (tag === 'direction') {
@@ -116,6 +151,7 @@ export function walkMusicXmlMeasure(
       emit?.({kind: 'direction', node: element, atQuarters: declarationPosition().add(offset)});
       for (const sound of childList(element, 'sound')) {
         const tempo = attrsOf(sound).tempo;
+        emit?.({kind: 'sound', attributes: attrsOf(sound), atQuarters: declarationPosition().add(offset)});
         if (tempo != null) {
           // MusicXML sound offsets override their enclosing direction offset.
           const soundOffsetText = childText(sound, 'offset');
@@ -141,7 +177,7 @@ export function walkMusicXmlMeasure(
       isGrace || durationText == null
         ? Rational.ZERO
         : new Rational(requireNumber(durationText, '<note><duration>'), state.divisions);
-    const base = hasMoves ? cursor : (voiceCursors.get(voiceLabel) ?? Rational.ZERO);
+    const base = oneCursor ? cursor : (voiceCursors.get(voiceLabel) ?? Rational.ZERO);
     const onsetQuarters = isChord ? lastOnset : base;
 
     emit?.({
@@ -157,11 +193,27 @@ export function walkMusicXmlMeasure(
     if (!isChord) lastOnset = onsetQuarters;
     if (!isChord && !isGrace) {
       const next = base.add(durationQuarters);
-      if (hasMoves) cursor = next;
+      if (oneCursor) cursor = next;
       else voiceCursors.set(voiceLabel, next);
       if (next.gt(maximum)) maximum = next;
     }
   }
 
   return maximum;
+}
+
+/** Whether the notes of a bar, one after another, fit into its meter. Notes the meter to `state`. */
+function fillsOneAfterAnother(elements: readonly OrderedXmlNode[], state: MusicXmlWalkState): boolean {
+  let {divisions} = state;
+  let quarters = 0;
+  for (const element of elements) {
+    if (tagOf(element) === 'attributes') {
+      divisions = Number(childText(element, 'divisions')) || divisions;
+      const meter = readMeter(element);
+      if (meter) state.barQuarters = meter.numerator * 4 / meter.denominator;
+    } else if (tagOf(element) === 'note' && !childOf(element, 'chord') && !childOf(element, 'grace')) {
+      quarters += Number(childText(element, 'duration') ?? 0) / divisions;
+    }
+  }
+  return state.barQuarters !== undefined && quarters <= state.barQuarters + 1e-9;
 }

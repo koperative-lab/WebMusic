@@ -232,7 +232,6 @@ export default defineConfig({
       // Vite's dev server doesn't 504 on late-discovered optimized dependencies
       // used by Score.
       include: [
-        '@tonejs/midi',
         'fast-xml-parser',
         'fflate',
         '@tonaljs/abc-notation',

@@ -1,7 +1,7 @@
 import {Rational} from '../primitives/Rational';
 import type {NoteId, PartId} from '../types/ids';
 import {Note} from './Note';
-import {snapshotClefChange, snapshotDirection, snapshotNotationList, type PartClefChange, type PartDirection} from './notation';
+import {snapshotClefChange, snapshotDirection, snapshotKeyChange, snapshotNotationList, type PartClefChange, type PartDirection, type PartKeyChange} from './notation';
 
 /**
  * Transposing-instrument information, MusicXML semantics:
@@ -256,6 +256,12 @@ export interface PartData {
   transpose?: Transpose;
   /** Authored clefs, scoped to this part and staff at exact musical positions. */
   clefChanges?: readonly PartClefChange[];
+  /**
+   * The key signatures written in this part where they are not those of the
+   * score's measures: a transposing instrument, or a voice with its own key.
+   * They take the place of all the measures' keys.
+   */
+  keyChanges?: readonly PartKeyChange[];
   /** Authored text, expression and span endpoints at exact musical positions. */
   directions?: readonly PartDirection[];
   /** Will be sorted by onset on construction. */
@@ -298,6 +304,7 @@ export class Part implements Readonly<PartData> {
   readonly staves?: number;
   readonly transpose?: Transpose;
   readonly clefChanges?: readonly PartClefChange[];
+  readonly keyChanges?: readonly PartKeyChange[];
   readonly directions?: readonly PartDirection[];
   readonly notes: ReadonlyArray<Note>;
 
@@ -311,6 +318,7 @@ export class Part implements Readonly<PartData> {
     this.staves = data.staves;
     this.transpose = data.transpose && Object.freeze({...data.transpose});
     this.clefChanges = snapshotNotationList(data.clefChanges, snapshotClefChange);
+    this.keyChanges = snapshotNotationList(data.keyChanges, snapshotKeyChange);
     this.directions = snapshotNotationList(data.directions, snapshotDirection);
     if (trustedSortedNotes === data.notes) {
       // Internal fast path (makePartFromSorted): notes are pre-sorted.
@@ -338,6 +346,7 @@ export class Part implements Readonly<PartData> {
       staves: this.staves,
       transpose: this.transpose,
       clefChanges: this.clefChanges?.map((change) => ({...change, onsetQuarters: change.onsetQuarters.toJSON()})),
+      keyChanges: this.keyChanges?.map((change) => ({...change, onsetQuarters: change.onsetQuarters.toJSON()})),
       directions: this.directions?.map((direction) => ({...direction, onsetQuarters: direction.onsetQuarters.toJSON(),
         ...(direction.kind === 'metronome' ? {beatUnit: direction.beatUnit.toJSON()} : {})})),
       notes: this.notes.map((n) => n.toJSON()),

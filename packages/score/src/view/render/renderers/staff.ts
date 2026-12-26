@@ -864,8 +864,8 @@ export class StaffSVGVisualizer extends BaseVisualizer {
     this.currentHeader = key;
     const ctx = this.headerContext;
     ctx.clear(); ctx.setFillStyle(INK).setStrokeStyle(INK);
-    const measure = this.projection.measures[index];
-    const staves = this.projection.layers.map((_layer, i) => {
+    const staves = this.projection.layers.map((layer, i) => {
+      const {measure} = layer.measures[index];
       const stave = new Stave(20, this.rowY[i], this.headerWidth - 20, {left_bar: false, right_bar: false}).setContext(ctx);
       stave.setStyle({fillStyle: INK, strokeStyle: INK});
       const clef = activeClefs[i];

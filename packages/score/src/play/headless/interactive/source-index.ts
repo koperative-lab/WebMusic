@@ -1,10 +1,9 @@
 import {
   mergedTiedNotes,
   noteEndSeconds,
-  noteMidi,
   noteOnsetSeconds,
   noteVelocity,
-  transpositionSemitones,
+  soundingPitch,
   type Score,
 } from '../../../core';
 import type {BeatNote, SourceRoute} from './contracts';
@@ -44,13 +43,12 @@ export function createInteractiveSource(
   const events: Array<{beat: number; note: BeatNote}> = [];
 
   for (const part of score.parts) {
-    const semitones = transpositionSemitones(part);
     // Pull playback owns the clock, but it must not invent a second definition
     // of a sounding score event. Keep its written beat grid while using the
     // same tie, grace, pitch and performed-end projection as ScoreTimeline.
     for (const event of mergedTiedNotes(part)) {
       const first = event.first;
-      if (first.grace) continue;
+      if (first.grace || first.cue) continue;
       const onsetBeatPosition = event.onsetQuarters.toFloat() / unit;
       const beat = Math.floor(onsetBeatPosition);
       const endBeatPosition = event.onsetQuarters.add(event.durationQuarters).toFloat() / unit;
@@ -63,7 +61,7 @@ export function createInteractiveSource(
       events.push({
         beat,
         note: {
-          midi: noteMidi(first) + semitones,
+          midi: soundingPitch(first, part).midi,
           velocity: noteVelocity(first),
           durationBeats: event.durationQuarters.toFloat() / unit,
           durationSeconds: Math.max(0, endSeconds - startSeconds),

@@ -16,6 +16,8 @@ export function transpositionSemitones(part: Part): number {
 
 /**
  * Concert (sounding) pitch of a written note in a possibly-transposing part.
+ * An unpitched note stands on a line of the staff and sounds its `percussion`
+ * key, which no transposition moves; without one it sounds its place.
  *
  * SPELLING CAVEAT: the conversion is MIDI-based via `Pitch.transpose`, so the
  * result uses the default sharp-preferring spelling — the `diatonic` hint is
@@ -26,6 +28,7 @@ export function transpositionSemitones(part: Part): number {
  */
 export function soundingPitch(note: Note, part: Part): Pitch {
   assert(note.pitch != null, `soundingPitch: note ${note.id} has no pitch (rest?)`);
+  if (note.unpitched) return note.percussion === undefined ? note.pitch : Pitch.fromMidi(note.percussion);
   const semis = transpositionSemitones(part);
   return semis === 0 ? note.pitch : note.pitch.transpose(semis);
 }

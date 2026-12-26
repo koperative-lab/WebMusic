@@ -17,5 +17,6 @@ export {
   type LoadScoreLimits,
   type LoadScoreOptions,
   type ScoreFormat,
+  type ScoreInput,
 } from './load';
 export * from './formats';

@@ -1,9 +1,10 @@
-import {strFromU8, strToU8, unzipSync, zipSync} from 'fflate';
+import {strToU8, unzipSync, zipSync} from 'fflate';
 import {XMLBuilder, XMLParser} from 'fast-xml-parser';
 import {parseMusicXMLDetailed, serializeMusicXML} from './musicxml';
 import {decodeXmlEntities} from './musicxml/ordered-tree';
 import type {Score} from '../../core';
 import type {ScoreParseResult} from '../diagnostics';
+import {decodeScoreText} from '../text';
 
 /** Resource limits applied while reading an untrusted MXL (ZIP) archive. */
 export interface MXLParseLimits {
@@ -108,7 +109,7 @@ export async function parseMXLDetailed(
         tagValueProcessor: (_name, value) => decodeXmlEntities(value),
         attributeValueProcessor: (_name, value) => decodeXmlEntities(value),
       });
-      const parsed = parser.parse(strFromU8(container));
+      const parsed = parser.parse(decodeScoreText(container));
       const rootfiles = parsed.container?.rootfiles?.rootfile;
       const rootfile = Array.isArray(rootfiles) ? rootfiles[0] : rootfiles;
       scorePath = rootfile?.['full-path'];
@@ -137,7 +138,7 @@ export async function parseMXLDetailed(
   const scoreEntry = scoreFiles[target];
   if (!scoreEntry) throw new Error('MXL archive does not contain a MusicXML score');
 
-  return parseMusicXMLDetailed(strFromU8(scoreEntry), {maxInputBytes: limits.maxEntryBytes});
+  return parseMusicXMLDetailed(decodeScoreText(scoreEntry), {maxInputBytes: limits.maxEntryBytes});
 }
 
 function inspectEntry(name: string, entryNames: string[], limits: MXLParseLimits): void {

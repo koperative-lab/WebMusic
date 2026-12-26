@@ -78,8 +78,8 @@ member with `input`.
 Data comes from `.score`, `src`, the input player's score, or a borrowed
 `.editor`, with the same precedence and conflicts as
 [`<score-view>`](/score/element/view/score-view/). MusicXML or MXL gives the
-best notation: MIDI carries no key signature, staff assignment or spelling, so
-those are inferred. Until data arrives — or while an assigned editor is not
+best notation: MIDI has meters and often a key signature, but no staff
+assignment or spelling, so those are inferred. Until data arrives — or while an assigned editor is not
 ready — the sheet draws a blank staff, one empty 4/4 bar, under the waiting
 indicator in the `waiting` part; `.score` stays `undefined`.
 
