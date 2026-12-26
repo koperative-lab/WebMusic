@@ -1,6 +1,7 @@
 import type {Note} from '../model/Note';
-import type {Part} from '../model/Part';
+import type {Part, Transpose} from '../model/Part';
 import {Pitch} from '../primitives/Pitch';
+import type {KeySignature} from '../types/meta';
 import {assert} from '../utils/invariants';
 
 /**
@@ -9,13 +10,32 @@ import {assert} from '../utils/invariants';
  * parts (no `transpose` field).
  */
 export function transpositionSemitones(part: Part): number {
-  const t = part.transpose;
-  if (!t) return 0;
-  return t.chromatic + 12 * (t.octaveChange ?? 0);
+  return transposeSemitones(part.transpose);
+}
+
+/** @internal */
+export function transposeSemitones(transpose: Transpose | undefined): number {
+  return transpose ? transpose.chromatic + 12 * (transpose.octaveChange ?? 0) : 0;
+}
+
+/**
+ * A key signature moved by semitones: the key that sounds where a transposing
+ * part writes one, or with the opposite sign the key it writes. Of two names
+ * for a key it takes the one with fewer signs.
+ * @internal
+ */
+export function transposedKey(key: KeySignature, semitones: number): KeySignature {
+  // Seven fifths to a semitone, by way of the nearest key.
+  const steps = (((semitones * 7) % 12) + 12) % 12;
+  if (steps === 0) return key;
+  const fifths = key.fifths + (steps > 6 ? steps - 12 : steps);
+  return {...key, fifths: Math.abs(fifths) > 6 ? fifths - 12 * Math.sign(fifths) : fifths};
 }
 
 /**
  * Concert (sounding) pitch of a written note in a possibly-transposing part.
+ * An unpitched note stands on a line of the staff and sounds its `percussion`
+ * key, which no transposition moves; without one it sounds its place.
  *
  * SPELLING CAVEAT: the conversion is MIDI-based via `Pitch.transpose`, so the
  * result uses the default sharp-preferring spelling — the `diatonic` hint is
@@ -26,6 +46,7 @@ export function transpositionSemitones(part: Part): number {
  */
 export function soundingPitch(note: Note, part: Part): Pitch {
   assert(note.pitch != null, `soundingPitch: note ${note.id} has no pitch (rest?)`);
+  if (note.unpitched) return note.percussion === undefined ? note.pitch : Pitch.fromMidi(note.percussion);
   const semis = transpositionSemitones(part);
   return semis === 0 ? note.pitch : note.pitch.transpose(semis);
 }

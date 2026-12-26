@@ -42,6 +42,10 @@ describe('scoreFromTranscription', () => {
     expect(revived.timeMap.tempi[0].bpm).toBe(90);
   });
 
+  it('leaves the number of staves to the view, which gives a keyboard two', () => {
+    expect(scoreFromTranscription(NOTES, {bpm: 120}).parts[0].staves).toBeUndefined();
+  });
+
   it('skips out-of-range pitches, clamps velocity, enforces a minimum duration', () => {
     const score = scoreFromTranscription(
       [

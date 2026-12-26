@@ -191,6 +191,31 @@ describe('shared native playback source', () => {
     detach?.();
   });
 
+  it('gives an analysis the pitches of its player and leaves its drums out', async () => {
+    vi.useFakeTimers();
+    const builder = new ScoreBuilder();
+    for (const [id, pitch, part, note] of [
+      ['piano', 'C4', {}, {}], ['kit', 'C2', {midiChannel: 9}, {}], ['clap', 'E2', {}, {unpitched: true}],
+    ] as const) {
+      builder.addPart({...part, id: PartId(id), name: id});
+      builder.addNote(PartId(id), {...note, id: builder.newNoteId(), pitch: Pitch.parse(pitch), onsetQuarters: Rational.ZERO,
+        duration: Duration.quarter(), voice: VoiceId('voice')});
+    }
+    const {player} = engine(builder.build());
+    owner(player.playback);
+    const host = document.createElement('div');
+    host.setAttribute('input', '#owner');
+    document.body.append(host);
+    const events: string[] = [];
+    const detach = bindAnalysisPlayer(host, {noteOn: (midi) => events.push(`on:${midi}`), noteOff: (midi) => events.push(`off:${midi}`)});
+    await player.play();
+    vi.advanceTimersByTime(1);
+    expect(player.playback.snapshot().activeNotes).toHaveLength(3);
+    player.pause();
+    expect(events).toEqual(['on:60', 'off:60']);
+    detach?.();
+  });
+
   it('abandons the rest of an initial note snapshot after a reentrant pause', async () => {
     vi.useFakeTimers();
     const {player} = engine();

@@ -1,5 +1,7 @@
 import type {Score} from '../../../core';
-import {serializeMIDI, serializeMusicXML} from '../../../io/formats';
+// From their own files: through the index of the formats a page would load the readers of all of them with it.
+import {serializeMIDI} from '../../../io/formats/midi';
+import {serializeMusicXML} from '../../../io/formats/musicxml';
 
 export type ScoreRecorderExportFormat = 'midi' | 'musicxml';
 

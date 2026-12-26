@@ -1,4 +1,8 @@
+import {optionalDecoders} from '../../test/optional-decoders.mjs';
 import {workletDefines} from './scripts/worklets.mjs';
 
-// Source tests exercise the same standalone worklets as packaged audio.
-export default {define: workletDefines()};
+export default {
+  // Source tests exercise the same standalone worklets as packaged audio.
+  define: workletDefines(),
+  resolve: {alias: optionalDecoders},
+};

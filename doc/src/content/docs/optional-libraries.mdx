@@ -6,8 +6,8 @@ sidebar:
   order: 4
 ---
 
-With Headless classes and API functions, playback, analysis and WAV files need no
-library from this page. Components need [`@webmusic/ui`](#react-and-the-ui-kit).
+With Headless classes and API functions, playback, analysis, WAV and AIFF files
+need no library from this page. Components need [`@webmusic/ui`](#react-and-the-ui-kit).
 Install one of the others when you want its instruments, its file format or its
 algorithm. WebMusic
 declares these libraries as optional peer dependencies, so npm does not install
@@ -45,8 +45,9 @@ Read them first; the built-in detectors have no such condition. `aubiojs` names
 no license in its package manifest, but its type declarations carry the GPL
 notice.
 
-WebMusic's own tests do not run the published decoders, detectors or
-transcription engines. Try them with your own files before you rely on them.
+WebMusic's own tests run the four decoders with music files of their formats.
+They do not run the other detectors or the transcription engines. Try those with
+your own files before you rely on them.
 
 ## Tone.js
 
@@ -246,8 +247,8 @@ Safari and Tone.js effects were not tried.
 `note` is a name such as `'C4'`. Do not use it for Tone.js: a `Synth` takes only
 a time in `triggerRelease`, so its notes do not end.
 
-`@tonejs/midi`, which reads and writes MIDI files, is another library. It comes
-with `@webmusic/score`.
+`@tonejs/midi`, which reads and writes MIDI files, is another library. You do not
+need it: [`@webmusic/score/io`](/score/api/io/) does both by itself.
 
 ## SoundFonts
 
@@ -279,9 +280,10 @@ refuses them.
 ## Audio file decoders
 
 `decodeAudio()` and `loadClip()` from
-[`@webmusic/audio/io`](/audio/api/io/#optional-decoder-peers) read WAV files by
-themselves. For other formats they first ask the `AudioContext` that you pass as
-`context`. A decoder below is loaded only in these cases:
+[`@webmusic/audio/io`](/audio/api/io/#optional-decoder-peers) read WAV and
+AIFF files by themselves. For other formats, and for a WAV or AIFF codec that
+they do not know, they first ask the `AudioContext` that you pass as `context`.
+An MP3, FLAC, Ogg Vorbis or Opus file loads its decoder below only in these cases:
 
 - You passed no `AudioContext`, for example in Node.
 - The browser cannot decode the file.
@@ -297,7 +299,8 @@ themselves. For other formats they first ask the `AudioContext` that you pass as
 
 There is no option to set. WebMusic recognizes the format from the file. If the
 decoder is missing, decoding rejects with an error that names the package.
-AIFF, M4A and WebM have no optional decoder; only the browser can decode them.
+AAC, M4A and WebM have no optional decoder; only a browser can decode them, and
+only with an `AudioContext`.
 
 ## Title, artist and album
 
@@ -397,8 +400,7 @@ choose:
 - MIDI, MusicXML and ABC files
 - staff notation
 
-`@webmusic/score` depends on `@tonejs/midi`, `fast-xml-parser`, `fflate` and
-`vexflow`, and `@webmusic/ui` on `vexflow`. npm installs them with the package.
+`@webmusic/score` depends on `fast-xml-parser`, `fflate` and `vexflow`, and `@webmusic/ui` on `vexflow`. npm installs them with the package.
 
 ## Bring your own
 

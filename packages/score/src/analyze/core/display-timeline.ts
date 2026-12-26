@@ -117,7 +117,7 @@ export interface KeyscapeCell {
   readonly mode: 'major' | 'minor';
   /** Pitch class of the tonic, 0 = C. */
   readonly pc: number;
-  /** The Krumhansl–Schmuckler correlation of the best key, −1..1; 0 for a silent window. */
+  /** The correlation of the best key with its profile, −1..1; 0 for a silent window. */
   readonly score: number;
 }
 

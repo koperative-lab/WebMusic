@@ -639,6 +639,23 @@ function bassChanges(beats: TrackedBeat[], channels: readonly Float32Array[], ra
   });
 }
 
+// The interval that three beats in four keep, or none if fewer agree. A few
+// beats lie on the note beside their place, and in a mean of all they move the
+// tempo of steady music by one or two per cent. Where many do, the ones too
+// long make up for the ones too short. An attack is found to within some 30 ms,
+// more than a tenth of a fast beat: without the intervals that differ by so
+// little the tempo would move too, as seldom as many are too long as too short.
+function keptInterval(paths: readonly BeatPath[]): number | undefined {
+  const spans = paths.flatMap(({pulses, beats}) => beats.slice(1).flatMap(({index, steps}, k) =>
+    steps ? {steps, interval: (pulses[index].time - pulses[beats[k].index].time) / steps} : []))
+    .sort((a, b) => a.interval - b.interval);
+  const total = sum(spans.map(s => s.steps));
+  let half = 0;
+  const middle = spans.find(s => (half += s.steps) * 2 >= total)?.interval ?? 0;
+  const kept = spans.filter(s => Math.abs(s.interval - middle) < Math.max(.1 * middle, .03)), count = sum(kept.map(s => s.steps));
+  return count * 4 > total * 3 ? sum(kept.map(s => s.interval * s.steps)) / count : undefined;
+}
+
 /** Find the tempo of a whole recording, its beats and, where the music marks them, its bar starts. */
 export function trackBeats(
   channels: readonly Float32Array[], rate: number, minBpm: number, maxBpm: number, beatsPerBar?: number,
@@ -675,6 +692,6 @@ export function trackBeats(
   const apart = paths.reduce((sum, p) => sum + Math.abs(p.duration - p.intervals * period), 0);
   const enough = line ? Math.sqrt(clamp((intervals - 1) / 6)) : 1;
   const confidence = Math.min(1, enough * paths.reduce((sum, p) => sum + p.confidence * p.duration, 0) / (span + 3 * apart));
-  const bpm = Math.max(minBpm, Math.min(maxBpm, 60 / period));
+  const bpm = Math.max(minBpm, Math.min(maxBpm, 60 / (keptInterval(paths) ?? period)));
   return {bpm, confidence, grid: new BeatGrid({bpm, ...playbackMarkers(marked, channels, rate, beatsPerBar)})};
 }

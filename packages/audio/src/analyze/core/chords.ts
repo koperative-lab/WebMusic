@@ -4,8 +4,8 @@
 //
 // The method is the one `keyFromChroma` uses for keys: correlate the twelve
 // classes against a template for every root and quality, and take the best.
-// A template holds 1 for each chord tone and 0 elsewhere. Major and minor
-// triads are the default vocabulary; a larger one names more chords and
+// A template holds the chord tones alike, each with its overtones. Major and
+// minor triads are the default vocabulary; a larger one names more chords and
 // mistakes more, because a seventh chord contains two triads.
 //
 // This package does not depend on the symbolic analyzer, so the templates are
@@ -14,7 +14,7 @@
 // ============================================================================
 
 import type {BeatGrid} from '../../core';
-import {type ChromaOptions, holdsNotes, type PeakWeight, weighChromaFrames} from './chroma';
+import {type ChromaOptions, holdsNotes, type PeakWeight, sounding, weighChromaFrames} from './chroma';
 import type {AnalysisInput} from './signal';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -116,7 +116,7 @@ export interface AudioChordOptions extends ChromaOptions, ChordOptions {
   changePenalty?: number;
 }
 
-function correlation(chroma: ArrayLike<number>, template: Uint8Array): number {
+function correlation(chroma: ArrayLike<number>, template: Float64Array): number {
   let meanA = 0;
   let meanB = 0;
   for (let index = 0; index < 12; index++) {
@@ -148,13 +148,13 @@ function resolveQualities(qualities: readonly ChordQuality[] | undefined): reado
 }
 
 /** Root and quality of every candidate, in the order {@link scoreCandidates} scores them. */
-function candidatesOf(qualities: readonly ChordQuality[]): {root: string; quality: ChordQuality; name: string; template: Uint8Array}[] {
-  const list: {root: string; quality: ChordQuality; name: string; template: Uint8Array}[] = [];
+function candidatesOf(qualities: readonly ChordQuality[]): {root: string; quality: ChordQuality; name: string; template: Float64Array}[] {
+  const list: {root: string; quality: ChordQuality; name: string; template: Float64Array}[] = [];
   for (let root = 0; root < 12; root++) {
     for (const quality of qualities) {
-      const template = new Uint8Array(12);
-      for (const interval of INTERVALS[quality]) template[(root + interval) % 12] = 1;
-      list.push({root: NOTE_NAMES[root]!, quality, name: NOTE_NAMES[root]! + SUFFIX[quality], template});
+      const notes = new Uint8Array(12);
+      for (const interval of INTERVALS[quality]) notes[(root + interval) % 12] = 1;
+      list.push({root: NOTE_NAMES[root]!, quality, name: NOTE_NAMES[root]! + SUFFIX[quality], template: sounding(notes)});
     }
   }
   return list;

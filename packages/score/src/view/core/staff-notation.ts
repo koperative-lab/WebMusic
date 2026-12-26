@@ -3,6 +3,7 @@ import {
   type Clef, type KeySignature, type Measure, type Note, type Part, type PartClefChange,
   type PartDirection, type Score, type TimeSignature,
 } from '../../core';
+import {isPerformedTimeline, writePerformedRhythm} from './performed-rhythm';
 
 export interface StaffNotationOptions {
   instruments?: readonly number[];
@@ -29,8 +30,18 @@ export interface StaffNotationMeasure {
   synthetic: boolean;
 }
 
+/** Where a head stands when it does not stand at its note's pitch. */
+export interface StaffNotationHead {
+  step: Note['pitch']['step'];
+  octave: number;
+  shape?: 'x';
+}
+
 export interface StaffNotationEvent {
-  /** Original immutable model objects, including rests and hidden notes. */
+  /**
+   * Original immutable model objects, including rests and hidden notes. Empty
+   * for a silence between performed notes, where the source has no rest.
+   */
   notes: readonly Note[];
   onsetQuarters: Rational;
   duration: Duration;
@@ -40,6 +51,10 @@ export interface StaffNotationEvent {
   continuesToNext: boolean;
   /** Effective written clef at this fragment's onset, including timed changes. */
   clef: Clef;
+  /** The tuplet this belongs to when the rhythm was read from the performance. */
+  tupletId?: string;
+  /** Places of a drum kit's heads, one for each note. */
+  heads?: readonly StaffNotationHead[];
 }
 
 type RhythmEvent = Omit<StaffNotationEvent, 'clef'>;
@@ -87,50 +102,71 @@ export interface StaffNotationProjection {
 
 const MAX_MEASURES = 16384;
 const MAX_DURATION_FRAGMENTS = 256;
+/** General MIDI plays its drum kit on channel 10. */
+export const PERCUSSION_CHANNEL = 9;
 const DEFAULT_METER: TimeSignature = Object.freeze({numerator: 4, denominator: 4});
 const KEY_FIFTHS = [0, -5, 2, -3, 4, -1, 6, 1, -4, 3, -2, 5];
 const DURATION_BASES = [8, 4, 2, 1, 1 / 2, 1 / 4, 1 / 8, 1 / 16, 1 / 32, 1 / 64];
 
 /**
- * Exact written-time projection. Playback seconds and sounding transposition
- * do not participate in notation: source pitches, voices and spelling survive.
+ * Written-time projection, exact for written music. Playback seconds and
+ * sounding transposition do not participate in notation: source pitches, voices
+ * and spelling survive. Notes that only have times, as in a performed MIDI
+ * file, are given the written rhythm they are nearest to.
  */
 export function projectStaffNotation(score: Score, options: StaffNotationOptions = {}): StaffNotationProjection {
   const diagnostics: StaffNotationDiagnostic[] = [];
   const measures = measureGrid(score, options.defaultKey, diagnostics);
   const layers: StaffNotationLayer[] = [];
+  const hasMeasures = score.measures.length > 0;
+  const timelines = score.parts.map((part) => isPerformedTimeline(hasMeasures, part.notes));
   score.parts.forEach((part, partIndex) => {
     if (options.instruments?.length && !options.instruments.includes(partIndex)) return;
     const byStaff = new Map<number, Note[]>();
+    const staves = staffCount(score, part);
+    // The staves of an empty part say so with rests where the other parts are performed.
+    const performed = timelines[partIndex] || !part.notes.length && timelines.includes(true);
+    const percussion = performed && part.midiChannel === PERCUSSION_CHANNEL;
     // Keep explicitly declared empty staves: an all-rest voice still belongs
     // in a grand staff, and silence does not erase source structure.
-    const count = options.splitStaves === false ? 1 : Math.max(1, part.staves ?? 1);
+    const partMeasures = part.keyChanges ? withPartKeys(measures, part.keyChanges) : measures;
+    const count = options.splitStaves === false ? 1 : Math.max(1, staves);
     for (let staff = 1; staff <= count; staff += 1) byStaff.set(staff, []);
     if (options.splitStaves !== false) {
       for (const change of part.clefChanges ?? []) if (!byStaff.has(change.staff)) byStaff.set(change.staff, []);
       for (const direction of part.directions ?? []) if (!byStaff.has(direction.staff ?? 1)) byStaff.set(direction.staff ?? 1, []);
     }
     for (const note of part.notes) {
-      const staff = options.splitStaves === false ? 1 : note.staff ?? (
-        (part.staves ?? 1) > 1 && !note.rest && note.pitch.midi < 60 ? 2 : 1
-      );
+      const staff = options.splitStaves === false ? 1 : staffOf(note, part, score);
       let notes = byStaff.get(staff);
       if (!notes) byStaff.set(staff, notes = []);
       notes.push(note);
     }
     for (const [staff, notes] of [...byStaff].sort(([a], [b]) => a - b)) {
       const voiceMaps = measures.map(() => new Map<string, RhythmEvent[]>());
-      for (const event of chordEvents(notes)) distributeEvent(event, measures, voiceMaps, diagnostics);
-      const clefChanges = layerClefs(part, notes, measures, staff, count);
+      if (performed) {
+        const end = measures[measures.length - 1].endQuarters;
+        const placed = notes.filter((note) => note.onsetQuarters.lt(end));
+        for (const note of notes) if (note.onsetQuarters.gte(end)) diagnostics.push({code: 'outside-measures', note,
+          message: `Note ${note.id} begins outside the available measure grid.`});
+        for (const {measure, voice, ...event} of writePerformedRhythm(placed, measures, {percussion})) {
+          const events = voiceMaps[measure].get(voice);
+          if (events) events.push(event); else voiceMaps[measure].set(voice, [event]);
+        }
+      } else for (const event of chordEvents(notes)) distributeEvent(event, measures, voiceMaps, diagnostics);
+      const clefChanges: readonly StaffNotationClefChange[] = percussion && part.clefChanges === undefined
+        ? [{onsetQuarters: Rational.ZERO, clef: {sign: 'percussion'}, inferred: true}] : layerClefs(part, notes, measures, staff, count);
       const directions = (part.directions ?? []).filter((direction) => options.splitStaves === false || (direction.staff ?? 1) === staff);
       const directionsByMeasure = measures.map(() => [] as PartDirection[]);
       for (const direction of directions) {
         const index = notationMeasureIndex(measures, direction.onsetQuarters);
         if (index >= 0) directionsByMeasure[index].push(direction);
       }
-      const layerMeasures = measures.map((measure, index): StaffNotationLayerMeasure => {
+      const layerMeasures = partMeasures.map((measure, index): StaffNotationLayerMeasure => {
+        const clef = clefAt(clefChanges, measure.startQuarters);
         return {
-          measure, clef: clefAt(clefChanges, measure.startQuarters),
+          // Drums have no key, whatever the other staves are in.
+          measure: clef.sign === 'percussion' && measure.keySignature.fifths ? {...measure, keySignature: {fifths: 0}} : measure, clef,
           clefChanges: clefChanges.filter((change) => change.onsetQuarters.gt(measure.startQuarters) &&
             (change.onsetQuarters.lt(measure.endQuarters) || index === measures.length - 1 && change.onsetQuarters.eq(measure.endQuarters))),
           directions: directionsByMeasure[index],
@@ -145,6 +181,35 @@ export function projectStaffNotation(score: Score, options: StaffNotationOptions
     }
   });
   return {measures, layers, diagnostics};
+}
+
+const inferredStaves = new WeakMap<Part, {hasMeasures: boolean; count: number}>();
+
+/** The staves a part is drawn on: those it declares, or the two that a keyboard's performance needs. */
+export function staffCount(score: Score, part: Part): number {
+  if (part.staves !== undefined) return part.staves;
+  const hasMeasures = score.measures.length > 0;
+  const known = inferredStaves.get(part);
+  if (known?.hasMeasures === hasMeasures) return known.count;
+  const count = part.midiChannel !== PERCUSSION_CHANNEL && isPerformedTimeline(hasMeasures, part.notes) &&
+    (part.notes.some((note) => note.staff === 2) || needsGrandStaff(part.notes.filter((note) => !note.rest))) ? 2 : 1;
+  inferredStaves.set(part, {hasMeasures, count});
+  return count;
+}
+
+/** The staff a note is drawn on: its own, or the lower staff for low notes in a part of several. */
+export function staffOf(note: Note, part: Part, score: Score): number {
+  return note.staff ?? (!note.rest && note.pitch.midi < 60 && staffCount(score, part) > 1 ? 2 : 1);
+}
+
+/** The bars as a part with keys of its own writes them. */
+function withPartKeys(measures: readonly StaffNotationMeasure[], changes: NonNullable<Part['keyChanges']>): StaffNotationMeasure[] {
+  let next = 0;
+  let keySignature: KeySignature = {fifths: 0};
+  return measures.map((measure) => {
+    while (next < changes.length && changes[next].onsetQuarters.lte(measure.startQuarters)) keySignature = changes[next++].keySignature;
+    return {...measure, keySignature};
+  });
 }
 
 /** The measure grid the staff draws: authored measures, with meter-derived bars filling any gaps. */
@@ -364,13 +429,32 @@ export function inferStaffClefChanges(
     : []);
 }
 
+/**
+ * Whether a part of a performance, which says nothing of staves, is a keyboard's
+ * two hands: many of its notes would stand far off a single staff, even with
+ * the clef changes that suit them best.
+ */
+function needsGrandStaff(notes: readonly Note[]): boolean {
+  if (!notes.some((note) => note.pitch.midi < 60) || !notes.some((note) => note.pitch.midi >= 60)) return false;
+  const changes = inferStaffClefChanges(notes, inferClef(notes, 1, 1));
+  const far = notes.filter((note) => {
+    const step = note.pitch.octave * 7 + 'CDEFGAB'.indexOf(note.pitch.step);
+    const bottom = clefAt(changes, note.onsetQuarters).sign === 'F' ? 18 : 30;
+    return step < bottom - 7 || step > bottom + 15;
+  });
+  return far.length > notes.length * .08;
+}
+
 function chordEvents(notes: readonly Note[]): RhythmEvent[] {
   const groups = new Map<string, {notes: Note[]; event: RhythmEvent}>();
+  let graces = 0;
   for (const note of notes) {
     const duration = note.duration;
+    // Grace notes take no time, so a run of them shares one onset; only a chord sounds together.
+    if (note.grace && !note.chord) graces += 1;
     const key = JSON.stringify([
       note.voice, note.onsetQuarters.toString(), duration.base.toString(), duration.dots,
-      duration.tuplet, note.tupletId, !!note.rest, !!note.grace,
+      duration.tuplet, note.tupletId, !!note.rest, note.grace ? graces : 0,
       // A hidden spacing rest must not suppress an audible chord's drawing.
       'printObject' in note ? note.printObject : undefined,
     ]);
@@ -384,7 +468,8 @@ function chordEvents(notes: readonly Note[]): RhythmEvent[] {
       groups.set(previous ? `${key}:${note.id}` : key, {notes: chord, event});
     }
   }
-  return [...groups.values()].map(({event}) => event).sort((a, b) => a.onsetQuarters.cmp(b.onsetQuarters));
+  return [...groups.values()].map(({event}) => event).sort((a, b) => a.onsetQuarters.cmp(b.onsetQuarters) ||
+    Number(!a.notes[0].grace) - Number(!b.notes[0].grace));
 }
 
 /**

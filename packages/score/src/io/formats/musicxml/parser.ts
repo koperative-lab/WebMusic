@@ -13,7 +13,12 @@ import {
   type Clef,
   type GraceNote,
   type GuitarTechnique,
+  type MeasureRepeat,
+  type ScoreMetadata,
   type KeySignature,
+  type NoteData,
+  type Ornament,
+  type PartKeyChange,
   type PartDirection,
   type Score,
   type SlurMark,
@@ -22,8 +27,11 @@ import {
   type Transpose,
   type TupletMark,
 } from '../../../core';
+import { transposedKey, transposeSemitones } from '../../../core/query/transposition';
 import type { ScoreDiagnostic, ScoreParseResult } from '../../diagnostics';
-import { walkMusicXmlMeasure, type MusicXmlNoteEvent } from './measure-walker';
+import { MusicXmlLevels } from './levels';
+import { SILENCE_ID } from './silence';
+import { readMeter, walkMusicXmlMeasure, type MusicXmlNoteEvent } from './measure-walker';
 import {
   attrsOf,
   childList,
@@ -57,7 +65,7 @@ export function parseMusicXMLDetailed(xml: string, options: MusicXMLParseOptions
 
   const diagnostics = new MusicXmlDiagnosticCollector();
   const builder = new ScoreBuilder();
-  builder.setMetadata({ title: textOf(childOf(root, 'movement-title')) });
+  builder.setMetadata(collectMetadata(root));
   const partInfo = collectPartInfo(root);
   const parts = childList(root, 'part');
   const partIds = parts.map((part, index) => {
@@ -67,18 +75,28 @@ export function parseMusicXMLDetailed(xml: string, options: MusicXMLParseOptions
       id,
       name: info?.name ?? id,
       abbreviation: info?.abbreviation,
+      midiProgram: info?.program,
+      midiChannel: info?.channel,
       staves: detectPartStaves(part),
-      transpose: detectPartTranspose(part),
+      transpose: detectPartTranspose(part, () => diagnostics.warn('musicxml-transpose-change-ignored',
+        `Part ${id} changes its transposition; the first one is kept for all its notes`, {partId: String(id)})),
       clefChanges: [],
       directions: [],
     });
     return id;
   });
 
-  const masterGrid = parseMasterTimeline(parts[0], builder, diagnostics);
+  const lengths = measureLengths(parts, diagnostics);
+  const keys = parts.map((part) => partKeys(part, lengths));
+  const soundingKeys = keysThatSound(keys, parts.map((part) => transposeSemitones(detectPartTranspose(part))));
+  const masterGrid = parseMasterTimeline(parts[0], lengths, soundingKeys, builder, diagnostics);
+  const tempos = new MusicXmlTempos();
   parts.forEach((part, index) => {
-    parsePartNotes(part, partIds[index], masterGrid, builder, diagnostics);
+    if (keys[index].length > 0 && !sameKeys(keys[index], soundingKeys)) builder.setKeyChanges(partIds[index], keys[index]);
+    tempos.part();
+    parsePartNotes(part, partIds[index], masterGrid, partInfo.get(String(partIds[index]))?.drums, tempos, builder, diagnostics);
   });
+  tempos.addTo(builder, diagnostics);
 
   return { score: builder.build(), diagnostics: diagnostics.toArray() };
 }
@@ -95,18 +113,110 @@ interface MasterMeasure {
   readonly durationQuarters: Rational;
 }
 
-/** Use the first part as the authoritative measure, meter and tempo timeline. */
+/**
+ * How long each bar is. The first part says so, except where it does not fill
+ * the bar: many files leave a silent bar of a part empty or write only its
+ * beginning. Then the fullest part counts, up to what the meter allows.
+ */
+function measureLengths(parts: readonly OrderedXmlNode[], diagnostics: MusicXmlDiagnosticCollector): readonly Rational[] {
+  const walked = parts.map((part) => {
+    const state = {divisions: 1};
+    return childList(part, 'measure').map((measure) => walkMusicXmlMeasure(measure, state));
+  });
+  let nominal = new Rational(4);
+  return (parts[0] ? childList(parts[0], 'measure') : []).map((measure, index) => {
+    for (const attributes of childList(measure, 'attributes')) {
+      const time = parseTimeSignature(attributes, diagnostics);
+      if (time) nominal = new Rational(4 * time.numerator, time.denominator);
+    }
+    let length = walked[0][index];
+    for (const part of walked) {
+      const other = part[index];
+      if (other?.gt(length) && !other.gt(nominal)) length = other;
+    }
+    // A bar without anything in it lasts its meter.
+    return length.eq(Rational.ZERO) ? nominal : length;
+  });
+}
+
+/** The key signatures of a part at the bars where they stand. */
+function partKeys(part: OrderedXmlNode, lengths: readonly Rational[]): PartKeyChange[] {
+  const keys: PartKeyChange[] = [];
+  const state = {divisions: 1};
+  let onsetQuarters = Rational.ZERO;
+  for (const [index, measure] of childList(part, 'measure').entries()) {
+    let keySignature: KeySignature | undefined;
+    walkMusicXmlMeasure(measure, state, (event) => {
+      if (event.kind === 'attributes' && event.atQuarters.eq(Rational.ZERO)) keySignature = parseKeySignature(event.node) ?? keySignature;
+    });
+    if (keySignature) keys.push({onsetQuarters, keySignature});
+    if (!lengths[index]) break;
+    onsetQuarters = onsetQuarters.add(lengths[index]);
+  }
+  return keys;
+}
+
+/**
+ * The keys the bars show are those that sound: they are read from the first
+ * part that sounds in the key it writes, at any octave, and else worked out
+ * from the first part with keys.
+ */
+function keysThatSound(keys: readonly PartKeyChange[][], semitones: readonly number[]): readonly PartKeyChange[] {
+  const written = (test: (index: number) => boolean) => keys.findIndex((changes, index) => changes.length > 0 && test(index));
+  const concert = written((index) => semitones[index] % 12 === 0);
+  const part = concert < 0 ? written(() => true) : concert;
+  return (keys[part] ?? []).map((change) => ({...change, keySignature: transposedKey(change.keySignature, semitones[part])}));
+}
+
+function sameKeys(left: readonly PartKeyChange[], right: readonly PartKeyChange[]): boolean {
+  return left.length === right.length && left.every((change, index) => change.onsetQuarters.eq(right[index].onsetQuarters) &&
+    change.keySignature.fifths === right[index].keySignature.fifths);
+}
+
+/** The bar numbers of the file when each is a number of its own; a pickup bar is often 0. */
+function authoredNumbers(measures: readonly OrderedXmlNode[]): readonly number[] | undefined {
+  const numbers = measures.map((measure) => String(attrsOf(measure).number ?? ''));
+  return numbers.every((number) => /^\d{1,9}$/.test(number)) && new Set(numbers.map(Number)).size === numbers.length
+    ? numbers.map(Number) : undefined;
+}
+
+/**
+ * Tempos of all parts: most files write them in the first, some in the part
+ * they print them over. An earlier part has the word where two speak at once.
+ */
+class MusicXmlTempos {
+  private entries: Array<{atQuarters: Rational; bpm: number; part: number}> = [];
+  private current = -1;
+  part(): void { this.current += 1; }
+  add(atQuarters: Rational, bpm: number): void {
+    // Tempo 0 is written by some programs to stop a preview; it is no tempo.
+    if (bpm > 0) this.entries.push({atQuarters: atQuarters.lt(Rational.ZERO) ? Rational.ZERO : atQuarters, bpm, part: this.current});
+  }
+  addTo(builder: ScoreBuilder, diagnostics: MusicXmlDiagnosticCollector): void {
+    this.entries.sort((left, right) => left.atQuarters.cmp(right.atQuarters) || left.part - right.part);
+    // MusicXML, like SMF, does not let a later declaration retroactively
+    // change the opening tempo. Keep Core's documented default before it.
+    if (this.entries.length > 0 && !this.entries[0].atQuarters.eq(Rational.ZERO)) builder.addTempo({atQuarters: Rational.ZERO, bpm: 120});
+    let previous: (typeof this.entries)[number] | undefined;
+    for (const entry of this.entries) {
+      if (previous?.atQuarters.eq(entry.atQuarters)) {
+        if (entry.part !== previous.part) continue;
+        diagnostics.warnSamePositionTempo(entry.atQuarters);
+      }
+      builder.addTempo({atQuarters: entry.atQuarters, bpm: entry.bpm});
+      previous = entry;
+    }
+  }
+}
+
+/** Use the first part as the authoritative measure and meter timeline. */
 function parseMasterTimeline(
   masterPart: OrderedXmlNode | undefined,
+  lengths: readonly Rational[],
+  keys: readonly PartKeyChange[],
   builder: ScoreBuilder,
   diagnostics: MusicXmlDiagnosticCollector,
 ): readonly MasterMeasure[] {
-  const tempoEntries: Array<{
-    atQuarters: Rational;
-    bpm: number;
-    declarationOrder: number;
-  }> = [];
-  let nextTempoDeclarationOrder = 0;
   const meterEntries: Array<{
     atQuarters: Rational;
     measureNumber: number;
@@ -119,24 +229,19 @@ function parseMasterTimeline(
   let cumulativeQuarters = Rational.ZERO;
   let measureNumber = 0;
 
-  for (const measure of masterPart ? childList(masterPart, 'measure') : []) {
-    measureNumber += 1;
+  const measures = masterPart ? childList(masterPart, 'measure') : [];
+  const numbers = authoredNumbers(measures);
+  const repeats = collectRepeats(measures);
+  for (const [index, measure] of measures.entries()) {
+    measureNumber = numbers?.[index] ?? index + 1;
     let timeSignature: { numerator: number; denominator: number } | undefined;
-    let keySignature: KeySignature | undefined;
     let measureClefs: Map<number, Clef> | undefined;
 
-    const durationQuarters = walkMusicXmlMeasure(measure, state, (event) => {
-      if (event.kind === 'tempo') {
-        tempoEntries.push({
-          atQuarters: cumulativeQuarters.add(event.atQuarters),
-          bpm: event.bpm,
-          declarationOrder: nextTempoDeclarationOrder++,
-        });
-        return;
-      }
+    const durationQuarters = lengths[index];
+    walkMusicXmlMeasure(measure, state, (event) => {
       if (event.kind !== 'attributes') return;
       const atMeasureBoundary = event.atQuarters.eq(Rational.ZERO);
-      const time = parseTimeSignature(event.node);
+      const time = parseTimeSignature(event.node, diagnostics);
       if (time) {
         if (atMeasureBoundary) {
           meterEntries.push({
@@ -152,13 +257,8 @@ function parseMasterTimeline(
           diagnostics.warnMidMeasureAttribute('time', measureNumber, event.atQuarters);
         }
       }
-      const key = parseKeySignature(event.node);
-      if (key) {
-        if (atMeasureBoundary) {
-          keySignature = key;
-        } else {
-          diagnostics.warnMidMeasureAttribute('key', measureNumber, event.atQuarters);
-        }
+      if (!atMeasureBoundary && parseKeySignature(event.node)) {
+        diagnostics.warnMidMeasureAttribute('key', measureNumber, event.atQuarters);
       }
       for (const clefNode of childList(event.node, 'clef')) {
         const clef = parseClef(clefNode);
@@ -179,12 +279,13 @@ function parseMasterTimeline(
     const barlineStart = barlines.find((barline) => attrsOf(barline).location === 'left');
     const barlineEnd = barlines.find((barline) => (attrsOf(barline).location ?? 'right') === 'right');
     builder.addMeasure({
-      id: MeasureId(`m${measureNumber}`),
+      ...repeats[index],
+      id: MeasureId(`m${index + 1}`),
       number: measureNumber,
       onsetQuarters: cumulativeQuarters,
       durationQuarters,
       timeSignature,
-      keySignature,
+      keySignature: keys.find((change) => change.onsetQuarters.eq(cumulativeQuarters))?.keySignature,
       barlineStart: barlineStart ? childText(barlineStart, 'bar-style') as BarlineStyle | undefined : undefined,
       barlineEnd: barlineEnd ? childText(barlineEnd, 'bar-style') as BarlineStyle | undefined : undefined,
       clef: clefList.length === 1 && clefList[0][0] === 1 ? clefList[0][1] : undefined,
@@ -199,27 +300,6 @@ function parseMasterTimeline(
       durationQuarters,
     });
     cumulativeQuarters = cumulativeQuarters.add(durationQuarters);
-  }
-
-  tempoEntries.sort(
-    (left, right) => left.atQuarters.cmp(right.atQuarters) || left.declarationOrder - right.declarationOrder,
-  );
-  if (tempoEntries.length > 0 && !tempoEntries[0].atQuarters.eq(Rational.ZERO)) {
-    tempoEntries.unshift({
-      atQuarters: Rational.ZERO,
-      // MusicXML, like SMF, does not let a later declaration retroactively
-      // change the opening tempo. Keep Core's documented default before it.
-      bpm: 120,
-      declarationOrder: -1,
-    });
-  }
-  let previousTempoPosition: Rational | undefined;
-  for (const entry of tempoEntries) {
-    if (previousTempoPosition?.eq(entry.atQuarters)) {
-      diagnostics.warnSamePositionTempo(entry.atQuarters);
-    }
-    builder.addTempo({ atQuarters: entry.atQuarters, bpm: entry.bpm });
-    previousTempoPosition = entry.atQuarters;
   }
 
   meterEntries.sort(
@@ -240,6 +320,8 @@ function parsePartNotes(
   part: OrderedXmlNode,
   partId: PartId,
   masterGrid: readonly MasterMeasure[],
+  drums: ReadonlyMap<string, number> | undefined,
+  tempos: MusicXmlTempos,
   builder: ScoreBuilder,
   diagnostics: MusicXmlDiagnosticCollector,
 ): void {
@@ -247,6 +329,8 @@ function parsePartNotes(
   const measures = childList(part, 'measure');
   const tupletGroups = new MusicXmlTupletGroups(String(partId));
   const guitar = new MusicXmlGuitarState();
+  const levels = new MusicXmlLevels();
+  const notes: NoteData[] = [];
   let unmatchedMeasureStart =
     masterGrid.length > 0
       ? masterGrid[masterGrid.length - 1].onsetQuarters.add(masterGrid[masterGrid.length - 1].durationQuarters)
@@ -267,14 +351,27 @@ function parsePartNotes(
         }
         return;
       }
+      if (event.kind === 'tempo') { tempos.add(measureStartQuarters.add(event.atQuarters), event.bpm); return; }
+      if (event.kind === 'sound') {
+        const {attributes} = event;
+        const percent = loudness(attributes);
+        if (percent !== undefined) levels.sound(measureStartQuarters.add(event.atQuarters), percent);
+        if (['dacapo', 'dalsegno', 'tocoda', 'fine'].some((jump) => attributes[jump] != null)) {
+          diagnostics.warn('musicxml-jump-ignored', 'D.C., D.S., coda and fine are not followed when repeats are expanded', {measureNumber});
+        }
+        return;
+      }
       if (event.kind === 'direction') {
         const onset = measureStartQuarters.add(event.atQuarters);
+        for (const type of childList(event.node, 'direction-type')) for (const marks of childList(type, 'dynamics')) {
+          levels.mark(onset, childrenOf(marks).map(tagOf));
+        }
         const guitarDashes = guitar.direction(event.node, onset);
         for (const direction of parseDirections(event.node, onset, () =>
           diagnostics.warnUnsupportedDirection(String(partId), measureNumber), guitarDashes)) builder.addDirection(partId, direction);
         return;
       }
-      if (event.kind !== 'note') return;
+      if (event.kind !== 'note' || String(attrsOf(event.node).id ?? '').startsWith(SILENCE_ID)) return;
       const staffText = childText(event.node, 'staff');
       const tupletMarks = parseTupletMarks(event.node);
       const common = {
@@ -292,6 +389,7 @@ function parsePartNotes(
           attrsOf(event.node)['print-object'] === 'yes' ? true : undefined,
         slur: parseSlurs(event.node),
         articulations: parseArticulations(event.node),
+        ornaments: parseOrnaments(event.node),
       };
       const technique = event.isRest ? undefined
         : guitar.note(event.node, event.voiceLabel, common.onsetQuarters, common.staff);
@@ -299,20 +397,32 @@ function parsePartNotes(
         const rest = childOf(event.node, 'rest')!;
         const step = childText(rest, 'display-step');
         const octave = childText(rest, 'display-octave');
-        builder.addNote(partId, { ...common, rest: true,
+        notes.push({ ...common, rest: true,
           restDisplay: step != null && octave != null ? {step: step as Step, octave: requireNumber(octave, '<rest><display-octave>')} : undefined,
         });
         return;
       }
-      const pitch = parseNotePitch(event.node);
+      const pitch = parseNotePitch(event.node, () => diagnostics.warn('musicxml-microtone-rounded',
+        `Notes of part ${partId} between two semitones are read as the nearest one`, {partId: String(partId), measureNumber}));
       if (!pitch) {
         diagnostics.warnMissingPitch(String(partId), measureNumber);
         return;
       }
-      builder.addNote(partId, {
+      const lyrics = childList(event.node, 'lyric');
+      if (lyrics.length > 1) diagnostics.warn('musicxml-lyric-verses-ignored',
+        `Part ${partId} has several verses; the first is kept`, {partId: String(partId), measureNumber});
+      const dynamic = notationChildren(event.node, 'dynamics').flatMap(childrenOf).map(tagOf);
+      if (dynamic.length > 0) levels.mark(common.onsetQuarters, dynamic);
+      const percent = loudness(attrsOf(event.node));
+      if (percent !== undefined) levels.note(common.id, percent);
+      notes.push({
         ...common,
         pitch: pitch.pitch,
         unpitched: pitch.unpitched || undefined,
+        percussion: pitch.unpitched ? drumKey(event.node, drums) : undefined,
+        cue: childOf(event.node, 'cue') ? true : undefined,
+        lyric: parseLyric(lyrics),
+        dynamic: dynamic.length > 0 ? dynamic.join(' ') : undefined,
         grace: event.isGrace ? parseGrace(event.node) : undefined,
         chord: event.isChord,
         tie: parseTie(childList(event.node, 'tie')),
@@ -334,6 +444,9 @@ function parsePartNotes(
       unmatchedMeasureStart = unmatchedMeasureStart.add(measureQuarters);
     }
   }
+  for (const note of notes) builder.addNote(partId, note.rest ? note : {...note, velocityOverride: levels.velocity(note.id, note.onsetQuarters)});
+  if (measures.some((measure) => childOf(measure, 'harmony'))) diagnostics.warn('musicxml-harmony-ignored',
+    `The chord symbols of part ${partId} are not kept`, {partId: String(partId)});
   if (masterGrid.length > measures.length) {
     diagnostics.warnPartMeasureCountMismatch(String(partId), measures.length, masterGrid.length);
   }
@@ -481,6 +594,11 @@ class MusicXmlDiagnosticCollector {
     );
   }
 
+  /** One warning of a kind for each part. */
+  warn(code: string, message: string, location: ScoreDiagnostic['location']): void {
+    this.add(code, message, location, `${code}\u0000${location?.partId ?? ''}`);
+  }
+
   private add(code: string, message: string, location: ScoreDiagnostic['location'], key: string): void {
     const existing = this.entries.get(key);
     if (existing) {
@@ -526,22 +644,75 @@ class MusicXmlDiagnosticCollector {
   }
 }
 
-function parseTimeSignature(attributes: OrderedXmlNode): { numerator: number; denominator: number } | undefined {
-  const time = childOf(attributes, 'time');
-  if (!time) return undefined;
-  return {
-    numerator: requireNumber(childText(time, 'beats') ?? 4, '<time><beats>'),
-    denominator: requireNumber(childText(time, 'beat-type') ?? 4, '<time><beat-type>'),
-  };
+function parseTimeSignature(attributes: OrderedXmlNode, diagnostics: MusicXmlDiagnosticCollector): { numerator: number; denominator: number } | undefined {
+  const meter = readMeter(attributes);
+  if (!meter || [meter.numerator, meter.denominator].every((count) => Number.isInteger(count) && count > 0)) return meter;
+  diagnostics.warn('musicxml-time-unsupported', 'A meter that is no whole number of note values is left out', undefined);
+  return undefined;
 }
 
+const KEY_MODES: readonly string[] = ['major', 'minor', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'aeolian', 'locrian'];
+
+/** A key of up to seven signs. `<mode>` may also be "none" or a word of another tradition: then the key has no mode. */
 function parseKeySignature(attributes: OrderedXmlNode): KeySignature | undefined {
-  const key = childOf(attributes, 'key');
-  if (!key) return undefined;
-  return {
-    fifths: requireNumber(childText(key, 'fifths') ?? 0, '<key><fifths>'),
-    mode: childText(key, 'mode') as KeySignature['mode'],
-  } as KeySignature;
+  const fifths = childOf(attributes, 'key') && childText(childOf(attributes, 'key')!, 'fifths');
+  if (fifths == null) return undefined;
+  const count = requireNumber(fifths, '<key><fifths>');
+  if (!Number.isInteger(count) || Math.abs(count) > 7) return undefined;
+  const mode = childText(childOf(attributes, 'key')!, 'mode')?.toLowerCase();
+  return {fifths: count, ...(mode && KEY_MODES.includes(mode) ? {mode: mode as KeySignature['mode']} : {})};
+}
+
+/**
+ * Repeats and endings from the bar lines of the first part. A repeat whose
+ * beginning is not written goes back to the bar after the repeat before it, or
+ * to the beginning of the piece.
+ */
+function collectRepeats(measures: readonly OrderedXmlNode[]): Array<{repeat?: MeasureRepeat; volta?: readonly number[]}> {
+  const bars = measures.map((measure) => {
+    const bar: {forward?: boolean; back?: MeasureRepeat; ending?: number[]; closes?: boolean} = {};
+    for (const barline of childList(measure, 'barline')) {
+      const ending = childOf(barline, 'ending');
+      const type = ending && attrsOf(ending).type;
+      if (type === 'start') bar.ending = String(attrsOf(ending!).number ?? '').split(/[\s,]+/).map(Number).filter((number) => Number.isSafeInteger(number) && number > 0);
+      else if (type) bar.closes = true;
+      const repeat = childOf(barline, 'repeat');
+      const direction = repeat && attrsOf(repeat).direction;
+      if (direction === 'forward') bar.forward = true;
+      else if (direction === 'backward') {
+        const times = Number(attrsOf(repeat!).times);
+        bar.back = {end: true, ...(Number.isSafeInteger(times) && times > 0 ? {times} : {})};
+      }
+    }
+    return bar;
+  });
+  const voltas: Array<readonly number[] | undefined> = bars.map(() => undefined);
+  bars.forEach((bar, index) => {
+    if (!bar.ending?.length) return;
+    // A bracket nobody closes holds to its repeat sign, or for its first bar only.
+    let next = index + 1;
+    while (next < bars.length && !bars[next].ending) next += 1;
+    const until = (test: (candidate: typeof bar) => unknown) => bars.slice(index, next).findIndex(test);
+    const length = Math.max(0, until((each) => each.closes) < 0 ? until((each) => each.back) : until((each) => each.closes));
+    for (let covered = index; covered <= index + length; covered += 1) voltas[covered] = bar.ending;
+  });
+
+  // Where the section that is being read begins, and whether a repeat sign says so.
+  let start = 0, begun = false, returned = false;
+  const starts = new Set<number>();
+  bars.forEach((bar, index) => {
+    // Past the last ending of a repeat a new section begins.
+    if (returned && !voltas[index]) { start = index; begun = false; returned = false; }
+    if (bar.forward) { start = index; begun = true; returned = false; starts.add(index); }
+    if (!bar.back) return;
+    if (!begun) starts.add(start);
+    begun = true;
+    returned = true;
+  });
+  return bars.map((bar, index) => ({
+    ...(bar.back || starts.has(index) ? {repeat: {...(starts.has(index) ? {start: true} : {}), ...bar.back}} : {}),
+    ...(voltas[index] ? {volta: voltas[index]} : {}),
+  }));
 }
 
 const DURATION_BASES: Readonly<Record<string, readonly [number, number]>> = {
@@ -620,6 +791,45 @@ function parseArticulations(node: OrderedXmlNode): Articulation[] | undefined {
     return value ? [value] : [];
   }));
   return marks.length ? marks : undefined;
+}
+
+const ORNAMENTS: Readonly<Record<string, Ornament>> = {
+  'trill-mark': 'trill', mordent: 'mordent', 'inverted-mordent': 'mordent',
+  turn: 'turn', 'inverted-turn': 'turn', 'delayed-turn': 'turn', 'delayed-inverted-turn': 'turn',
+};
+
+function parseOrnaments(node: OrderedXmlNode): Ornament[] | undefined {
+  const marks = notationChildren(node, 'ornaments').flatMap(childrenOf).flatMap((mark) => ORNAMENTS[tagOf(mark)] ?? []);
+  if (notationChildren(node, 'fermata').length > 0) marks.push('fermata');
+  return marks.length > 0 ? [...new Set(marks)] : undefined;
+}
+
+/** The first verse. A syllable the word goes on from ends in a hyphen. */
+function parseLyric(lyrics: readonly OrderedXmlNode[]): string | undefined {
+  const first = lyrics.reduce<OrderedXmlNode | undefined>((best, lyric) =>
+    !best || Number(attrsOf(lyric).number ?? 1) < Number(attrsOf(best).number ?? 1) ? lyric : best, undefined);
+  if (!first) return undefined;
+  let text = '';
+  let syllabic: string | undefined;
+  for (const child of childrenOf(first)) {
+    const tag = tagOf(child);
+    if (tag === 'syllabic') syllabic = textOf(child);
+    // Two syllables sung on one note, as in "ti amo".
+    // Some fonts keep the slur between them at a private place.
+    else if (tag === 'elision') text += (textOf(child) ?? ' ').replace(/[\uE000-\uF8FF]+/g, '\u203F');
+    else if (tag === 'text') text += textOf(child) ?? '';
+  }
+  text = text.trim();
+  if (!text) return undefined;
+  return (syllabic === 'begin' || syllabic === 'middle') && !text.endsWith('-') ? `${text}-` : text;
+}
+
+/** The drum an unpitched note names, or the only one its part has. */
+function drumKey(node: OrderedXmlNode, drums: ReadonlyMap<string, number> | undefined): number | undefined {
+  if (!drums?.size) return undefined;
+  const instrument = childOf(node, 'instrument');
+  if (instrument) return drums.get(String(attrsOf(instrument).id));
+  return drums.size === 1 ? [...drums.values()][0] : undefined;
 }
 
 function parseTiePlacement(node: OrderedXmlNode): 'above' | 'below' | undefined {
@@ -820,18 +1030,17 @@ class MusicXmlTupletGroups {
   }
 }
 
-function parseNotePitch(node: OrderedXmlNode): { pitch: Pitch; unpitched: boolean } | undefined {
+function parseNotePitch(node: OrderedXmlNode, rounded: () => void): { pitch: Pitch; unpitched: boolean } | undefined {
   const pitched = childOf(node, 'pitch');
   if (pitched) {
-    const alter = childText(pitched, 'alter');
-    return {
-      pitch: new Pitch(
-        childText(pitched, 'step') as Step,
-        (alter == null ? 0 : requireNumber(alter, '<pitch><alter>')) as Alter,
-        requireNumber(childText(pitched, 'octave'), '<pitch><octave>'),
-      ),
-      unpitched: false,
-    };
+    const alterText = childText(pitched, 'alter');
+    const written = alterText == null ? 0 : requireNumber(alterText, '<pitch><alter>');
+    const alter = Math.round(written);
+    if (alter !== written) rounded();
+    const step = childText(pitched, 'step') as Step;
+    const octave = requireNumber(childText(pitched, 'octave'), '<pitch><octave>');
+    if (Math.abs(alter) <= 2) return {pitch: new Pitch(step, alter as Alter, octave), unpitched: false};
+    return {pitch: Pitch.fromMidi(new Pitch(step, 0, octave).midi + alter), unpitched: false};
   }
   const unpitched = childOf(node, 'unpitched');
   if (!unpitched) return undefined;
@@ -864,46 +1073,32 @@ function parseClef(node: OrderedXmlNode): Clef | undefined {
   return clef;
 }
 
+/** The `dynamics` in percent of a sound or a note. One that is no number is no reason to refuse the music. */
+function loudness({dynamics}: Record<string, unknown>): number | undefined {
+  const percent = String(dynamics ?? '').trim() === '' ? NaN : Number(dynamics);
+  return Number.isFinite(percent) ? percent : undefined;
+}
+
 function parseGrace(node: OrderedXmlNode): GraceNote | true {
   const grace = childOf(node, 'grace');
   return grace && attrsOf(grace).slash === 'yes' ? { slash: true } : true;
 }
 
-function detectPartTranspose(part: OrderedXmlNode): Transpose | undefined {
-  for (const measure of childList(part, 'measure')) {
-    for (const attributes of childList(measure, 'attributes')) {
-      const node = childOf(attributes, 'transpose');
-      if (!node) continue;
-      const transpose: Transpose = {
-        chromatic: requireNumber(childText(node, 'chromatic') ?? 0, '<transpose><chromatic>'),
-      };
+/** The first transposition of a part; written pitch that is sounding pitch is none. */
+function detectPartTranspose(part: OrderedXmlNode, changed?: () => void): Transpose | undefined {
+  const [first, ...later] = childList(part, 'measure').flatMap((measure) => childList(measure, 'attributes'))
+    .flatMap((attributes) => childList(attributes, 'transpose')).map((node): Transpose => {
       const diatonic = childText(node, 'diatonic');
-      if (diatonic != null) {
-        transpose.diatonic = requireNumber(diatonic, '<transpose><diatonic>');
-      }
-      const octave = childText(node, 'octave-change');
-      if (octave != null) {
-        const change = requireNumber(octave, '<transpose><octave-change>');
-        if (change !== 0) transpose.octaveChange = change;
-      }
-      return transpose;
-    }
-  }
-  return undefined;
-}
-
-function collectPartInfo(root: OrderedXmlNode): Map<string, { name?: string; abbreviation?: string }> {
-  const partList = childOf(root, 'part-list');
-  const entries = partList ? childList(partList, 'score-part') : [];
-  return new Map(
-    entries.map((entry) => [
-      String(attrsOf(entry).id),
-      {
-        name: childText(entry, 'part-name'),
-        abbreviation: childText(entry, 'part-abbreviation'),
-      },
-    ]),
-  );
+      const octaveChange = requireNumber(childText(node, 'octave-change') ?? 0, '<transpose><octave-change>');
+      return {
+        chromatic: requireNumber(childText(node, 'chromatic') ?? 0, '<transpose><chromatic>'),
+        ...(diatonic != null ? {diatonic: requireNumber(diatonic, '<transpose><diatonic>')} : {}),
+        ...(octaveChange !== 0 ? {octaveChange} : {}),
+      };
+    });
+  if (!first) return undefined;
+  if (later.some((other) => other.chromatic !== first.chromatic || other.octaveChange !== first.octaveChange)) changed?.();
+  return first.chromatic === 0 && first.octaveChange === undefined ? undefined : first;
 }
 
 function detectPartStaves(part: OrderedXmlNode): number | undefined {
@@ -919,4 +1114,58 @@ function detectPartStaves(part: OrderedXmlNode): number | undefined {
     }
   }
   return maximumStaff > 1 ? maximumStaff : undefined;
+}
+
+interface MusicXmlPartInfo {
+  name?: string;
+  abbreviation?: string;
+  program?: number;
+  channel?: number;
+  /** The percussion key of each instrument that has one, by instrument id. */
+  drums: ReadonlyMap<string, number>;
+}
+
+function collectPartInfo(root: OrderedXmlNode): Map<string, MusicXmlPartInfo> {
+  const partList = childOf(root, 'part-list');
+  // MusicXML counts programs, channels and drum keys from 1.
+  const number = (node: OrderedXmlNode, name: string, most: number): number | undefined => {
+    const value = Number(childText(node, name) ?? NaN);
+    return Number.isInteger(value) && value >= 1 && value <= most ? value - 1 : undefined;
+  };
+  return new Map((partList ? childList(partList, 'score-part') : []).map((entry) => {
+    const instruments = childList(entry, 'midi-instrument');
+    const first = <T>(read: (node: OrderedXmlNode) => T | undefined): T | undefined => {
+      for (const node of instruments) { const value = read(node); if (value !== undefined) return value; }
+      return undefined;
+    };
+    return [String(attrsOf(entry).id), {
+      name: childText(entry, 'part-name'),
+      abbreviation: childText(entry, 'part-abbreviation'),
+      program: first((node) => number(node, 'midi-program', 128)),
+      channel: first((node) => number(node, 'midi-channel', 16)),
+      drums: new Map(instruments.flatMap((node) => {
+        const key = number(node, 'midi-unpitched', 128);
+        return key === undefined ? [] : [[String(attrsOf(node).id), key] as const];
+      })),
+    }];
+  }));
+}
+
+/** Title and authors. Many programs write the title of a single piece as that of the work. */
+function collectMetadata(root: OrderedXmlNode): Partial<ScoreMetadata> {
+  const work = childOf(root, 'work');
+  const identification = childOf(root, 'identification');
+  const creator = (type: string) => identification && childList(identification, 'creator')
+    .filter((node) => attrsOf(node).type === type).map(textOf).filter(Boolean).join(', ') || undefined;
+  const encoding = identification && childOf(identification, 'encoding');
+  const software = encoding && childText(encoding, 'software');
+  const date = encoding && childText(encoding, 'encoding-date');
+  const metadata: Partial<ScoreMetadata> = {
+    title: textOf(childOf(root, 'movement-title')) ?? (work && childText(work, 'work-title')),
+    composer: creator('composer'), arranger: creator('arranger'), lyricist: creator('lyricist'),
+    copyright: identification && childText(identification, 'rights'),
+    source: identification && childText(identification, 'source'),
+    encoding: software || date ? {...(software ? {software} : {}), ...(date ? {date} : {})} : undefined,
+  };
+  return Object.fromEntries(Object.entries(metadata).filter(([, value]) => value !== undefined));
 }

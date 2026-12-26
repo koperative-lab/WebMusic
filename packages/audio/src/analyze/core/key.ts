@@ -8,12 +8,14 @@
 //   2. Krumhansl–Schmuckler: correlate the chroma histogram against all 24
 //      rotated major/minor key profiles; the best correlation is the key.
 //
-// The relation is the one `@webmusic/score/analyze` uses for symbolic scores;
-// the profiles are embedded here so that neither package depends on the other.
+// The relation is the one `@webmusic/score/analyze` uses for symbolic scores.
+// A profile weighs notes, and a chroma holds their partials: the profiles here
+// are those of notes with their overtones.
 // ============================================================================
 
-import {foldPeaks, holdsNotes, type PeakWeight} from './chroma';
+import {foldPeaks, holdsNotes, sounding, type PeakWeight} from './chroma';
 import {frameCountOption, validateSampleRate, windowOption} from '../../core/dsp/analysis-input';
+import {nearestPowerOfTwo} from './signal';
 import {createFftJsBackend, spectrumReader} from './spectrogram';
 import type {AudioKeyResult} from './types';
 
@@ -23,14 +25,19 @@ const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 
 // notes above it and not those below, and the key leans toward them.
 const DEFAULT_MIN_FREQ = 32.7;
 
-// Krumhansl–Kessler key profiles.
-const MAJOR_PROFILE = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
-const MINOR_PROFILE = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+// The mean of two measured sets, each from 0 to 1: how well a note fits a key to
+// listeners (Krumhansl and Kessler 1982), and how often the melodies of the Essen
+// collection hold it (Aarden 2003). Each mode is compared by its own profile alone:
+// scaled to one strength, a minor key loses to its relative major. A weight over a
+// third puts a pure lone tone between its own keys and that of the note below it.
+const OVERTONE = 1 / 3;
+const MAJOR_PROFILE = /* @__PURE__ */ sounding([0.9, 0, 0.49, 0.01, 0.71, 0.48, 0.04, 0.86, 0.02, 0.36, 0.01, 0.19], OVERTONE);
+const MINOR_PROFILE = /* @__PURE__ */ sounding([0.99, 0.02, 0.5, 0.83, 0.01, 0.51, 0, 0.79, 0.3, 0.05, 0.29, 0.11], OVERTONE);
 
 export interface KeyOptions {
   /** Combine per-bin powers (default) or mix samples before the FFT. */
   channelMode?: 'energy' | 'mix';
-  /** STFT window size, a power of two. Default 4096. */
+  /** STFT window size, a power of two. Default the one nearest 93 ms (4096 at 44.1 and 48 kHz). */
   fftSize?: number;
   /** Samples between frames. Default `fftSize / 2`. */
   hopSize?: number;
@@ -69,7 +76,7 @@ export function computeChromagram(
 
 function foldRecording(channels: Float32Array[], sampleRate: number, options: KeyOptions, weight?: PeakWeight): Float64Array {
   validateSampleRate(sampleRate);
-  const fftSize = windowOption(options.fftSize ?? 4096, 'fftSize');
+  const fftSize = windowOption(options.fftSize ?? nearestPowerOfTwo(0.093 * sampleRate), 'fftSize');
   const hopSize = frameCountOption(options.hopSize ?? fftSize / 2, 'hopSize');
   const minFreq = options.minFreq ?? DEFAULT_MIN_FREQ;
   const maxFreq = options.maxFreq ?? 5000;
@@ -91,7 +98,7 @@ function foldRecording(channels: Float32Array[], sampleRate: number, options: Ke
   return chroma;
 }
 
-/** Rank the 24 Krumhansl–Schmuckler profiles against a chroma histogram. */
+/** Rank the 24 major and minor keys against the chroma histogram of a sound, by the Krumhansl–Schmuckler method. */
 export function keyFromChroma(chroma: Float64Array | readonly number[]): AudioKeyResult {
   if (chroma.length !== 12) throw new RangeError('Expected 12 chroma bins.');
   let peak = 0;
@@ -114,20 +121,23 @@ export function keyFromChroma(chroma: Float64Array | readonly number[]): AudioKe
   const best = scores[0];
   const second = scores[1]?.score ?? -1;
   const spread = second >= 1 ? 0 : (best.score - second) / (1 - second);
+  // Major and minor differ by the third. A lone tone or an open fifth has none, and no mode.
+  const root = NOTE_NAMES.indexOf(best.tonic);
+  const thirds = normalized[(root + 3) % 12]! + normalized[(root + 4) % 12]!;
 
   return {
     tonic: best.tonic,
     mode: best.mode,
-    confidence: best.score <= 0 ? 0 : Math.max(0, Math.min(1, spread)),
+    confidence: best.score <= 0 || thirds < 0.02 ? 0 : Math.max(0, Math.min(1, spread)),
     scores,
   };
 }
 
-function rotate(values: number[], tonic: number): number[] {
+function rotate(values: Float64Array, tonic: number): Float64Array {
   return values.map((_, index) => values[(index - tonic + 12) % 12]);
 }
 
-function correlation(a: Float64Array | readonly number[], b: readonly number[]): number {
+function correlation(a: Float64Array, b: Float64Array): number {
   const meanA = mean(a);
   const meanB = mean(b);
   let numerator = 0;

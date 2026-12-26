@@ -13,8 +13,8 @@ import {
   type AudioClipMetadata,
   type AudioFormat,
 } from '../core';
-import {decodeAudio, type DecodeOptions} from './decode';
-import {detectAudioFormat, formatFromExtension} from './format-detect';
+import type {DecodeOptions} from './decode';
+import {formatFromExtension} from './format-detect';
 import {
   assertDecodedSize,
   assertDecodedDimensions,
@@ -26,7 +26,7 @@ import {
 
 /** Options for {@link loadClip}. */
 export interface LoadClipOptions extends AudioResourceLimits {
-  /** Explicit format hint; otherwise sniffed from magic bytes / extension. */
+  /** The format to assume when the bytes do not show one; it comes before the file name and MIME type. */
   format?: AudioFormat;
   /** An AudioContext (or OfflineAudioContext) to decode compressed formats with. */
   context?: BaseAudioContext;
@@ -49,7 +49,7 @@ export {detectAudioFormat, formatFromExtension} from './format-detect';
 
 /**
  * Load an immutable {@link AudioClip} from raw bytes, a Blob/File, or an already
- * decoded `AudioBuffer`. WAV bytes are decoded with the pure-JS path; everything
+ * decoded `AudioBuffer`. WAV and AIFF bytes are decoded with the pure-JS path; everything
  * else goes through {@link decodeAudio} (native `decodeAudioData` or a WASM
  * fall-back). Tags are read only when `opts.metadata` is true.
  */
@@ -68,9 +68,10 @@ export async function loadClip(
   const buffer = await toArrayBuffer(input);
   throwIfAborted(opts.signal);
   assertInputSize(buffer.byteLength, opts);
-  const format = opts.format ?? detectAudioFormat(buffer) ?? formatFromBlob(input);
-  const decodeOpts: DecodeOptions = {format, context: opts.context};
-  const decoded = await decodeAudio(buffer, decodeOpts);
+  const decodeOpts: DecodeOptions = {format: opts.format ?? formatFromBlob(input), context: opts.context};
+  // Loaded with the first file: a page that defines an Element carries the loader, and may never decode one.
+  const {decodeWithin} = await import('./decode');
+  const decoded = await decodeWithin(buffer, decodeOpts, (channels, frames) => assertDecodedDimensions(channels, frames, opts));
   throwIfAborted(opts.signal);
   assertDecodedSize(decoded.channelData, opts);
 
@@ -111,7 +112,7 @@ export async function loadClipFromUrl(url: string, opts: LoadClipFromUrlOptions 
   }
 
   const buffer = await fetchAudioBytes(url, opts);
-  return loadClip(buffer, {...opts, format: format ?? detectAudioFormat(buffer), sourceUrl: url});
+  return loadClip(buffer, {...opts, format, sourceUrl: url});
 }
 
 // ---------------------------------------------------------------------------

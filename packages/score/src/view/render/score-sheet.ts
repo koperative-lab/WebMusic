@@ -2,10 +2,10 @@ import {
   NoteId, Rational, ScoreEditError, VoiceId, makeId,
   type Clef, type Note, type Part, type Score, type ScoreDraftResult, type ScoreEditOperation, type ScoreEditResult,
 } from '../../core';
+import {getPartNoteLookup} from '../../core/model/Part';
 import type {Step} from '../../core/types/pitch';
 import {scoreToNoteSequence, secondsToQuarters} from '../core/note-sequence';
-import {projectStaffNotation} from '../core/staff-notation';
-import {staffOf} from '../core/edit-notation';
+import {projectStaffNotation, staffOf} from '../core/staff-notation';
 import type {ScoreViewEditing} from '../headless/score-editing';
 import {STAFF_SYSTEM_INDENT, StaffSVGVisualizer} from './renderers/staff';
 import {mountButton, mountMenu, mountToggle, type ControlGlyph, type ControlHandle} from '@webmusic/ui/controls';
@@ -236,7 +236,7 @@ function buildLanes(score: Score): Map<string, Lane> {
     const groups = new Map<string, Map<string, Note[]>>();
     for (const note of part.notes) {
       if (note.grace) continue;
-      const key = JSON.stringify([part.id, staffOf(note, part), note.voice]);
+      const key = JSON.stringify([part.id, staffOf(note, part, score), note.voice]);
       const lane = groups.get(key) ?? new Map<string, Note[]>();
       const at = note.onsetQuarters.toString();
       lane.set(at, [...lane.get(at) ?? [], note]);
@@ -269,9 +269,15 @@ interface SystemView {
   readonly pageTop: number;
 }
 
+/** Staves smaller than this against the page are not read any more; a system that needs it runs over the page instead. */
+const SMALLEST_FIT = .35;
+
 /** Geometry shared by every system of one engraving. */
 interface SheetGeometry {
   readonly scale: number;
+  /** Size of the staves against the page: below 1 where a system of many staves is taller than a page. */
+  readonly fit: number;
+  /** Width of a system at that size. */
   readonly lineWidth: number;
   readonly margin: number;
   readonly config: {noteHeight: number; noteColor?: string; activeNoteColor?: string};
@@ -440,16 +446,22 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     return true;
   }
 
-  function keyFifths(quarter: Rational | number): number {
+  /** The key a part is written in at a place, which need not be that of the others. */
+  function keyFifths(quarter: Rational | number, partIndex: number): number {
     const at = typeof quarter === 'number' ? quarter : quarter.toFloat();
-    const measures = projection?.measures ?? [];
-    const measure = measures.find((candidate) => candidate.startQuarters.toFloat() <= at && at < candidate.endQuarters.toFloat()) ?? measures[measures.length - 1];
-    return measure?.keySignature.fifths ?? 0;
+    const measures = projection?.layers.find((layer) => layer.partIndex === partIndex)?.measures ?? [];
+    const found = measures.find(({measure}) => measure.startQuarters.toFloat() <= at && at < measure.endQuarters.toFloat()) ?? measures[measures.length - 1];
+    return found?.measure.keySignature.fifths ?? 0;
+  }
+
+  /** The key a note of the score is written in. */
+  function keyOf(note: Note): number {
+    return keyFifths(note.onsetQuarters, committed()?.parts.findIndex((part) => getPartNoteLookup(part).lookup(note.id)) ?? 0);
   }
 
   function laneOfNote(note: Note): Lane | undefined {
     const part = committed()?.parts.find((candidate) => candidate.notes.some((other) => other.id === note.id));
-    return part ? lanes.get(laneKey(part.id, staffOf(note, part), note.voice)) : undefined;
+    return part ? lanes.get(laneKey(part.id, staffOf(note, part, committed()!), note.voice)) : undefined;
   }
 
   // ---- engraving
@@ -467,7 +479,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     pages.replaceChildren();
   }
 
-  function engrave(): void {
+  function engrave(fit = 1): void {
     if (disposed) return;
     const source = score();
     const scrollTop = viewport.scrollTop;
@@ -490,15 +502,15 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     const sequence = scoreToNoteSequence(source);
     tempos = sequence.tempos;
     projection = projectStaffNotation(source, {});
-    const config = {noteHeight: scale * 10, noteColor: options.noteColor, activeNoteColor: options.activeNoteColor};
+    const config = {noteHeight: scale * fit * 10, noteColor: options.noteColor, activeNoteColor: options.activeNoteColor};
     const scratch = document.createElement('div');
     const natural = new StaffSVGVisualizer(sequence, scratch, config, source,
       {start: 0, end: projection.measures.length, measureOnly: true, projection}).measureWidths();
     const pageWidth = settings.layout === 'page' ? PAGE.width : Math.max(300, (width - 2) / scale);
     const margin = settings.layout === 'page' ? PAGE.margin : 8;
-    const lineWidth = pageWidth - 2 * margin;
+    const lineWidth = (pageWidth - 2 * margin) / fit;
     // A system restates its clef and key; reserve their width when breaking lines.
-    const opening = 90 + Math.abs(projection.measures[0]?.keySignature.fifths ?? 0) * 10;
+    const opening = 90 + Math.max(0, ...projection.layers.map((layer) => Math.abs(layer.measures[0]?.measure.keySignature.fifths ?? 0))) * 10;
     const breaks: Array<[number, number]> = [];
     let start = 0;
     let used = opening;
@@ -508,7 +520,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     }
     if (start < natural.length) breaks.push([start, natural.length]);
 
-    geometry = {scale, lineWidth, margin, config};
+    geometry = {scale, fit, lineWidth, margin, config};
     let page: HTMLDivElement | undefined;
     let y = 0;
     let pageTop = 0;
@@ -574,7 +586,15 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
         else breaks.push([last, end]);
         visualizer = new StaffSVGVisualizer(sequence, surface, config, source, {start: first, end: last, width: lineWidth - STAFF_SYSTEM_INDENT, projection});
       }
-      const height = visualizer.systemMetrics.height;
+      const height = visualizer.systemMetrics.height * fit;
+      // An orchestra's staves and a crowded bar are drawn smaller until the tallest system stands on a page and the longest bar in a line.
+      const room = pageHeight - margin - (index === 0 ? pageTop : margin);
+      const share = Math.min(room / height, lineWidth / Math.max(1, visualizer.systemMetrics.width - 2));
+      if (settings.layout === 'page' && share < 1 && fit > SMALLEST_FIT) {
+        visualizer.dispose();
+        engrave(Math.max(SMALLEST_FIT, fit * share * .98));
+        return;
+      }
       if (settings.layout === 'page' && y + height > pageHeight - margin && page!.querySelectorAll('[part~="system"]').length > 1) {
         newPage(false);
         page!.append(element);
@@ -639,7 +659,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
   /** Recompute system tops page by page; false when a page would overflow. */
   function restack(): boolean {
     if (!geometry) return false;
-    const {scale, margin} = geometry;
+    const {scale, fit, margin} = geometry;
     let page: HTMLDivElement | undefined;
     let y = 0;
     for (const system of systems) {
@@ -648,8 +668,8 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
         page = system.page;
         y = system.pageTop;
       }
-      const height = system.visualizer.systemMetrics.height;
-      if (settings.layout === 'page' && y + height > PAGE.height - margin && y > system.pageTop) return false;
+      const height = system.visualizer.systemMetrics.height * fit;
+      if (settings.layout === 'page' && y + height > PAGE.height - margin && (y > system.pageTop || fit > SMALLEST_FIT)) return false;
       system.host.style.top = `${y * scale}px`;
       y += height + SYSTEM_GAP;
     }
@@ -895,12 +915,12 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
   function transpose(semitones: number): void {
     respell(selectedNotes(), (note) => {
       if (semitones % 12 === 0) return {step: note.pitch.step, alter: note.pitch.alter, octave: note.pitch.octave + semitones / 12} as WrittenPitch;
-      return spellPitch(note.pitch.midi + semitones, keyFifths(note.onsetQuarters), semitones > 0 ? 1 : -1);
+      return spellPitch(note.pitch.midi + semitones, keyOf(note), semitones > 0 ? 1 : -1);
     }, semitones % 12 === 0 ? 'Move octave' : 'Move pitch');
   }
 
   function diatonic(steps: number): void {
-    respell(selectedNotes(), (note) => fromDiatonic(diatonicIndex(note.pitch) + steps, keyFifths(note.onsetQuarters)), 'Move pitch');
+    respell(selectedNotes(), (note) => fromDiatonic(diatonicIndex(note.pitch) + steps, keyOf(note)), 'Move pitch');
   }
 
   function accidental(alter: -1 | 0 | 1): void {
@@ -931,7 +951,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     const events = new Map<string, Note[]>();
     for (const note of notes) {
       const part = source.parts.find((candidate) => candidate.notes.includes(note))!;
-      const key = JSON.stringify([part.id, staffOf(note, part), note.voice, note.onsetQuarters.toString()]);
+      const key = JSON.stringify([part.id, staffOf(note, part, source), note.voice, note.onsetQuarters.toString()]);
       events.set(key, [...events.get(key) ?? [], note]);
     }
     const operations: ScoreEditOperation[] = [];
@@ -990,7 +1010,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     const note = selectedNotes()[0];
     if (note) {
       const part = source.parts.find((candidate) => candidate.notes.includes(note))!;
-      cursor = {partIndex: source.parts.indexOf(part), staff: staffOf(note, part), voice: String(note.voice), quarter: note.onsetQuarters};
+      cursor = {partIndex: source.parts.indexOf(part), staff: staffOf(note, part, source), voice: String(note.voice), quarter: note.onsetQuarters};
       return;
     }
     const lane = [...lanes.values()].sort((a, b) => a.partIndex - b.partIndex || a.staff - b.staff)[0];
@@ -1001,7 +1021,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
   function pitchForLetter(step: Step): WrittenPitch {
     const source = committed()!;
     const part = source.parts[cursor!.partIndex];
-    const fifths = keyFifths(cursor!.quarter);
+    const fifths = keyFifths(cursor!.quarter, cursor!.partIndex);
     const lane = lanes.get(laneKey(part.id, cursor!.staff, cursor!.voice));
     const previous = [...lane?.events ?? []].reverse().find((event) => event.onset.lt(cursor!.quarter) && !event.notes[0].rest)?.notes[0];
     // Without a previous note, start around the middle of the staff (B4 treble, D3 bass).
@@ -1066,7 +1086,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
       select([note.id]);
       if (settings.inputMode) {
         const part = source.parts.find((candidate) => candidate.notes.includes(note))!;
-        cursor = {partIndex: source.parts.indexOf(part), staff: staffOf(note, part), voice: String(note.voice), quarter: note.onsetQuarters};
+        cursor = {partIndex: source.parts.indexOf(part), staff: staffOf(note, part, source), voice: String(note.voice), quarter: note.onsetQuarters};
         paintCursor();
       } else if (!note.rest && has('pitch')) {
         drag = {pointerId: event.pointerId, note, y: event.clientY, steps: 0, revision: editing!.state.document.documentRevision};
@@ -1086,7 +1106,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     const lane = [...lanes.values()].find((candidate) => candidate.partIndex === position.partIndex && candidate.staff === position.staff);
     cursor = {partIndex: position.partIndex, staff: position.staff, voice: cursor?.partIndex === position.partIndex && cursor.staff === position.staff ? cursor.voice : lane?.voice ?? '1',
       quarter: Rational.from(position.quarter)};
-    write(fromDiatonic(topLineIndex(position.clef) - position.step, keyFifths(position.quarter)));
+    write(fromDiatonic(topLineIndex(position.clef) - position.step, keyFifths(position.quarter, position.partIndex)));
   });
 
   // The browser scrolls the pages with a finger, but not with the one that drags a head. `touch-action` cannot say
@@ -1099,7 +1119,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     if (steps === drag.steps) return;
     drag.steps = steps;
     if (steps === 0) { editing.cancel(); return; }
-    const pitch = fromDiatonic(diatonicIndex(drag.note.pitch) + steps, keyFifths(drag.note.onsetQuarters));
+    const pitch = fromDiatonic(diatonicIndex(drag.note.pitch) + steps, keyOf(drag.note));
     const result = editing.preview([{type: 'set-pitches', changes: [{noteId: drag.note.id, pitch}]}]);
     if (result.status === 'preview') options.onPreview?.(result);
   });

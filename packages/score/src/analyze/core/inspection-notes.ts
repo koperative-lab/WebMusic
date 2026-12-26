@@ -1,4 +1,5 @@
-import {isPitchedNote, Pitch, type Note, type Part, type Score, type Step} from '../../core';
+import {isPitchedNote, Pitch, type Note, type Part, type PitchedNote, type Score, type Step} from '../../core';
+import {isPercussionPart} from '../../core/query/note-kind';
 import type {IntervalEvidence, IntervalPitchMode, IntervalSelection} from './interval';
 
 /** Note provenance shared by the basic theory inspections. */
@@ -12,6 +13,11 @@ export interface InspectionNote {
 
 export function validatePitchMode(value: IntervalPitchMode): void {
   if (value !== 'written' && value !== 'sounding') throw new RangeError('Unknown inspection pitch mode');
+}
+
+/** @internal True for a note with a pitch that is heard: a cue note is silent. */
+export function isHeardPitch(note: Note): note is PitchedNote {
+  return isPitchedNote(note) && !note.cue;
 }
 
 /** Internal shared written/concert-pitch conversion, including spelling provenance. */
@@ -68,9 +74,9 @@ export function inspectionNotes(
   const to = selection?.toQuarters ?? Infinity;
   if (from === to || ids?.size === 0) return [];
   return score.parts.flatMap((part) => {
-    if (selection?.partId !== undefined && selection.partId !== part.id) return [];
+    if (isPercussionPart(part) || (selection?.partId !== undefined && selection.partId !== part.id)) return [];
     return part.notes.flatMap((note): InspectionNote[] => {
-      if (!isPitchedNote(note) || (selection?.voiceId !== undefined && selection.voiceId !== note.voice)
+      if (!isHeardPitch(note) || (selection?.voiceId !== undefined && selection.voiceId !== note.voice)
         || (ids !== undefined && !ids.has(note.id))) return [];
       const onset = note.onsetQuarters.toFloat();
       const offset = note.offsetQuarters.toFloat();

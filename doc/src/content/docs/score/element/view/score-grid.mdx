@@ -13,7 +13,10 @@ import ScoreGridViewDemo from '../../../../../components/elements/ScoreGridViewD
 bar, beat and snap lines, with piano keys on the left, a bar ruler on top and an
 optional velocity lane below. It follows a bound player's playhead and sounding
 notes. Positions are written quarters, so the grid stays aligned with the bar
-lines when the tempo changes.
+lines when the tempo changes. The bars are the score's own, a pickup included,
+and the grid opens on its first notes. Percussion without a pitch, as a drum part
+of a MusicXML file has it, has no row and is not drawn; a drum part of a MIDI
+file has its key numbers.
 
 Assign a [ScoreEditor](/score/headless/view/score-editor/) to `.editor` and add
 `editable` to edit it. A one-row toolbar of icon buttons then appears along the
@@ -160,7 +163,8 @@ grid window over a dimmed backdrop; Escape, the close button or a click on the
 backdrop closes it and returns focus to its button, and Tab stays inside the
 card while it is open. The viewport and toolbar scroll without visible
 scrollbars. The piano keys, ruler and velocity lane stay in place while the grid
-scrolls. The pointer works on the note rows and the velocity lane; the piano
+scrolls. A view too low for all rows opens on the notes, and goes to them when a
+page turned by the player has none on the rows in sight. The pointer works on the note rows and the velocity lane; the piano
 keys and ruler are labels only.
 
 - **Select.** Click a note to select it; Shift-click adds or removes it. Drag
@@ -271,6 +275,7 @@ Numeric attributes ignore missing or non-numeric values and use their defaults.
 | `webscore:editpreview` | `ScoreDraftResult` with `status: 'preview'` and the interaction snapshot | A drag produced a valid draft. |
 | `webscore:editcommit` | `ScoreEditResult` with `status: 'committed'`, `snapshot` and `change` (its `label` names the edit) | An edit, undo or redo committed. Not dispatched for cancellation, failure or no change. |
 | `webscore:editerror` | `{error}` | A command, preview or note-value input failed. |
+| `webscore:error` | `ScoreViewErrorDetail` `{operation, error}` | `src` did not load; `operation` is the tag, and the view shows the message too. |
 | `webscore:gridsettingschange` | `{settings, changed}`: the complete `ScoreGridSettings` and the changed key (`tool`, `snap`, `velocityLane`, `pixelsPerQuarter` or `noteHeight`) | The toolbar, the wheel or the B key changed a setting. |
 
 ```ts

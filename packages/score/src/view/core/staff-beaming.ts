@@ -112,17 +112,21 @@ function isHook(mode: ReturnType<typeof primary>): boolean {
   return mode === 'forward hook' || mode === 'backward hook';
 }
 
-function metricGroupAt(measure: StaffBeamMeasure): (offset: number) => number {
+/** The beam group of each place in a bar, by its offset in quarters. */
+export function metricGroupAt(measure: StaffBeamMeasure): (offset: number) => number {
   const {numerator, denominator} = measure;
   const supplied = measure.beatGroups;
   let groups: readonly number[];
   if (supplied?.length && supplied.every((count) => Number.isSafeInteger(count) && count > 0) &&
       supplied.reduce((sum, count) => sum + count, 0) === numerator) {
     groups = supplied;
-  } else if (denominator === 8 && numerator >= 3 && numerator % 3 === 0) {
-    return (offset) => Math.floor((offset + EPSILON) / 1.5);
-  } else if (denominator === 8 && (numerator === 5 || numerator === 7)) {
-    groups = numerator === 5 ? [3, 2] : [3, 2, 2];
+  } else if (denominator >= 8 && numerator >= 3 && numerator % 3 === 0) {
+    return (offset) => Math.floor((offset + EPSILON) * denominator / 12);
+  } else if (denominator >= 8 && numerator > 3 && numerator % 2) {
+    // Additive meters count in pairs with one longer beat first: 3+2 in 5/8, 3+2+2 in 7/8.
+    groups = [3, ...Array<number>((numerator - 3) / 2).fill(2)];
+  } else if (denominator >= 8) {
+    return (offset) => Math.floor(offset + EPSILON);
   } else if (denominator === 4 && (numerator === 4 || numerator === 5 || numerator === 6)) {
     groups = numerator === 4 ? [2, 2] : numerator === 5 ? [3, 2] : [3, 3];
   } else {

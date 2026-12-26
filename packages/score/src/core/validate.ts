@@ -126,7 +126,7 @@ function validateMeasureGrid(measures: ReadonlyArray<Measure>, issues: ScoreVali
  * Report score-level ambiguity without mutating the Score.
  *
  * This intentionally does not validate musical content such as notes outside
- * a measure: imported MIDI commonly has no measure grid at all. It focuses on
+ * a measure: a Score built in code may have no measure grid at all. It focuses on
  * conditions that make identifiers, time-map lookup, or the measure timeline
  * ambiguous for every consumer.
  */

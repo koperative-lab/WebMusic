@@ -5,7 +5,7 @@ import {
   noteOnsetSeconds,
   noteVelocity,
   Pitch,
-  transpositionSemitones,
+  soundingPitch,
   type Note,
   type Score,
 } from '../../core';
@@ -98,10 +98,9 @@ export class ScoreTimeline {
     let maxNoteDuration = 0;
     let duration = this.score.durationSeconds;
     for (const part of this.score.parts) {
-      const semitones = transpositionSemitones(part);
       for (const event of mergedTiedNotes(part)) {
         const first = event.first;
-        if (first.grace) continue;
+        if (first.grace || first.cue) continue;
         const start = noteOnsetSeconds(first, this.score);
         // Do not assume a recorded tie chain is monotonically timed. The
         // sounding event must survive until its furthest performed endpoint.
@@ -113,7 +112,7 @@ export class ScoreTimeline {
           partId: part.id,
           start,
           end,
-          midi: noteMidi(first) + semitones,
+          midi: soundingPitch(first, part).midi,
           velocity: noteVelocity(first),
         });
       }

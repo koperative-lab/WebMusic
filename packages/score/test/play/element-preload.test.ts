@@ -3,6 +3,8 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {Duration, MeasureId, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '../../src/core';
 import type {HeadlessSynth} from '../../src/play/headless';
 import type {RackModule} from '@webmusic/kernel/module';
+import type {ModuleSession} from '@webmusic/kernel/session';
+import {keepSessionPreloaded} from '../../src/play/element/internal/session-preload';
 import {defineScorePlayerElement, type ScorePlayerElement} from '../../src/play/element/score-player';
 import {defineRackControlElement, type RackControlElement} from '../../src/play/element/score-rack-control';
 import {defineRackPartElement, type RackPartElement} from '../../src/play/element/score-rack-part';
@@ -84,6 +86,23 @@ describe('Element preload (DEC-069)', () => {
     // Nothing plays and the suspended context waits for the first play's gesture.
     expect(context.resume).not.toHaveBeenCalled();
     expect(rack.sessionTransport!.snapshot.paused).toBe(true);
+  });
+
+  it('tells once of a member that cannot be prepared, however many members join after it', async () => {
+    const broken = new Error('no such file'), other = new Error('no such sound'), told: unknown[] = [];
+    let failure = broken, join!: () => void;
+    const session = {preload: () => Promise.reject(failure),
+      subscribe: (listener: (event: {type: string}) => void) => { join = () => listener({type: 'participants'}); return () => {}; }} as unknown as ModuleSession;
+    const release = keepSessionPreloaded(session, () => true, (error) => told.push(error));
+    await settle();
+    join();
+    await settle();
+    expect(told).toEqual([broken]);
+    failure = other;
+    join();
+    await settle();
+    expect(told).toEqual([broken, other]);
+    release();
   });
 
   it('keeps everything unprepared until play with preload="none"', async () => {

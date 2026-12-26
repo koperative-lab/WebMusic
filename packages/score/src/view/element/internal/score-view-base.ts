@@ -17,6 +17,13 @@ import {emptyScore} from '../../../core/model/empty-score';
 /** Attributes every score View Element observes for its data, playback and size. */
 export const SCORE_VIEW_BASE_ATTRIBUTES = Object.freeze(['src', 'format', 'input', 'port', 'width', 'height']);
 
+/** Detail of the `webscore:error` a view dispatches when its `src` does not load. */
+export interface ScoreViewErrorDetail {
+  /** The tag that failed, such as `score-sheet`. */
+  operation: string;
+  error: Error;
+}
+
 /**
  * Data, playback and editor binding shared by the score View Elements. A
  * subclass owns its presentation: what it draws, how it follows time and
@@ -186,6 +193,10 @@ export abstract class ScoreViewElementBase extends HTMLElementBase {
     }
     this.playheadSeconds = score ? this.lastSnapshot?.nominalSeconds ?? 0 : 0;
     this.renderCurrent(false);
+    if (this.loadError !== undefined) {
+      const error = this.loadError instanceof Error ? this.loadError : new Error(String(this.loadError));
+      this.dispatchEvent(new CustomEvent<ScoreViewErrorDetail>('webscore:error', {detail: {operation: this.localName, error}, bubbles: true, composed: true}));
+    }
   }
 
   /**

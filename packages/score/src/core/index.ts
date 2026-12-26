@@ -7,7 +7,7 @@ export {Duration, type DurationOpts} from './primitives/Duration';
 export {Note, type NoteData, type PerformedAttributes, type Articulation, type Ornament, type Tie, type Slur, type SlurMark, type SlurValue, type GraceNote, type GuitarTechnique, type BeamMark, type StemDirection, type TupletMark, type RestDisplay} from './model/Note';
 export {Measure, type MeasureData, type MeasureRepeat, type Clef, type BarlineStyle} from './model/Measure';
 export {Part, type PartData, type Transpose} from './model/Part';
-export type {PartClefChange, DirectionPosition, PartDirection} from './model/notation';
+export type {PartClefChange, PartKeyChange, DirectionPosition, PartDirection} from './model/notation';
 export {Score, type ScoreData} from './model/Score';
 export {ScoreBuilder} from './model/ScoreBuilder';
 export {ScoreEditSession} from './model/ScoreEditSession';

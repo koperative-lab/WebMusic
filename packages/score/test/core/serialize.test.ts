@@ -332,6 +332,12 @@ describe('scoreFromJSON validation', () => {
     expect(() => scoreFromJSON(j2)).toThrow(/number/);
   });
 
+  it('reads the key mode "none" that 0.4.0 took from MusicXML and saved', () => {
+    const json = valid() as any;
+    json.measures[0].keySignature = {fifths: 2, mode: 'none'};
+    expect(scoreFromJSON(json).measures[0].keySignature).toEqual({fifths: 2});
+  });
+
   it('rejects malformed present known fields with invalid-json', () => {
     const reject = (mutate: (json: any) => void, message: RegExp): void => {
       const json = valid();

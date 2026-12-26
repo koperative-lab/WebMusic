@@ -149,13 +149,12 @@ describe('MIDI serialization', () => {
     expect(note.performed?.durationSec).toBeCloseTo(0.0005, 4);
   });
 
-  it('reports MIDI normalisation facts without changing the score-only parser', () => {
+  it('has nothing to report of a file it can take whole, and lays out its bars', () => {
     const bytes = serializeMIDI(sampleScore());
     const detailed = parseMIDIDetailed(bytes.buffer as ArrayBuffer);
 
-    expect(detailed.diagnostics).toEqual(expect.arrayContaining([
-      expect.objectContaining({code: 'midi-measure-grid-not-reconstructed', severity: 'info', format: 'midi'}),
-    ]));
+    expect(detailed.diagnostics).toEqual([]);
+    expect(detailed.score.measures.length).toBeGreaterThan(0);
     expect(parseMIDI(bytes.buffer as ArrayBuffer).notes).toHaveLength(detailed.score.notes.length);
   });
 
@@ -268,8 +267,12 @@ describe('loadScore auto-detection', () => {
   });
 
   it('retains MIDI diagnostics through the detailed loader', async () => {
-    const result = await loadScoreDetailed(serializeMIDI(sampleScore()), {format: 'midi'});
-    expect(result.diagnostics[0]).toMatchObject({code: 'midi-measure-grid-not-reconstructed'});
+    const midi = new Midi();
+    const track = midi.addTrack();
+    track.addNote({midi: 60, ticks: 0, durationTicks: 480});
+    track.addCC({number: 64, value: 1, ticks: 0});
+    const result = await loadScoreDetailed(midi.toArray(), {format: 'midi'});
+    expect(result.diagnostics[0]).toMatchObject({code: 'midi-expression-events-ignored', severity: 'warning', format: 'midi'});
   });
 
   it('loads a MusicXML string', async () => {

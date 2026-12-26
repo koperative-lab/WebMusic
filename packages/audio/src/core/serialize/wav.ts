@@ -3,9 +3,12 @@
 // Node, workers and the main thread alike, which is why it is the byte-level
 // fast path for `decodeAudio`/`loadClip` (native `decodeAudioData` is only
 // reachable on a thread with an AudioContext). Supports 8/16/24/32-bit integer
-// PCM and 32-bit IEEE float, any channel count. This is the testable core of
-// the package — exercised directly in test/wav.test.ts.
+// PCM, 32- and 64-bit IEEE float, A-law, mu-law and IMA and Microsoft ADPCM,
+// any channel count. This is the testable core of the package — exercised
+// directly in test/wav.test.ts.
 // ============================================================================
+
+import {A_LAW, decodeImaAdpcm, decodeMsAdpcm, MU_LAW, type AcceptSize} from './wav-codecs';
 
 /** Decoded WAV payload: deinterleaved float channels in [-1, 1] + the rate. */
 export interface DecodedWav {
@@ -19,6 +22,17 @@ export type WavBitDepth = 16 | 24 | 32;
 const FMT_PCM = 0x0001;
 const FMT_FLOAT = 0x0003;
 const FMT_EXTENSIBLE = 0xfffe;
+const FMT_MS_ADPCM = 0x0002;
+const FMT_A_LAW = 0x0006;
+const FMT_MU_LAW = 0x0007;
+const FMT_IMA_ADPCM = 0x0011;
+
+/** Codecs a WAV file may hold and this reader does not read, by the name a user can search for. */
+const OTHER_CODECS: Record<number, string> = {
+  0x0031: 'GSM 6.10', 0x0040: 'G.721 ADPCM', 0x0050: 'MPEG audio', 0x0055: 'MP3', 0x0092: 'Dolby AC-3',
+  0x00ff: 'AAC', 0x0160: 'Windows Media Audio 1', 0x0161: 'Windows Media Audio 2', 0x0162: 'Windows Media Audio Pro',
+  0x1610: 'AAC', 0x2000: 'Dolby AC-3', 0x566f: 'Ogg Vorbis', 0xf1ac: 'FLAC',
+};
 
 /**
  * Parse a WAV/RIFF buffer into deinterleaved float channels. Throws a clear
@@ -27,55 +41,85 @@ const FMT_EXTENSIBLE = 0xfffe;
  * skipped rather than misread.
  */
 export function parseWav(buffer: ArrayBuffer): DecodedWav {
+  return readWav(buffer);
+}
+
+/** `parseWav`, with a caller that may refuse the size. */
+export function readWav(buffer: ArrayBuffer, accept?: AcceptSize): DecodedWav {
   const view = new DataView(buffer);
   if (buffer.byteLength < 12) throw new Error('WAV too short to contain a RIFF header');
-  if (readTag(view, 0) !== 'RIFF') throw new Error('Not a RIFF file (missing "RIFF" magic)');
+  // RF64 and BW64 are RIFF for files beyond 4 GiB: the size of `data` then stands in `ds64`, and is all ones here.
+  if (!['RIFF', 'RF64', 'BW64'].includes(readTag(view, 0))) throw new Error('Not a RIFF file (missing "RIFF" magic)');
   if (readTag(view, 8) !== 'WAVE') throw new Error('Not a WAVE file (missing "WAVE" magic)');
 
   let format = FMT_PCM;
   let numChannels = 0;
   let sampleRate = 0;
   let bitsPerSample = 0;
+  let blockAlign = 0;
+  const coefficients: [number, number][] = [];
   let dataOffset = -1;
   let dataLength = 0;
+  let largeLength = 0;
 
   // Walk the chunk list starting after "RIFF<size>WAVE".
   let offset = 12;
   while (offset + 8 <= buffer.byteLength) {
     const id = readTag(view, offset);
-    const size = view.getUint32(offset + 4, true);
+    let size = view.getUint32(offset + 4, true);
     const body = offset + 8;
     if (id === 'fmt ') {
       if (body + 16 > buffer.byteLength) throw new Error('Truncated "fmt " chunk');
       format = view.getUint16(body, true);
       numChannels = view.getUint16(body + 2, true);
       sampleRate = view.getUint32(body + 4, true);
+      blockAlign = view.getUint16(body + 12, true);
       bitsPerSample = view.getUint16(body + 14, true);
       // WAVE_FORMAT_EXTENSIBLE stows the real codec in the sub-format GUID's
       // first two bytes; read them when the extension is present.
       if (format === FMT_EXTENSIBLE && size >= 40 && body + 26 <= buffer.byteLength) {
         format = view.getUint16(body + 24, true);
       }
+      if (format === FMT_MS_ADPCM && size >= 22 && body + 22 <= buffer.byteLength) {
+        const pairs = Math.min(view.getUint16(body + 20, true), Math.floor((Math.min(size, buffer.byteLength - body) - 22) / 4));
+        for (let i = 0; i < pairs; i++) coefficients.push([view.getInt16(body + 22 + 4 * i, true), view.getInt16(body + 24 + 4 * i, true)]);
+      }
+    } else if (id === 'ds64' && body + 16 <= buffer.byteLength) {
+      largeLength = view.getUint32(body + 8, true) + view.getUint32(body + 12, true) * 2 ** 32;
     } else if (id === 'data') {
       dataOffset = body;
+      if (size === 0xffffffff && largeLength > 0) size = largeLength;
+      // A recorder that was interrupted never wrote the sizes: by them the file ends here, and yet it goes on.
+      else if (size === 0 && view.getUint32(4, true) + 8 <= body) size = buffer.byteLength - body;
       // Clamp a bogus/streamed (0xFFFFFFFF) size to the remaining bytes.
       dataLength = Math.min(size, buffer.byteLength - body);
     }
     // Chunks are word-aligned: an odd size is followed by one pad byte.
-    offset = body + size + (size & 1);
+    offset = body + size + size % 2;
   }
 
   if (numChannels <= 0) throw new Error('WAV "fmt " chunk missing or declares no channels');
   if (sampleRate <= 0) throw new Error('WAV declares a non-positive sample rate');
   if (dataOffset < 0) throw new Error('WAV missing a "data" chunk');
 
-  const bytesPerSample = bitsPerSample >> 3;
-  if (bytesPerSample <= 0) throw new Error(`Unsupported WAV bit depth: ${bitsPerSample}`);
+  if (format === FMT_IMA_ADPCM || format === FMT_MS_ADPCM) {
+    if (bitsPerSample !== 4) throw new Error(`Unsupported WAV codec: ADPCM with ${bitsPerSample} bits per sample`);
+    const data = new Uint8Array(buffer, dataOffset, dataLength);
+    return {
+      sampleRate,
+      channelData: format === FMT_IMA_ADPCM
+        ? decodeImaAdpcm(data, numChannels, blockAlign, accept)
+        : decodeMsAdpcm(data, numChannels, blockAlign, coefficients, accept),
+    };
+  }
+
+  // A depth between two whole bytes, such as 20 bits, fills the high bits of the next one.
+  const bytesPerSample = bitsPerSample + 7 >> 3;
+  const reader = sampleReader(format, bytesPerSample * 8);
   const frameSize = bytesPerSample * numChannels;
   const frames = Math.floor(dataLength / frameSize);
-
+  accept?.(numChannels, frames);
   const channels: Float32Array[] = Array.from({length: numChannels}, () => new Float32Array(frames));
-  const reader = sampleReader(format, bitsPerSample);
 
   for (let frame = 0; frame < frames; frame++) {
     const frameStart = dataOffset + frame * frameSize;
@@ -159,11 +203,16 @@ type SampleWriter = (view: DataView, byteOffset: number, value: number) => void;
 
 function sampleReader(format: number, bits: number): SampleReader {
   if (format === FMT_FLOAT) {
-    if (bits === 32) return (v, o) => v.getFloat32(o, true);
-    if (bits === 64) return (v, o) => v.getFloat64(o, true);
+    if (bits === 32) return (v, o) => finiteSample(v.getFloat32(o, true));
+    if (bits === 64) return (v, o) => finiteSample(v.getFloat64(o, true));
     throw new Error(`Unsupported float WAV bit depth: ${bits}`);
   }
-  if (format !== FMT_PCM) throw new Error(`Unsupported WAV format code 0x${format.toString(16)}`);
+  if (bits === 8 && format === FMT_A_LAW) return (v, o) => A_LAW[v.getUint8(o)];
+  if (bits === 8 && format === FMT_MU_LAW) return (v, o) => MU_LAW[v.getUint8(o)];
+  if (format !== FMT_PCM) {
+    const code = `format code 0x${format.toString(16).padStart(4, '0')}`, name = OTHER_CODECS[format];
+    throw new Error(`Unsupported WAV codec: ${name ? `${name} (${code})` : code}`);
+  }
   switch (bits) {
     case 8:
       // 8-bit PCM is unsigned (0..255), centred at 128.
@@ -177,6 +226,11 @@ function sampleReader(format: number, bits: number): SampleReader {
     default:
       throw new Error(`Unsupported PCM WAV bit depth: ${bits}`);
   }
+}
+
+/** A float sample, or silence for one that is no number: a single NaN silences every filter it goes through for good. */
+export function finiteSample(value: number): number {
+  return Number.isFinite(Math.fround(value)) ? value : 0;
 }
 
 function sampleWriter(format: number, bits: number): SampleWriter {
@@ -213,10 +267,13 @@ function write24(view: DataView, offset: number, value: number): void {
   view.setUint8(offset + 2, (v >> 16) & 0xff);
 }
 
-/** Clamp a float sample in [-1, 1] to an integer in [-neg, pos]. */
+/**
+ * Clamp a float sample in [-1, 1] to an integer in [-neg, pos]. Both signs
+ * have the scale of the reader, so what was read is written back bit for bit;
+ * only +1 itself has no integer and takes the largest one.
+ */
 function clampInt(x: number, neg: number, pos: number): number {
-  const scaled = x < 0 ? x * neg : x * pos;
-  const rounded = Math.round(scaled);
+  const rounded = Math.round(x * neg);
   if (rounded < -neg) return -neg;
   if (rounded > pos) return pos;
   return rounded;

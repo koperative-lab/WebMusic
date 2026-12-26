@@ -1,6 +1,5 @@
 import {XMLBuilder} from 'fast-xml-parser';
 import {
-  DEFAULT_PPQ,
   Duration,
   Rational,
   noteDurationTicks,
@@ -12,13 +11,19 @@ import {
   type Clef,
   type BarlineStyle,
   type GuitarTechnique,
+  type KeySignature,
+  type MeasureRepeat,
   type Note,
+  type Ornament,
   type Part,
   type PartDirection,
   type PartClefChange,
   type Score,
   type TupletMark,
 } from '../../../core';
+import {getPartQueryIndex} from '../../../core/model/Part';
+import {exactPpq} from '../exact-ppq';
+import {SILENCE_ID} from './silence';
 
 const DURATION_TYPES: Record<string, number> = {
   maxima: 32,
@@ -41,12 +46,20 @@ type XmlBuildNode = Record<string, unknown>;
 
 interface SerializeContext {
   ppq: number;
-  keySignatures: ReturnType<typeof scoreKeySignatures>;
   timeSignatures: ReturnType<typeof scoreTimeSignatures>;
   tempi: ReturnType<typeof scoreTempos>;
   tupletMarks: ReadonlyMap<Note, readonly TupletMark[]>;
   /** Notes a later note is hammered, pulled or slid from, by ID: they carry the start of that mark. */
   guitarStarts: ReadonlyMap<string, readonly NonNullable<GuitarTechnique['from']>[]>;
+}
+
+/** What the measures of one part need of it, and the words begun in its voices. */
+interface SerializedPart {
+  part: Part;
+  id: string;
+  keySignatures: readonly {tick: number; fifths: number; mode?: KeySignature['mode']}[];
+  drums: ReadonlyMap<number, string>;
+  openWords: Set<string>;
 }
 
 interface GridMeasure {
@@ -57,14 +70,19 @@ interface GridMeasure {
   clefs?: Readonly<Record<number, Clef>>;
   barlineStart?: BarlineStyle;
   barlineEnd?: BarlineStyle;
+  repeat?: MeasureRepeat;
+  volta?: readonly number[];
 }
+
+/** Finer than any music needs; a score beyond it is rounded to 480. */
+const MAX_DIVISIONS = 1_000_000;
 
 /** Serialize a Score to score-partwise MusicXML 4.0. */
 export function serializeMusicXML(
   score: Score,
   options: {ppq?: number} = {},
 ): string {
-  const ppq = options.ppq ?? DEFAULT_PPQ;
+  const ppq = options.ppq ?? exactPpq(score, MAX_DIVISIONS);
   if (!Number.isSafeInteger(ppq) || ppq < 1) {
     throw new RangeError('MusicXML PPQ must be a positive safe integer');
   }
@@ -77,7 +95,6 @@ export function serializeMusicXML(
   });
   const context: SerializeContext = {
     ppq,
-    keySignatures: scoreKeySignatures(score, ppq),
     timeSignatures: scoreTimeSignatures(score, ppq),
     tempi: scoreTempos(score, ppq),
     tupletMarks: inferredTupletMarks(score),
@@ -85,27 +102,29 @@ export function serializeMusicXML(
   };
   const grid = measureGrid(score);
   const title = scoreTitle(score);
+  const keySignatures = scoreKeySignatures(score, ppq);
+  const ids = xmlIds(score.parts.map((part) => String(part.id)));
+  const parts = score.parts.map((part, index): SerializedPart => ({
+    part, id: ids[index], drums: drumIds(part, ids[index]), openWords: new Set(),
+    keySignatures: part.keyChanges?.map(({onsetQuarters, keySignature}) => ({
+      tick: Math.round(onsetQuarters.toFloat() * ppq), ...keySignature,
+    })) ?? keySignatures,
+  }));
   const document: XmlBuildNode[] = [
     {'?xml': [{'#text': ''}], ':@': {'@_version': '1.0', '@_encoding': 'UTF-8'}},
     element(
       'score-partwise',
       [
         ...(title != null ? [leaf('movement-title', title)] : []),
-        element(
-          'part-list',
-          score.parts.map((part) => element(
-            'score-part',
-            [leaf('part-name', part.name)],
-            {id: part.id},
-          )),
-        ),
-        ...score.parts.map((part) => element(
+        ...identification(score),
+        element('part-list', parts.map(serializePartInfo)),
+        ...parts.map((part) => element(
           'part',
           grid.map((measure, index) => serializeMeasure(
             part,
             measure,
             index,
-            grid.length,
+            grid,
             context,
           )),
           {id: part.id},
@@ -117,20 +136,87 @@ export function serializeMusicXML(
   return builder.build(document);
 }
 
+/** The ids of the parts, made into XML names where they are none, as `Pick Bass` from a MIDI file. */
+function xmlIds(ids: readonly string[]): string[] {
+  const isName = (id: string) => /^[\p{L}_][\p{L}\p{N}._-]*$/u.test(id);
+  const taken = new Set(ids.filter(isName));
+  return ids.map((id, index) => {
+    if (isName(id)) return id;
+    let name = `P${index + 1}`;
+    while (taken.has(name)) name += '_';
+    taken.add(name);
+    return name;
+  });
+}
+
+function drumIds(part: Part, id: string): ReadonlyMap<number, string> {
+  const keys = new Set(part.notes.flatMap((note) => note.unpitched && note.percussion !== undefined ? [note.percussion] : []));
+  return new Map([...keys].sort((left, right) => left - right).map((key) => [key, `${id}-D${key + 1}`]));
+}
+
+function identification(score: Score): XmlBuildNode[] {
+  const {composer, arranger, lyricist, copyright, source, encoding} = score.metadata;
+  const children = [
+    ...Object.entries({composer, arranger, lyricist}).flatMap(([type, name]) => name ? [leaf('creator', name, {type})] : []),
+    ...(copyright ? [leaf('rights', copyright)] : []),
+    ...(encoding?.software || encoding?.date ? [element('encoding', [
+      ...(encoding.software ? [leaf('software', encoding.software)] : []),
+      ...(encoding.date ? [leaf('encoding-date', encoding.date)] : []),
+    ])] : []),
+    ...(source ? [leaf('source', source)] : []),
+  ];
+  return children.length > 0 ? [element('identification', children)] : [];
+}
+
+/** Name and sound of a part. MusicXML counts channels, programs and drum keys from 1. */
+function serializePartInfo({part, id, drums}: SerializedPart): XmlBuildNode {
+  const sound = [
+    ...(part.midiChannel !== undefined ? [leaf('midi-channel', part.midiChannel + 1)] : []),
+    ...(part.midiProgram !== undefined ? [leaf('midi-program', part.midiProgram + 1)] : []),
+  ];
+  const instruments = drums.size > 0
+    ? [...drums].map(([key, drum]) => ({drum, sound: [...sound, leaf('midi-unpitched', key + 1)]}))
+    : sound.length > 0 ? [{drum: `${id}-I1`, sound}] : [];
+  return element('score-part', [
+    leaf('part-name', part.name),
+    ...(part.abbreviation ? [leaf('part-abbreviation', part.abbreviation)] : []),
+    // Not the name of the part: readers take "Clarinet" here for one that transposes, although the part says nothing of it.
+    ...instruments.map(({drum}, index) => element('score-instrument', [leaf('instrument-name', `Sound ${index + 1}`)], {id: drum})),
+    ...instruments.map(({drum, sound: midi}) => element('midi-instrument', midi, {id: drum})),
+  ], {id});
+}
+
+/** A bar line with what stands at it: an ending is bracketed from its first bar to its last or to its repeat sign. */
+function barline(location: 'left' | 'right', style: BarlineStyle | undefined, grid: readonly GridMeasure[], index: number): XmlBuildNode[] {
+  const {volta, repeat} = grid[index];
+  const left = location === 'left';
+  const beside = grid[index + (left ? -1 : 1)];
+  const number = volta?.join(', ');
+  const edge = number && (beside?.volta?.join(', ') !== number || (left ? beside : grid[index]).repeat?.end);
+  const children = [
+    ...(style ? [leaf('bar-style', style)] : []),
+    ...(edge ? [element('ending', [], {number, type: left ? 'start' : 'stop'})] : []),
+    ...(left && repeat?.start ? [element('repeat', [], {direction: 'forward'})] : []),
+    ...(!left && repeat?.end ? [element('repeat', [], {direction: 'backward', times: repeat.times || undefined})] : []),
+  ];
+  return children.length > 0 ? [element('barline', children, {location})] : [];
+}
+
 function serializeMeasure(
-  part: Part,
+  serialized: SerializedPart,
   measure: GridMeasure,
   index: number,
-  _gridLength: number,
+  grid: readonly GridMeasure[],
   context: SerializeContext,
 ): XmlBuildNode {
+  const {part} = serialized;
   const {ppq} = context;
-  const notes = notesForMeasure(part.notes, measure);
+  const notes = notesForMeasure(notesNear(part, measure), measure);
   const content: XmlBuildNode[] = [];
-  if (measure.barlineStart) content.push(element('barline', [leaf('bar-style', measure.barlineStart)], {location: 'left'}));
+  content.push(...barline('left', measure.barlineStart, grid, index));
   const measureStartTicks = Math.round(measure.onsetQuarters.toFloat() * ppq);
 
-  const attributes = attributesAt(part, measure, index, measureStartTicks, context);
+  const attributes = attributesAt(serialized, measure, grid[index - 1], measureStartTicks, context);
   if (attributes.length > 0) content.push(element('attributes', attributes));
   content.push(
     ...tempoSoundsInMeasure(
@@ -141,7 +227,7 @@ function serializeMeasure(
   );
   for (const direction of part.directions ?? []) {
     if ((index === 0 || direction.onsetQuarters.gte(measure.onsetQuarters)) &&
-        (direction.onsetQuarters.lt(measure.offsetQuarters) || index === _gridLength - 1)) {
+        (direction.onsetQuarters.lt(measure.offsetQuarters) || index === grid.length - 1)) {
       content.push(serializeDirection(direction, Math.round(direction.onsetQuarters.sub(measure.onsetQuarters).toFloat() * ppq)));
     }
   }
@@ -155,12 +241,13 @@ function serializeMeasure(
   }
   const labels = [...voiceGroups.keys()].sort(compareVoiceLabels);
   const changes = (part.clefChanges ?? []).filter((change) => change.onsetQuarters.gt(measure.onsetQuarters) &&
-    (change.onsetQuarters.lt(measure.offsetQuarters) || index === _gridLength - 1 && change.onsetQuarters.eq(measure.offsetQuarters)));
+    (change.onsetQuarters.lt(measure.offsetQuarters) || index === grid.length - 1 && change.onsetQuarters.eq(measure.offsetQuarters)));
   const changeVoices = new Map<PartClefChange, string>();
   for (const change of changes) changeVoices.set(change,
     labels.find((label) => voiceGroups.get(label)!.some((note) => (note.staff ?? 1) === change.staff)) ?? labels[0] ?? '1');
   if (!labels.length && changes.length) { labels.push('1'); voiceGroups.set('1', []); }
   let previousEndTicks = measureStartTicks;
+  let furthestTicks = measureStartTicks;
 
   labels.forEach((label, groupIndex) => {
     const voiceNotes = voiceGroups.get(label)!
@@ -204,52 +291,58 @@ function serializeMeasure(
       }
       // A hammer, pull or slide starts where the note it leaves stops sounding: on its last tied fragment.
       const starts = note.tie === 'start' || note.tie === 'continue' ? undefined : context.guitarStarts.get(note.id);
-      content.push(serializeNote(note, label, ppq, isChord, context.tupletMarks.get(note), starts));
+      content.push(serializeNote(note, label, ppq, isChord, serialized, context.tupletMarks.get(note), starts));
       if (!isChord) {
         previousOnset = onsetTicks;
         previousDuration = durationTicks;
         previousGrace = Boolean(note.grace);
         if (!note.grace) cursor += durationTicks;
+        furthestTicks = Math.max(furthestTicks, cursor);
       }
     }
     previousEndTicks = cursor;
   });
 
-  // Preserve the supplied measure grid even when its final beats are silent.
-  // Without an explicit forward, a parser that derives bar length from events
-  // shortens every trailing-rest measure during a round-trip.
+  // Preserve the supplied measure grid even when its final beats are silent: a
+  // parser that derives bar length from events moves all that follows. Some
+  // count only notes and rests, so a rest fills the bar, named for our reader
+  // as one the score does not have. After the last bar nothing can move.
   const measureEndTicks = Math.round(measure.offsetQuarters.toFloat() * ppq);
-  if (previousEndTicks < measureEndTicks) {
-    content.push(element('forward', [leaf('duration', measureEndTicks - previousEndTicks)]));
+  if (furthestTicks < measureEndTicks) {
+    if (previousEndTicks < furthestTicks) content.push(element('forward', [leaf('duration', furthestTicks - previousEndTicks)]));
+    const duration = leaf('duration', measureEndTicks - furthestTicks);
+    content.push(index === grid.length - 1 ? element('forward', [duration]) : element('note', [
+      element('rest', [], furthestTicks === measureStartTicks ? {measure: 'yes'} : undefined),
+      duration, leaf('voice', labels[labels.length - 1] ?? '1'),
+    ], {id: `${SILENCE_ID}${serialized.id}-${index + 1}`, 'print-object': furthestTicks === measureStartTicks ? undefined : 'no'}));
   }
 
-  if (measure.barlineEnd) content.push(element('barline', [leaf('bar-style', measure.barlineEnd)], {location: 'right'}));
+  content.push(...barline('right', measure.barlineEnd, grid, index));
   return element('measure', content, {number: measure.number});
 }
 
 /** Attributes that begin this measure. Later entries are emitted only when a
  * key/time signature actually changes at this measure boundary. */
 function attributesAt(
-  part: Part,
+  {part, keySignatures}: SerializedPart,
   measure: GridMeasure,
-  index: number,
+  before: GridMeasure | undefined,
   tick: number,
   context: SerializeContext,
 ): XmlBuildNode[] {
   const attributes: XmlBuildNode[] = [];
-  if (index === 0) attributes.push(leaf('divisions', context.ppq));
+  if (!before) attributes.push(leaf('divisions', context.ppq));
 
-  const key = index === 0
-    ? lastAtOrBefore(context.keySignatures, tick)
-    : exactAt(context.keySignatures, tick);
-  if (key) {
+  // A key that a part changes inside a bar holds from the next bar on, as the staff draws it.
+  const key = lastAtOrBefore(keySignatures, tick);
+  if (key && (!before || key.tick > Math.round(before.onsetQuarters.toFloat() * context.ppq))) {
     attributes.push(element('key', [
       leaf('fifths', key.fifths),
       ...(key.mode ? [leaf('mode', key.mode)] : []),
     ]));
   }
 
-  const time = index === 0
+  const time = !before
     ? lastAtOrBefore(context.timeSignatures, tick)
     : exactAt(context.timeSignatures, tick);
   if (time) {
@@ -259,19 +352,19 @@ function attributesAt(
     ]));
   }
 
-  if (index === 0 && part.staves && part.staves > 1) {
+  if (!before && part.staves && part.staves > 1) {
     attributes.push(leaf('staves', part.staves));
   }
   const storedClefs = part.clefChanges !== undefined
     ? part.clefChanges.filter((change) => change.onsetQuarters.eq(measure.onsetQuarters)).map((change) => createClefNode(change.clef,
       (part.staves ?? 1) > 1 || change.staff !== 1 ? change.staff : undefined))
     : clefNodes(measure);
-  if (index === 0) {
+  if (!before) {
     attributes.push(...(storedClefs.length > 0 ? storedClefs : clefsForPart(part)));
   } else {
     attributes.push(...storedClefs);
   }
-  if (index === 0 && part.transpose) {
+  if (!before && part.transpose) {
     attributes.push(element('transpose', [
       ...(part.transpose.diatonic != null
         ? [leaf('diatonic', part.transpose.diatonic)]
@@ -311,6 +404,21 @@ function tempoSoundsInMeasure(
     .map((tempo) => element('sound', [
       ...(tempo.tick === startTick ? [] : [leaf('offset', tempo.tick - startTick)]),
     ], {tempo: tempo.bpm}));
+}
+
+/** The notes that can reach into a measure, so that a long score is not read whole for every bar. */
+function notesNear(part: Part, measure: GridMeasure): readonly Note[] {
+  const {onsetFloats, maxDurationFloat} = getPartQueryIndex(part);
+  // A little more on both sides: the exact places decide.
+  const first = (at: number): number => {
+    let low = 0, high = onsetFloats.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (onsetFloats[middle] < at) low = middle + 1; else high = middle;
+    }
+    return low;
+  };
+  return part.notes.slice(first(measure.onsetQuarters.toFloat() - maxDurationFloat - 0.01), first(measure.offsetQuarters.toFloat() + 0.01));
 }
 
 /**
@@ -356,6 +464,9 @@ function notesForMeasure(notes: readonly Note[], measure: GridMeasure): Note[] {
       tupletMarks: undefined,
       slur: firstFragment ? note.slur : undefined,
       articulations: firstFragment ? note.articulations : undefined,
+      ornaments: firstFragment ? note.ornaments : undefined,
+      lyric: firstFragment ? note.lyric : undefined,
+      dynamic: firstFragment ? note.dynamic : undefined,
       // The struck fragment carries the technique; the tied ones keep only the place on the neck.
       guitar: firstFragment || !note.guitar ? note.guitar : placeOnNeck(note.guitar),
     }));
@@ -433,7 +544,7 @@ function tieState(incoming: boolean, outgoing: boolean): Note['tie'] {
 }
 
 function serializeNote(
-  note: Note, voice: string, ppq: number, isChord: boolean,
+  note: Note, voice: string, ppq: number, isChord: boolean, {drums, openWords}: SerializedPart,
   inferredMarks?: readonly TupletMark[],
   guitarStartMarks?: readonly NonNullable<GuitarTechnique['from']>[],
 ): XmlBuildNode {
@@ -445,6 +556,7 @@ function serializeNote(
     const slash = typeof note.grace === 'object' && note.grace.slash === true;
     children.push(element('grace', [], slash ? {slash: 'yes'} : undefined));
   }
+  if (note.cue) children.push(element('cue'));
   if (isChord) children.push(element('chord'));
   if (note.rest) {
     children.push(element('rest', note.restDisplay ? [leaf('display-step', note.restDisplay.step), leaf('display-octave', note.restDisplay.octave)] : []));
@@ -471,6 +583,8 @@ function serializeNote(
     // note. Writing only `start` disconnects the previous segment on import.
     for (const type of tieTypes) children.push(element('tie', [], {type}));
   }
+  const drum = note.unpitched && note.percussion !== undefined ? drums.get(note.percussion) : undefined;
+  if (drum) children.push(element('instrument', [], {id: drum}));
   children.push(leaf('voice', voice));
   children.push(leaf(
     'type',
@@ -494,6 +608,11 @@ function serializeNote(
     Array.isArray(note.slur) ? note.slur : note.slur ? [note.slur] : [];
   for (const slur of slurs) notations.push(element('slur', [], {type: slur.type, number: slur.number, placement: slur.placement}));
   if (note.articulations?.length) notations.push(element('articulations', note.articulations.map((mark) => element(mark === 'marcato' ? 'strong-accent' : mark))));
+  const ornaments = (note.ornaments ?? []).flatMap((mark) => mark === 'fermata' ? [] : [element(ORNAMENTS[mark])]);
+  if (ornaments.length > 0) notations.push(element('ornaments', ornaments));
+  if (note.ornaments?.includes('fermata')) notations.push(element('fermata'));
+  const dynamic = note.dynamic?.split(/\s+/).filter(Boolean) ?? [];
+  if (dynamic.length > 0) notations.push(dynamics(dynamic));
   for (const mark of note.tupletMarks ?? inferredMarks ?? []) notations.push(element('tuplet', [], {
     type: mark.type,
     number: mark.number,
@@ -503,9 +622,25 @@ function serializeNote(
   }));
   if (!note.rest) notations.push(...guitarNotations(note.guitar, guitarStartMarks));
   if (notations.length > 0) children.push(element('notations', notations));
-  return element('note', children, note.printObject === undefined ? undefined :
-    {'print-object': note.printObject ? 'yes' : 'no'});
+  if (note.lyric) {
+    // A hyphen at its end says that the word goes on with the next syllable.
+    const goesOn = /[^\s-]-$/.test(note.lyric);
+    const begun = openWords.has(voice);
+    if (goesOn) openWords.add(voice); else openWords.delete(voice);
+    children.push(element('lyric', [
+      leaf('syllabic', goesOn ? begun ? 'middle' : 'begin' : begun ? 'end' : 'single'),
+      leaf('text', goesOn ? note.lyric.slice(0, -1) : note.lyric),
+    ], {number: 1}));
+  }
+  const velocity = note.rest ? undefined : note.velocityOverride ?? note.performed?.velocity;
+  return element('note', children, {
+    'print-object': note.printObject === undefined ? undefined : note.printObject ? 'yes' : 'no',
+    // In percent of a forte of 90.
+    dynamics: velocity === undefined ? undefined : Math.round(velocity * 10_000 / 90) / 100,
+  });
 }
+
+const ORNAMENTS: Readonly<Record<Exclude<Ornament, 'fermata'>, string>> = {trill: 'trill-mark', mordent: 'mordent', turn: 'turn'};
 
 /** Programmatic tuplet IDs supply endpoints when no authored endpoints exist. */
 function inferredTupletMarks(score: Score): ReadonlyMap<Note, readonly TupletMark[]> {
@@ -572,6 +707,10 @@ function clefNodes(measure: GridMeasure): XmlBuildNode[] {
 
 const DYNAMIC_MARKS = new Set(['p', 'pp', 'ppp', 'pppp', 'ppppp', 'pppppp', 'f', 'ff', 'fff', 'ffff', 'fffff', 'ffffff', 'mp', 'mf', 'sf', 'sfp', 'sfpp', 'fp', 'rf', 'rfz', 'sfz', 'sffz', 'fz', 'n', 'pf', 'sfzp']);
 
+function dynamics(values: readonly string[], attrs?: Record<string, unknown>): XmlBuildNode {
+  return element('dynamics', values.map((value) => DYNAMIC_MARKS.has(value) ? element(value) : leaf('other-dynamics', value)), attrs);
+}
+
 function serializeDirection(direction: PartDirection, offset: number): XmlBuildNode {
   const attrs: Record<string, unknown> = {};
   for (const key of ['defaultX', 'defaultY', 'relativeX', 'relativeY'] as const) if (direction[key] !== undefined) {
@@ -581,7 +720,7 @@ function serializeDirection(direction: PartDirection, offset: number): XmlBuildN
   if (direction.kind === 'words' || direction.kind === 'rehearsal') {
     mark = leaf(direction.kind, direction.text, {...attrs, 'font-style': direction.fontStyle, 'font-weight': direction.fontWeight, 'font-size': direction.fontSize});
   } else if (direction.kind === 'dynamics') {
-    mark = element('dynamics', direction.values.map((value) => DYNAMIC_MARKS.has(value) ? element(value) : leaf('other-dynamics', value)), attrs);
+    mark = dynamics(direction.values, attrs);
   } else if (direction.kind === 'metronome') {
     mark = element('metronome', [leaf('beat-unit', inferDurationType(direction.beatUnit.base.toFloat())),
       ...Array.from({length: direction.beatUnit.dots}, () => element('beat-unit-dot')), leaf('per-minute', direction.perMinute)],
@@ -615,6 +754,9 @@ function clefsForPart(part: Part): XmlBuildNode[] {
       ], {number: staff});
     });
   }
+  if (part.notes.some((note) => note.unpitched) && part.notes.every((note) => note.unpitched || note.rest)) {
+    return [element('clef', [leaf('sign', 'percussion')])];
+  }
   const clef = clefForNotes(part.notes, 1);
   return [element('clef', [leaf('sign', clef.sign), leaf('line', clef.line)])];
 }
@@ -641,6 +783,8 @@ function measureGrid(score: Score): GridMeasure[] {
       clefs: measure.clefs,
       barlineStart: measure.barlineStart,
       barlineEnd: measure.barlineEnd,
+      repeat: measure.repeat,
+      volta: measure.volta,
     }));
     // A hand-built Score can legitimately contain a note that outlives its
     // supplied measure list. Extend the grid rather than putting that whole

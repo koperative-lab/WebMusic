@@ -25,6 +25,9 @@ const CHORD_SPREAD_SECONDS = 0.05;
 /** With less than this left, in nominal seconds, a piece is at its end: a place counted at another rate misses it by a rounding. */
 const AT_END = 1e-6;
 
+/** Two places closer than this, in nominal seconds, are one: a loop or a place given at another rate comes back beside the note that ends or begins there. */
+const SAME_PLACE = 1e-6;
+
 /** One score event in the current transport pass, before or after note-on. */
 interface CommittedRecord {
   entry: ScheduledScoreNote;
@@ -646,7 +649,7 @@ export class ScorePlayerScheduler {
     const segmentEnd = this.segmentEndNominal();
     for (const record of [...this.records]) {
       record.end = Math.min(record.entry.end, segmentEnd);
-      if (record.end <= resumeNominal) {
+      if (record.end <= resumeNominal + SAME_PLACE) {
         this.cancelRecord(record, true, now);
       } else {
         this.retimeVoice(record, now + (record.end - resumeNominal) / this.transport.rate);
@@ -692,9 +695,9 @@ export class ScorePlayerScheduler {
     while (this.nextIndex < notes.length) {
       const entry = notes[this.nextIndex];
       // A loop is half-open: an attack at loopEnd belongs to neither pass.
-      if (entry.start >= segmentEnd || entry.start > horizonNominal) break;
+      if (entry.start >= segmentEnd - SAME_PLACE || entry.start > horizonNominal) break;
       this.nextIndex += 1;
-      if (this.committedEntries.has(entry) || entry.end <= resumeNominal) continue;
+      if (this.committedEntries.has(entry) || entry.end <= resumeNominal + SAME_PLACE) continue;
       this.committedEntries.add(entry);
       this.commitNote(entry, resumeNominal, segmentEnd, now);
       // A backend's noteOn is third-party code and may have stopped the

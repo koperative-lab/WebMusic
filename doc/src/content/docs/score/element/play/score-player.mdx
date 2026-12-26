@@ -158,7 +158,7 @@ below is a source conflict.
 | 3 | `.score` | The transport and the audio graph, over a `Score` you already parsed. |
 | 4 | `src` | All of the above, plus the fetch and parse. |
 
-`src` is loaded through the sibling [`@webmusic/score/io`](/score/api/io/) capability, imported on demand so callers who only ever assign `.score` never pull the parser stack into their bundle. The format is taken from `format`, else the file extension, else sniffed from the bytes. A failed load publishes an error through `.playback`. Native replacement releases the previous owner first, so loading and error snapshots carry no stale Score. Reassigning a source retries.
+`src` is loaded through the sibling [`@webmusic/score/io`](/score/api/io/) capability, imported on demand so callers who only ever assign `.score` never pull the parser stack into their bundle. The format is taken from `format`, else from what the bytes show, else from the file extension. A failed load publishes an error through `.playback`. Native replacement releases the previous owner first, so loading and error snapshots carry no stale Score. Reassigning a source retries. Another `src` begins at its start, wherever the last one was: when that one played, the next one plays as soon as it is loaded, and otherwise it waits for `play()`. The Session of the player waits there meanwhile, with every member in it. A player nested in another one's Session joins where that stands.
 
 Switching source at runtime is supported: assign a new one and the element tears the previous transport down before mounting the next. Only the latest render survives, so a fast sequence of changes cannot leave a stale player scheduling in the background.
 
@@ -310,7 +310,7 @@ or the reverse) and clearing `.sound` rebuild the engine instead.
 | `.documentBinding` | read-only property | `undefined` without an editor input | Requested/applied revisions and attempt state; no source ownership. In editor mode, `empty` until a native player mounts and `error` for a source conflict or a failed mount. |
 | `waitForDocumentRevision(target)` / `retryDocumentApplication()` | methods | tagged outcome Promise | Wait for a known revision or explicitly retry preparation. |
 | `src` | attribute | — | URL of a MIDI / MusicXML / MXL / ABC file. Optional when a source property is assigned. |
-| `format` | attribute | extension, else byte sniff | Force `midi` / `mxl` / `musicxml` / `abc`. Passed through unvalidated; an unsupported value fails the load. |
+| `format` | attribute | byte sniff, else extension | Force `midi` / `mxl` / `musicxml` / `abc`. Passed through unvalidated; an unsupported value fails the load. |
 | `loading` / `.loading` | attribute / property | `false` | Declare external preparation through the attribute or setter; the getter also includes native loading. No fetch, pause, seek or source replacement is initiated. |
 | `sound-font` | attribute | the built-in oscillator synth | Sample URL template containing `{midi}`, one file per note (`/sf/{midi}.mp3`). A template without `{midi}` is ignored, as is any value once `.sound` is set. |
 | `.score` | property | — | A parsed `Score`. Overrides `src`. A mounted engine plays a replacement in place, restarting at 0. |

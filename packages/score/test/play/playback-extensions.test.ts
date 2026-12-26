@@ -154,6 +154,23 @@ describe('ScorePlayer performance semantics', () => {
     player.dispose();
   });
 
+  it('leaves out the note that ends where a loop given at another rate begins', async () => {
+    vi.useFakeTimers();
+    const {ctx, advance} = mockAudio();
+    const synth = Object.assign(recordingSynth(), {supportsScheduledCancellation: true, cancelScheduledNote() {}, noteOffById() {}});
+    const score = build([{}, {}, {}, {}], {}, [0, 1, 2, 3].map((bar) =>
+      ({pitch: Pitch.fromMidi(60 + bar), onsetQuarters: new Rational(4 * bar), duration: Duration.whole()})));
+    const player = new ScorePlayer(score, {audioContext: ctx, synth, reverb: false});
+    player.setRate(0.7);
+    expect(6 / 0.7 * 0.7).toBeLessThan(6); // the place comes back a rounding before the bar line
+    player.setLoop(6 / 0.7, 8 / 0.7);
+    await player.seek(6 / 0.7);
+    await player.play();
+    run(advance, 1000);
+    expect(synth.ons.map(({midi}) => midi)).toEqual([63]);
+    player.dispose();
+  });
+
   it('expandRepeats: true doubles durationSeconds and plays the repeated span twice', async () => {
     vi.useFakeTimers();
     const {ctx, advance} = mockAudio();

@@ -156,7 +156,7 @@ describe('single-frame pitch detection', () => {
     expect(normal.clarity).toBeLessThan(.99);
     const strict = {clarityThreshold: .99};
     expect(detectPitch(frame, sr, strict)).toEqual({frequency: 0, clarity: normal.clarity});
-    const track = await trackPitch(frame, sr, strict);
+    const track = await trackPitch(frame, sr, {...strict, frameSize: 2048});
     expect(track.frequencies[0]).toBe(0);
     expect(track.confidences[0]).toBeCloseTo(normal.clarity, 5);
   });
@@ -252,16 +252,29 @@ describe('offline fundamental tracking', () => {
     const empty = await trackPitch(new Float32Array(), sr);
     expect(empty.frequencies).toEqual(Float32Array.of(0));
     expect(empty.confidences).toEqual(Float32Array.of(0));
-    expect(empty.times).toEqual(Float32Array.of(1024 / sr));
+    expect(empty.times).toEqual(Float32Array.of(512 / sr));
     const brief = sine(220, 200 / sr, sr);
     const shortTrack = await trackPitch(brief, sr);
     expect(shortTrack.frequencies[0]).toBeCloseTo(detectPitch(brief, sr).frequency, 2);
     expect(shortTrack.confidences[0]).toBeCloseTo(1, 3);
-    const samples = sine(237.6, 3072 / sr, sr);
+    const samples = sine(237.6, 1536 / sr, sr);
     const normal = await trackPitch(samples, sr);
-    expect(normal.times).toEqual(Float32Array.of(1024 / sr, 1536 / sr, 2048 / sr));
+    expect(normal.times).toEqual(Float32Array.of(512 / sr, 768 / sr, 1024 / sr));
     expect(await trackPitch(samples, sr, {engine: 'native'})).toEqual(normal);
     expect(await trackPitch(samples, sr, {engine: 'pitchy'})).toEqual(normal);
+  });
+
+  it('follows a fast melody at 8 kHz as at 48 kHz', async () => {
+    const melody = [440, 523.25, 587.33, 659.26, 783.99, 659.26, 587.33, 523.25];
+    for (const sr of [8000, 48000]) {
+      let phase = 0;
+      const line = Float32Array.from({length: .8 * sr}, (_, i) => .5 * Math.sin(phase += 2 * Math.PI * melody[Math.min(7, Math.floor(i / sr / .1))]! / sr));
+      const {times, frequencies} = await trackPitch(line, sr);
+      melody.forEach((hz, note) => {
+        const middle = times.findIndex(time => time >= note * .1 + .04);
+        expect(cents(frequencies[middle], hz), `${sr} Hz, note ${note}`).toBeLessThan(10);
+      });
+    }
   });
 
   it('rejects invalid sample rates, frame dimensions and detection bounds', async () => {

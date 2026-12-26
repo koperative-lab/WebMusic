@@ -87,9 +87,9 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 | Entry | What it is |
 |---|---|
 | `@webmusic/audio` | The core model: immutable `AudioClip`, regions, edit sessions, `BeatGrid`, peaks, events, JSON. Zero DOM. |
-| `@webmusic/audio/io` | Loading, format detection and decoding (WAV pure-JS; compressed formats prefer a supplied context, then optional WASM fallback), the WAV codec and writing a clip as WAV (DEC-172), with typed failures (DEC-173). |
+| `@webmusic/audio/io` | Loading, format detection and decoding (WAV and AIFF pure-JS; compressed formats prefer a supplied context, then optional WASM fallback), the WAV codec and writing a clip as WAV (DEC-172), with typed failures (DEC-173). |
 | `@webmusic/audio/io/load` | Just the loader: `loadClip`, `loadClipFromUrl`, `clipFromAudioBuffer`, limits and typed failures. |
-| `@webmusic/audio/io/formats` | Decoding and the WAV codec only. |
+| `@webmusic/audio/io/formats` | Decoding, the WAV codec and the AIFF reader only. |
 | `@webmusic/audio/io/worker-client` | Main-thread client for worker-offloaded decoding (`createDecoderWorker`). |
 | `@webmusic/audio/io/worker-protocol` | The decode-worker wire types, engine-free. |
 | `@webmusic/audio/io/worker` | The self-registering decode Worker runtime. |
@@ -618,9 +618,9 @@ forbids any entry from *statically* reaching an optional peer, and
 `test/optional-peers.test.ts` holds every dynamic import to a literal name the
 manifest declares optional.
 
-The decoding ladder is explicit in `src/io/decode.ts`: WAV uses the
-pure-JavaScript parser, including in Node and Workers. For compressed formats,
-a supplied context's `decodeAudioData` is tried first; failure or absence of a
+The decoding ladder is explicit in `src/io/decode.ts`: WAV and AIFF use
+pure-JavaScript parsers, including in Node and Workers. For compressed formats, and
+for a codec those parsers do not read, a supplied context's `decodeAudioData` is tried first; failure or absence of a
 context falls through to format-specific optional WASM decoders. Installing a
 decoder is not required when the supplied native decoder succeeds. Analysis
 also offers pure-JavaScript estimators alongside optional engines; consult the

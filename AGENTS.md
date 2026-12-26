@@ -242,7 +242,8 @@ owning leaf page; do not copy a complete member table into another document.
 | A systematic Score or Audio review | Owning domain, UI presenters and demos | [Score review workflow and Audio starting brief](.agents/log/2026-09-09-score-review-workflow.md); use current design and STATUS to scope algorithm/architecture work before frontend acceptance |
 
 Tests normally live in each owning workspace's `test/` directory; the root
-`test/` holds only the helpers they share. Read the
+`test/` holds the helpers they share and `test/music/`, the openly licensed
+music of many styles they read in every supported format. Read the
 workspace's manifest for its commands. `doc/shared/` is shared site code,
 not a package workspace. Package outputs and documentation demos resolve through
 public workspace entries; inspect the actual export map before using a path.

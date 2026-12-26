@@ -57,7 +57,7 @@ npm install @webmusic/audio @webmusic/kernel @webmusic/ui
 
 `@webmusic/kernel` is required. The heavy, format-specific engines are **optional peer dependencies** — installed only when you opt in, and selected by entry or feature. The entries that draw import the presenter peer statically: `@webmusic/ui` for the `/element` and `/auto` forms, `/view/render`, `/analyze/render` and `/react`, which also needs `react`.
 
-- The [`@webmusic/audio/io`](/audio/api/io/) capability uses optional decoder peers (`mpg123-decoder` for mp3, `@wasm-audio-decoders/flac`, `@wasm-audio-decoders/ogg-vorbis`, and `ogg-opus-decoder`) and `music-metadata` for tags. WAV needs no decoder peer. AAC relies on native `decodeAudioData` support.
+- The [`@webmusic/audio/io`](/audio/api/io/) capability uses optional decoder peers (`mpg123-decoder` for mp3, `@wasm-audio-decoders/flac`, `@wasm-audio-decoders/ogg-vorbis`, and `ogg-opus-decoder`) and `music-metadata` for tags. WAV and AIFF need no decoder peer. AAC, M4A and WebM rely on native `decodeAudioData` support, which [differs between browsers](/audio/api/io/#what-the-browsers-read).
 - [Time stretching](/audio/api/play/#offline-time-stretching), [pitch shifting](/audio/api/play/#offline-pitch-shifting) and [live stretch playback](/audio/headless/play/audio-clip-player/#live-time-stretching) use built-in processing.
 - The [`@webmusic/audio/analyze`](/audio/api/analyze/) capability uses Kernel for spectrograms, [beat tracking](/audio/api/analyze/#tempo), [streaming tempo](/audio/headless/analyze/realtime-analyzer/#streaming-tempo), [microphone tempo](/audio/headless/analyze/realtime-analyzer/#microphone-tempo), [pitch detection](/audio/api/analyze/#pitch) and [frame features](/audio/api/analyze/#frame-features). It supports optional MIR and transcription peers (`essentia.js`, `aubiojs`, `pitchfinder`, plus `@spotify/basic-pitch`, `@magenta/music`, `@tensorflow/tfjs` behind the `./transcribe` entry).
 
@@ -163,7 +163,7 @@ const clip = await loadClipFromUrl("/wav/Arabesque%20No.1.wav");
 console.log(clip.sampleRate, clip.duration);
 ```
 
-WAV follows the dependency-free decoder path. For compressed files, provide
+WAV and AIFF follow the dependency-free decoder path. For compressed files, provide
 `{ context: new AudioContext() }` for native browser decoding or install the
 matching optional WASM decoder. To stream an MP3 without decoding it into an
 `AudioClip`, use `<audio-player src="/mp3/Arabesque%20No.1.mp3" engine="media">`.

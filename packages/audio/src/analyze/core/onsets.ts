@@ -21,12 +21,15 @@
 // ============================================================================
 
 import {frameCountOption, nonNegativeOption, validateSampleRate, windowOption} from '../../core/dsp/analysis-input';
+import {nearestPowerOfTwo} from './signal';
 import {spectrumReader} from './spectrogram';
 
 export interface OnsetOptions {
   /** Combine per-bin powers (default) or mix samples before the FFT. */
   channelMode?: 'energy' | 'mix';
+  /** STFT window, a power of two. Default 1024 from 16 to 48 kHz, 512 (46 to 64 ms) below, and above the one nearest 23 ms. */
   fftSize?: number;
+  /** Samples between frames. Default `fftSize / 2`. */
   hopSize?: number;
   /** Sliding-window radius (frames) for the adaptive threshold. Default 6. */
   windowFrames?: number;
@@ -174,6 +177,13 @@ function frameStart({fftSize, hopSize, leadFrames}: Pick<OnsetFrames, 'fftSize' 
   return from < 0 ? Math.round(from * fftSize / leadFrames) : from * hopSize;
 }
 
+// About 23 ms, and up to 64 ms where the rate is low: such a channel holds no high
+// band in which an attack stands out, and in the low one a short window takes the
+// ripple of notes that beat for onsets.
+function defaultWindow(rate: number): number {
+  return Math.max(nearestPowerOfTwo(0.0232 * rate), Math.min(1024, nearestPowerOfTwo(0.0464 * rate)));
+}
+
 /** Each flux value depends on two adjacent windows. Keep their summaries
  * across edits only where both still land on the same sample grid. */
 export function measureOnsets(
@@ -183,7 +193,7 @@ export function measureOnsets(
   reuse?: {previous: OnsetFrames; prefix: number; suffix: number},
 ): OnsetFrames {
   validateSampleRate(sampleRate);
-  const fftSize = windowOption(options.fftSize ?? 1024, 'fftSize');
+  const fftSize = windowOption(options.fftSize ?? defaultWindow(sampleRate), 'fftSize');
   const hopSize = frameCountOption(options.hopSize ?? fftSize / 2, 'hopSize');
   const read = spectrumReader(channels, fftSize, options);
   const length = channels[0].length;

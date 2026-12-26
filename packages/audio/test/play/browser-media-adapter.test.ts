@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {createAudioClip} from '../../src/core';
+import {MediaEngine} from '../../src/play/headless/engines/media-engine';
 import {browserMediaAdapterFactory} from '../../src/play/element/internal/browser-media-adapter';
 
 /** What the browser allows at the moment: sound at all, as inside a press. */
@@ -128,13 +130,13 @@ describe('the browser adapter of a streamed clip', () => {
   it('says why a stream cannot be played, before and while it plays', async () => {
     const adapter = browserMediaAdapterFactory(context(), '/a.mp3'), media = elements[0]!, onerror = vi.fn();
     adapter.onerror = onerror;
-    const refused = expect(adapter.prepare!()).rejects.toThrow('The audio stream cannot be played.');
+    const refused = expect(adapter.prepare!()).rejects.toThrow('The audio stream cannot be played: the browser does not know its format');
     media.say('error', {error: {code: 4, message: ''}});
     await refused;
     await expect(adapter.prepare!()).rejects.toThrow('cannot be played');
     expect(onerror).toHaveBeenCalledOnce();
     media.say('error', {error: {code: 3, message: 'broken data'}});
-    expect(onerror).toHaveBeenLastCalledWith(new Error('broken data'));
+    expect(onerror).toHaveBeenLastCalledWith(new Error('The browser could not decode the audio stream. (broken data)'));
     // Nothing is said, and nothing waited for, once it is let go.
     media.error = null;
     const waiting = adapter.prepare!();
@@ -142,6 +144,23 @@ describe('the browser adapter of a streamed clip', () => {
     await waiting;
     media.say('error', {error: {code: 3, message: ''}});
     expect(onerror).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuses the preparation of a stream that fails under it, also where the engine gives the adapter up at once', async () => {
+    const clip = createAudioClip({sampleRate: 44_100, length: 0, numberOfChannels: 2, sourceUrl: '/a.mp3'});
+    const engine = new MediaEngine(context(), clip, {adapterFactory: browserMediaAdapterFactory});
+    const refused = expect(engine.prepare()).rejects.toThrow('The audio stream cannot be played: the browser does not know its format');
+    elements[0]!.say('error', {error: {code: 4, message: ''}});
+    await refused;
+  });
+
+  it('says it in the same words where the start is refused before the error is told', async () => {
+    const adapter = browserMediaAdapterFactory(context(), '/a.mp3'), media = elements[0]!;
+    media.say('canplay', {readyState: 4});
+    media.play = () => Promise.reject(Object.assign(new Error('The media resource was not suitable.'), {name: 'NotSupportedError'}));
+    await expect(adapter.play()).rejects.toThrow('The audio stream cannot be played: the browser does not know its format');
+    media.play = () => Promise.reject(Object.assign(new Error('not allowed'), {name: 'NotAllowedError'}));
+    await expect(adapter.play()).rejects.toMatchObject({name: 'NotAllowedError'});
   });
 
   it('plays what has come of a stream whose connection breaks off, and says so where that ends', async () => {

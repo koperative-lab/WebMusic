@@ -371,6 +371,7 @@ export class ScorePlayerElement extends WebMusicElement {
       this.handle?.setChrome({volume: this.volumeControl});
       return;
     }
+    if (name === 'src' && !this.explicitScore) this.anotherPiece = true;
     this.requestRender(name === 'src' || name === 'format');
   }
 
@@ -382,10 +383,13 @@ export class ScorePlayerElement extends WebMusicElement {
     // A mounted engine plays the new score in place (DEC-068): its route,
     // Session membership, synth and inserts stay.
     if (score && this.replaceScoreInPlace(score)) return;
+    this.anotherPiece = true;
     this.requestRender();
   }
 
   private scoreReplacement = 0;
+  /** The next render mounts other music, not the same music on another engine. */
+  private anotherPiece = false;
 
   /** The native engine this element mounted, while nothing else owns its source. */
   private get replaceableEngine(): ScorePlayerModule | undefined {
@@ -1150,6 +1154,8 @@ export class ScorePlayerElement extends WebMusicElement {
     this.documentBlocked = undefined;
     this.cancelLoad();
     const token = this.loadToken;
+    const playsOn = this.anotherPiece && this.returnToStart();
+    this.anotherPiece = false;
     this.replaceHandle(undefined);
     this.releaseModuleSource();
     if (token !== this.loadToken || !this.isConnected) return;
@@ -1185,6 +1191,8 @@ export class ScorePlayerElement extends WebMusicElement {
     // A declared source holds the Session's start until this player registers.
     const pending = !editor && !this.explicitScore && this.getAttribute('src') ? context.session.holdPendingSource({unlock: () => resumeAudioContext(context.audio.prepare())}) : undefined;
     this.modulePendingSource = pending;
+    // The Session waits for the piece; one that does not load is reported as such.
+    if (playsOn && pending) void context.session.play().catch(() => {});
     this.showStatus('loading', 'Loading score');
     let score: Score | undefined;
     try {
@@ -1343,6 +1351,17 @@ export class ScorePlayerElement extends WebMusicElement {
     if (current()) this.publishMountedPlayback();
     if (current()) this.publishModuleChange();
     if (current()) this.emitState();
+  }
+
+  /** Another piece begins at its start, not where the last one was. Whether that one played, or was about to. */
+  private returnToStart(): boolean {
+    const session = this.ownedSession;
+    if (!session || !this.moduleSource) return false;
+    // Taken away without a next one, it leaves the others of the Session as they are.
+    if (!this.explicitScore && !this.getAttribute('src') && session.participantCount > 1) return false;
+    const {paused, waiting} = session.snapshot;
+    void session.stop().catch((error) => this.reportPlaybackError(error));
+    return waiting || !paused;
   }
 
   /**

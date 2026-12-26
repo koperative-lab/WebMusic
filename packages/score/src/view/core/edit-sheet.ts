@@ -7,8 +7,9 @@ import {Pitch} from '../../core/primitives/Pitch';
 import {Rational} from '../../core/primitives/Rational';
 import {tieChains} from '../../core/query/ties';
 import {NoteId} from '../../core/types/ids';
-import {REST_DURATIONS, assertSoundingPitch, staffOf} from './edit-notation';
-import {staffMeasureGrid} from './staff-notation';
+import {REST_DURATIONS, assertSoundingPitch} from './edit-notation';
+import {isPerformedTimeline} from './performed-rhythm';
+import {staffCount, staffMeasureGrid, staffOf} from './staff-notation';
 
 /*
  * Sheet editing operations. They act locally on the events a user points at,
@@ -178,7 +179,7 @@ export function applyNotesToRests(score: Score, noteIds: readonly NoteId[], affe
     const events = new Map<string, Note[]>();
     for (const note of part.notes) {
       if (note.grace || note.rest) continue;
-      const key = JSON.stringify([note.voice, staffOf(note, part), note.onsetQuarters.toJSON()]);
+      const key = JSON.stringify([note.voice, staffOf(note, part, score), note.onsetQuarters.toJSON()]);
       events.set(key, [...events.get(key) ?? [], note]);
     }
     const removed: NoteId[] = [];
@@ -195,7 +196,7 @@ export function applyNotesToRests(score: Score, noteIds: readonly NoteId[], affe
         continue;
       }
       const head = event.find((note) => !note.chord) ?? event[0];
-      added.push({id: head.id, rest: true, voice: head.voice, staff: staffOf(head, part),
+      added.push({id: head.id, rest: true, voice: head.voice, staff: staffOf(head, part, score),
         onsetQuarters: head.onsetQuarters, duration: head.duration,
         ...(head.tupletId === undefined ? {} : {tupletId: head.tupletId}),
         ...(head.tupletMarks ? {tupletMarks: head.tupletMarks} : {}),
@@ -260,8 +261,13 @@ export function measureBoundsAt(score: Score, at: Rational): Bounds | undefined 
   return measure ? {start: measure.startQuarters, end: measure.endQuarters} : undefined;
 }
 
-/** Fill [from, to) with rests, longest first; the gap must lie on the 1/64-quarter grid. */
-function restsBetween(from: Rational, to: Rational, make: (onset: Rational, duration: Duration) => void): void {
+/**
+ * Fill [from, to) with rests, longest first; the gap must lie on the
+ * 1/64-quarter grid. A part that only has times keeps other gaps as silences,
+ * which it is drawn with rests for anyway.
+ */
+function restsBetween(from: Rational, to: Rational, timeline: boolean, make: (onset: Rational, duration: Duration) => void): void {
+  if (timeline && to.sub(from).mul(new Rational(64)).den !== 1) return;
   let cursor = from;
   let count = 0;
   while (cursor.lt(to)) {
@@ -279,7 +285,7 @@ export function applyWriteNotation(score: Score, write: ScoreNotationWrite, affe
   const part = score.getPart(write.partId);
   if (!part) throw new ScoreEditError('unknown-part', `Unknown part: ${write.partId}`);
   const staff = write.staff ?? 1;
-  const maxStaff = part.notes.reduce((maximum, note) => Math.max(maximum, note.staff ?? 1), part.staves ?? 1);
+  const maxStaff = part.notes.reduce((maximum, note) => Math.max(maximum, note.staff ?? 1), staffCount(score, part));
   if (staff > maxStaff) unsupported('Notation input cannot add a new staff');
   const onset = Rational.from(write.onsetQuarters);
   const duration = new Duration(write.duration);
@@ -288,7 +294,7 @@ export function applyWriteNotation(score: Score, write: ScoreNotationWrite, affe
   if (!bounds) unsupported('Notation input needs a measure at the cursor');
   if (end.gt(bounds.end)) unsupported('The note does not fit before the barline; choose a shorter duration');
   if (write.notes.some((note) => note.pitch === null) && write.notes.length !== 1) throw new ScoreEditError('invalid-command', 'A rest is written alone');
-  const lane = part.notes.filter((note) => note.voice === write.voice && staffOf(note, part) === staff &&
+  const lane = part.notes.filter((note) => note.voice === write.voice && staffOf(note, part, score) === staff &&
     note.onsetQuarters.lt(bounds.end) && note.offsetQuarters.gt(bounds.start));
   if (lane.some((note) => note.grace && note.onsetQuarters.gte(onset) && note.onsetQuarters.lt(end))) unsupported('Grace notes cannot be overwritten yet');
   // Events are chords or rests: every head in a voice at one onset.
@@ -349,8 +355,9 @@ export function applyWriteNotation(score: Score, write: ScoreNotationWrite, affe
     while (added.has(id) || (score.getNote(id) && !removedIds.has(id))) id = NoteId(`${restBase}:rest:${restIndex++}`);
     added.set(id, {id, rest: true, voice: write.voice, staff, onsetQuarters: at, duration: value});
   };
-  restsBetween(regionStart, onset, addRest);
-  restsBetween(end, regionEnd, addRest);
+  const timeline = isPerformedTimeline(score.measures.length > 0, part.notes);
+  restsBetween(regionStart, onset, timeline, addRest);
+  restsBetween(end, regionEnd, timeline, addRest);
   // Writing what is already there keeps the existing notes, IDs and selection.
   const content = (notes: readonly {rest?: boolean; pitch?: Pitch; onsetQuarters: Rational; duration: Duration}[]) =>
     notes.map((note) => JSON.stringify([note.rest ? null : note.pitch!.toJSON(), note.onsetQuarters.toJSON(), note.duration.toJSON()])).sort().join('\n');

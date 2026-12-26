@@ -314,7 +314,7 @@ Optional `restDisplay: {step, octave}` preserves a rest's authored staff positio
 `step` is `A…G` and `octave` is an integer `0…9`; this does not give the rest a
 sounding pitch. The value is copied and frozen and requires `rest: true`.
 
-A grace note carries `grace: true` or `grace: { slash?, stealQuarters? }` and a zero notated duration. Playback in `@webmusic/score/play` skips grace notes.
+A grace note carries `grace: true` or `grace: { slash?, stealQuarters? }` and a zero notated duration. Playback in `@webmusic/score/play` skips grace notes; a main note tied to one sounds at its own place.
 
 Both flags round-trip through `toJSON()` / `scoreFromJSON()` and through MusicXML (`<rest/>`, `<grace/>`).
 
@@ -336,7 +336,7 @@ not change playback timing or allocate a renderer.
 | `printObject` | `false` hides notation while retaining musical time and playback. Absent or `true` permits drawing. |
 | `tupletId` | Group identifier shared by notes in one tuplet. MusicXML import derives voice-scoped identifiers from explicit endpoints; the strings are regenerated on import. |
 | `tupletMarks` | `readonly TupletMark[]`: `type: 'start' \| 'stop'`, optional `number` (`1…16`, default `1` in MusicXML), `bracket` boolean, `placement: 'above' \| 'below'`, and `showNumber: 'actual' \| 'both' \| 'none'`. Numbered endpoints preserve nested groups; `tupletId` identifies the innermost active group. |
-| `slur` | `start`, `continue`, or `stop`; a `SlurMark` with optional `number` (`1…6`) and `placement: 'above' \| 'below'`; or an array of numbered marks for overlapping slurs. |
+| `slur` | `start`, `continue`, or `stop`; a `SlurMark` with optional `number` (`1…16`) and `placement: 'above' \| 'below'`; or an array of numbered marks for overlapping slurs. |
 | `tiePlacement` | `above` or `below`; authored tie side, independent of the `tie` start/continue/stop state. |
 | `articulations` | Array of `staccato`, `accent`, `tenuto`, `marcato`, or `staccatissimo`. MusicXML maps `strong-accent` to `marcato`; engraving placement is not retained by this string-based field. |
 | `guitar` | `GuitarTechnique`, how a guitarist plays the note: `string` (`1…12`, `1` the highest), `fret` (`0…36`), `from` (`hammer-on`, `pull-off` or `slide`: reached from the note before it on its string without striking), `bend` (`{semitones, preBend?, release?}`, semitones above `0` and at most `6`; `2` is written "full"), `vibrato`, `harmonic` (`natural` or `artificial`), `palmMute` and `letRing`. Any other member rejects. [Guitar tablature](/score/element/view/score-view/#tab) draws them; MusicXML reads and writes them as `<technical>`, slides and vibrato lines. |
@@ -347,6 +347,28 @@ Invalid beam levels, duplicate levels, stem values, tuplet marks and guitar
 techniques reject at construction. Rewriting a note's pitch in a sheet edit
 keeps its guitar technique but drops its `fret`, which no longer matches. `Note.with`, Score editing, and JSON serialization preserve the
 metadata. Rendering support belongs to the selected [View](/score/api/view/).
+
+## Silent Notes, Drums And Lyrics
+
+| Field | Shape and behavior |
+| --- | --- |
+| `unpitched`, `percussion` | An `unpitched` note has its place on the staff as `pitch`. `percussion` is the General MIDI key it sounds, `0…127`, such as `38` for a snare drum; without it the key of the place sounds. `soundingPitch` returns the one that sounds. |
+| `cue` | `true` for a note written to follow another player or as a choice. It stays in the score and in MusicXML; playback and MIDI export leave it out. |
+| `lyric` | One syllable. A hyphen at its end says that the word goes on: `Mi-`, then `se`. |
+
+## Written Keys
+
+`measure.keySignature` is the key that sounds, for all parts.
+`Part.keyChanges` holds the keys of a part that is written in others, as a
+clarinet in B flat or one voice of old music is: a list of `PartKeyChange`,
+`{onsetQuarters: Rational, keySignature}`. MusicXML and ABC read and write
+them, and the staff draws them. Use `builder.setKeyChanges(partId, changes)` or pass
+`keyChanges` to `addPart`.
+
+A MusicXML or ABC file of transposing parts only, such as a clarinet alone, gives
+its bars the key worked out from the transposition. When `tx.updateMeasure` changes
+the key of a bar, or a bar with a key is added, moved or removed, the parts with
+`keyChanges` follow, a transposing part by its interval.
 
 ## Clefs
 
@@ -416,9 +438,13 @@ existing IDs). `repeat.times` is a nonnegative safe integer, defaults to 2, and
 retains at least one pass when set to 0. An unchanged playback order returns the
 original Score; an empty order returns a valid empty Score.
 
-The algorithm matches a start to its first end and filters in-span voltas by
-pass. It is not a full navigation engine for nested repeats, multiple backward
-endings, D.C. or D.S. Notes outside measure extents are omitted during expansion;
+The algorithm plays a span until its last ending. Endings that follow the first
+one belong to the same repeat, each with a backward barline or none, and the
+passage is played as often as the endings have numbers. An ending with several
+numbers may stand before one that is played between them, as `[1,3]` before
+`[2]`. Repeats that would add more than 100,000 measures throw a `RangeError`.
+It is not a full navigation engine for nested repeats, D.C. or D.S. Notes
+outside measure extents are omitted during expansion;
 notes crossing a boundary are not split. Explicit tempo/meter declarations and
 performed onset offsets are carried to each played occurrence. Part clef changes
 and directions are shifted to each occurrence too; a repeat jump restores the
@@ -439,7 +465,7 @@ const seconds = playedDurationSeconds(score);
 
 ## Tie Chains
 
-`tieChains(part)` groups a part's notes into tie chains (runs connected by `tie: 'start' | 'continue' | 'stop'` in the same voice at the same pitch; untied notes are single-element chains, malformed ties degrade gracefully). `mergedTiedNotes(part)` merges each chain into one sounding event:
+`tieChains(part)` groups a part's notes into tie chains (runs connected by `tie: 'start' | 'continue' | 'stop'` at the same pitch, within a voice or into another one where its own has no tie to go on from; untied notes are single-element chains, malformed ties degrade gracefully). `mergedTiedNotes(part)` merges each chain into one sounding event, with a grace note at its beginning as an event of its own:
 
 ```ts
 import { mergedTiedNotes } from '@webmusic/score';
@@ -454,7 +480,10 @@ Playback in `@webmusic/score/play` uses merged ties, so tied notes are attacked 
 Each connection must join the previous note's exact notated endpoint. A gap or
 overlap closes the earlier chain; a disconnected `continue` starts another chain
 and a disconnected `stop` remains a separate note. Valid ties may cross staves
-within the same voice. Performed timing remains a separate playback projection.
+within the same voice, and a tie that one voice leaves open and another closes at
+the same place joins the two. A grace note tied to its main note is left out of
+the merged event: the main note is its `first`. Performed timing remains a
+separate playback projection.
 
 ## Coordinate Events
 
@@ -544,7 +573,7 @@ instance types.
 |---|---|
 | `DurationOpts`, `Step`, `Alter`, `Octave`, `MidiNumber` | Musical primitives and their validated values. |
 | `NoteData`, `PerformedAttributes`, `Articulation`, `Ornament`, `Tie`, `Slur`, `SlurMark`, `SlurValue`, `GraceNote`, `GuitarTechnique`, `BeamMark`, `StemDirection`, `TupletMark`, `RestDisplay` | Note construction, notation, guitar technique and performed timing; see [notated rhythm and grouping](#notated-rhythm-and-grouping). |
-| `MeasureData`, `MeasureRepeat`, `Clef`, `BarlineStyle`, `PartData`, `PartClefChange`, `DirectionPosition`, `PartDirection`, `Transpose`, `ScoreData` | Model construction, timed notation and repeat/transposition metadata. |
+| `MeasureData`, `MeasureRepeat`, `Clef`, `BarlineStyle`, `PartData`, `PartClefChange`, `PartKeyChange`, `DirectionPosition`, `PartDirection`, `Transpose`, `ScoreData` | Model construction, timed notation and repeat/transposition metadata. |
 | `TimeSignature`, `KeySignature`, `Mode`, `Tempo`, `ScoreMetadata` | Shared score metadata. |
 | `TempoEntry`, `MeterEntry`, `MBS`, `MeasureRef`, `TimelineMapping` | TimeMap entries, measure/beat/subbeat and the neutral mapping adapter. |
 | `NoteQueryOptions`, `PitchedNote`, `SoundingNote`, `MergedNoteEvent` | Queries, narrowed note types and tie merging. |

@@ -26,6 +26,7 @@ import {
   createLiveChordTracker,
   createLiveKeyTracker,
 } from '@webmusic/score/analyze/headless';
+import {soundingPitch, type Note, type Part} from '@webmusic/score';
 
 const chord = createLiveChordTracker({
   onUpdate: ({chord, midis, history}) => paint(chord, midis, history),
@@ -34,11 +35,24 @@ const chord = createLiveChordTracker({
 
 const key = createLiveKeyTracker((result, heard) => paintKey(result, heard));
 
+// The key a note sounds, or nothing for a drum.
+const partOf = new Map<string, Part>();
+for (const part of score.parts) for (const note of part.notes) partOf.set(note.id, part);
+const pitchOf = (note: Note): number | undefined => {
+  const part = partOf.get(note.id);
+  return !part || note.unpitched || part.midiChannel === 9 ? undefined : soundingPitch(note, part).midi;
+};
+
 const offOn = player.on('noteOn', (note) => {
-  chord.noteOn(note.midi);
-  key.noteOn(note.midi);
+  const midi = pitchOf(note);
+  if (midi === undefined) return;
+  chord.noteOn(midi);
+  key.noteOn(midi);
 });
-const offOff = player.on('noteOff', (note) => chord.noteOff(note.midi));
+const offOff = player.on('noteOff', (note) => {
+  const midi = pitchOf(note);
+  if (midi !== undefined) chord.noteOff(midi);
+});
 
 // On unmount:
 offOn();
@@ -48,6 +62,10 @@ key.reset();
 ```
 
 ## Ports and composition
+
+The trackers name every key they are given. A player's notes carry the written
+pitch, and those of percussion name drums, so the wiring above transposes the
+one and leaves out the other.
 
 The trackers are pure state, not modules, and never join a Session. Feed them
 from any note producer: `ScorePlayer`'s `noteOn`/`noteOff` events as above, or a

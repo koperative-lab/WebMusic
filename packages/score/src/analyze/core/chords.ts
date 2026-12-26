@@ -1,5 +1,6 @@
 import {identifyNamedChord} from './chord-spelling';
 import {isPitchedNote, noteMidi, scoreNotes, type Note, type Score} from '../../core';
+import {concertScore} from './concert-score';
 import {pcName, pitchClass} from './pitch-class';
 import type {ChordSegment, ChordWindowOptions} from './types';
 
@@ -35,6 +36,8 @@ export interface SweepCandidate {
  * segment length before merging. Adjacent segments with the same chord are
  * merged, but only when they are contiguous (a rest breaks the merge).
  *
+ * The notes are read at concert pitch, without percussion.
+ *
  * Chord naming uses Tonal candidates with the shared spelling policy's
  * coverage validation and preferred conventional inversion ordering.
  */
@@ -43,7 +46,7 @@ export function segmentChords(score: Score, opts: ChordWindowOptions = {}): Chor
   const end = score.durationQuarters.toFloat();
   const candidates: SweepCandidate[] = [];
   let pos = 0;
-  for (const note of scoreNotes(score)) {
+  for (const note of scoreNotes(concertScore(score))) {
     if (!isPitchedNote(note)) continue;
     const onset = note.onsetQuarters.toFloat();
     const offset = note.offsetQuarters.toFloat();

@@ -1,4 +1,5 @@
 import {isPitchedNote, noteMidi, noteVoiceString, type Note, type Part, type Score} from '../../core';
+import {concertPart} from './concert-score';
 import type {VoiceLeadingIssue} from './types';
 
 /**
@@ -93,7 +94,7 @@ export function laneLeapIssues(lane: VoiceLane): VoiceLeadingIssue[] {
  * - `voice-crossing`: at a shared onset, the nominally lower voice sounds
  *   above the nominally upper voice.
  *
- * Voice pairs are checked across ALL parts (an SATB chorale split over two
+ * Voice pairs are checked at concert pitch and across ALL parts (an SATB chorale split over two
  * parts is standard), not just within a single part.
  */
 export function voiceLeading(score: Score): VoiceLeadingIssue[] {
@@ -101,7 +102,7 @@ export function voiceLeading(score: Score): VoiceLeadingIssue[] {
   const voiceEntries: VoiceLane[] = [];
 
   for (const part of score.parts) {
-    for (const lane of buildVoiceLanes(part)) voiceEntries.push(lane);
+    for (const lane of buildVoiceLanes(concertPart(part))) voiceEntries.push(lane);
   }
 
   for (const lane of voiceEntries) {

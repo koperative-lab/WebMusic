@@ -62,6 +62,7 @@ const HAVE_FUTURE_DATA = 3;
 const NETWORK_IDLE = 1;
 /** The connection broke: nothing more comes, and what has come can be played. */
 const NETWORK_ERROR = 2;
+const DECODE_ERROR = 3;
 
 function createStage(): MediaStage {
   const media = document.createElement("audio");
@@ -81,9 +82,13 @@ function grant(stage: MediaStage): void {
   });
 }
 
+/** What went wrong in plain words, then the browser's own, which name the inside of its decoder or are missing. */
 function mediaError(media: HTMLAudioElement): Error {
-  const {error} = media;
-  return new Error(error?.message || (error?.code === NETWORK_ERROR ? "The audio stream broke off." : "The audio stream cannot be played."));
+  const {code, message} = media.error ?? {};
+  const said = code === NETWORK_ERROR ? "The audio stream broke off."
+    : code === DECODE_ERROR ? "The browser could not decode the audio stream."
+    : "The audio stream cannot be played: the browser does not know its format, or its address gives no audio.";
+  return new Error(message ? `${said} (${message})` : said);
 }
 
 /** Browser-only bridge used by the styled element for streaming playback. */
@@ -118,6 +123,8 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
   let disposed = false;
   /** Ends the wait of a preparation that is no longer wanted. */
   const releases = new Set<() => void>();
+  /** Tells a preparation under way that the stream failed. */
+  const refusals = new Set<() => void>();
   // Set while an element that has run out is on its way to another place.
   // WebKit, told to play before it has left its end, runs into that end again
   // at the new place, takes it for the length of the file and stops there.
@@ -235,6 +242,8 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
   };
   const failed = () => {
     told = media.duration;
+    // They hear of it first: the listener gives the adapter up, which ends their wait as if nothing were wrong.
+    for (const broken of [...refusals]) broken();
     if (media.error?.code === NETWORK_ERROR) drain();
     else if (!disposed) errorListener?.(mediaError(media));
   };
@@ -255,7 +264,10 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
     begin(heard ?? media.currentTime);
     heard = undefined;
     if (closedAt !== undefined) openGate();
-    const started = media.play() as Promise<void> | undefined;
+    // Firefox refuses the start of what it cannot play before its element tells the error.
+    const started = (media.play() as Promise<void> | undefined)?.catch((error: unknown) => {
+      throw (error as {name?: string} | null)?.name === "NotSupportedError" ? mediaError(media) : error;
+    });
     void started?.then(() => {
       stage.granted = true;
       if (webkit && !disposed && !media.paused) insist();
@@ -369,7 +381,7 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
           releases.delete(release);
           media.removeEventListener("canplay", release);
           media.removeEventListener("suspend", idle);
-          media.removeEventListener("error", broken);
+          refusals.delete(broken);
           finish();
         };
         const release = () => settle(resolve);
@@ -384,7 +396,7 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
         releases.add(release);
         media.addEventListener("canplay", release);
         media.addEventListener("suspend", idle);
-        media.addEventListener("error", broken);
+        refusals.add(broken);
         idle();
       });
     },

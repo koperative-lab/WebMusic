@@ -1,11 +1,11 @@
 import {
-  isPitchedNote,
   type Pitch,
   type Note,
   type Part,
   type Score,
 } from "../../core";
-import { inspectedPitch } from "./inspection-notes";
+import { inspectedPitch, isHeardPitch } from "./inspection-notes";
+import { isPercussionPart } from "../../core/query/note-kind";
 
 export type IntervalPitchMode = "written" | "sounding";
 
@@ -248,11 +248,11 @@ export function analyzeIntervals(
   const melodic = new Map<Note, Candidate>();
   const harmonic: Candidate[] = [];
   for (const [partIndex, part] of score.parts.entries()) {
-    if (selection.partId !== undefined && selection.partId !== part.id)
+    if (isPercussionPart(part) || (selection.partId !== undefined && selection.partId !== part.id))
       continue;
     for (const [noteIndex, note] of part.notes.entries()) {
       if (
-        !isPitchedNote(note) ||
+        !isHeardPitch(note) ||
         (selection.voiceId !== undefined && selection.voiceId !== note.voice) ||
         (noteIds !== undefined && !noteIds.has(note.id))
       )
@@ -285,7 +285,7 @@ export function analyzeIntervals(
 
   const intervals: AnalyzedInterval[] = [];
   for (const part of score.parts) {
-    if (selection.partId !== undefined && selection.partId !== part.id)
+    if (isPercussionPart(part) || (selection.partId !== undefined && selection.partId !== part.id))
       continue;
     const voices = new Map<string, Note[]>();
     for (const note of part.notes) {
@@ -303,7 +303,7 @@ export function analyzeIntervals(
         const selected: Candidate[] = [];
         while (index < notes.length && notes[index]!.onsetQuarters.eq(onset)) {
           const note = notes[index++]!;
-          if (isPitchedNote(note)) {
+          if (isHeardPitch(note)) {
             hasPitched = true;
             const candidate = melodic.get(note);
             if (candidate) selected.push(candidate);

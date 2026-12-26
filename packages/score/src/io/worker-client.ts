@@ -22,7 +22,6 @@ import {MXLParseLimitError} from './formats/mxl';
 import {createRequestTracker, onWorkerFailure, type WorkerLike} from '@webmusic/kernel/worker';
 import {
   assertScoreInputByteLength,
-  formatFromExtension,
   loadScoreDetailed,
   readScoreResponse,
   resolveLoadScoreLimits,
@@ -41,6 +40,7 @@ import {
   type ParseWorkerError,
   type ParseWorkerFormat,
 } from './worker-protocol';
+import {blobFormat, formatOfFile, isBlob, type ScoreInput} from './input';
 
 /** Structured remote failure returned by the versioned parser Worker. */
 export class ParserWorkerRemoteError extends Error {
@@ -66,10 +66,10 @@ export {createRequestTracker, type RequestTracker, type WorkerLike} from '@webmu
 /** Handle returned by {@link createParserWorker}. */
 export interface ParserWorker {
   /** Parse a call-time snapshot; caller-owned binary input is never mutated or detached. */
-  parse(data: ArrayBuffer | Uint8Array | string, format?: ParseWorkerFormat, options?: ParserWorkerOptions): Promise<Score>;
+  parse(data: ScoreInput, format?: ParseWorkerFormat, options?: ParserWorkerOptions): Promise<Score>;
   /** Parse score bytes/text and preserve detailed format diagnostics when available. */
   parseDetailed(
-    data: ArrayBuffer | Uint8Array | string,
+    data: ScoreInput,
     format?: ParseWorkerFormat,
     options?: ParserWorkerOptions,
   ): Promise<ScoreParseResult>;
@@ -225,26 +225,31 @@ export function createParserWorker(workerOrFactory?: WorkerLike | (() => WorkerL
     return attachedWorker;
   }
 
-  async function parse(
-    data: ArrayBuffer | Uint8Array | string,
-    format?: ParseWorkerFormat,
-    options: ParserWorkerOptions = {},
-  ): Promise<Score> {
+  async function parsePublicInput(
+    data: ScoreInput, format: ParseWorkerFormat | undefined, options: ParserWorkerOptions, detailed: boolean,
+  ): Promise<ScoreParseResult> {
     return runOperation(options, async (operation) => {
-      const snapshot = snapshotPublicParseInput(data, options);
-      return (await requestParse(snapshot, format, options, false, operation)).score;
+      if (!isBlob(data)) return requestParse(snapshotPublicParseInput(data, options), format, options, detailed, operation);
+      assertScoreInputByteLength(data.size, resolveLoadScoreLimits(options).maxInputBytes, 'input');
+      const bytes = await raceWithScoreAbort(data.arrayBuffer(), operation.signal);
+      return requestParse(bytes, format ?? blobFormat(bytes, data), options, detailed, operation);
     });
   }
 
+  async function parse(
+    data: ScoreInput,
+    format?: ParseWorkerFormat,
+    options: ParserWorkerOptions = {},
+  ): Promise<Score> {
+    return (await parsePublicInput(data, format, options, false)).score;
+  }
+
   async function parseDetailed(
-    data: ArrayBuffer | Uint8Array | string,
+    data: ScoreInput,
     format?: ParseWorkerFormat,
     options: ParserWorkerOptions = {},
   ): Promise<ScoreParseResult> {
-    return runOperation(options, (operation) => {
-      const snapshot = snapshotPublicParseInput(data, options);
-      return requestParse(snapshot, format, options, true, operation);
-    });
+    return parsePublicInput(data, format, options, true);
   }
 
   async function loadFromUrl(
@@ -278,7 +283,7 @@ export function createParserWorker(workerOrFactory?: WorkerLike | (() => WorkerL
       // Worker route may transfer it without violating caller ownership.
       return requestParse(
         buffer,
-        format ?? formatFromExtension(url) ?? 'auto',
+        format ?? formatOfFile(buffer, url),
         options,
         true,
         operation,

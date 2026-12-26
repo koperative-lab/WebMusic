@@ -11,6 +11,8 @@ import {
 import {Rational} from '../primitives/Rational';
 import {Measure, type MeasureData} from './Measure';
 import {Note, type NoteData} from './Note';
+import type {PartKeyChange} from './notation';
+import {transposedKey, transpositionSemitones} from '../query/transposition';
 import {
   Part,
   getPartNoteLookup,
@@ -398,6 +400,7 @@ export class ScoreEditSession {
       measures = sortMeasures(out);
       assertUniqueMeasureNumbers(measures);
       timeMap = rebuildMeasureTimeMap(base.timeMap, base.measures, measures);
+      parts = parts.map((part) => this.withEditedKeys(part));
     }
 
     return {
@@ -407,6 +410,42 @@ export class ScoreEditSession {
       measures,
       timeMap,
     };
+  }
+
+  /**
+   * Let the keys a part writes follow the measures: a key set or taken away is
+   * so in every part, in a transposing one by its interval, and a key moves or
+   * goes with its measure.
+   */
+  private withEditedKeys(part: Part): Part {
+    if (!part.keyChanges) return part;
+    const written = new Map(part.keyChanges.map((change) => [change.onsetQuarters.toString(), change]));
+    const edited: PartKeyChange[] = [];
+    let changed = false;
+    const set = (measure: Measure): void => {
+      if (!measure.keySignature) return;
+      edited.push({onsetQuarters: measure.onsetQuarters, keySignature: transposedKey(measure.keySignature, -transpositionSemitones(part))});
+      changed = true;
+    };
+    for (const measure of this.base.measures) {
+      const next = this.measureRemoves?.has(measure.id) ? undefined : this.measureUpdates?.get(measure.id) ?? measure;
+      if (next === measure) continue;
+      const at = measure.onsetQuarters.toString();
+      const own = written.get(at);
+      const before = measure.keySignature, after = next?.keySignature;
+      const rekeyed = before?.fifths !== after?.fifths || before?.mode !== after?.mode;
+      if (own && (!next || rekeyed || !next.onsetQuarters.eq(measure.onsetQuarters))) {
+        written.delete(at);
+        changed = true;
+        if (next && !rekeyed) edited.push({...own, onsetQuarters: next.onsetQuarters});
+      }
+      if (next && rekeyed) set(next);
+    }
+    for (const measure of this.measureAdds?.values() ?? []) set(measure);
+    if (!changed) return part;
+    const places = new Set(edited.map((change) => change.onsetQuarters.toString()));
+    const kept = [...written].filter(([at]) => !places.has(at)).map(([, change]) => change);
+    return makePartFromSorted({...(part as Part), keyChanges: [...kept, ...edited]}, getPartQueryIndex(part));
   }
 
   /**

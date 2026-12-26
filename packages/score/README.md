@@ -197,7 +197,7 @@ second-based readings for legacy integrations.
 | MIDI | `.mid` `.midi` | Standard MIDI File |
 | MusicXML | `.xml` `.musicxml` | |
 | MXL | `.mxl` | zip-compressed MusicXML |
-| ABC | `.abc` | compact single-voice subset |
+| ABC | `.abc` | ABC 2.1 tunes: voices, repeats, tuplets, chords, lyrics |
 
 ```ts
 import {
@@ -226,8 +226,8 @@ for (const d of diagnostics) {
 ```
 
 The same result shape comes from `parseMXLDetailed()`, `loadScoreDetailed()`,
-and `loadScoreFromUrlDetailed()`. ABC detailed parsing reports unsupported
-key / tempo / voice features; MIDI detailed parsing reports measure-grid and
+and `loadScoreFromUrlDetailed()`. ABC detailed parsing reports what the
+model has no place for, such as further verses and tunes; MIDI detailed parsing reports measure-grid and
 meta normalisations.
 
 URL and Worker calls accept `{signal, timeoutMs}`; one cancellation scope

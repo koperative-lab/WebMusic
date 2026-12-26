@@ -54,6 +54,24 @@ export interface ChromaFrames {
 const DEFAULT_MIN_FREQ = 82.4;
 const DEFAULT_MAX_FREQ = 2000;
 
+// The first four partials of a note, in semitones above it.
+const PARTIALS = [0, 12, 19, 24];
+
+/**
+ * @internal The classes as they sound when each of `notes` is played: every
+ * partial of a note `overtone` times as strong as the one below. A chroma holds the partials
+ * of a sound and not its notes, and the third one of a note is the fifth above
+ * it. Compared with the bare notes, music reads a fifth too high, F major as
+ * C major, and a major chord as the minor one on its third.
+ */
+export function sounding(notes: ArrayLike<number>, overtone = 0.5): Float64Array {
+  const classes = new Float64Array(12);
+  for (let note = 0; note < 12; note++) {
+    PARTIALS.forEach((above, partial) => { classes[(note + above) % 12] += notes[note]! * overtone ** partial; });
+  }
+  return classes;
+}
+
 function resolveRange(minFreq: number | undefined, maxFreq: number | undefined): {min: number; max: number} {
   const min = minFreq ?? DEFAULT_MIN_FREQ;
   const max = maxFreq ?? DEFAULT_MAX_FREQ;
@@ -112,6 +130,14 @@ export function foldPeaks(
   const [low, high] = noteRange(min, max);
   const first = Math.max(1, Math.floor(low / binHz));
   const last = Math.min(count - 2, Math.ceil(high / binHz));
+  // What lies 120 dB under the loudest bin is the rounding of the transform. A
+  // frame with no peak above that, such as a constant sample, holds no notes.
+  let loudest = -Infinity;
+  for (let bin = 0; bin < count; bin++) if (magnitudes[bin]! > loudest && magnitudes[bin]! < Infinity) loudest = magnitudes[bin]!;
+  const floor = decibels ? loudest - 120 : loudest * 1e-6;
+  let peak = first;
+  while (peak <= last && !(magnitudes[peak]! > floor && magnitudes[peak]! > magnitudes[peak - 1]! && magnitudes[peak]! >= magnitudes[peak + 1]!)) peak++;
+  if (peak > last) return;
   let below = first > 0 ? linear(first - 1) : 0;
   let here = first <= last ? linear(first) : 0;
   for (let bin = first; bin <= last; bin++) {

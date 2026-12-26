@@ -1,6 +1,6 @@
 ---
 title: '@webmusic/audio/io'
-description: Audio I/O — load and decode WAV, MP3, FLAC, Ogg, Opus and AAC into an AudioClip, write a clip back as WAV, and decode off the main thread.
+description: Audio I/O — load and decode WAV, AIFF, MP3, FLAC, Ogg, Opus, AAC and WebM into an AudioClip, write a clip back as WAV, and decode off the main thread.
 ---
 
 `@webmusic/audio/io` is the audio-file boundary for Audio, as
@@ -16,21 +16,21 @@ worker is stateful and has its own entries.
 
 ## Install
 
-`npm install @webmusic/audio` — use an available published version or the local workspace; [Install](/audio/#install) has the full setup. The pure-JS WAV path and native `decodeAudioData` need no extra dependency; the WASM codec peers are optional (see [Optional decoder peers](#optional-decoder-peers)).
+`npm install @webmusic/audio` — use an available published version or the local workspace; [Install](/audio/#install) has the full setup. The pure-JS paths of WAV and AIFF and native `decodeAudioData` need no extra dependency; the WASM codec peers are optional (see [Optional decoder peers](#optional-decoder-peers)).
 
 ## Load & decode
 
-Standalone players take an `AudioClip`; document playback borrows an `AudioDocumentSource`. Loading bytes remains explicit. Conversion lives in one place so the same parsed clip feeds a player, a mixer, an exporter, and a waveform view. `loadClip` accepts raw bytes, a `Blob`/`File`, or an already-decoded `AudioBuffer`; `loadClipFromUrl` fetches for decoded clips and skips the fetch when `streaming: true`. For bytes, an explicit `format` wins, followed by **magic bytes** (`detectAudioFormat`) and then a file hint. For URLs, an explicit `format` wins, followed by the **extension** (`formatFromExtension`) and then byte sniffing after fetch.
+Standalone players take an `AudioClip`; document playback borrows an `AudioDocumentSource`. Loading bytes remains explicit. Conversion lives in one place so the same parsed clip feeds a player, a mixer, an exporter, and a waveform view. `loadClip` accepts raw bytes, a `Blob`/`File`, or an already-decoded `AudioBuffer`; `loadClipFromUrl` fetches for decoded clips and skips the fetch when `streaming: true`. What the **bytes** show (`detectAudioFormat`) decides the decoder. Where they show nothing, an explicit `format` counts, then the MIME type or the name of a file, or the **extension** of a URL (`formatFromExtension`). So a file under a wrong name is still decoded as what it is, and an ID3 tag, which taggers put before FLAC and AAC as well, does not make a file an MP3.
 
 ```ts
 import { loadClip, loadClipFromUrl, detectAudioFormat, formatFromExtension } from '@webmusic/audio/io';
 
-// Bytes / Blob / File you already have. WAV uses the pure-JS path; compressed
+// Bytes / Blob / File you already have. WAV and AIFF use the pure-JS path; compressed
 // formats need an AudioContext (native decodeAudioData) or a WASM codec peer.
 const ctx = new AudioContext();
 const clip = await loadClip(bytes, { context: ctx, metadata: true });
 
-// Fetch + decode in one call (format inferred from the extension, then bytes).
+// Fetch + decode in one call (the bytes show the format).
 const fromUrl = await loadClipFromUrl('/mp3/Arabesque%20No.1.mp3', { context: ctx });
 
 // Stream instead of fetching or decoding up front: the clip holds only sourceUrl. A
@@ -45,15 +45,48 @@ formatFromExtension('/mp3/Arabesque%20No.1.mp3'); // 'mp3'
 | Format | Extensions | Decode path |
 | --- | --- | --- |
 | WAV | `.wav` `.wave` | Pure-JS (`parseWav`) — Node / worker / main thread, zero deps |
-| AIFF | `.aif` `.aiff` `.aifc` | Native `decodeAudioData` (needs a context) |
+| AIFF | `.aif` `.aiff` `.aifc` | Pure-JS (`parseAiff`), as WAV |
 | MP3 | `.mp3` | Native, or `mpg123-decoder` (WASM peer) |
 | FLAC | `.flac` | Native, or `@wasm-audio-decoders/flac` |
-| Ogg Vorbis | `.ogg` `.oga` | Native, or `@wasm-audio-decoders/ogg-vorbis` |
+| Ogg Vorbis | `.ogg` `.oga` | Native, or `@wasm-audio-decoders/ogg-vorbis`; an Ogg file that holds Opus or FLAC goes to the decoder of that codec |
 | Opus | `.opus` | Native, or `ogg-opus-decoder` |
-| AAC / M4A | `.aac` `.m4a` `.mp4` `.m4b` | Native `decodeAudioData` |
-| WebM | `.webm` `.weba` | Native `decodeAudioData` |
+| AAC / M4A | `.aac` `.m4a` `.mp4` `.m4b` | Native `decodeAudioData` only |
+| WebM | `.webm` `.weba` | Native `decodeAudioData` only |
 
-`decodeAudio` is the lower-level entry behind `loadClip`. WAV bytes take the pure-JS path; otherwise it prefers a provided context's native `decodeAudioData` (hardware-accelerated, broad coverage), then falls back to the matching optional WASM decoder — throwing a clear error naming the peer to install when neither is available. `decodeAudioChunked` is the streaming generator variant used by streaming-peaks call sites.
+### What the browsers read
+
+WAV and AIFF are read by the package itself and give the same samples
+everywhere. For the other formats the context's own decoder comes first, and
+the browsers differ. A decoder peer, where there is one, reads what the browser
+refuses.
+
+| Format | Chrome | Firefox | Safari |
+| --- | --- | --- | --- |
+| MP3, FLAC, Ogg Vorbis, Opus | Yes | Yes | Yes |
+| AAC, and M4A with AAC | Yes; not in a Chromium built without AAC | Yes | Yes |
+| M4A with Apple Lossless | No | No | Yes |
+| WebM with Opus or Vorbis | Yes | Yes | Yes |
+
+This was tried with 132 recordings in Chromium 139 (a build without AAC, so
+Chrome's own entry is not from this trial), Firefox 140 and WebKit 26.
+
+- `decodeAudioData` resamples to the rate of its context: a file of 44,100 Hz
+  given to an `AudioContext` of 48,000 Hz becomes a clip of 48,000 Hz. Pass an
+  `OfflineAudioContext` of the file's rate to keep its samples. WAV, AIFF and
+  the decoder peers always keep the rate of the file.
+- Compressed files may begin or end a few hundredths of a second apart: Firefox
+  leaves out the first 1,024 frames of a raw AAC file, Safari begins some MP3
+  files 529 frames late and Ogg Vorbis 128 frames late.
+- Firefox refuses a FLAC file that is cut short, and an M4A file that is cut
+  short is mostly refused, since its index often stands at the end. The other
+  formats give the music up to the cut.
+- Firefox refused one of the 16 WebM files, a mono one with Opus.
+- An Ogg file may hold several recordings in a row, as a recorded radio stream
+  does. Safari gives the first alone, and does not apply the output gain of an
+  Opus file. Chrome, Firefox and the decoder peers do both; the peers leave out
+  a later recording with another rate or number of channels.
+
+`decodeAudio` is the lower-level entry behind `loadClip`. WAV and AIFF bytes take the pure-JS path; otherwise, and for a WAV or AIFF codec that path does not read, it prefers a provided context's native `decodeAudioData` (hardware-accelerated, broad coverage), then falls back to the matching optional WASM decoder. The error of a file that nothing reads says why: the codec, the peer to install, or that the bytes hold no audio. When a context refused the file first, the message says so and `cause` holds the browser's own error. `decodeAudioChunked` is the streaming generator variant used by streaming-peaks call sites.
 
 ```ts
 import { decodeAudio } from '@webmusic/audio/io';
@@ -67,9 +100,9 @@ const { sampleRate, channelData } = await decodeAudio(bytes, { context: ctx });
 | `loadClip` | `(input, opts?) → Promise<AudioClip>` | `input`: `ArrayBuffer` \| `Blob`/`File` \| `AudioBuffer`. Opts: `format`, `context`, `metadata`, `sourceUrl`. |
 | `loadClipFromUrl` | `(url, opts?) → Promise<AudioClip>` | Adds `streaming` (skip fetch and decode, keep `sourceUrl`). |
 | `clipFromAudioBuffer` | `(buffer, opts?) → AudioClip` | The synchronous form of `loadClip(buffer)`: copies a decoded `AudioBuffer`'s samples into a clip, checked against the decoded-size limits. Opts: `sourceUrl` and the limits. |
-| `detectAudioFormat` | `(buffer) → AudioFormat \| undefined` | Sniff from leading magic bytes. |
+| `detectAudioFormat` | `(buffer) → AudioFormat \| undefined` | The format the bytes show, behind an ID3 tag if there is one. |
 | `formatFromExtension` | `(url) → AudioFormat \| undefined` | Infer from the path extension. |
-| `decodeAudio` | `(bytes, opts?) → Promise<DecodedAudio>` | `{ sampleRate, channelData }`. WAV pure-JS → native → WASM. |
+| `decodeAudio` | `(bytes, opts?) → Promise<DecodedAudio>` | `{ sampleRate, channelData }`. WAV and AIFF pure-JS → native → WASM. |
 | `decodeAudioChunked` | `(bytes, opts?) → AsyncGenerator<DecodedAudio>` | ~1 s windows; `chunkFrames` to tune. |
 
 ### Failures and their types
@@ -81,7 +114,7 @@ mistake rather than the input's.
 | Error | `code` | When |
 | --- | --- | --- |
 | `AudioInputLimitError` | `audio-input-limit` | The input, its declared `Content-Length` or the bytes streamed so far exceed `maxInputBytes`, before anything is copied or decoded. |
-| `AudioDecodeLimitError` | `audio-decode-limit` | Decoded audio exceeds `maxChannels`, `maxDecodedFrames` or `maxDecodedBytes`. |
+| `AudioDecodeLimitError` | `audio-decode-limit` | Decoded audio exceeds `maxChannels`, `maxDecodedFrames` or `maxDecodedBytes`. `loadClip` refuses a WAV or AIFF file before memory is taken for its samples; a compressed file, and any file in the decode worker, is measured after it is decoded. |
 | `AudioLoadTimeoutError` | `audio-load-timeout` | A fetch or a worker decode outlasts its `timeoutMs`; `timeoutMs` and the interrupted failure (`cause`) are kept. |
 | `AudioLoadAbortError` | `audio-load-aborted` | The `signal` aborted without an `Error` reason; its `name` is `AbortError`. A reason that is an `Error` is thrown as given. |
 
@@ -98,13 +131,13 @@ try {
 
 `@webmusic/audio/io/load` holds the loader on its own — `loadClip`,
 `loadClipFromUrl`, `clipFromAudioBuffer`, format detection, the limits and these
-errors — and `@webmusic/audio/io/formats` holds decoding and the WAV codec, as
+errors — and `@webmusic/audio/io/formats` holds decoding, the WAV codec and the AIFF reader, as
 Score's `/io/load` and `/io/formats` divide its I/O. `@webmusic/audio/io`
 carries both.
 
 ## WAV — the pure-JS byte core
 
-`parseWav` / `serializeWav` are a dependency-free RIFF/WAVE codec that runs in Node, workers, and the main thread alike — which is why WAV is the byte-level fast path for `decodeAudio` (native `decodeAudioData` is only reachable on a thread with an `AudioContext`). Reads 8/16/24/32-bit integer PCM and 32-bit IEEE float, any channel count; walks chunks by their RIFF size fields so `LIST` / `bext` metadata is skipped rather than misread. An odd-sized `data` chunk (for example 24-bit mono with an odd frame count) is followed by one zero RIFF pad byte, counted in the RIFF size but not in the `data` size; `clipToWav` and `clipToBlob` share this writer.
+`parseWav` / `serializeWav` are a dependency-free RIFF/WAVE codec that runs in Node, workers, and the main thread alike — which is why WAV is the byte-level fast path for `decodeAudio` (native `decodeAudioData` is only reachable on a thread with an `AudioContext`). Reads integer PCM up to 32 bits, 32- and 64-bit IEEE float, A-law, mu-law, and IMA and Microsoft ADPCM, with any channel count, also in the RF64 and BW64 forms for large files. A file in another codec is refused by its name, such as `Unsupported WAV codec: MP3 (format code 0x0055)`. It walks chunks by their RIFF size fields so `LIST` / `bext` metadata is skipped rather than misread. In a recording that was interrupted before its sizes were written, everything behind the header is sound. A float sample that is no finite number reads as 0. An odd-sized `data` chunk (for example 24-bit mono with an odd frame count) is followed by one zero RIFF pad byte, counted in the RIFF size but not in the `data` size; `clipToWav` and `clipToBlob` share this writer.
 
 ```ts
 import { parseWav, serializeWav, type DecodedWav } from '@webmusic/audio/io';
@@ -117,7 +150,17 @@ const pcm24 = serializeWav(decoded.channelData, decoded.sampleRate, 24);        
 const f32 = serializeWav(decoded.channelData, decoded.sampleRate, 32, { float: true }); // 32-bit float
 ```
 
-`WavBitDepth` is `16 | 24 | 32`; a bare `32` means 32-bit **integer** PCM — pass `{ float: true }` for IEEE float. Integer paths clamp samples to `[-1, 1]`.
+`WavBitDepth` is `16 | 24 | 32`; a bare `32` means 32-bit **integer** PCM — pass `{ float: true }` for IEEE float. Integer paths clamp samples to `[-1, 1]`. What was read from integer PCM is written back bit for bit at its own depth or a greater one.
+
+## AIFF
+
+`parseAiff` reads AIFF and AIFF-C files without a context: integer PCM up to 32 bits in either byte order (`NONE`, `twos`, `sowt`, `raw `, `in24`, `in32`), 32- and 64-bit float, A-law and mu-law. No browser but Safari decodes AIFF itself. The IMA ADPCM of AIFF-C (`ima4`) is refused by name. There is no AIFF writer.
+
+```ts
+import { parseAiff } from '@webmusic/audio/io';
+
+const { sampleRate, channelData } = parseAiff(aiffBytes);
+```
 
 ## Write a clip as WAV
 
@@ -142,7 +185,7 @@ a.click();
 
 ## Decode worker — off the main thread
 
-Decoding a large compressed file can block the main thread. `createDecoderWorker()` moves mp3/flac/ogg/wav decoding into a Web Worker: the worker transfers decoded float channels back, and the client copies them into an immutable `AudioClip`. The client first copies caller-owned input bytes into a private buffer so transferring it does not detach the caller's data. Where `Worker` is unavailable (Node, SSR, very old browsers) — or constructing one throws — calls fall back to in-process decoding behind the **same Promise API**.
+Decoding a large compressed file can block the main thread. `createDecoderWorker()` moves the decoding of WAV, AIFF, MP3, FLAC, Ogg and Opus into a Web Worker, which has no `AudioContext`: compressed formats need their [decoder peer](#optional-decoder-peers) there, and AAC, M4A and WebM cannot be decoded in it. The worker transfers decoded float channels back, and the client copies them into an immutable `AudioClip`. The client first copies caller-owned input bytes into a private buffer so transferring it does not detach the caller's data. Where `Worker` is unavailable (Node, SSR, very old browsers) — or constructing one throws — calls fall back to in-process decoding behind the **same Promise API**.
 
 ```ts
 import { createDecoderWorker } from '@webmusic/audio/io/worker-client';
@@ -150,7 +193,7 @@ import { createDecoderWorker } from '@webmusic/audio/io/worker-client';
 const worker = createDecoderWorker();
 
 // Bytes you already have — the client copies before transferring.
-const clip = await worker.decodeClip(bytes); // format sniffed; or decodeClip(bytes, { format: 'mp3' })
+const clip = await worker.decodeClip(bytes); // the bytes show the format
 
 // Fetch on the main thread (cookies, relative URLs), decode in the worker.
 const fromUrl = await worker.decodeFromUrl('/mp3/Arabesque%20No.1.mp3');
@@ -213,8 +256,9 @@ When a required decoder peer is absent, compressed decoding throws an error nami
 | --- | --- | --- |
 | `loadClip`, `loadClipFromUrl`, `clipFromAudioBuffer` | Loader | Bytes / Blob / File / URL / decoded buffer → `AudioClip` (auto-detect, streaming). |
 | `detectAudioFormat`, `formatFromExtension` | Loader | Sniff format from magic bytes / file extension. |
-| `decodeAudio`, `decodeAudioChunked` | Decode | Bytes → float channels (WAV pure-JS → native → WASM); chunked variant. |
-| `parseWav`, `serializeWav` | WAV | Dependency-free RIFF/WAVE decode / encode (8/16/24/32-bit, float). |
+| `decodeAudio`, `decodeAudioChunked` | Decode | Bytes → float channels (WAV and AIFF pure-JS → native → WASM); chunked variant. |
+| `parseWav`, `serializeWav` | WAV | Dependency-free RIFF/WAVE decode (integer PCM, float, A-law, mu-law, ADPCM) / encode (16/24/32-bit, float). |
+| `parseAiff` | AIFF | Dependency-free AIFF / AIFF-C decode. |
 | `clipToWav`, `clipToBlob` | Write | Clip → WAV bytes / Blob. |
 | `DEFAULT_MAX_INPUT_BYTES`, `DEFAULT_MAX_DECODED_FRAMES`, `DEFAULT_MAX_DECODED_BYTES`, `DEFAULT_MAX_CHANNELS`, `DEFAULT_REQUEST_TIMEOUT_MS` | Constants | Default resource ceilings: 128 MiB input, 30 million frames per channel, 256 MiB decoded PCM, 32 channels, and 30 seconds per request. |
 | `AudioInputLimitError`, `AudioDecodeLimitError`, `AudioLoadTimeoutError`, `AudioLoadAbortError` | Errors | [Typed failures](#failures-and-their-types) with stable codes. |
@@ -224,7 +268,7 @@ When a required decoder peer is absent, compressed decoding throws an error nami
 | Entry | Exports |
 | --- | --- |
 | `@webmusic/audio/io/load` | `loadClip`, `loadClipFromUrl`, `clipFromAudioBuffer`, `detectAudioFormat`, `formatFromExtension`, the `DEFAULT_*` limits, the four error classes and the load option types. |
-| `@webmusic/audio/io/formats` | `decodeAudio`, `decodeAudioChunked`, `parseWav`, `serializeWav`, `clipToWav`, `clipToBlob` and their types. |
+| `@webmusic/audio/io/formats` | `decodeAudio`, `decodeAudioChunked`, `parseWav`, `serializeWav`, `parseAiff`, `clipToWav`, `clipToBlob` and their types. |
 | `@webmusic/audio/io/worker-client` | `createDecoderWorker`, `configureDecoderWorkerScriptUrl`, `resolveDecoderWorkerUrl`, `createRequestTracker` and the `DecoderWorker`, `DecodedResult`, `DecoderRequestOptions`, `DecoderWorkerOptions`, `DecodeClipOptions`, `WorkerLike` and `RequestTracker` types. |
 | `@webmusic/audio/io/worker-protocol` | `handleDecodeRequest`, `transferablesOf`, `DECODE_WORKER_PROTOCOL`, `DECODE_WORKER_PROTOCOL_VERSION` and the `DecodeRequest`, `DecodeResponse` and `DecodeWorkerFormat` types. |
 | `@webmusic/audio/io/worker` | The self-registering decode worker runtime; exports nothing. |

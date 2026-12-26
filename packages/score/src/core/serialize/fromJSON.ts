@@ -182,7 +182,7 @@ function slurMark(j: Json, what: string): Json {
   expectEnum(j.type, TIE_TYPES, `${what}.type`);
   if (j.number !== undefined) {
     expectSafeInteger(j.number, `${what}.number`);
-    if (j.number < 1 || j.number > 6) fail(`${what}.number must be an integer from 1 to 6`);
+    if (j.number < 1 || j.number > 16) fail(`${what}.number must be an integer from 1 to 16`);
   }
   if (j.placement !== undefined) expectEnum(j.placement, ['above', 'below'], `${what}.placement`);
   return j;
@@ -201,6 +201,11 @@ function note(j: Json): Note {
   expectObject(j, 'note');
   expectString(j.id, 'note.id');
   expectOptionalBoolean(j.unpitched, `note ${j.id}: unpitched`);
+  expectOptionalBoolean(j.cue, `note ${j.id}: cue`);
+  if (j.percussion !== undefined) {
+    expectSafeInteger(j.percussion, `note ${j.id}: percussion`);
+    if (j.percussion < 0 || j.percussion > 127) fail(`note ${j.id}: percussion must be an integer from 0 to 127`);
+  }
   expectOptionalBoolean(j.rest, `note ${j.id}: rest`);
   if (j.grace !== undefined) grace(j.grace, `note ${j.id}: grace`);
   // Rest notes are the only notes allowed to omit pitch.
@@ -238,6 +243,8 @@ function note(j: Json): Note {
     id: NoteId(j.id),
     pitch: j.pitch !== undefined ? pitch(j.pitch) : undefined,
     unpitched: j.unpitched,
+    percussion: j.percussion,
+    cue: j.cue,
     rest: j.rest,
     restDisplay: j.restDisplay,
     grace: j.grace,
@@ -298,7 +305,7 @@ function part(j: Json): Part {
     if (j.midiChannel < 0 || j.midiChannel > 15) fail(`part ${j.id}: midiChannel must be an integer from 0 to 15`);
   }
   if (j.staves !== undefined) expectPositiveSafeInteger(j.staves, `part ${j.id}: staves`);
-  for (const key of ['clefChanges', 'directions']) if (j[key] !== undefined) expectArray(j[key], `part ${j.id}: ${key}`);
+  for (const key of ['clefChanges', 'keyChanges', 'directions']) if (j[key] !== undefined) expectArray(j[key], `part ${j.id}: ${key}`);
   return new Part({
     id: PartId(j.id),
     name: j.name,
@@ -311,6 +318,11 @@ function part(j: Json): Part {
       expectObject(change, 'clef change');
       expectRationalPair(change.onsetQuarters, 'clef change onsetQuarters');
       return {...change, onsetQuarters: rational(change.onsetQuarters), clef: clef(change.clef, 'clef change clef')};
+    }),
+    keyChanges: j.keyChanges?.map((change: Json) => {
+      expectObject(change, 'key change');
+      expectRationalPair(change.onsetQuarters, 'key change onsetQuarters');
+      return {...change, onsetQuarters: rational(change.onsetQuarters), keySignature: keySignature(change.keySignature, 'key change keySignature')};
     }),
     directions: j.directions?.map((direction: Json) => {
       expectObject(direction, 'direction');
@@ -351,8 +363,9 @@ function keySignature(j: Json, what: string): Json {
   expectObject(j, what);
   expectSafeInteger(j.fifths, `${what}.fifths`);
   if (j.fifths < -7 || j.fifths > 7) fail(`${what}.fifths must be an integer from -7 to 7`);
-  if (j.mode !== undefined) expectEnum(j.mode, KEY_MODES, `${what}.mode`);
-  return j;
+  if (j.mode !== undefined) expectEnum(j.mode, [...KEY_MODES, 'none'], `${what}.mode`);
+  // 0.4.0 took the "none" of MusicXML into its scores and saved it; it means a key without a mode.
+  return j.mode === 'none' ? {fifths: j.fifths} : j;
 }
 
 function tempo(j: Json, what: string): Json {
@@ -366,7 +379,10 @@ function repeat(j: Json, what: string): Json {
   expectObject(j, what);
   expectOptionalBoolean(j.start, `${what}.start`);
   expectOptionalBoolean(j.end, `${what}.end`);
-  if (j.times !== undefined) expectPositiveSafeInteger(j.times, `${what}.times`);
+  if (j.times !== undefined) {
+    expectSafeInteger(j.times, `${what}.times`);
+    if (j.times < 0) fail(`${what}.times must not be negative`);
+  }
   return j;
 }
 

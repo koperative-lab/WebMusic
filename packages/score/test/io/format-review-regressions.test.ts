@@ -121,7 +121,7 @@ describe('ABC independent notation expectations', () => {
 
   it('writes an explicit natural so an external ABC reader does not inherit the previous sharp', () => {
     const abc = serializeABC(makeScore([{pitch: 'F#4', at: 0, length: 1}, {pitch: 'F4', at: 1, length: 1}]));
-    expect(abc.split('\n').pop()).toBe('^F =F');
+    expect(abc.split('\n').pop()).toMatch(/^\[V:\S+\] \^F =F /);
   });
 
   it('retains explicit L and resets pitch-wide accidentals at a thick barline', () => {

@@ -87,6 +87,14 @@ later:
 1. **Unit and regression tests** in the owning workspace's `test/` directory.
    Each changed contract gets a test that fails without the change and passes
    with it; run the test against the unfixed source once to prove that.
+   A change to reading, writing, analysing, drawing or playing music is also
+   run over `test/music/`: 13–17 openly licensed files of different styles for
+   each supported format. `catalog.json` names the source, licence and credit
+   of each file, `reference.json` holds what other programs read from it, and
+   `npm run check:test-music` compares the files with both. A new file needs an
+   entry in each and a licence without a non-commercial or no-derivatives
+   term. These files are for automated tests; examples and demos follow the
+   Arabesque rule in [AGENTS](../AGENTS.md#demo-music-arabesque-no-1-only).
 2. **Automated CI coverage.** Tests run through the workspace `test` script, so
    `npm test`, and therefore `npm run check`, runs them;
    [CI](#continuous-integration) runs `npm run check` on every push. A new

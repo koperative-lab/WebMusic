@@ -41,7 +41,7 @@ export interface TupletMark {
  */
 export interface SlurMark {
   type: Slur;
-  /** MusicXML slur level (1..6). Slurs sharing a number pair up. */
+  /** MusicXML slur level (1..16). Slurs sharing a number pair up. */
   number?: number;
   /** Authored side of the staff; absent lets the renderer choose. */
   placement?: 'above' | 'below';
@@ -151,8 +151,12 @@ export interface NoteData {
    * `rest` is true (enforced by a runtime invariant in the Note constructor).
    */
   pitch?: Pitch;
-  /** True for non-pitched percussion. */
+  /** True for non-pitched percussion; `pitch` is then its place on the staff. */
   unpitched?: boolean;
+  /** True for a note written to follow another player, or as a choice: it is silent. */
+  cue?: boolean;
+  /** The General MIDI percussion key 0..127 an `unpitched` note sounds, such as 38 for a snare drum. */
+  percussion?: number;
   /**
    * True for an explicit rest. Rest notes have onset/duration like sounding
    * notes but no pitch. Queries exclude rests by default
@@ -297,6 +301,8 @@ export class Note implements Readonly<NoteData> {
    */
   readonly pitch!: Pitch;
   readonly unpitched?: boolean;
+  readonly percussion?: number;
+  readonly cue?: boolean;
   readonly rest?: boolean;
   readonly restDisplay?: RestDisplay;
   readonly grace?: GraceNote | boolean;
@@ -341,6 +347,10 @@ export class Note implements Readonly<NoteData> {
         (!Number.isSafeInteger(data.velocityOverride) || data.velocityOverride < 1 || data.velocityOverride > 127)) {
       throw new RangeError('note velocityOverride must be an integer from 1 to 127');
     }
+    if (data.percussion !== undefined &&
+        (!Number.isSafeInteger(data.percussion) || data.percussion < 0 || data.percussion > 127)) {
+      throw new RangeError('note percussion must be an integer from 0 to 127');
+    }
     if (data.restDisplay !== undefined) {
       if (!data.rest || !data.restDisplay || !['A', 'B', 'C', 'D', 'E', 'F', 'G'].includes(data.restDisplay.step) ||
           !Number.isSafeInteger(data.restDisplay.octave) || data.restDisplay.octave < 0 || data.restDisplay.octave > 9) {
@@ -361,6 +371,8 @@ export class Note implements Readonly<NoteData> {
     this.id = data.id;
     this.pitch = data.pitch!;
     this.unpitched = data.unpitched;
+    this.percussion = data.percussion;
+    this.cue = data.cue;
     this.rest = data.rest;
     this.restDisplay = data.restDisplay && Object.freeze({...data.restDisplay});
     this.grace = snapshotGrace(data.grace);
@@ -430,6 +442,8 @@ export class Note implements Readonly<NoteData> {
       id: this.id,
       pitch: this.pitch?.toJSON(),
       unpitched: this.unpitched,
+      percussion: this.percussion,
+      cue: this.cue,
       rest: this.rest,
       restDisplay: this.restDisplay,
       grace: this.grace,

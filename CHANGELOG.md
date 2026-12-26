@@ -460,6 +460,9 @@ say what a host upgrading from `0.4.0` has to know.
 - `octaves` on `<score-note-input>`, a toggle for musical typing in it, and a
   `source` port with the notes held.
 - `ScorePlayer.playing`; `useScoreFromUrl` and `useScoreRecorder` in `/react`.
+- ABC is written with all parts and voices, bar lines, repeats, chords, ties,
+  tuplets, grace notes, lyrics and chord symbols. `serializeABC` wrote the first
+  part as one row of notes.
 
 **Changed:**
 
@@ -509,6 +512,16 @@ say what a host upgrading from `0.4.0` has to know.
 - `createPlayerIcon` draws its glyph with `stroke`, not with `fill`. It is
   deprecated; use a toggle with `glyph: 'play'`.
 - `fast-xml-parser` is at 5.12.
+- Every analysis but the four elementary ones reads a transposing instrument as it
+  sounds, and no analysis of pitch reads a part on the drum channel. Chords, keys,
+  histograms and voice leading of an orchestral score or a MIDI file with drums
+  change with it.
+- `detectScoreKey`, `projectKeyFlow`, the sessions and the live key tracker compare
+  with the key profiles of Albrecht and Shanahan. They took those of Krumhansl and
+  Kessler, which find fewer keys of real music.
+- `chordTimeline` leaves out short passing notes where the pitches of a window form
+  no chord, before it says `N.C.`.
+- `romanNumerals` gives a single note its name, not the numeral of a major chord.
 
 **Removed:**
 
@@ -549,6 +562,11 @@ say what a host upgrading from `0.4.0` has to know.
 - `<score-player>` drives the first desk below it also at a tag of the page's own,
   and when the desk is moved or removed.
 - A loop set while notes of a score sound no longer cuts them.
+- A loop or a seek at a bar line sounds no trace of the note that ends or begins
+  there, at any rate. A sound that takes its notes ahead of time attacked it for
+  less than a microsecond.
+- A main note tied to its grace note sounds in full, where the pair was silent, and
+  a tie that goes on in another voice is one note.
 - `MidiClockSink` sends its first pulse with Start and follows a loop with Stop,
   Song Position and Continue.
 - `recordNoteOutput` and `<score-recorder>` keep a held note when another one is
@@ -581,6 +599,11 @@ say what a host upgrading from `0.4.0` has to know.
 - Score loads in Safari 15. One expression in the MusicXML writer was a syntax error
   before Safari 16.4.
 - An SFZ file and an ABC score are read in a time that grows with their length.
+- ABC tunes are read as they are written: key, tempo, every kind of metre, written
+  bars, repeats and endings, voices as parts, chords, tuplets, broken rhythm, grace
+  notes and lyrics. A tune came as one voice in C, with several tunes in one row,
+  and a metre such as `C` threw.
+- A repeat with three or more endings plays each of them after the repeated bars.
 
 ### Audio
 
@@ -589,6 +612,9 @@ say what a host upgrading from `0.4.0` has to know.
 - An import address for each function of the Headless classes of Play:
   `/play/headless/player`, `/instrument`, `/effect`, `/mixer`, `/recorder` and
   `/buffer`. `/play/headless` still exports them all.
+- `parseAiff` reads AIFF and AIFF-C, and `loadClip` loads them, without a context.
+- `parseWav` reads A-law, mu-law, IMA and Microsoft ADPCM, 20 bits and the RF64
+  form, and names a codec it does not read.
 - `timeStretch` and `pitchShift` for a clip; `engine="stretch"`, which plays one
   at another tempo or pitch. `AudioClipPlayer` and `AudioPlayer` have
   `pitchSemitones`, `preservesFormants`, `formantSemitones` and `setTempo`.
@@ -654,6 +680,11 @@ say what a host upgrading from `0.4.0` has to know.
 
 **Changed:**
 
+- The bytes of a file decide its decoder. An explicit `format`, a file name or an
+  extension counts where they show no format.
+- A mono MP3 has one channel through `mpg123-decoder`; it had two equal ones.
+- When a context refuses a file, the error says so and has the browser's as its
+  `cause`.
 - Five tags have shorter names: `<audio-level>`, `<audio-spectrum>`,
   `<audio-transient>`, `<audio-clip>` and `<audio-live>`. The classes of the
   last two are `AudioClipElement` and `AudioLiveElement`, and their functions
@@ -749,6 +780,18 @@ say what a host upgrading from `0.4.0` has to know.
 
 **Fixed:**
 
+- A FLAC or AAC file behind an ID3 tag, and any other file taken for an MP3, was
+  loud noise. The MP3 decoder now gets MPEG audio only, and Safari loads an MP3
+  with a gap behind its tag.
+- Without a context, many older Ogg Vorbis files had bursts of noise, Ogg and Opus
+  files that were cut or damaged as well, and Vorbis and Opus files of three and
+  more channels had them in another order than WAV.
+- A FLAC file without a context has exactly its samples; they were a trace too
+  loud. An Opus file shorter than a second ends where it should. FLAC in an Ogg
+  file loads.
+- `clipToWav` and `serializeWav` write the integer samples that were read. Those
+  above half of full scale lost one step.
+- An empty file and one without audio in it are refused with that reason.
 - `detectTempo` answered 120 for every signal.
 - `extractFeatures` threw for `spectralFlux` and gave zeros for the spectra.
 - `mfcc`, `chroma` and `melBands` were read with the filters of the first sample

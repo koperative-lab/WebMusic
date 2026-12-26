@@ -1,23 +1,27 @@
-import * as TonejsMidi from '@tonejs/midi';
-
-// @tonejs/midi ships CJS only; in plain Node ESM its named exports are not
-// statically detectable, so they only appear on the namespace's `default`.
-const {Midi} = ((TonejsMidi as {default?: typeof TonejsMidi}).default ?? TonejsMidi) as typeof TonejsMidi;
 import {
-  DEFAULT_PPQ,
   Duration,
+  MeasureId,
   PartId,
+  Pitch,
   Rational,
-  Score,
   ScoreBuilder,
   VoiceId,
-  midiToPitch,
   mergedTiedNotes,
+  midiToPitch,
   noteVelocity,
+  scoreKeySignatures,
+  scoreTitle,
   soundingPitch,
   ticksToQuarters,
+  type Alter,
+  type KeySignature,
+  type Part,
+  type Score,
+  type Step,
 } from '../../core';
 import type {ScoreDiagnostic, ScoreParseResult} from '../diagnostics';
+import {exactPpq} from './exact-ppq';
+import {META, readSmf, writeSmf, type SmfEvent, type SmfFile} from './smf';
 
 export interface MIDIParseLimits {
   /** Maximum source size accepted by the direct parser. */
@@ -101,31 +105,25 @@ function retainLastEntryAtEachTick<T extends {ticks: number}>(entries: ReadonlyA
  * becomes unparseable). Strip C0/C1 controls on the way in and trim the result;
  * everything else, including non-ASCII names, is preserved as authored.
  */
-function cleanMetaText(value: string | undefined): string {
+function metaText(bytes: ArrayLike<number>): string {
   // eslint-disable-next-line no-control-regex
-  return decodeMetaText(value ?? '').replace(/[\u0000-\u001F\u007F-\u009F]/g, '').trim();
+  return decodeMetaText(Uint8Array.from(bytes)).replace(/[\u0000-\u001F\u007F-\u009F]/g, '').trim();
 }
 
-/** The file says no encoding, and the parser gives a character for each byte: UTF-8 where the bytes are that, Latin-1 where they are not. */
-function decodeMetaText(value: string): string {
-  try {
-    return new TextDecoder('utf-8', {fatal: true}).decode(Uint8Array.from(value, (character) => character.charCodeAt(0)));
-  } catch { return value; }
+/** The file says no encoding: UTF-8 where the bytes are that, Latin-1 where they are not. */
+function decodeMetaText(bytes: Uint8Array): string {
+  try { return new TextDecoder('utf-8', {fatal: true}).decode(bytes); } catch {
+    return Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
+  }
 }
 
-/** The writer puts a byte for each character, so a name is handed to it as its UTF-8 bytes. */
-function encodeMetaText(value: string): string {
-  return Array.from(new TextEncoder().encode(value), (byte) => String.fromCharCode(byte)).join('');
-}
-
-/** Read the bytes with the parser below, which throws bare strings and stumbles over a file without tracks. */
-function readMidi(buffer: ArrayBuffer): InstanceType<typeof Midi> {
+/** The events of the file, or an Error that says why the bytes are none. */
+function readMidi(buffer: ArrayBuffer): SmfFile {
   const bytes = new Uint8Array(buffer);
   const header = bytes.length >= 14 && ascii(bytes, 0) === 'MThd';
   if (header && ((bytes[10] === 0 && bytes[11] === 0) || bytes.length <= 8 + readU32(bytes, 4))) throw new Error('The MIDI file has no tracks');
-  try { return new Midi(buffer); } catch (cause) {
-    const reason = cause instanceof Error ? cause.message : String(cause);
-    throw Object.assign(new Error(`These bytes are not a valid MIDI file: ${reason}`), {cause});
+  try { return readSmf(bytes); } catch (cause) {
+    throw Object.assign(new Error(`These bytes are not a valid MIDI file: ${(cause as Error).message}`), {cause});
   }
 }
 
@@ -137,39 +135,197 @@ function ceilNonNegativeRational(value: Rational): number {
 }
 
 function nominalMeasureLength(timeSignature: readonly number[]): Rational {
-  const numerator = timeSignature[0];
-  const denominator = timeSignature[1];
-  if (
-    !Number.isSafeInteger(numerator) || numerator < 1 ||
-    !Number.isSafeInteger(denominator) || denominator < 1
-  ) {
-    throw new Error('MIDI time signature must contain positive integer numerator and denominator');
-  }
-  return new Rational(4 * numerator, denominator);
+  return new Rational(4 * timeSignature[0], timeSignature[1]);
 }
 
-/**
- * Convert SMF ticks through the canonical tempo stream. We cannot use
- * `@tonejs/midi`'s cached note.time here: when its first tempo event is late,
- * it applies that event backwards instead of the SMF 120 BPM default.
- */
+/** Index of the last entry at or before a tick, in entries sorted by tick; -1 before the first. */
+function lastAt(entries: ReadonlyArray<{ticks: number}>, ticks: number): number {
+  let low = -1;
+  let high = entries.length - 1;
+  while (low < high) {
+    const middle = (low + high + 1) >> 1;
+    if (entries[middle].ticks <= ticks) low = middle; else high = middle - 1;
+  }
+  return low;
+}
+
+/** Convert SMF ticks to seconds through the canonical tempo stream, whose first entry is at tick 0. */
 function createTicksToSeconds(
   tempoEntries: ReadonlyArray<{ticks: number; bpm: number}>,
   ppq: number,
 ): (ticks: number) => number {
+  const starts = [0];
+  for (let index = 1; index < tempoEntries.length; index += 1) {
+    const previous = tempoEntries[index - 1];
+    starts.push(starts[index - 1] + ((tempoEntries[index].ticks - previous.ticks) / ppq) * (60 / previous.bpm));
+  }
   return (ticks: number): number => {
-    if (ticks <= 0) return 0;
-    let seconds = 0;
-    let previousTick = tempoEntries[0].ticks;
-    let bpm = tempoEntries[0].bpm;
-    for (let index = 1; index < tempoEntries.length && tempoEntries[index].ticks <= ticks; index += 1) {
-      const next = tempoEntries[index];
-      seconds += ((next.ticks - previousTick) / ppq) * (60 / bpm);
-      previousTick = next.ticks;
-      bpm = next.bpm;
-    }
-    return seconds + ((ticks - previousTick) / ppq) * (60 / bpm);
+    const index = Math.max(0, lastAt(tempoEntries, ticks));
+    return starts[index] + ((ticks - tempoEntries[index].ticks) / ppq) * (60 / tempoEntries[index].bpm);
   };
+}
+
+/** A sounding note of one track, before its part is known. */
+interface MidiNote {
+  readonly ticks: number;
+  end?: number;
+  readonly key: number;
+  readonly velocity: number;
+  readonly channel: number;
+  readonly program: number;
+  lyric?: string;
+}
+
+interface MidiTrack {
+  readonly name: string;
+  readonly instrument: string;
+  readonly notes: MidiNote[];
+  readonly lyrics: {ticks: number; text: string}[];
+  /** The sound a track without notes is set to, when it chooses one. */
+  readonly sound?: {channel: number; program: number};
+  readonly expression: boolean;
+}
+
+/**
+ * The program of a channel at a tick. A program change is a state of its
+ * channel, in whichever track of the file it stands.
+ */
+function programTimeline(tracks: ReadonlyArray<ReadonlyArray<SmfEvent>>): (channel: number, ticks: number) => number {
+  const changes = Array.from({length: 16}, () => [] as {ticks: number; program: number}[]);
+  for (const track of tracks) for (const event of track) {
+    if ((event.status & 0xf0) === 0xc0) changes[event.status & 0x0f].push({ticks: event.tick, program: event.data[0]});
+  }
+  const timelines = changes.map(sortByTicks);
+  return (channel, ticks) => timelines[channel][lastAt(timelines[channel], ticks)]?.program ?? 0;
+}
+
+/**
+ * Pair the notes of a track. Of two equal notes that overlap, the first to
+ * begin is the first to end; one whose end is missing lasts to the end of the
+ * track, as it does in a synthesizer.
+ */
+function readTrackEvents(events: ReadonlyArray<SmfEvent>, programAt: (channel: number, ticks: number) => number): MidiTrack & {unended: number} {
+  const notes: MidiNote[] = [];
+  const open = new Map<number, MidiNote[]>();
+  const lyrics: {ticks: number; text: string}[] = [];
+  let name = '', instrument = '', expression = false;
+  let sound: MidiTrack['sound'];
+  for (const {tick: ticks, status, meta, data} of events) {
+    if (meta !== undefined) {
+      if (meta === META.trackName) name ||= metaText(data);
+      else if (meta === META.instrumentName) instrument ||= metaText(data);
+      else if (meta === META.lyric) { const text = metaText(data); if (text) lyrics.push({ticks, text}); }
+      continue;
+    }
+    const channel = status & 0x0f, kind = status & 0xf0;
+    if (kind === 0xc0) sound = {channel, program: data[0]};
+    if (kind === 0xb0 || kind === 0xe0) expression = true;
+    if (kind !== 0x90 && kind !== 0x80) continue;
+    const slot = channel * 128 + data[0];
+    if (kind === 0x90 && data[1] > 0) {
+      const note: MidiNote = {ticks, key: data[0], velocity: data[1], channel, program: programAt(channel, ticks)};
+      notes.push(note);
+      const sounding = open.get(slot);
+      if (sounding) sounding.push(note); else open.set(slot, [note]);
+    } else {
+      const ended = open.get(slot)?.shift();
+      if (ended) ended.end = ticks;
+    }
+  }
+  let unended = 0;
+  const end = events[events.length - 1]?.tick ?? 0;
+  for (const note of notes) if (note.end === undefined) { note.end = end; unended += 1; }
+  return {name, instrument, notes, lyrics, expression, unended, sound};
+}
+
+/** Put each syllable on the first note of its tick; the number that found none. */
+function attachLyrics(lyrics: MidiTrack['lyrics'], notes: ReadonlyArray<MidiNote>): number {
+  const byTick = new Map<number, MidiNote>();
+  for (const note of notes) if (!byTick.has(note.ticks)) byTick.set(note.ticks, note);
+  let lost = 0;
+  for (const {ticks, text} of lyrics) {
+    const note = byTick.get(ticks);
+    if (note && note.lyric === undefined) note.lyric = text; else lost += 1;
+  }
+  return lost;
+}
+
+/**
+ * Some writers keep the words of a voice in a track of their own. Such a
+ * track belongs to the voice whose notes begin where its syllables stand.
+ */
+function placeLyrics(tracks: ReadonlyArray<MidiTrack>): number {
+  let lost = 0;
+  const free = tracks.filter((track) => track.notes.length > 0 && !track.lyrics.length)
+    .map(({notes}) => ({notes, onsets: new Set(notes.map((note) => note.ticks))}));
+  for (const track of tracks) {
+    if (!track.lyrics.length) continue;
+    if (track.notes.length) { lost += attachLyrics(track.lyrics, track.notes); continue; }
+    let best = -1, bestCount = 0;
+    free.forEach(({onsets}, index) => {
+      const count = track.lyrics.filter(({ticks}) => onsets.has(ticks)).length;
+      if (count > bestCount) { best = index; bestCount = count; }
+    });
+    if (bestCount * 2 < track.lyrics.length || best < 0) { lost += track.lyrics.length; continue; }
+    lost += attachLyrics(track.lyrics, free.splice(best, 1)[0].notes);
+  }
+  return lost;
+}
+
+const FIFTHS_STEPS: readonly Step[] = ['F', 'C', 'G', 'D', 'A', 'E', 'B'];
+
+/**
+ * Spell a key number in a key signature. The twelve names nearest to the key
+ * on the line of fifths are its scale and the altered notes that are common in
+ * it: in C major F# C# G# Eb Bb, in A minor D# in place of Eb.
+ */
+function spellInKey(midi: number, key: KeySignature): Pitch {
+  const lowest = key.fifths - (key.mode === 'minor' ? 2 : 3);
+  // C is 0 on the line; seven semitones to a fifth.
+  const place = lowest + ((((midi * 7 - lowest) % 12) + 12) % 12);
+  const step = FIFTHS_STEPS[(((place + 1) % 7) + 7) % 7];
+  const alter = Math.floor((place + 1) / 7);
+  return new Pitch(step, alter as Alter, (midi - alter - Pitch.STEP_TO_SEMITONE[step]) / 12 - 1);
+}
+
+/** More bars than this come from a meter nobody plays; such a file keeps its meters without a grid. */
+const MAX_MIDI_MEASURES = 16_384;
+
+interface MidiMeasure {ticks: number; length: Rational; number: number; meter?: readonly number[]; key?: KeySignature}
+
+/**
+ * Bars from the meters of a file: each meter begins one, and the bar before
+ * it is cut short when it was not full.
+ */
+function layOutMeasures(meters: ReadonlyArray<{ticks: number; timeSignature: readonly number[]}>, end: number, ppq: number): MidiMeasure[] | undefined {
+  const measures: MidiMeasure[] = [];
+  for (const [index, meter] of meters.entries()) {
+    const nominal = nominalMeasureLength(meter.timeSignature);
+    const next = meters[index + 1]?.ticks ?? Infinity;
+    const start = ticksToQuarters(meter.ticks, ppq);
+    for (let count = 0; ; count += 1) {
+      const onset = start.add(nominal.mul(new Rational(count)));
+      const ticks = onset.toFloat() * ppq;
+      if (ticks >= next || (ticks >= end && measures.length > 0)) break;
+      if (measures.length >= MAX_MIDI_MEASURES) return undefined;
+      const rest = next === Infinity ? undefined : ticksToQuarters(next, ppq).sub(onset);
+      measures.push({ticks, length: rest?.lt(nominal) ? rest : nominal, number: measures.length + 1,
+        ...(count === 0 ? {meter: meter.timeSignature} : {})});
+    }
+  }
+  return measures;
+}
+
+/** Put each key signature on the bar it begins, or on the next bar when it stands inside one; the number that had to move. */
+function placeKeys(keys: ReadonlyArray<{ticks: number; key: KeySignature}>, measures: ReadonlyArray<MidiMeasure>): number {
+  let moved = 0;
+  for (const {ticks, key} of keys) {
+    const before = lastAt(measures, ticks);
+    const measure = measures[before]?.ticks === ticks ? measures[before] : measures[before + 1];
+    if (measure?.ticks !== ticks) moved += 1;
+    if (measure) measure.key = key;
+  }
+  return moved;
 }
 
 /**
@@ -197,30 +353,29 @@ export function parseMIDIDetailed(buffer: ArrayBuffer, options: MIDIParseOptions
       throw new Error('MIDI format 2 independent sequences are not supported; load a format 0 or 1 file');
     }
   }
-  const midi = readMidi(buffer);
-  const ppq = midi.header.ppq || DEFAULT_PPQ;
+  const {ppq, format, tracks: events, incomplete} = readMidi(buffer);
   const builder = new ScoreBuilder();
-  const diagnostics: ScoreDiagnostic[] = [
-    {
-      code: 'midi-measure-grid-not-reconstructed',
-      severity: 'info',
-      format: 'midi',
-      message: 'MIDI time signatures are preserved in TimeMap, but an authored Score.measure grid is not reconstructed',
-    },
-  ];
-  if (midi.header.keySignatures.length > 0) {
-    diagnostics.push({
-      code: 'midi-key-signatures-ignored',
-      severity: 'warning',
-      format: 'midi',
-      message: 'MIDI key-signature meta events are not currently mapped into Score measure key signatures',
-    });
-  }
-  let deduplicatedPartIds = 0;
-  let ignoredExpressionTracks = 0;
+  const diagnostics: ScoreDiagnostic[] = [];
+  const report = (code: string, severity: ScoreDiagnostic['severity'], message: string) => {
+    diagnostics.push({code, severity, format: 'midi', message});
+  };
+  const counted = (count: number, thing: string) => `${count} ${thing}${count === 1 ? '' : 's'}`;
+
+  const programAt = programTimeline(events);
+  const tracks = events.map((track) => readTrackEvents(track, programAt));
+  const metas = events.flat().filter((event) => event.meta !== undefined);
+  const tempos = metas.filter(({meta, data}) => meta === META.tempo && data.length === 3)
+    .map(({tick, data}) => ({ticks: tick, bpm: 60_000_000 / (data[0] * 65536 + data[1] * 256 + data[2])}))
+    .filter(({bpm}) => Number.isFinite(bpm));
+  const timeSignatures = metas.filter(({meta, data}) => meta === META.meter && data.length >= 2 && data[0] > 0 && data[1] <= 16)
+    .map(({tick, data}) => ({ticks: tick, timeSignature: [data[0], 2 ** data[1]] as [number, number]}));
+  // Each staff of a file repeats its key: at one tick the first track speaks for all.
+  const keySignatures = sortByTicks(metas.filter(({meta, data}) => meta === META.key && data.length === 2)
+    .map(({tick, data}) => ({ticks: tick, key: {fifths: data[0] << 24 >> 24, mode: data[1] ? 'minor' : 'major'} as KeySignature})))
+    .filter(({ticks, key}, index, all) => Math.abs(key.fifths) <= 7 && (index === 0 || all[index - 1].ticks !== ticks));
 
   const tempoEntries = sortByTicks(
-    midi.header.tempos.length ? midi.header.tempos : [{ticks: 0, bpm: 120}],
+    tempos.length ? tempos : [{ticks: 0, bpm: 120}],
   );
   const shadowedTempoEvents = shadowedSameTickEntries(tempoEntries);
   // SMF's default tempo applies until its first tempo meta event. Do not
@@ -233,31 +388,13 @@ export function parseMIDIDetailed(buffer: ArrayBuffer, options: MIDIParseOptions
   }
 
   const meterEntries = sortByTicks(
-    midi.header.timeSignatures.length
-      ? midi.header.timeSignatures
-      : [{ticks: 0, timeSignature: [4, 4] as [number, number]}],
+    timeSignatures.length ? timeSignatures : [{ticks: 0, timeSignature: [4, 4] as [number, number]}],
   );
   const shadowedMeterEvents = shadowedSameTickEntries(meterEntries);
-  if (shadowedTempoEvents > 0) {
-    diagnostics.push({
-      code: 'midi-same-tick-tempo-normalized',
-      severity: 'warning',
-      format: 'midi',
-      message:
-        `Retained the last tempo declaration at each shared MIDI tick ` +
-        `(${shadowedTempoEvents} earlier declaration${shadowedTempoEvents === 1 ? '' : 's'} normalised)`,
-    });
-  }
-  if (shadowedMeterEvents > 0) {
-    diagnostics.push({
-      code: 'midi-same-tick-meter-normalized',
-      severity: 'warning',
-      format: 'midi',
-      message:
-        `Retained the last meter declaration at each shared MIDI tick ` +
-        `(${shadowedMeterEvents} earlier declaration${shadowedMeterEvents === 1 ? '' : 's'} normalised)`,
-    });
-  }
+  if (shadowedTempoEvents > 0) report('midi-same-tick-tempo-normalized', 'warning',
+    `Retained the last tempo declaration at each shared MIDI tick (${counted(shadowedTempoEvents, 'earlier declaration')} normalised)`);
+  if (shadowedMeterEvents > 0) report('midi-same-tick-meter-normalized', 'warning',
+    `Retained the last meter declaration at each shared MIDI tick (${counted(shadowedMeterEvents, 'earlier declaration')} normalised)`);
   // SMF's default meter applies until its first time-signature meta event.
   if (meterEntries[0].ticks > 0) {
     meterEntries.unshift({ticks: 0, timeSignature: [4, 4] as [number, number]});
@@ -268,10 +405,10 @@ export function parseMIDIDetailed(buffer: ArrayBuffer, options: MIDIParseOptions
   // same-tick event cannot advance a label that never reaches the TimeMap.
   const canonicalMeterEntries = retainLastEntryAtEachTick(meterEntries);
 
-  // MIDI does not contain an authored measure grid. Derive the same synthetic
-  // labels as TimeMap's no-grid path: any consumed fraction of the preceding
-  // nominal bar advances the next label (ceil, not floor). That prevents a
-  // mid-bar change from arriving as m2 and being canonically exposed as m3.
+  // MIDI has meters and writes no bars. Derive the same labels as TimeMap's no-grid
+  // path: any consumed fraction of the preceding nominal bar advances the next
+  // label (ceil, not floor). That prevents a mid-bar change from arriving as
+  // m2 and being canonically exposed as m3.
   let measureNumber = 1;
   let previousAtQuarters = ticksToQuarters(canonicalMeterEntries[0].ticks, ppq);
   let previousMeasureLength = nominalMeasureLength(canonicalMeterEntries[0].timeSignature);
@@ -292,70 +429,89 @@ export function parseMIDIDetailed(buffer: ArrayBuffer, options: MIDIParseOptions
     previousMeasureLength = nominalMeasureLength(sig.timeSignature);
   });
 
+  const end = tracks.reduce((latest, track) => track.notes.reduce((last, note) => Math.max(last, note.end!, note.ticks + 1), latest), 0);
+  const measures = layOutMeasures(canonicalMeterEntries, end, ppq);
+  if (measures) {
+    const moved = placeKeys(keySignatures, measures);
+    if (moved > 0) report('midi-key-signature-moved', 'info',
+      `${counted(moved, 'key signature')} inside a bar ${moved === 1 ? 'holds' : 'hold'} from the next bar on`);
+    for (const {ticks, length, number, meter, key} of measures) builder.addMeasure({
+      id: MeasureId(`m${number}`), number, durationQuarters: length,
+      onsetQuarters: ticksToQuarters(ticks, ppq),
+      timeSignature: meter && {numerator: meter[0], denominator: meter[1]}, keySignature: key,
+    });
+  } else report('midi-measure-grid-not-reconstructed', 'warning',
+    `The meters of this file make more than ${MAX_MIDI_MEASURES.toLocaleString()} bars; it is read without bars and key signatures`);
+  const keyed = measures?.filter((measure) => measure.key) ?? [];
+
+  const lostLyrics = placeLyrics(tracks);
+  // The first track of a format 1 file conducts, unless it has notes: its name is that of the piece.
+  const conductor = format === 1 && !tracks[0].notes.length ? tracks[0] : undefined;
+  if (conductor?.name && !/^control track$/i.test(conductor.name)) builder.setMetadata({title: conductor.name});
+
   // Same-named tracks must not collapse into one part (that silently merges /
   // drops notes) — deduplicate ids with a -2, -3, … suffix.
   const usedPartIds = new Set<string>();
-  midi.tracks.forEach((track, index) => {
-    const trackName = cleanMetaText(track.name);
-    const baseId = trackName || `track-${index + 1}`;
-    let candidate = baseId;
-    for (let n = 2; usedPartIds.has(candidate); n += 1) candidate = `${baseId}-${n}`;
-    if (candidate !== baseId) deduplicatedPartIds += 1;
-    usedPartIds.add(candidate);
-    const partId = PartId(candidate);
-    builder.addPart({
-      id: partId,
-      name: trackName || `Track ${index + 1}`,
-      midiProgram: track.instrument?.number,
-      midiChannel: track.channel,
-    });
-    const voice = VoiceId(`${partId}-v1`);
-
-    if (
-      Object.keys(track.controlChanges ?? {}).length > 0 ||
-      (track.pitchBends?.length ?? 0) > 0
-    ) {
-      ignoredExpressionTracks += 1;
-    }
-
+  const usedNames = new Set<string>();
+  let deduplicatedPartIds = 0;
+  for (const track of tracks) {
+    if (track === conductor) continue;
+    // A part has one channel and one program, so a track with more becomes more parts.
+    const sounds = new Map<string, {channel: number; program: number; notes: MidiNote[]}>();
     for (const note of track.notes) {
-      const onsetSec = ticksToSeconds(note.ticks);
-      builder.addNote(partId, {
-        id: builder.newNoteId(),
-        pitch: midiToPitch(note.midi),
-        onsetQuarters: ticksToQuarters(note.ticks, ppq),
-        duration: new Duration({base: ticksToQuarters(Math.max(1, note.durationTicks), ppq)}),
-        voice,
-        performed: {
-          onsetSec,
-          durationSec: ticksToSeconds(note.ticks + note.durationTicks) - onsetSec,
-          velocity: Math.round(note.velocity * 127),
-        },
-      });
+      const key = `${note.channel} ${note.program}`;
+      const sound = sounds.get(key);
+      if (sound) sound.notes.push(note); else sounds.set(key, {channel: note.channel, program: note.program, notes: [note]});
     }
-  });
+    if (!sounds.size) {
+      if (!track.name && !track.sound) continue;
+      sounds.set('', {channel: 0, program: 0, ...track.sound, notes: []});
+    }
+    if (track.name && usedNames.has(track.name)) deduplicatedPartIds += 1;
+    usedNames.add(track.name);
+    for (const {channel, program, notes} of sounds.values()) {
+      const name = track.name || track.instrument || `Track ${usedPartIds.size + 1}`;
+      const baseId = track.name || `track-${usedPartIds.size + 1}`;
+      let candidate = baseId;
+      for (let n = 2; usedPartIds.has(candidate); n += 1) candidate = `${baseId}-${n}`;
+      usedPartIds.add(candidate);
+      const partId = PartId(candidate);
+      builder.addPart({id: partId, name, midiProgram: program, midiChannel: channel});
+      const voice = VoiceId(`${partId}-v1`);
+      for (const note of notes) {
+        const key = keyed[lastAt(keyed, note.ticks)]?.key;
+        const onsetSec = ticksToSeconds(note.ticks);
+        const length = note.end! - note.ticks;
+        builder.addNote(partId, {
+          id: builder.newNoteId(),
+          // On the drum channel a key number names a drum, not a degree of the key.
+          pitch: key && channel !== 9 ? spellInKey(note.key, key) : midiToPitch(note.key),
+          onsetQuarters: ticksToQuarters(note.ticks, ppq),
+          duration: new Duration({base: ticksToQuarters(Math.max(1, length), ppq)}),
+          voice,
+          ...(note.lyric === undefined ? {} : {lyric: note.lyric}),
+          performed: {onsetSec, durationSec: ticksToSeconds(note.end!) - onsetSec, velocity: note.velocity},
+        });
+      }
+    }
+  }
 
-  if (deduplicatedPartIds > 0) {
-    diagnostics.push({
-      code: 'midi-track-id-deduplicated',
-      severity: 'warning',
-      format: 'midi',
-      message: `Deduplicated ${deduplicatedPartIds} same-named MIDI track${deduplicatedPartIds === 1 ? '' : 's'} into distinct Score Part ids`,
-    });
-  }
-  if (ignoredExpressionTracks > 0) {
-    diagnostics.push({
-      code: 'midi-expression-events-ignored',
-      severity: 'warning',
-      format: 'midi',
-      message: `Ignored control-change or pitch-bend data from ${ignoredExpressionTracks} MIDI track${ignoredExpressionTracks === 1 ? '' : 's'}`,
-    });
-  }
+  if (incomplete > 0) report('midi-track-incomplete', 'warning',
+    `${counted(incomplete, 'track')} end${incomplete === 1 ? 's' : ''} before ${incomplete === 1 ? 'its' : 'their'} time, as in a file that was cut off; what is there is read`);
+  if (deduplicatedPartIds > 0) report('midi-track-id-deduplicated', 'warning',
+    `Deduplicated ${counted(deduplicatedPartIds, 'same-named MIDI track')} into distinct Score Part ids`);
+  const unended = tracks.reduce((sum, track) => sum + track.unended, 0);
+  if (unended > 0) report('midi-note-end-missing', 'warning',
+    `${counted(unended, 'note')} without an end last${unended === 1 ? 's' : ''} to the end of the track`);
+  if (lostLyrics > 0) report('midi-lyrics-ignored', 'warning', `Ignored ${counted(lostLyrics, 'syllable')} that no note begins with`);
+  const expressive = tracks.filter((track) => track.expression).length;
+  if (expressive > 0) report('midi-expression-events-ignored', 'warning',
+    `Ignored control-change or pitch-bend data from ${counted(expressive, 'MIDI track')}`);
 
   return {score: builder.build(), diagnostics: Object.freeze(diagnostics)};
 }
 
-/** Count SMF chunks/events before @tonejs/midi materializes its object graph. */
+/** Count SMF chunks/events before the events are read. */
 export function assertMIDIStructureLimits(buffer: ArrayBuffer, options: MIDIParseOptions = {}): void {
   const limits = resolveMIDIParseLimits(options);
   if (buffer.byteLength > limits.maxInputBytes) {
@@ -376,7 +532,7 @@ export function assertMIDIStructureLimits(buffer: ArrayBuffer, options: MIDIPars
     const length = readU32(bytes, cursor + 4);
     const start = cursor + 8;
     const end = start + length;
-    if (!Number.isSafeInteger(end) || end > bytes.length) return; // let @tonejs/midi report truncation
+    if (!Number.isSafeInteger(end) || end > bytes.length) return; // let the reader report truncation
     cursor = end;
     if (type !== 'MTrk') continue;
 
@@ -406,11 +562,11 @@ function countTrackEvents(
 
     let status = bytes[cursor];
     if (status < 0x80) {
-      if (runningStatus === 0) return events; // malformed; defer the detailed error to @tonejs/midi
+      if (runningStatus === 0) return events; // malformed; defer the detailed error to the reader
       status = runningStatus;
     } else {
       cursor += 1;
-      runningStatus = status < 0xf0 ? status : 0;
+      if (status < 0xf0) runningStatus = status;
     }
 
     events += 1;
@@ -470,40 +626,56 @@ function ascii(bytes: Uint8Array, offset: number): string {
   return String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
 }
 
+/** A part's channel: its own, that of the drums, or the next one no other part has. */
+function assignChannels(parts: ReadonlyArray<Part>): number[] {
+  const taken = new Set(parts.flatMap((part) => part.midiChannel ?? []));
+  const free = Array.from({length: 16}, (_, channel) => channel).filter((channel) => channel !== 9 && !taken.has(channel));
+  let next = 0;
+  return parts.map((part) => {
+    if (part.midiChannel != null) return part.midiChannel;
+    if (part.notes.some((note) => note.unpitched) && part.notes.every((note) => note.unpitched || note.rest)) return 9;
+    // With more parts than channels the last free one is shared, and its program changes with the notes.
+    return free.length ? free[Math.min(next++, free.length - 1)] : 0;
+  });
+}
+
+const metaEvent = (tick: number, meta: number, data: ArrayLike<number>): SmfEvent => ({tick, status: 0xff, meta, data});
+
 /**
  * Serialize a Score back to SMF. Uses each note's performed timing when
  * available, otherwise derives ticks from the notated quarters via PPQ.
  */
 export function serializeMIDI(score: Score, opts: {ppq?: number} = {}): Uint8Array {
-  const ppq = opts.ppq ?? DEFAULT_PPQ;
+  const ppq = opts.ppq ?? exactPpq(score, 0x7fff);
   if (!Number.isInteger(ppq) || ppq < 1 || ppq > 0x7fff) {
     throw new RangeError('MIDI PPQ must be an integer between 1 and 32767');
   }
-  const midi = new Midi();
   const performedSecondsToQuarters = createPerformedSecondsProjector(score);
-  midi.header.fromJSON({
-    ...midi.header.toJSON(),
-    ppq,
-    tempos: score.timeMap.tempi.map((t) => ({
-      ticks: Math.round(t.atQuarters.toFloat() * ppq),
-      bpm: t.bpm * (t.unit ?? 1),
-    })),
-    timeSignatures: score.timeMap.meters.map((m) => ({
-      ticks: Math.round(m.atQuarters.toFloat() * ppq),
-      timeSignature: [m.timeSignature.numerator, m.timeSignature.denominator],
-    })),
-    keySignatures: [],
-  });
+  const text = new TextEncoder();
+  const ticksOf = (quarters: Rational) => Math.round(quarters.toFloat() * ppq);
 
-  for (const part of score.parts) {
-    const track = midi.addTrack();
-    track.name = encodeMetaText(part.name ?? part.id);
-    if (part.midiChannel != null) track.channel = part.midiChannel;
-    if (part.midiProgram != null) track.instrument.number = part.midiProgram;
+  const title = scoreTitle(score);
+  const conductor: SmfEvent[] = title ? [metaEvent(0, META.trackName, text.encode(title))] : [];
+  for (const {tick, fifths, mode} of scoreKeySignatures(score, ppq)) {
+    conductor.push(metaEvent(tick, META.key, [fifths & 0xff, mode === 'minor' ? 1 : 0]));
+  }
+  for (const tempo of score.timeMap.tempi) {
+    // Three bytes hold at most 16.8 seconds to a quarter note.
+    const microseconds = Math.max(1, Math.min(0xffffff, Math.round(60_000_000 / (tempo.bpm * (tempo.unit ?? 1)))));
+    conductor.push(metaEvent(ticksOf(tempo.atQuarters), META.tempo, [microseconds >> 16, microseconds >> 8 & 0xff, microseconds & 0xff]));
+  }
+  for (const {atQuarters, numerator, denominator} of barMeters(score)) {
+    const power = Math.log2(denominator);
+    // A bar of 300 quarters or of thirds of a note has no place in the format; the meter before it goes on.
+    if (numerator <= 0xff && Number.isInteger(power)) conductor.push(metaEvent(ticksOf(atQuarters), META.meter, [numerator, power, 24, 8]));
+  }
 
+  const channels = assignChannels(score.parts);
+  const written = score.parts.map((part) => {
+    const notes: {ticks: number; end: number; key: number; velocity: number; lyric?: string}[] = [];
     for (const event of mergedTiedNotes(part)) {
       const note = event.first;
-      if (note.grace) continue; // no inferred steal time for notation-only grace notes
+      if (note.grace || note.cue) continue; // silent, and no inferred steal time for notation-only grace notes
       // MIDI sources can carry a performed-time overlay that deliberately
       // differs from their notated position (human timing, swing, recording
       // capture). Convert that clock time through this score's tempo map so
@@ -513,29 +685,80 @@ export function serializeMIDI(score: Score, opts: {ppq?: number} = {}): Uint8Arr
       // and would otherwise erase sub-480 timing before this final rounding.
       const ticks = note.performed
         ? Math.round(performedSecondsToQuarters(note.performed.onsetSec) * ppq)
-        : Math.round(note.onsetQuarters.toFloat() * ppq);
-      let endTicks = ticks;
+        : ticksOf(note.onsetQuarters);
+      let end = ticks + 1;
       for (const member of event.notes) {
-        const memberEnd = member.performed
-          ? performedSecondsToQuarters(member.performed.onsetSec + member.performed.durationSec)
-          : member.offsetQuarters.toFloat();
-        endTicks = Math.max(endTicks, Math.round(memberEnd * ppq));
+        end = Math.max(end, member.performed
+          ? Math.round(performedSecondsToQuarters(member.performed.onsetSec + member.performed.durationSec) * ppq)
+          : ticksOf(member.offsetQuarters));
       }
-      const durationTicks = Math.max(1, endTicks - ticks);
-      const midiPitch = soundingPitch(note, part).midi;
-      if (!Number.isInteger(midiPitch) || midiPitch < 0 || midiPitch > 127) {
-        throw new RangeError(`MIDI sounding pitch must be an integer between 0 and 127 (got ${midiPitch})`);
+      const key = soundingPitch(note, part).midi;
+      if (!Number.isInteger(key) || key < 0 || key > 127) {
+        throw new RangeError(`MIDI sounding pitch must be an integer between 0 and 127 (got ${key})`);
       }
-      track.addNote({
-        midi: midiPitch,
-        ticks,
-        durationTicks,
-        velocity: Math.max(0, Math.min(1, noteVelocity(note) / 127)),
-      });
+      notes.push({ticks, end, key, velocity: noteVelocity(note), lyric: note.lyric});
+    }
+    return notes;
+  });
+
+  const tracks = score.parts.map((part, index) => {
+    const events: SmfEvent[] = [metaEvent(0, META.trackName, text.encode(part.name ?? part.id))];
+    // At one tick a sounding note ends before the next begins.
+    for (const {end, key} of written[index]) events.push({tick: end, status: 0x80 | channels[index], data: [key, 0]});
+    return events;
+  });
+  for (const channel of new Set(channels)) {
+    const members = score.parts.flatMap((part, index) => channels[index] === channel ? [{program: part.midiProgram ?? 0, index}] : []);
+    if (new Set(members.map(({program}) => program)).size === 1) {
+      for (const {program, index} of members) tracks[index].push({tick: 0, status: 0xc0 | channel, data: [program]});
+      continue;
+    }
+    // Parts with several sounds share the channel: it takes each sound where its notes begin.
+    let current: number | undefined;
+    const starts = members.flatMap(({program, index}) => written[index].map(({ticks}) => ({ticks, program, index})));
+    for (const {ticks, program, index} of starts.sort((left, right) => left.ticks - right.ticks)) {
+      if (program !== current) tracks[index].push({tick: ticks, status: 0xc0 | channel, data: [program]});
+      current = program;
     }
   }
+  score.parts.forEach((_, index) => {
+    for (const {ticks, key, velocity, lyric} of written[index]) {
+      if (lyric) tracks[index].push(metaEvent(ticks, META.lyric, text.encode(lyric)));
+      tracks[index].push({tick: ticks, status: 0x90 | channels[index], data: [key, velocity]});
+    }
+  });
+  return writeSmf(ppq, [conductor, ...tracks]);
+}
 
-  return midi.toArray();
+/**
+ * The meters of a score with those that its bars need. The format has no bars,
+ * and a reader counts them out from the meters: a pickup and any other bar that
+ * is not as long as its meter says gets a meter of its own length, as notation
+ * programs write it, and the bar behind it the usual one again.
+ */
+function barMeters(score: Score): {atQuarters: Rational; numerator: number; denominator: number}[] {
+  const meters = score.timeMap.meters.map(({atQuarters, timeSignature}) => ({atQuarters, ...timeSignature}));
+  const added = new Map<string, (typeof meters)[number]>();
+  let next = 0;
+  let usual = meters[0];
+  let restore = false;
+  for (const {onsetQuarters: start, offsetQuarters: end} of score.measures) {
+    while (meters[next]?.atQuarters.lte(start)) { usual = meters[next++]!; restore &&= !usual.atQuarters.eq(start); }
+    if (!usual) break;
+    const length = end.sub(start);
+    const beats = length.mul(new Rational(usual.denominator, 4));
+    const full = nominalMeasureLength([usual.numerator, usual.denominator]);
+    const change = meters[next]?.atQuarters;
+    // The next meter cuts a bar short by itself, and one inside a bar begins another in any case.
+    if (length.eq(full) || change?.lt(end) || change?.eq(end) && length.lt(full)) {
+      if (restore) added.set(start.toString(), {...usual, atQuarters: start});
+      restore = false;
+      continue;
+    }
+    added.set(start.toString(), {atQuarters: start, numerator: beats.num, denominator: usual.denominator * beats.den});
+    restore = true;
+  }
+  return [...meters.filter(({atQuarters}) => !added.has(atQuarters.toString())), ...added.values()].sort((left, right) => left.atQuarters.cmp(right.atQuarters));
 }
 
 /**

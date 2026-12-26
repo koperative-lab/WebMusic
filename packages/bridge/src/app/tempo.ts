@@ -7,32 +7,59 @@
 //
 // Pure: a score in, a map out.
 
-import type {Score} from '@webmusic/score';
+import {Rational, type Score} from '@webmusic/score';
 import {TempoMap, createMusicalTempo, type TempoChange} from '@webmusic/kernel/transport';
 import {createSequence, type Sequence} from '@webmusic/kernel/sequence';
 
-/** The tempo map of a score: its first tempo and meter, then each change at the score time it is reached. */
+/** The note values a Session's meter counts in. */
+const BEAT_UNITS = [1, 2, 4, 8, 16, 32];
+
+/**
+ * The tempo map of a score: its first tempo and meter, then each change at the
+ * score time it is reached. Bar 1 is the first whole bar, so a pickup lies
+ * before it, and a bar begins again where the score's own does after one that
+ * is shorter or longer than the meter says.
+ */
 export function scoreTempoMap(score: Score): TempoMap {
-  const seconds = (tick: number) => score.timeMap.tickToSeconds(tick);
-  const tempos = [...score.tempos].filter(item => Number.isFinite(item.bpm) && item.bpm > 0).sort((a, b) => a.tick - b.tick);
-  const meters = [...score.timeSignatures].filter(item => item.numerator > 0 && item.denominator > 0).sort((a, b) => a.tick - b.tick);
-  const first = tempos.find(item => item.tick <= 0) ?? tempos[0];
-  const meter = meters.find(item => item.tick <= 0) ?? meters[0];
-  const tempo = createMusicalTempo({bpm: first?.bpm ?? 120, beatsPerBar: meter?.numerator ?? 4, beatUnit: [1, 2, 4, 8, 16, 32].includes(meter?.denominator ?? 4) ? meter!.denominator : 4});
-  const changes = new Map<number, {at: number; bpm?: number; beatsPerBar?: number; beatUnit?: number}>();
-  const at = (tick: number) => { const time = seconds(tick); let item = changes.get(tick); if (!item) { item = {at: time}; changes.set(tick, item); } return item; };
-  let bpm = tempo.bpm;
-  for (const item of tempos) if (item.tick > 0 && Math.abs(item.bpm - bpm) > 1e-9) { at(item.tick).bpm = item.bpm; bpm = item.bpm; }
-  let numerator = tempo.beatsPerBar, denominator = tempo.beatUnit;
-  for (const item of meters) {
-    if (item.tick <= 0 || (item.numerator === numerator && item.denominator === denominator)) continue;
-    const change = at(item.tick);
-    change.beatsPerBar = item.numerator;
-    if ([1, 2, 4, 8, 16, 32].includes(item.denominator)) change.beatUnit = item.denominator;
-    numerator = item.numerator; denominator = item.denominator;
+  const {timeMap, measures} = score;
+  const paces = timeMap.tempi.map(({atQuarters, bpm, unit}) => ({at: atQuarters, bpm: bpm * (unit ?? 1)}))
+    .filter(({bpm}) => Number.isFinite(bpm) && bpm > 0);
+  const meters = timeMap.meters.map(({atQuarters, timeSignature: {numerator, denominator}}) =>
+    ({at: atQuarters, beatsPerBar: numerator, beatUnit: BEAT_UNITS.includes(denominator) ? denominator : 4})).filter(({beatsPerBar}) => beatsPerBar > 0);
+  let meter: {beatsPerBar: number; beatUnit: number} = inForce(meters, Rational.ZERO) ?? {beatsPerBar: 4, beatUnit: 4};
+  const barQuarters = () => meter.beatsPerBar * 4 / meter.beatUnit;
+  const [first, second] = measures;
+  const anchor = second && first!.durationQuarters.toFloat() < barQuarters() ? second.onsetQuarters : Rational.ZERO;
+  meter = inForce(meters, anchor) ?? meter;
+  const tempo = createMusicalTempo({bpm: inForce(paces, anchor)?.bpm ?? 120, beatsPerBar: meter.beatsPerBar, beatUnit: meter.beatUnit});
+
+  const changes = new Map<string, {at: number; bpm?: number; beatsPerBar?: number; beatUnit?: number}>();
+  const change = (place: Rational) => {
+    let item = changes.get(String(place));
+    if (!item) changes.set(String(place), item = {at: timeMap.quartersToSeconds(place)});
+    return item;
+  };
+  let {bpm} = tempo;
+  for (const pace of paces) if (pace.at.gt(anchor) && Math.abs(pace.bpm - bpm) > 1e-9) { change(pace.at).bpm = pace.bpm; bpm = pace.bpm; }
+  let start = anchor;
+  for (const place of [...meters.map(({at}) => at), ...measures.map(({onsetQuarters}) => onsetQuarters)].sort((a, b) => a.cmp(b))) {
+    if (!place.gt(start)) continue;
+    const next = inForce(meters, place) ?? meter;
+    const bars = (place.toFloat() - start.toFloat()) / barQuarters();
+    if (next.beatsPerBar === meter.beatsPerBar && next.beatUnit === meter.beatUnit && Math.abs(bars - Math.round(bars)) < 1e-6) continue;
+    change(place).beatsPerBar = next.beatsPerBar;
+    change(place).beatUnit = next.beatUnit;
+    meter = next;
+    start = place;
   }
-  const list: TempoChange[] = [...changes.entries()].sort((a, b) => a[0] - b[0]).map(([, change]) => Object.freeze(change));
-  return new TempoMap(tempo, {changes: list});
+  return new TempoMap(tempo, {anchor: timeMap.quartersToSeconds(anchor), changes: [...changes.values()].sort((a, b) => a.at - b.at)});
+}
+
+/** The last item at or before a place, or the first of all. */
+function inForce<T extends {readonly at: Rational}>(items: readonly T[], place: Rational): T | undefined {
+  let found = items[0];
+  for (const item of items) if (item.at.lte(place)) found = item;
+  return found;
 }
 
 /**
