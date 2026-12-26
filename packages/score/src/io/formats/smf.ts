@@ -15,6 +15,8 @@ export interface SmfFile {
   format: number;
   ppq: number;
   tracks: SmfEvent[][];
+  /** How many tracks end before their time: inside an event, or where the file was cut off. */
+  incomplete: number;
 }
 
 export const META = {lyric: 0x05, instrumentName: 0x04, trackName: 0x03, endOfTrack: 0x2f, tempo: 0x51, meter: 0x58, key: 0x59} as const;
@@ -26,28 +28,46 @@ function chunkName(bytes: Uint8Array, at: number): string {
 /**
  * Read the events of every track. A chunk of another kind is passed over, as
  * the format asks; system exclusive messages are too. A status byte is kept
- * across meta events, which some writers leave out after one.
+ * across meta events, which some writers leave out after one. Of a track that
+ * ends inside an event, as in a file that was cut off, what comes before is read.
  */
 export function readSmf(bytes: Uint8Array): SmfFile {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.length < 14 || chunkName(bytes, 0) !== 'MThd') throw new Error('it does not begin with a MIDI header');
   const format = view.getUint16(8), announced = view.getUint16(10), ppq = view.getUint16(12);
   const tracks: SmfEvent[][] = [];
+  let incomplete = 0;
   let at = 8 + view.getUint32(4);
   while (tracks.length < announced && at + 8 <= bytes.length) {
     const start = at + 8;
     at = start + view.getUint32(at + 4);
-    if (chunkName(bytes, start - 8) === 'MTrk') tracks.push(readTrack(bytes.subarray(start, Math.min(at, bytes.length))));
+    if (chunkName(bytes, start - 8) !== 'MTrk') continue;
+    const events: SmfEvent[] = [];
+    const whole = readTrack(bytes.subarray(start, Math.min(at, bytes.length)), events);
+    if (!whole || at > bytes.length && events[events.length - 1]?.meta !== META.endOfTrack) incomplete += 1;
+    tracks.push(events);
   }
   if (!tracks.length) throw new Error('no track follows its header');
-  return {format, ppq, tracks};
+  if (incomplete === tracks.length && tracks.every((events) => !events.length)) throw new Error('its tracks end inside their first event');
+  return {format, ppq, tracks, incomplete};
 }
 
-function readTrack(bytes: Uint8Array): SmfEvent[] {
-  const events: SmfEvent[] = [];
+/** The bytes of a track are used up inside an event. */
+class TrackEnd extends Error {}
+
+/** Read a track into `events`; false where it ends inside an event. */
+function readTrack(bytes: Uint8Array, events: SmfEvent[]): boolean {
+  try { readEvents(bytes, events); } catch (error) {
+    if (!(error instanceof TrackEnd)) throw error;
+    return false;
+  }
+  return true;
+}
+
+function readEvents(bytes: Uint8Array, events: SmfEvent[]): void {
   let at = 0, tick = 0, running = 0;
   const byte = (): number => {
-    if (at >= bytes.length) throw new Error('a track ends inside an event');
+    if (at >= bytes.length) throw new TrackEnd();
     return bytes[at++];
   };
   const length = (): number => {
@@ -66,7 +86,7 @@ function readTrack(bytes: Uint8Array): SmfEvent[] {
     if (status === 0xff || status === 0xf0 || status === 0xf7) {
       const meta = status === 0xff ? byte() : undefined;
       const size = length();
-      if (at + size > bytes.length) throw new Error('a track ends inside an event');
+      if (at + size > bytes.length) throw new TrackEnd();
       const data = bytes.subarray(at, at += size);
       if (meta !== undefined) events.push({tick, status, meta, data});
       if (meta === META.endOfTrack) break;
@@ -76,7 +96,6 @@ function readTrack(bytes: Uint8Array): SmfEvent[] {
       events.push({tick, status, data: pair ? [byte() & 0x7f, byte() & 0x7f] : [byte() & 0x7f]});
     } else throw new Error(status ? `0x${status.toString(16)} is no event of a file` : 'its first event has no status');
   }
-  return events;
 }
 
 /** Write a format 1 file. The events of a track may come in any order; at one tick they keep the order given. */

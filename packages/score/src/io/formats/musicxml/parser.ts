@@ -27,6 +27,7 @@ import {
   type Transpose,
   type TupletMark,
 } from '../../../core';
+import { transposedKey, transposeSemitones } from '../../../core/query/transposition';
 import type { ScoreDiagnostic, ScoreParseResult } from '../../diagnostics';
 import { MusicXmlLevels } from './levels';
 import { SILENCE_ID } from './silence';
@@ -87,12 +88,11 @@ export function parseMusicXMLDetailed(xml: string, options: MusicXMLParseOptions
 
   const lengths = measureLengths(parts, diagnostics);
   const keys = parts.map((part) => partKeys(part, lengths));
-  // The bars show the key that sounds: that of a part which does not transpose.
-  const keyPart = Math.max(0, parts.findIndex((part, index) => keys[index].length > 0 && !detectPartTranspose(part)));
-  const masterGrid = parseMasterTimeline(parts[0], lengths, keys[keyPart] ?? [], builder, diagnostics);
+  const soundingKeys = keysThatSound(keys, parts.map((part) => transposeSemitones(detectPartTranspose(part))));
+  const masterGrid = parseMasterTimeline(parts[0], lengths, soundingKeys, builder, diagnostics);
   const tempos = new MusicXmlTempos();
   parts.forEach((part, index) => {
-    if (keys[index].length > 0 && !sameKeys(keys[index], keys[keyPart])) builder.setKeyChanges(partIds[index], keys[index]);
+    if (keys[index].length > 0 && !sameKeys(keys[index], soundingKeys)) builder.setKeyChanges(partIds[index], keys[index]);
     tempos.part();
     parsePartNotes(part, partIds[index], masterGrid, partInfo.get(String(partIds[index]))?.drums, tempos, builder, diagnostics);
   });
@@ -154,6 +154,18 @@ function partKeys(part: OrderedXmlNode, lengths: readonly Rational[]): PartKeyCh
     onsetQuarters = onsetQuarters.add(lengths[index]);
   }
   return keys;
+}
+
+/**
+ * The keys the bars show are those that sound: they are read from the first
+ * part that sounds in the key it writes, at any octave, and else worked out
+ * from the first part with keys.
+ */
+function keysThatSound(keys: readonly PartKeyChange[][], semitones: readonly number[]): readonly PartKeyChange[] {
+  const written = (test: (index: number) => boolean) => keys.findIndex((changes, index) => changes.length > 0 && test(index));
+  const concert = written((index) => semitones[index] % 12 === 0);
+  const part = concert < 0 ? written(() => true) : concert;
+  return (keys[part] ?? []).map((change) => ({...change, keySignature: transposedKey(change.keySignature, semitones[part])}));
 }
 
 function sameKeys(left: readonly PartKeyChange[], right: readonly PartKeyChange[]): boolean {
@@ -342,7 +354,8 @@ function parsePartNotes(
       if (event.kind === 'tempo') { tempos.add(measureStartQuarters.add(event.atQuarters), event.bpm); return; }
       if (event.kind === 'sound') {
         const {attributes} = event;
-        if (attributes.dynamics != null) levels.sound(measureStartQuarters.add(event.atQuarters), requireNumber(attributes.dynamics, '<sound dynamics>'));
+        const percent = loudness(attributes);
+        if (percent !== undefined) levels.sound(measureStartQuarters.add(event.atQuarters), percent);
         if (['dacapo', 'dalsegno', 'tocoda', 'fine'].some((jump) => attributes[jump] != null)) {
           diagnostics.warn('musicxml-jump-ignored', 'D.C., D.S., coda and fine are not followed when repeats are expanded', {measureNumber});
         }
@@ -400,7 +413,8 @@ function parsePartNotes(
         `Part ${partId} has several verses; the first is kept`, {partId: String(partId), measureNumber});
       const dynamic = notationChildren(event.node, 'dynamics').flatMap(childrenOf).map(tagOf);
       if (dynamic.length > 0) levels.mark(common.onsetQuarters, dynamic);
-      if (attrsOf(event.node).dynamics != null) levels.note(common.id, requireNumber(attrsOf(event.node).dynamics, '<note dynamics>'));
+      const percent = loudness(attrsOf(event.node));
+      if (percent !== undefined) levels.note(common.id, percent);
       notes.push({
         ...common,
         pitch: pitch.pitch,
@@ -1057,6 +1071,12 @@ function parseClef(node: OrderedXmlNode): Clef | undefined {
     if (change !== 0) clef.octaveChange = change;
   }
   return clef;
+}
+
+/** The `dynamics` in percent of a sound or a note. One that is no number is no reason to refuse the music. */
+function loudness({dynamics}: Record<string, unknown>): number | undefined {
+  const percent = String(dynamics ?? '').trim() === '' ? NaN : Number(dynamics);
+  return Number.isFinite(percent) ? percent : undefined;
 }
 
 function parseGrace(node: OrderedXmlNode): GraceNote | true {

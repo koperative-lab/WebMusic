@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {Rational, expandRepeats, scoreFromJSON, soundingPitch, type Score} from '../../src/core';
+import {Duration, NoteId, PartId, Pitch, Rational, ScoreBuilder, VoiceId, expandRepeats, scoreFromJSON, soundingPitch, type Score} from '../../src/core';
 import {ScoreTimeline} from '../../src/play/headless/score-timeline';
 import {parseMIDI, parseMusicXML, parseMusicXMLDetailed, serializeMIDI, serializeMusicXML} from '../../src/io';
 
@@ -47,6 +47,13 @@ describe('what MusicXML programs write', () => {
     const levels = (one: Score) => one.notes.map((each) => `${each.pitch}:${each.velocity}`).sort();
     expect(levels(score)).toEqual(['C4:49', 'C5:45', 'C5:49', 'C5:90', 'D4:49', 'D5:90', 'E4:90', 'E5:112']);
     expect(levels(again(score))).toEqual(levels(score));
+  });
+
+  it('reads the music of a file whose loudness or meter is left blank, as before', () => {
+    const blank = attributes('', '<time><beats></beats><beat-type></beat-type></time>');
+    const score = parseMusicXML(file([bar(`${blank}<sound dynamics=""/>${note('C4', 2, '', ' dynamics="loud"')}<sound dynamics="x"/>${note('D4', 2, '', ' dynamics=""')}`)]));
+    expect(score.timeMap.meters[0].timeSignature).toEqual({numerator: 4, denominator: 4});
+    expect(score.notes.map((each) => [each.pitch.toString(), each.velocity])).toEqual([['C4', 80], ['D4', 80]]);
   });
 
   it('keeps the syllables of a word together', () => {
@@ -121,6 +128,34 @@ describe('what MusicXML programs write', () => {
     expect(JSON.stringify(scoreFromJSON(JSON.parse(JSON.stringify(score))))).toBe(JSON.stringify(score));
   });
 
+  it.each([
+    ['a clarinet in B flat', -1, -2, 0, 2, 0], ['a horn in F', -4, -7, 0, 1, 0], ['an alto saxophone', -5, -9, 0, 6, 3],
+    ['a clarinet in A', -2, -3, 0, -4, -1], ['a tenor saxophone', -1, -2, -1, -5, 5], ['a guitar', 0, 0, -1, 4, 4],
+  ])('works out the key that sounds from %s alone', (_, diatonic, chromatic, octaves, written, sounding) => {
+    const inside = `<key><fifths>${written}</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><transpose><diatonic>${diatonic}</diatonic><chromatic>${chromatic}</chromatic><octave-change>${octaves}</octave-change></transpose>`;
+    const score = parseMusicXML(file([bar(attributes(inside, '') + note('C5', 4))]));
+    for (const one of [score, again(score)]) {
+      expect(one.measures[0].keySignature?.fifths).toBe(sounding);
+      expect(one.parts[0].keyChanges?.map(({keySignature}) => keySignature.fifths)).toEqual(written === sounding ? undefined : [written]);
+    }
+    expect(serializeMusicXML(score)).toContain(`<fifths>${written}</fifths>`);
+    expect(parseMIDI(serializeMIDI(score).buffer as ArrayBuffer).measures[0].keySignature?.fifths).toBe(sounding);
+  });
+
+  it('takes the key that sounds from a guitar before a clarinet', () => {
+    const inside = (fifths: number, transpose: string) => attributes(`<key><fifths>${fifths}</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><transpose>${transpose}</transpose>`, '');
+    const score = parseMusicXML(file([bar(inside(2, '<chromatic>-2</chromatic>') + note('D5', 4)), bar(inside(0, '<chromatic>0</chromatic><octave-change>-1</octave-change>') + note('C4', 4))]));
+    expect(score.measures[0].keySignature?.fifths).toBe(0);
+    expect(score.parts.map((part) => part.keyChanges?.[0].keySignature.fifths)).toEqual([2, undefined]);
+  });
+
+  it('writes a key that a part changes inside a bar at the next one', () => {
+    const plain = parseMusicXML(file([bar(attributes('<key><fifths>0</fifths></key>') + note('C4', 4)) + bar(note('D4', 4), 2)]));
+    const data = JSON.parse(JSON.stringify(plain));
+    data.parts[0].keyChanges = [{onsetQuarters: [0, 1], keySignature: {fifths: 1}}, {onsetQuarters: [2, 1], keySignature: {fifths: 3}}];
+    expect([...serializeMusicXML(scoreFromJSON(data)).matchAll(/<fifths>(\d)/g)].map(([, fifths]) => fifths)).toEqual(['1', '3']);
+  });
+
   it('carries slurs of any number through JSON', () => {
     const slur = (type: string) => `<notations><slur type="${type}" number="9"/></notations>`;
     const score = parseMusicXML(file([bar(attributes() + note('C4', 2, slur('start')) + note('D4', 2, slur('stop')))]));
@@ -148,6 +183,24 @@ describe('what other programs read of a written file', () => {
     expect(ids.every((id) => /^[A-Za-z_][\w.-]*$/.test(id))).toBe(true);
     expect(ids.slice(0, 2)).toEqual(ids.slice(2));
     expect(new Set(ids).size).toBe(2);
+  });
+
+  it('writes a score of thousands of bars without reading all its notes for each of them', () => {
+    const builder = new ScoreBuilder();
+    const part = builder.addPart({id: PartId('P1'), name: 'Long'});
+    for (let index = 0; index < 24_000; index += 1) builder.addNote(part, {
+      id: NoteId(`n${index}`), pitch: Pitch.fromMidi(48 + index % 24), voice: VoiceId('1'), onsetQuarters: new Rational(index, 2), duration: new Duration({base: new Rational(1, 2)}),
+    });
+    const score = builder.build();
+    const {gt} = Rational.prototype;
+    let compared = 0;
+    Rational.prototype.gt = function (other) { compared += 1; return gt.call(this, other); };
+    let xml: string;
+    try { xml = serializeMusicXML(score); } finally { Rational.prototype.gt = gt; }
+    // It was 72 million when every bar went through the 24,000 notes.
+    expect(compared).toBeLessThan(200_000);
+    expect(xml.split('<pitch>')).toHaveLength(24_001);
+    expect(xml.split('<measure ')).toHaveLength(3_001);
   });
 
   it('writes a place no 480th part of a quarter can hold', () => {

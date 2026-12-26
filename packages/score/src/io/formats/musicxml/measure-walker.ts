@@ -59,8 +59,8 @@ export type MusicXmlMeasureEvent = MusicXmlSoundEvent | MusicXmlNoteEvent | Musi
 export function readMeter(attributes: OrderedXmlNode): {numerator: number; denominator: number} | undefined {
   const time = childOf(attributes, 'time');
   if (!time || childOf(time, 'senza-misura')) return undefined;
-  const units = childList(time, 'beat-type').map((node) => requireNumber(textOf(node), '<time><beat-type>'));
-  const beats = childList(time, 'beats').map((node) => (textOf(node) ?? '').split('+')
+  const units = childList(time, 'beat-type').map((node) => requireNumber(textOf(node) ?? 4, '<time><beat-type>'));
+  const beats = childList(time, 'beats').map((node) => (textOf(node) ?? '4').split('+')
     .reduce((sum, term) => sum + requireNumber(term, '<time><beats>'), 0));
   if (beats.length === 0) return {numerator: 4, denominator: 4};
   if (beats.length === 1) return {numerator: beats[0], denominator: units[0] ?? 4};

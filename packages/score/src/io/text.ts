@@ -16,7 +16,11 @@ export function decodeScoreText(bytes: Uint8Array): string {
   const declared = XML_ENCODING.exec(head)?.[1] ?? ABC_ENCODING.exec(head)?.[1];
   // A declaration that can be read byte by byte does not stand in UTF-16, whatever it says.
   if (declared && !/^(utf-?(8|16|32)|ucs)/i.test(declared)) {
-    try { return new TextDecoder(declared).decode(bytes); } catch { /* No encoding of that name. */ }
+    try {
+      const decoder = new TextDecoder(declared);
+      // Many programs write UTF-8 under a header of Latin-1 or ASCII. Accents of Latin-1 are no UTF-8, so the bytes tell.
+      if (decoder.encoding !== 'windows-1252') return decoder.decode(bytes);
+    } catch { /* No encoding of that name. */ }
   }
   try { return new TextDecoder('utf-8', {fatal: true}).decode(bytes); } catch {
     return new TextDecoder('windows-1252').decode(bytes);

@@ -184,6 +184,25 @@ describe('mountScoreSheet', () => {
     expect([handle!.settings.layout, control('flow').getAttribute('aria-pressed'), control('page').getAttribute('aria-pressed')]).toEqual(['flow', 'true', 'false']);
   });
 
+  it('writes and moves notes of a transposing part in the key that the part shows', () => {
+    const clarinet = PartId('clarinet');
+    const builder = new ScoreBuilder();
+    builder.addPart({id: p, name: 'Piano'});
+    builder.addPart({id: clarinet, name: 'Clarinet', transpose: {chromatic: -2, diatonic: -1}, keyChanges: [{onsetQuarters: Rational.ZERO, keySignature: {fifths: 2}}]});
+    builder.addMeasure({id: MeasureId('m0'), number: 1, onsetQuarters: Rational.ZERO, durationQuarters: new Rational(4), keySignature: {fifths: 0}});
+    for (const [part, id] of [[p, 'piano'], [clarinet, 'reed']] as const) {
+      builder.addNote(part, {id: NoteId(id), pitch: Pitch.parse('E4'), onsetQuarters: Rational.ZERO, duration: Duration.quarter(), voice: v});
+      builder.addNote(part, {id: NoteId(`${id}-rest`), rest: true, onsetQuarters: Rational.ONE, duration: Duration.quarter(), voice: v});
+    }
+    const {host, editor, editing} = mount(builder.build(), {}, true);
+    const pitches = () => editor!.score.parts.map((part) => part.notes.map((note) => note.pitch?.toString() ?? 'rest').join(' '));
+    for (const id of ['piano', 'reed']) { editing!.select([NoteId(id)]); key(host, 'ArrowUp', {altKey: true, shiftKey: true}); }
+    expect(pitches()).toEqual(['F4 rest', 'F#4 rest']);
+    editing!.select([NoteId('reed-rest')]);
+    key(host, 'n'); key(host, 'c');
+    expect(pitches()[1]).toMatch(/C#[45]/);
+  });
+
   it('moves pitch with arrows, octave with the command key and diatonically with Alt+Shift', () => {
     const {host, editor, editing} = mount(fixture(), {}, true);
     editing!.select([NoteId('n0-0')]);

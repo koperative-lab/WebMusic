@@ -14,8 +14,8 @@ import {scoreToNoteSequence, secondsToQuarters} from '../../src/view/core/note-s
  * played out and grace notes take no time, as in the player's defaults; the five
  * cue notes of Satie are written to be silent.
  *
- * Not here: a file whose tempo stands in a later part, one whose bars differ
- * in length between the parts, and one with a note the reader of MIDI drops.
+ * Tempi of all parts count. In bars 237 to 239 of Weber the piano has twice
+ * what the metre holds; the next bar begins where that of the clarinet ends.
  */
 const HEARD: Record<string, readonly [notes: number, starts: number, ends: number, pitchTimesStart: number]> = {
   'midi/albeniz-rumores-de-la-caleta.mid': [1428, 185781.7, 186388.93, 11270409.61],
@@ -28,6 +28,7 @@ const HEARD: Record<string, readonly [notes: number, starts: number, ends: numbe
   'midi/komiku-disco-challenge.mid': [2220, 82242.99, 82618.79, 5194226.84],
   'midi/korp-ambiguity.mid': [2957, 451240.19, 453077.74, 25369645.45],
   'midi/malandro-math-metal.mid': [3821, 268115.52, 268881.45, 12858227.51],
+  'midi/malandro-overture-2021.mid': [3867, 353201.04, 354075.65, 18902361.86],
   'midi/matsurika-jasmine-flower.mid': [1029, 30549.91, 31138.06, 1821784.15],
   'midi/schubert-erlkoenig.mid': [5567, 650760.23, 651791.69, 40693465.49],
   'midi/scott-frog-legs-rag.mid': [4848, 426652.37, 427864.88, 27703973.84],
@@ -55,11 +56,13 @@ const HEARD: Record<string, readonly [notes: number, starts: number, ends: numbe
   'mxl/johnson-lift-every-voice.mxl': [388, 9162.0, 9349.0, 551564.75],
   'mxl/joplin-please-say-you-will.mxl': [1107, 87971.0, 88742.5, 5292688.0],
   'mxl/jung-lee-sujecheon-ensemble.mxl': [1706, 552897.02, 555396.21, 38317728.12],
+  'mxl/liliuokalani-aloha-oe.mxl': [458, 14538.33, 14767.67, 873943.0],
   'mxl/lusitano-allor-che-ignuda.mxl': [385, 17204.38, 17454.38, 1044537.33],
   'mxl/obradors-del-cabello-mas-sutil.mxl': [504, 17605.09, 17756.73, 1183896.71],
   'mxl/saint-georges-quartet-op1-no4.mxl': [2383, 320695.62, 321613.62, 20821462.88],
   'mxl/satie-je-te-veux.mxl': [1065, 90359.84, 91173.27, 5250729.45],
   'mxl/tegner-betlehems-stjarna.mxl': [263, 6631.58, 6894.21, 412152.63],
+  'mxl/weber-clarinet-concertino.mxl': [4663, 1385777.94, 1387672.19, 86334893.03],
   'mxl/webern-dormi-jesu.mxl': [92, 1930.28, 1990.56, 129931.94],
   'mxl/wolf-italian-serenade.mxl': [5876, 1012532.76, 1013798.46, 63110029.22],
 };
@@ -103,7 +106,7 @@ describe('playback of real music', () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
-  it.each(Object.keys(HEARD))('sounds what other programs read: %s', async (file) => {
+  it.each(files)('sounds what other programs read: %s', async (file) => {
     const notes = new ScoreTimeline(await loadScore(readMusic(file))).prepare();
     const sum = (value: (note: (typeof notes)[number]) => number) => notes.reduce((total, note) => total + value(note), 0);
     const [count, starts, ends, pitches] = HEARD[file];

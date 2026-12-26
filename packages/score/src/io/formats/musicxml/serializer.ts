@@ -21,6 +21,7 @@ import {
   type Score,
   type TupletMark,
 } from '../../../core';
+import {getPartQueryIndex} from '../../../core/model/Part';
 import {exactPpq} from '../exact-ppq';
 import {SILENCE_ID} from './silence';
 
@@ -210,12 +211,12 @@ function serializeMeasure(
 ): XmlBuildNode {
   const {part} = serialized;
   const {ppq} = context;
-  const notes = notesForMeasure(part.notes, measure);
+  const notes = notesForMeasure(notesNear(part, measure), measure);
   const content: XmlBuildNode[] = [];
   content.push(...barline('left', measure.barlineStart, grid, index));
   const measureStartTicks = Math.round(measure.onsetQuarters.toFloat() * ppq);
 
-  const attributes = attributesAt(serialized, measure, index, measureStartTicks, context);
+  const attributes = attributesAt(serialized, measure, grid[index - 1], measureStartTicks, context);
   if (attributes.length > 0) content.push(element('attributes', attributes));
   content.push(
     ...tempoSoundsInMeasure(
@@ -325,24 +326,23 @@ function serializeMeasure(
 function attributesAt(
   {part, keySignatures}: SerializedPart,
   measure: GridMeasure,
-  index: number,
+  before: GridMeasure | undefined,
   tick: number,
   context: SerializeContext,
 ): XmlBuildNode[] {
   const attributes: XmlBuildNode[] = [];
-  if (index === 0) attributes.push(leaf('divisions', context.ppq));
+  if (!before) attributes.push(leaf('divisions', context.ppq));
 
-  const key = index === 0
-    ? lastAtOrBefore(keySignatures, tick)
-    : exactAt(keySignatures, tick);
-  if (key) {
+  // A key that a part changes inside a bar holds from the next bar on, as the staff draws it.
+  const key = lastAtOrBefore(keySignatures, tick);
+  if (key && (!before || key.tick > Math.round(before.onsetQuarters.toFloat() * context.ppq))) {
     attributes.push(element('key', [
       leaf('fifths', key.fifths),
       ...(key.mode ? [leaf('mode', key.mode)] : []),
     ]));
   }
 
-  const time = index === 0
+  const time = !before
     ? lastAtOrBefore(context.timeSignatures, tick)
     : exactAt(context.timeSignatures, tick);
   if (time) {
@@ -352,19 +352,19 @@ function attributesAt(
     ]));
   }
 
-  if (index === 0 && part.staves && part.staves > 1) {
+  if (!before && part.staves && part.staves > 1) {
     attributes.push(leaf('staves', part.staves));
   }
   const storedClefs = part.clefChanges !== undefined
     ? part.clefChanges.filter((change) => change.onsetQuarters.eq(measure.onsetQuarters)).map((change) => createClefNode(change.clef,
       (part.staves ?? 1) > 1 || change.staff !== 1 ? change.staff : undefined))
     : clefNodes(measure);
-  if (index === 0) {
+  if (!before) {
     attributes.push(...(storedClefs.length > 0 ? storedClefs : clefsForPart(part)));
   } else {
     attributes.push(...storedClefs);
   }
-  if (index === 0 && part.transpose) {
+  if (!before && part.transpose) {
     attributes.push(element('transpose', [
       ...(part.transpose.diatonic != null
         ? [leaf('diatonic', part.transpose.diatonic)]
@@ -404,6 +404,21 @@ function tempoSoundsInMeasure(
     .map((tempo) => element('sound', [
       ...(tempo.tick === startTick ? [] : [leaf('offset', tempo.tick - startTick)]),
     ], {tempo: tempo.bpm}));
+}
+
+/** The notes that can reach into a measure, so that a long score is not read whole for every bar. */
+function notesNear(part: Part, measure: GridMeasure): readonly Note[] {
+  const {onsetFloats, maxDurationFloat} = getPartQueryIndex(part);
+  // A little more on both sides: the exact places decide.
+  const first = (at: number): number => {
+    let low = 0, high = onsetFloats.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (onsetFloats[middle] < at) low = middle + 1; else high = middle;
+    }
+    return low;
+  };
+  return part.notes.slice(first(measure.onsetQuarters.toFloat() - maxDurationFloat - 0.01), first(measure.offsetQuarters.toFloat() + 0.01));
 }
 
 /**
