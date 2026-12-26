@@ -348,6 +348,31 @@ describe('Score.edit (batch edit session)', () => {
     expectEquivalent(edited, referenceApply(score, ops));
   });
 
+  it('lets the keys written in a part follow the measures', () => {
+    const base = buildScore(16, 1);
+    const json = JSON.parse(JSON.stringify(base));
+    const at = (index: number) => json.measures[index].onsetQuarters;
+    json.measures[0].keySignature = {fifths: 0};
+    json.measures[1].keySignature = {fifths: 2};
+    json.parts[0].transpose = {chromatic: -2, diatonic: -1};
+    json.parts[0].keyChanges = [{onsetQuarters: at(0), keySignature: {fifths: 2}}, {onsetQuarters: at(1), keySignature: {fifths: 4}}];
+    const score = scoreFromJSON(json);
+    const written = (one: typeof score) => one.parts[0].keyChanges!.map((change) => [change.onsetQuarters.toFloat(), change.keySignature.fifths]);
+    const [first, second] = score.measures;
+    expect(written(score)).toEqual([[0, 2], [4, 4]]);
+    const edited = score.edit((tx) => { tx.updateMeasure(first.id, {keySignature: {fifths: -3}}); });
+    expect(written(edited)).toEqual([[0, -1], [4, 4]]);
+    expect(edited.parts[0].notes).toBe(score.parts[0].notes);
+    expect(written(score.edit((tx) => { tx.updateMeasure(second.id, {keySignature: undefined}); }))).toEqual([[0, 2]]);
+    expect(written(score.edit((tx) => { tx.removeMeasure(second.id); }))).toEqual([[0, 2]]);
+    expect(written(score.edit((tx) => { tx.updateMeasure(second.id, {onsetQuarters: new Rational(8)}); }))).toEqual([[0, 2], [8, 4]]);
+    expect(written(score.edit((tx) => {
+      tx.addMeasure({id: MeasureId('new'), number: 98, onsetQuarters: new Rational(40), durationQuarters: new Rational(4), keySignature: {fifths: 5}});
+    }))).toEqual([[0, 2], [4, 4], [40, -5]]);
+    // Another change of a measure leaves the part as it is.
+    expect(score.edit((tx) => { tx.updateMeasure(first.id, {rehearsal: 'A'}); }).parts[0]).toBe(score.parts[0]);
+  });
+
   it('supports measure update/add/remove', () => {
     const score = buildScore(16, 1);
     const edited = score.edit((tx) => {

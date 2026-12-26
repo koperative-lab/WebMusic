@@ -1,6 +1,7 @@
 import type {Note} from '../model/Note';
-import type {Part} from '../model/Part';
+import type {Part, Transpose} from '../model/Part';
 import {Pitch} from '../primitives/Pitch';
+import type {KeySignature} from '../types/meta';
 import {assert} from '../utils/invariants';
 
 /**
@@ -9,9 +10,26 @@ import {assert} from '../utils/invariants';
  * parts (no `transpose` field).
  */
 export function transpositionSemitones(part: Part): number {
-  const t = part.transpose;
-  if (!t) return 0;
-  return t.chromatic + 12 * (t.octaveChange ?? 0);
+  return transposeSemitones(part.transpose);
+}
+
+/** @internal */
+export function transposeSemitones(transpose: Transpose | undefined): number {
+  return transpose ? transpose.chromatic + 12 * (transpose.octaveChange ?? 0) : 0;
+}
+
+/**
+ * A key signature moved by semitones: the key that sounds where a transposing
+ * part writes one, or with the opposite sign the key it writes. Of two names
+ * for a key it takes the one with fewer signs.
+ * @internal
+ */
+export function transposedKey(key: KeySignature, semitones: number): KeySignature {
+  // Seven fifths to a semitone, by way of the nearest key.
+  const steps = (((semitones * 7) % 12) + 12) % 12;
+  if (steps === 0) return key;
+  const fifths = key.fifths + (steps > 6 ? steps - 12 : steps);
+  return {...key, fifths: Math.abs(fifths) > 6 ? fifths - 12 * Math.sign(fifths) : fifths};
 }
 
 /**

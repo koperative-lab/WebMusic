@@ -121,6 +121,34 @@ describe('what MusicXML programs write', () => {
     expect(JSON.stringify(scoreFromJSON(JSON.parse(JSON.stringify(score))))).toBe(JSON.stringify(score));
   });
 
+  it.each([
+    ['a clarinet in B flat', -1, -2, 0, 2, 0], ['a horn in F', -4, -7, 0, 1, 0], ['an alto saxophone', -5, -9, 0, 6, 3],
+    ['a clarinet in A', -2, -3, 0, -4, -1], ['a tenor saxophone', -1, -2, -1, -5, 5], ['a guitar', 0, 0, -1, 4, 4],
+  ])('works out the key that sounds from %s alone', (_, diatonic, chromatic, octaves, written, sounding) => {
+    const inside = `<key><fifths>${written}</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><transpose><diatonic>${diatonic}</diatonic><chromatic>${chromatic}</chromatic><octave-change>${octaves}</octave-change></transpose>`;
+    const score = parseMusicXML(file([bar(attributes(inside, '') + note('C5', 4))]));
+    for (const one of [score, again(score)]) {
+      expect(one.measures[0].keySignature?.fifths).toBe(sounding);
+      expect(one.parts[0].keyChanges?.map(({keySignature}) => keySignature.fifths)).toEqual(written === sounding ? undefined : [written]);
+    }
+    expect(serializeMusicXML(score)).toContain(`<fifths>${written}</fifths>`);
+    expect(parseMIDI(serializeMIDI(score).buffer as ArrayBuffer).measures[0].keySignature?.fifths).toBe(sounding);
+  });
+
+  it('takes the key that sounds from a guitar before a clarinet', () => {
+    const inside = (fifths: number, transpose: string) => attributes(`<key><fifths>${fifths}</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><transpose>${transpose}</transpose>`, '');
+    const score = parseMusicXML(file([bar(inside(2, '<chromatic>-2</chromatic>') + note('D5', 4)), bar(inside(0, '<chromatic>0</chromatic><octave-change>-1</octave-change>') + note('C4', 4))]));
+    expect(score.measures[0].keySignature?.fifths).toBe(0);
+    expect(score.parts.map((part) => part.keyChanges?.[0].keySignature.fifths)).toEqual([2, undefined]);
+  });
+
+  it('writes a key that a part changes inside a bar at the next one', () => {
+    const plain = parseMusicXML(file([bar(attributes('<key><fifths>0</fifths></key>') + note('C4', 4)) + bar(note('D4', 4), 2)]));
+    const data = JSON.parse(JSON.stringify(plain));
+    data.parts[0].keyChanges = [{onsetQuarters: [0, 1], keySignature: {fifths: 1}}, {onsetQuarters: [2, 1], keySignature: {fifths: 3}}];
+    expect([...serializeMusicXML(scoreFromJSON(data)).matchAll(/<fifths>(\d)/g)].map(([, fifths]) => fifths)).toEqual(['1', '3']);
+  });
+
   it('carries slurs of any number through JSON', () => {
     const slur = (type: string) => `<notations><slur type="${type}" number="9"/></notations>`;
     const score = parseMusicXML(file([bar(attributes() + note('C4', 2, slur('start')) + note('D4', 2, slur('stop')))]));
