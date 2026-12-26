@@ -1,5 +1,6 @@
 import {Glyph, TextDynamics, type SVGContext} from 'vexflow/bravura';
 import type {PartDirection} from '../../../core';
+import {StaffInkIndex} from './staff-ink';
 import type {StaffInkBounds} from './staff-spacing';
 
 type SpanMark = Extract<PartDirection, {kind: 'pedal' | 'wedge'}>;
@@ -47,8 +48,9 @@ function xPosition(mark: PartDirection, options: StaffDirectionLayoutOptions): n
 function intersects(a: StaffInkBounds, b: StaffInkBounds, gap = 4): boolean {
   return a.left < b.right + gap && a.right + gap > b.left && a.top < b.bottom + gap && a.bottom + gap > b.top;
 }
-function place(left: number, width: number, preferred: number, height: number, isAbove: boolean, obstacles: readonly StaffInkBounds[]): number {
+function place(left: number, width: number, preferred: number, height: number, isAbove: boolean, ink: StaffInkIndex): number {
   let y = preferred;
+  const obstacles = ink.near(left - 4, left + width + 4);
   // Move outwards only. Source positioning is retained when it is readable.
   for (let pass = 0; pass <= obstacles.length; pass += 1) {
     const colliding = obstacles.filter((box) => intersects({left, right: left + width, top: y - height, bottom: y + 3}, box));
@@ -73,8 +75,8 @@ function dynamicsWidth(text: string): number {
 export function drawStaffDirections(ctx: SVGContext, directions: readonly PartDirection[], options: StaffDirectionLayoutOptions): StaffInkBounds[] {
   // Expressions can approach the staff, but never its lines. The renderer's
   // note/curve obstacles alone do not include otherwise empty staff columns.
-  const musicalInk = [...options.obstacles, {left: 0, right: options.xAtQuarter(options.endQuarters), top: 40, bottom: 80}];
-  const occupied = [...musicalInk];
+  const occupied = new StaffInkIndex([...options.obstacles, {left: 0, right: options.xAtQuarter(options.endQuarters), top: 40, bottom: 80}]);
+  const musicalInk = occupied.all.length;
   const points: PointMark[] = [];
   const groupFor = (mark: PartDirection) => {
     const group = ctx.openGroup('staff-direction');
@@ -125,7 +127,7 @@ export function drawStaffDirections(ctx: SVGContext, directions: readonly PartDi
     }
     ctx.restore(); ctx.closeGroup();
     const point = {source: mark, x, y, width, height};
-    points.push(point); occupied.push({left: x, right: x + width, top: y - height, bottom: y + 4});
+    points.push(point); occupied.add([{left: x, right: x + width, top: y - height, bottom: y + 4}]);
   }
   for (const span of pairStaffDirectionSpans(directions)) {
     const mark = span.start;
@@ -156,7 +158,7 @@ export function drawStaffDirections(ctx: SVGContext, directions: readonly PartDi
         const tip = narrow + (crescendo ? radius * 2 : -radius * 2);
         ctx.beginPath().moveTo(wide, y - opening / 2).lineTo(tip, y).lineTo(wide, y + opening / 2).stroke();
         if (radius) ctx.beginPath().arc(narrow + (crescendo ? radius : -radius), y, radius, 0, Math.PI * 2, false).stroke();
-        occupied.push({left, right, top: y - opening / 2, bottom: y + opening / 2});
+        occupied.add([{left, right, top: y - opening / 2, bottom: y + opening / 2}]);
       }
     } else {
       const showSign = mark.sign !== false && mark.type !== 'resume';
@@ -195,10 +197,10 @@ export function drawStaffDirections(ctx: SVGContext, directions: readonly PartDi
         }
         if (span.end && span.end.type !== 'discontinue') Glyph.renderGlyph(ctx, right - 12, y, 39, 'keyboardPedalUp', {category: 'pedalMarking'});
       }
-      if (showSign) occupied.push({left, right: left + textWidth, top: y - 24, bottom: y + 2});
-      occupied.push({left: left + textWidth + (showSign ? 5 : 0), right, top: y - (line ? 9 : 24), bottom: y + 2});
+      if (showSign) occupied.add([{left, right: left + textWidth, top: y - 24, bottom: y + 2}]);
+      occupied.add([{left: left + textWidth + (showSign ? 5 : 0), right, top: y - (line ? 9 : 24), bottom: y + 2}]);
     }
     ctx.restore(); ctx.closeGroup();
   }
-  return occupied.slice(musicalInk.length);
+  return occupied.all.slice(musicalInk);
 }

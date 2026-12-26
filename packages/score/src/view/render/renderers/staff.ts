@@ -13,6 +13,7 @@ import {groupStaffBeams} from '../../core/staff-beaming';
 import type {ScoreNoteSequence, ScoreSequenceNote, StaffRenderOptions} from '../../core/types';
 import {BaseVisualizer, makeClipped, makeScrollable, readLeftToRight, ScrollType, setExplicitSize, SCROLL_BOX_ATTRIBUTE} from './base';
 import {getStaffOverlap, type StaffInkBounds} from './staff-spacing';
+import {StaffInkIndex} from './staff-ink';
 import {drawStaffDirections} from './staff-directions';
 import {drawStaffBarline} from './staff-barlines';
 import {layoutStaffCurve, pairStaffCurves, staffBeamInk, type StaffCurveAnchor, type StaffCurveEvent, type StaffCurveObstacle} from './staff-curves';
@@ -74,10 +75,13 @@ function noteKey(note: Note): string { return `${note.pitch.step.toLowerCase()}$
 function durationCode(duration: Duration): string {
   if (duration.base.eq(new Rational(8, 1))) return '1/2';
   const value = 4 / duration.base.toFloat();
-  // Imported written values are exact. Non-notated MIDI durations use the
-  // nearest readable head; their exact onset/duration still owns the timeline.
-  return String(Math.max(1, Math.min(256, 2 ** Math.round(Math.log2(value || 8)))));
+  // Imported written values are exact. A length that no value writes takes the
+  // nearest readable head; its exact onset/duration still owns the timeline.
+  // VexFlow has no 256th: it would draw a quarter note, and a beam of NaN.
+  return String(Math.max(1, Math.min(128, 2 ** Math.round(Math.log2(value || 8)))));
 }
+/** Quarters of the head that is drawn, which decides whether a beam can join it. */
+function headQuarters(code: string): number { return code === '1/2' ? 8 : 4 / Number(code); }
 
 function staffContext(element: HTMLDivElement): SVGContext {
   const context = new SVGContext(element);
@@ -564,13 +568,12 @@ export class StaffSVGVisualizer extends BaseVisualizer {
 
   private drawRows(): void {
     const ctx = this.context;
-    this.projection.layers.forEach((layer, layerIndex) => {
+    const drawn = this.projection.layers.map((layer, layerIndex) => {
       const row = ctx.openGroup('staff-layer');
       row.dataset.webscoreStaffLayer = String(layer.staff);
       row.dataset.webscorePart = String(layer.partIndex);
       this.rows.push(row);
-      const ink: StaffCurveObstacle[] = [];
-      const partDraws = this.measures.flatMap((measure) => measure.events.filter((draw) => this.projection.layers[draw.layer].partIndex === layer.partIndex));
+      const ink: Array<StaffCurveObstacle | {element: SVGElement; kind: StaffCurveObstacle['kind']}> = [];
       for (const [measureIndex, measure] of this.measures.entries()) {
         measure.staves[layerIndex].draw();
         const source = this.projection.measures[measureIndex + (this.system?.start ?? 0)].source;
@@ -601,7 +604,7 @@ export class StaffSVGVisualizer extends BaseVisualizer {
             this.register(element, [String(note.id)]);
           });
           if (!draw.event.notes.every((note) => note.printObject === false)) {
-            if (group) ink.push(...this.pathInk(group, 'note'));
+            if (group) ink.push({element: group, kind: 'note'});
             for (const head of draw.note.noteHeads) {
               const box = head.getBoundingBox();
               ink.push({left: box.getX(), right: box.getX() + box.getW(), top: box.getY(), bottom: box.getY() + box.getH(), kind: 'note'});
@@ -618,7 +621,7 @@ export class StaffSVGVisualizer extends BaseVisualizer {
           element.dataset.webscoreBeam = '';
           beam.setContext(ctx).setStyle({fillStyle: INK, strokeStyle: INK}); beam.draw();
           ctx.closeGroup();
-          ink.push(...this.pathInk(element, 'beam'));
+          ink.push({element, kind: 'beam'});
           this.register(element, draws.filter((draw) => beam.getNotes().includes(draw.note)).flatMap((draw) => draw.event.notes.map((note) => String(note.id))));
         }
         for (const tuplet of measure.tuplets) {
@@ -634,21 +637,33 @@ export class StaffSVGVisualizer extends BaseVisualizer {
             ctx.fillRect(x, y, 1, hiddenLocation * 10); ctx.fillRect(right, y, 1, hiddenLocation * 10);
           } else tuplet.draw();
           ctx.closeGroup();
-          ink.push(...this.pathInk(element, 'tuplet'));
+          ink.push({element, kind: 'tuplet'});
         }
       }
-      this.drawCurves(partDraws, ink, layerIndex);
-      this.rowInk[layerIndex] = ink;
+      ctx.closeGroup();
+      return ink;
+    });
+    // The browser lays out what was drawn at the first question about its
+    // size. Every question comes after every note, so it lays out once, not
+    // once for each note of a long score.
+    const inks = drawn.map((ink) => new StaffInkIndex<StaffCurveObstacle>(ink.flatMap((mark) => 'element' in mark ? this.pathInk(mark.element, mark.kind) : [mark])));
+    this.projection.layers.forEach((layer, layerIndex) => {
+      const ink = inks[layerIndex];
+      const marks = ctx.openGroup('staff-marks');
+      this.drawCurves(this.measures.flatMap((measure) => measure.events.filter((draw) => this.projection.layers[draw.layer].partIndex === layer.partIndex)), ink, layerIndex);
       const directions = this.system ? layer.directions.filter((direction) => {
         const at = direction.onsetQuarters.toFloat();
         return at >= (this.measures[0]?.start ?? 0) && at < (this.measures[this.measures.length - 1]?.stop ?? 0);
       }) : layer.directions;
-      if (this.staffConfig.showAnnotations !== false) ink.push(...drawStaffDirections(ctx, directions, {
+      if (this.staffConfig.showAnnotations !== false) ink.add(drawStaffDirections(ctx, directions, {
         xAtQuarter: (quarter) => this.xAtQuarter(quarter),
         endQuarters: this.system ? this.measures[this.measures.length - 1]?.stop ?? 0 : this.projection.measures[this.projection.measures.length - 1].endQuarters.toFloat(),
-        ink: INK, obstacles: ink,
+        ink: INK, obstacles: ink.all,
       }));
       ctx.closeGroup();
+      this.rows[layerIndex].append(...marks.childNodes);
+      marks.remove();
+      this.rowInk[layerIndex] = ink.all;
     });
   }
 
@@ -673,7 +688,7 @@ export class StaffSVGVisualizer extends BaseVisualizer {
     return boxes;
   }
 
-  private drawCurves(draws: readonly DrawnEvent[], ink: StaffCurveObstacle[], layerIndex?: number): void {
+  private drawCurves(draws: readonly DrawnEvent[], ink: StaffInkIndex<StaffCurveObstacle>, layerIndex?: number): void {
     const events: StaffCurveEvent[] = [];
     const anchors = new Map<string, {draw: DrawnEvent; note: Note; index: number}>();
     for (const draw of draws) draw.event.notes.forEach((note, index) => {
@@ -713,13 +728,15 @@ export class StaffSVGVisualizer extends BaseVisualizer {
         staffLines: layerIndex === undefined ? this.rowY.flatMap((y) => [40, 50, 60, 70, 80].map((line) => line + y)) : [40, 50, 60, 70, 80],
         stemDirections: interior.map((draw): 'up' | 'down' => draw.note.getStemDirection() === Stem.UP ? 'up' : 'down'),
       };
-      let curve = layoutStaffCurve({...request, obstacles: layerIndex === undefined ? [] : ink});
+      // A curve reaches a stem's width past the heads it joins.
+      const beside = ink.near(request.start.head.left - 30, request.end.head.right + 30);
+      let curve = layoutStaffCurve({...request, obstacles: layerIndex === undefined ? [] : beside});
       if (!curve) continue;
       if (layerIndex === undefined) {
         // A cross-staff slur passes through the inter-staff corridor; it need
         // not clear every unrelated note on the far side of either staff.
         const path = curve.obstacles;
-        const nearby = ink.filter((box) => path.some((strip) => box.left < strip.right + 2 && box.right + 2 > strip.left &&
+        const nearby = beside.filter((box) => path.some((strip) => box.left < strip.right + 2 && box.right + 2 > strip.left &&
           box.top < strip.bottom + 2 && box.bottom + 2 > strip.top));
         if (nearby.length) curve = layoutStaffCurve({...request, obstacles: nearby}) ?? curve;
       }
@@ -730,15 +747,16 @@ export class StaffSVGVisualizer extends BaseVisualizer {
       group.dataset.webscoreCurveSide = curve.side;
       const path = this.context.create('path'); path.setAttribute('d', curve.path); path.setAttribute('fill', INK); path.setAttribute('stroke', 'none');
       this.context.add(path); this.context.closeGroup();
-      ink.push(...curve.obstacles);
+      ink.add(curve.obstacles);
       if (connection.kind === 'tie') this.register(group, [String(first.note.id), String(last.note.id)]);
     }
   }
 
   private drawCrossStaffCurves(): void {
-    const ink: StaffCurveObstacle[] = this.rowInk.flatMap((boxes, index) => boxes.map((box) => ({...box,
+    if (!this.projection.layers.some((layer, index) => index > 0 && this.projection.layers[index - 1].partIndex === layer.partIndex)) return;
+    const ink = new StaffInkIndex<StaffCurveObstacle>(this.rowInk.flatMap((boxes, index) => boxes.map((box) => ({...box,
       top: box.top + this.rowY[index], bottom: box.bottom + this.rowY[index],
-    })));
+    }))));
     for (const partIndex of new Set(this.projection.layers.map((layer) => layer.partIndex))) {
       const draws = this.measures.flatMap((measure) => measure.events.filter((draw) => this.projection.layers[draw.layer].partIndex === partIndex));
       this.drawCurves(draws, ink);
