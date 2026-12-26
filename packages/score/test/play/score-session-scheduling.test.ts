@@ -309,6 +309,18 @@ describe('Score consumes one Session scheduling authority', () => {
     expect(f.session.clock.rate).toBe(1.5);
   });
 
+  it('keeps a loop to its notes where its edges are a rounding beside them', async () => {
+    const f = fixture({notes: [{start: 0.1, duration: 0.2, midi: 60}, {start: 0.4, duration: 0.2, midi: 62}, {start: 0.6, duration: 0.2, midi: 64}], lookahead: 0.4});
+    expect(0.1 + 0.2).toBeGreaterThan(0.3); // where the first note ends
+    expect(0.2 * 3).toBeGreaterThan(0.6); // where the last begins
+    await f.session.setLoop({startSeconds: 0.3, endSeconds: 0.2 * 3});
+    await f.session.seek(0.3);
+    const playing = f.session.play();
+    f.at(0); await playing;
+    for (const time of [0.2, 0.4]) f.at(time);
+    expect(new Set(f.ons.map(({midi}) => midi))).toEqual(new Set([62]));
+  });
+
   it('commits the next loop pass before the boundary, clipping and retriggering crossing notes', async () => {
     const f = fixture({lookahead: 0.45});
     await f.session.setLoop({startSeconds: 0, endSeconds: 0.2});

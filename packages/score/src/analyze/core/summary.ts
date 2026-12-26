@@ -8,6 +8,7 @@ import {
   type Score,
 } from '../../core';
 import {identifyChord} from './chords';
+import {concertScore, writtenNote} from './concert-score';
 import {parseChordSymbol} from './chord-spelling';
 import {pitchClass} from './pitch-class';
 
@@ -22,6 +23,7 @@ export interface ScoreSummary {
   tempoBpm: number;
   timeSignature: string;
   keySignature?: string;
+  /** Lowest and highest sounding pitch; percussion has none. */
   pitchRange?: {low: string; high: string};
 }
 
@@ -47,7 +49,7 @@ export interface ChordTimelineSegment {
 }
 
 export function summarizeScore(score: Score): ScoreSummary {
-  const pitches = score.notes.filter(isPitchedNote).map((note) => note.pitch).sort((a, b) => a.midi - b.midi);
+  const pitches = concertScore(score).notes.filter(isPitchedNote).map((note) => note.pitch).sort((a, b) => a.midi - b.midi);
   const firstTempo = score.timeMap.tempi[0]?.bpm ?? 120;
   const firstMeter = score.timeMap.meters[0]?.timeSignature;
   const firstKey = score.measures.find((measure) => measure.keySignature)?.keySignature;
@@ -73,9 +75,11 @@ export function summarizeScore(score: Score): ScoreSummary {
 }
 
 /**
- * Windowed chord timeline. Chord naming is the same Tonal-backed
+ * Windowed chord timeline, named and counted at concert pitch without
+ * percussion; `notes` are the score's own. Chord naming is the same Tonal-backed
  * `identifyChord` used by `segmentChords`, so labels are consistent across
- * both APIs (e.g. `CM`, `G7`).
+ * both APIs (e.g. `CM`, `G7`). When the pitches of a window form no chord, the
+ * ones that only pass through it are left out; `pitchClasses` still lists them.
  */
 export function chordTimeline(score: Score, options: ChordTimelineOptions = {}): ChordTimelineSegment[] {
   if (options.windowQuarters !== undefined && !Number.isFinite(options.windowQuarters)) {
@@ -88,15 +92,17 @@ export function chordTimeline(score: Score, options: ChordTimelineOptions = {}):
   const minNotes = Math.max(1, options.minNotes ?? 2);
   const mergeAdjacent = options.mergeAdjacent ?? true;
   const duration = score.durationQuarters.toFloat();
+  const concert = concertScore(score);
   const segments: ChordTimelineSegment[] = [];
   let mergedNotes: Note[] = [];
   let seenNotes = new Set<Note>();
 
   for (let start = 0; start < duration; start += windowQuarters) {
     const end = Math.min(duration, start + windowQuarters);
-    const notes = notesOverlapping(score, Rational.from(start), Rational.from(end)).filter(isPitchedNote);
-    const pitchClasses = uniquePitchClasses(notes);
-    const detected = pitchClasses.length >= minNotes ? nameChord(notes) : undefined;
+    const sounding = notesOverlapping(concert, Rational.from(start), Rational.from(end)).filter(isPitchedNote);
+    const notes = sounding.map(writtenNote);
+    const pitchClasses = uniquePitchClasses(sounding);
+    const detected = pitchClasses.length >= minNotes ? nameChord(sounding) ?? nameWithoutPassing(sounding, pitchClasses.length, start, end) : undefined;
     const chord = detected?.name ?? (pitchClasses.length ? 'N.C.' : 'rest');
 
     const segment: ChordTimelineSegment = {
@@ -130,6 +136,33 @@ export function chordTimeline(score: Score, options: ChordTimelineOptions = {}):
   }
 
   return segments;
+}
+
+/** Passing notes may take up this share of what sounds in a window. */
+const PASSING_SHARE = 0.15;
+
+/** Name what is left when the pitch classes that sound shortest are taken out, one by one. */
+function nameWithoutPassing(notes: ReadonlyArray<Note>, count: number, start: number, end: number): ReturnType<typeof nameChord> {
+  if (count <= 3) return undefined;
+  const time = new Map<number, number>();
+  let total = 0;
+  for (const note of notes) {
+    const sounding = Math.min(end, note.offsetQuarters.toFloat()) - Math.max(start, note.onsetQuarters.toFloat());
+    const pc = pitchClass(noteMidi(note));
+    time.set(pc, (time.get(pc) ?? 0) + sounding);
+    total += sounding;
+  }
+  const shortestFirst = [...time].sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  let left = notes;
+  let passing = 0;
+  for (const [pc, sounding] of shortestFirst.slice(0, -3)) {
+    passing += sounding;
+    if (passing > total * PASSING_SHARE) return undefined;
+    left = left.filter((note) => pitchClass(noteMidi(note)) !== pc);
+    const named = nameChord(left);
+    if (named) return named;
+  }
+  return undefined;
 }
 
 function uniquePitchClasses(notes: ReadonlyArray<Note>): number[] {

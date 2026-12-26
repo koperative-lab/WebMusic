@@ -25,6 +25,7 @@ export interface RomanNumeralOptions extends ChordWindowOptions {
  *   with `°` for diminished and `+` for augmented (e.g. vii°, III+).
  * - Conventional seventh suffixes: V7, ii7, Imaj7, vii half-diminished 7
  *   (rendered with U+00F8), and vii°7.
+ * - A segment of one pitch class keeps its note name and gets no numeral.
  * - Roots outside the diatonic scale get an accidental prefix (bII, #IV…),
  *   preferring the flat spelling.
  */
@@ -39,8 +40,16 @@ export function romanNumerals(
     startQuarters: segment.startQuarters,
     endQuarters: segment.endQuarters,
     chord: segment.chord,
-    roman: romanNumeralForChord(segment.chord, key),
+    roman: segmentRoman(segment, key, romanNumeralForChord),
   }));
+}
+
+/**
+ * @internal The numeral of a segment. The name of a single pitch class reads like
+ * a major chord, so that segment keeps the name: one note is no harmony.
+ */
+export function segmentRoman(segment: ChordSegment, key: Key, name: (chord: string, key: Key) => string): string {
+  return segment.pitchClasses.length < 2 ? segment.chord : name(segment.chord, key);
 }
 
 const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'] as const;

@@ -73,15 +73,13 @@ export function tieChains(part: Part): Note[][] {
 /**
  * Effective sounding events of a part: each tie chain merged into one event
  * with the chain's first onset and the summed duration. Untied notes become
- * single-element events. A grace note has no length of its own to join: it is
- * an event beside the note it is tied to. See `tieChains` for malformed-tie
- * handling.
+ * single-element events. A grace note tied to its main note gives that note its
+ * attack and takes no time. See `tieChains` for malformed-tie handling.
  */
 export function mergedTiedNotes(part: Part): MergedNoteEvent[] {
-  return tieChains(part).flatMap((chain) => {
+  return tieChains(part).map((chain) => {
     const main = chain.findIndex((note) => !note.grace);
-    return main > 0 ? [...chain.slice(0, main).map((note) => [note]), chain.slice(main)] : [chain];
-  }).map((notes) => {
+    const notes = main > 0 ? chain.slice(main) : chain;
     let duration = notes[0].duration.quarters;
     for (let i = 1; i < notes.length; i++) duration = duration.add(notes[i].duration.quarters);
     return {

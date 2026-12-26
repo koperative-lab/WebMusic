@@ -14,6 +14,14 @@ export function validatePitchMode(value: IntervalPitchMode): void {
   if (value !== 'written' && value !== 'sounding') throw new RangeError('Unknown inspection pitch mode');
 }
 
+/** General MIDI's percussion channel, counted from 0: its key numbers name drums, not pitches. */
+const PERCUSSION_CHANNEL = 9;
+
+/** @internal True for a part whose notes are drums and other struck instruments without a pitch. */
+export function isPercussionPart(part: Part): boolean {
+  return part.midiChannel === PERCUSSION_CHANNEL;
+}
+
 /** Internal shared written/concert-pitch conversion, including spelling provenance. */
 export function inspectedPitch(pitch: Pitch, part: Part, mode: IntervalPitchMode): {pitch: Pitch; inferred: boolean} {
   if (mode === 'written' || !part.transpose) return {pitch, inferred: false};
@@ -68,7 +76,7 @@ export function inspectionNotes(
   const to = selection?.toQuarters ?? Infinity;
   if (from === to || ids?.size === 0) return [];
   return score.parts.flatMap((part) => {
-    if (selection?.partId !== undefined && selection.partId !== part.id) return [];
+    if (isPercussionPart(part) || (selection?.partId !== undefined && selection.partId !== part.id)) return [];
     return part.notes.flatMap((note): InspectionNote[] => {
       if (!isPitchedNote(note) || (selection?.voiceId !== undefined && selection.voiceId !== note.voice)
         || (ids !== undefined && !ids.has(note.id))) return [];

@@ -5,7 +5,7 @@ import {
   type Part,
   type Score,
 } from "../../core";
-import { inspectedPitch } from "./inspection-notes";
+import { inspectedPitch, isPercussionPart } from "./inspection-notes";
 
 export type IntervalPitchMode = "written" | "sounding";
 
@@ -248,7 +248,7 @@ export function analyzeIntervals(
   const melodic = new Map<Note, Candidate>();
   const harmonic: Candidate[] = [];
   for (const [partIndex, part] of score.parts.entries()) {
-    if (selection.partId !== undefined && selection.partId !== part.id)
+    if (isPercussionPart(part) || (selection.partId !== undefined && selection.partId !== part.id))
       continue;
     for (const [noteIndex, note] of part.notes.entries()) {
       if (
@@ -285,7 +285,7 @@ export function analyzeIntervals(
 
   const intervals: AnalyzedInterval[] = [];
   for (const part of score.parts) {
-    if (selection.partId !== undefined && selection.partId !== part.id)
+    if (isPercussionPart(part) || (selection.partId !== undefined && selection.partId !== part.id))
       continue;
     const voices = new Map<string, Note[]>();
     for (const note of part.notes) {

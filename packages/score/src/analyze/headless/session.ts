@@ -7,10 +7,11 @@ import {
   sweepChordPieces,
   type SweepCandidate,
 } from '../core/chords';
+import {concertScore, samePitchReading} from '../core/concert-score';
 import {keyFromHistogram} from '../core/key';
 import {motifsFromEntries, partMotifEntries, resolveMotifOptions, type MotifEntry} from '../core/motif';
 import {pitchClass} from '../core/pitch-class';
-import {romanNumeralForChord} from '../core/roman';
+import {romanNumeralForChord, segmentRoman} from '../core/roman';
 import {buildVoiceLanes, laneLeapIssues, pairIssues, type VoiceLane} from '../core/voice-leading';
 import type {ChordSegment, ScoreKeyResult, Motif, RNAResult, VoiceLeadingIssue} from '../core/types';
 
@@ -19,7 +20,7 @@ import type {ChordSegment, ScoreKeyResult, Motif, RNAResult, VoiceLeadingIssue} 
  * the return shape of `useScoreAnalysis` in `@webmusic/score/react`.
  */
 export interface ScoreAnalysisResult {
-  /** Krumhansl–Schmuckler key estimate (same as `detectScoreKey`). */
+  /** Key estimate (same as `detectScoreKey`). */
   readonly key: ScoreKeyResult;
   /** Harmonic segmentation (same as `segmentChords`). */
   readonly chords: ReadonlyArray<ChordSegment>;
@@ -127,6 +128,8 @@ interface PartSounding {
   offsets: Float64Array;
 }
 
+// The Parts here are the concert copies the analyses read; an unchanged part
+// keeps its copy as well.
 const histogramCache = new WeakMap<Part, PartHistogram>();
 const soundingCache = new WeakMap<Part, PartSounding>();
 const lanesCache = new WeakMap<Part, VoiceLane[]>();
@@ -284,12 +287,14 @@ interface DirtyWindow {
 function partDirtyWindow(oldPart: Part, newPart: Part): DirtyWindow | null {
   const a = oldPart.notes;
   const b = newPart.notes;
-  if (a === b) return null;
+  // Another transposition or channel changes how every note of the part is read.
+  const same = samePitchReading(oldPart, newPart);
+  if (a === b && same) return null;
   const minLength = Math.min(a.length, b.length);
   let prefix = 0;
-  while (prefix < minLength && a[prefix] === b[prefix]) prefix += 1;
+  while (same && prefix < minLength && a[prefix] === b[prefix]) prefix += 1;
   let suffix = 0;
-  while (suffix < minLength - prefix && a[a.length - 1 - suffix] === b[b.length - 1 - suffix]) {
+  while (same && suffix < minLength - prefix && a[a.length - 1 - suffix] === b[b.length - 1 - suffix]) {
     suffix += 1;
   }
 
@@ -426,7 +431,8 @@ class AnalysisSessionImpl implements ScoreAnalysisSession {
   }
 
   #analyze(score: Score, previous: Score | null): ScoreAnalysisResult {
-    const key = incrementalKey(score);
+    const concert = concertScore(score);
+    const key = incrementalKey(concert);
     const chords = this.#chords(score, previous);
     const keyId = `${key.tonic} ${key.mode}`;
     if (keyId !== this.#romanKeyId) {
@@ -441,14 +447,14 @@ class AnalysisSessionImpl implements ScoreAnalysisSession {
           startQuarters: segment.startQuarters,
           endQuarters: segment.endQuarters,
           chord: segment.chord,
-          roman: this.#roman(segment.chord, key),
+          roman: segmentRoman(segment, key, () => this.#roman(segment.chord, key)),
         };
         this.#romanBySegment.set(segment, entry);
       }
       return entry;
     });
-    const motifs = incrementalMotifs(score, this.#motifLength, this.#minOccurrences);
-    const issues = incrementalVoiceLeading(score);
+    const motifs = incrementalMotifs(concert, this.#motifLength, this.#minOccurrences);
+    const issues = incrementalVoiceLeading(concert);
     return freezeAnalysisResult({key, chords, roman, motifs, issues});
   }
 
@@ -472,7 +478,7 @@ class AnalysisSessionImpl implements ScoreAnalysisSession {
     }
     if (!dirty) return this.#result.chords; // notes unchanged → segments unchanged
 
-    return spliceChords(this.#result.chords, score, dirty, this.#windowQuarters);
+    return spliceChords(this.#result.chords, concertScore(score), dirty, this.#windowQuarters);
   }
 
   #roman(chord: string, key: ScoreKeyResult): string {
