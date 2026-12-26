@@ -363,8 +363,9 @@ function keySignature(j: Json, what: string): Json {
   expectObject(j, what);
   expectSafeInteger(j.fifths, `${what}.fifths`);
   if (j.fifths < -7 || j.fifths > 7) fail(`${what}.fifths must be an integer from -7 to 7`);
-  if (j.mode !== undefined) expectEnum(j.mode, KEY_MODES, `${what}.mode`);
-  return j;
+  if (j.mode !== undefined) expectEnum(j.mode, [...KEY_MODES, 'none'], `${what}.mode`);
+  // 0.4.0 took the "none" of MusicXML into its scores and saved it; it means a key without a mode.
+  return j.mode === 'none' ? {fifths: j.fifths} : j;
 }
 
 function tempo(j: Json, what: string): Json {
