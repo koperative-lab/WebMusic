@@ -127,6 +127,14 @@ describe('arrangeForGuitar', () => {
     expect([0.5, 1.2, 2.5].map((at) => sounds(cut, at))).toEqual([['5 n0'], [], []]);
   });
 
+  it('lets go of a tie whose middle part alone has a place', () => {
+    // All six strings are taken while its first part sounds, and the hand is out of its reach at the last.
+    const six = ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'].map((pitch, index): [string, number, number, Partial<NoteData>] => [pitch, 0, 1, {guitar: {string: 6 - index}}]);
+    const placed = arrangeForGuitar(score([['C#4', 0, 1, {tie: 'start'}], ['C#4', 1, 1, {tie: 'continue', guitar: {string: 3}}], ['C#4', 2, 1, {tie: 'stop'}], ...six, ['E5', 2, 1, {guitar: {string: 1}}]]));
+    expect(placed.omitted).toEqual(['guitar/n0', 'guitar/n2']);
+    expect([1.5, 2.5].map((at) => placed.soundingAt(at, ['guitar/n0']).map((position) => position.noteId))).toEqual([['n1'], []]);
+  });
+
   it('no longer sounds a tie it let go', () => {
     // At quarter 2 the score puts C4 on the string that holds the E4 tied over.
     const arrangement = arrangeForGuitar(score([['E4', 0, 2, {guitar: {string: 2}, tie: 'start'}], ['E4', 2, 2, {tie: 'stop'}], ['C4', 2, 1, {guitar: {string: 2}}]]));

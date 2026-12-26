@@ -207,18 +207,33 @@ describe('mountTooltips', () => {
     expect(shownName()).toBe('Pan');
     button.focus();
     expect(shownName()).toBe('Level');
+    // A press that is over keeps nothing from a focus that comes later, whose key another document may have heard.
+    document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, composed: true}));
+    document.body.dispatchEvent(new PointerEvent('pointerup', {bubbles: true, composed: true}));
+    other.focus();
+    expect(shownName()).toBeUndefined();
+    const now = performance.now(), clock = vi.spyOn(performance, 'now').mockReturnValue(now + 1000);
+    button.focus();
+    expect(shownName()).toBe('Level');
+    clock.mockRestore();
     spy.mockRestore();
   });
 
   it('stays away while a button of the pointer is down, whatever key is pressed, and after a release on the same control', () => {
     mount();
-    const button = iconButton('Level'), inside = button.appendChild(document.createElement('i'));
+    const button = iconButton('Level'), other = iconButton('Pan'), inside = button.appendChild(document.createElement('i'));
     button.getBoundingClientRect = () => ({left: 0, right: 100, top: 0, bottom: 100, width: 100, height: 100, x: 0, y: 0, toJSON: () => ({})});
     const send = (target: Element, type: string, buttons = 0) => { target.dispatchEvent(new PointerEvent(type, {bubbles: true, composed: true, clientX: 20, clientY: 30, pointerType: 'mouse', buttons})); return shownName(); };
     expect(send(inside, 'pointerover')).toBe('Level');
     expect(send(inside, 'pointerdown', 1)).toBeUndefined();
     button.dispatchEvent(new KeyboardEvent('keydown', {key: 'Shift', bubbles: true}));
     expect([send(button, 'pointermove', 1), send(button, 'pointermove', 1), send(button, 'pointerup'), send(button, 'pointerout'), send(inside, 'pointerover'), send(inside, 'pointermove')]).toEqual(Array(6).fill(undefined));
+    // Nor has what a drag passes over a name, until it is let go there.
+    send(button, 'pointerdown', 1);
+    expect([send(other, 'pointerover', 1), send(other, 'pointermove', 1), send(other, 'pointerup'), send(other, 'pointermove')]).toEqual([undefined, undefined, undefined, 'Pan']);
+    // A release that was never told is noticed by a move without a button.
+    send(button, 'pointerdown', 1);
+    expect([send(other, 'pointerover'), send(other, 'pointermove')]).toEqual([undefined, 'Pan']);
   });
 
   it('hears of a focus that stood in a shadow tree before it was mounted', () => {

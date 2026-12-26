@@ -263,6 +263,21 @@ describe('letters over the strings', () => {
     const {host} = mount(builder.build());
     const end = Number(/H([\d.]+)/.exec(host.querySelector('[data-symbol="artificial-harmonic-line"]')!.getAttribute('d')!)![1]);
     expect(end).toBeLessThan(Number(host.querySelector('[data-symbol="pull-off"]')!.getAttribute('x')) - 3);
+    // A letter in the middle of the run is left room, and the line goes on after it, to the run's last note.
+    const crossed = new ScoreBuilder();
+    crossed.addPart({id: part, name: 'Guitar'});
+    const put = (id: string, string: number, fret: number, open: number, at: number, length: number, extra: object) => crossed.addNote(part, {id: NoteId(id), pitch: Pitch.fromMidi(open + fret), onsetQuarters: Rational.from([at, 4]), duration: new Duration({base: Rational.from([length, 4])}), voice: VoiceId(string === 1 ? 'v' : 'w'), guitar: {string, fret, ...extra}});
+    [5, 7, 8, 7].forEach((fret, index) => put(`h${index}`, 1, fret, 64, index, 1, {harmonic: 'artificial'}));
+    put('a', 4, 7, 50, 0, 4, {});
+    put('b', 4, 5, 50, 4, 1, {from: 'pull-off'});
+    const drawn = mount(crossed.build()).host, letter = Number(drawn.querySelector('[data-symbol="pull-off"]')!.getAttribute('x'));
+    const pieces = [...drawn.querySelector('[data-symbol="artificial-harmonic-line"]')!.getAttribute('d')!.matchAll(/M([\d.]+) [\d.]+H([\d.]+)/g)].map(([, from, to]) => [Number(from), Number(to)] as const);
+    expect(pieces).toHaveLength(2);
+    expect(pieces[0]![1]).toBeLessThan(letter - 3);
+    expect(pieces[1]![0]).toBeGreaterThan(letter + 3);
+    // It begins after its own letters, where they stand.
+    const own = Number(drawn.querySelector('[data-symbol="artificial-harmonic"]')!.getAttribute('x'));
+    expect(pieces[0]![0]).toBeGreaterThan(own + 8);
   });
 
   it('say the same thing once', () => {

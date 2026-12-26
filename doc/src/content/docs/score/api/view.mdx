@@ -998,7 +998,7 @@ console.log(first?.position, first?.positions.map((place) => `${place.string}:${
 | `.omitted` | `partId/noteId` of notes no string could take, and of the parts of a tie let go. |
 | `.shapes` | Runs the hand plays without moving, within a bar: `{startQuarters, endQuarters, position, positions}`, `position` the first finger's fret. |
 | `.shapeAt(quarters)` | The shape held at a quarter-note position. |
-| `.soundingAt(quarters, notes?)` | The positions that sound then, one to a string: the note struck last on it, a tie counting from its start and given as the part written at that time. What another strike has cut off, and a tie let go, sound no more. `notes` takes the `partId/noteId` of what a player sounds, in place of the written times. The tablature and the fretboard of `<score-pitch>` light these. |
+| `.soundingAt(quarters, notes?)` | The positions that sound then, one to a string: the note struck last on it, a tie counting from where it began on that string and given as the part written at that time. What another strike has cut off, and a tie let go, sound no more. `notes` takes the `partId/noteId` of what a player sounds, in place of the written times. The tablature and the fretboard of `<score-pitch>` light these. |
 
 ## Convert to a note sequence
 

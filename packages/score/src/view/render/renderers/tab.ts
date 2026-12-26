@@ -515,9 +515,14 @@ export class TabSVGVisualizer extends BaseVisualizer {
     for (const {x, value, symbol} of written) text(x, rows.letters, value, 'middle', symbol);
     for (const {from, to} of rules) {
       const start = written.reduce((best, letter) => letter.symbol === 'artificial-harmonic' && Math.abs(letter.x - from) < Math.abs(best - from) ? letter.x : best, Infinity) + LETTER_WIDTH['A.H.']! / 2 + 2;
-      // It ends short of the letter that follows.
-      const next = Math.min(...written.filter((letter) => letter.x > start).map((letter) => letter.x - LETTER_WIDTH[letter.value]! / 2));
-      path(`M${start} ${rows.letters}H${Math.max(start, Math.min(to + 6, next - 2))}v3`, {'stroke-dasharray': '2.5 2', 'data-symbol': 'artificial-harmonic-line'});
+      // It leaves room for the letters on its way, and ends short of one that follows.
+      let d = '', at = start;
+      for (const {x, value} of [...written.filter((letter) => letter.x > start && letter.x < to + 6 + LETTER_WIDTH[letter.value]! / 2 + 2).sort((a, b) => a.x - b.x), {x: Infinity, value: ''}]) {
+        const half = (LETTER_WIDTH[value] ?? 0) / 2 + 2, end = Math.min(to + 6, x - half);
+        if (end - at >= 2.5) d += `M${at} ${rows.letters}H${end}`;
+        at = Math.max(at, x + half);
+      }
+      if (d) path(`${d}v3`, {'stroke-dasharray': '2.5 2', 'data-symbol': 'artificial-harmonic-line'});
     }
     // P.M. and let ring hold over runs of columns: the words, a dashed line to the run's end and a tick.
     for (const [kind, words] of [['palmMute', 'P.M.'], ['letRing', 'let ring']] as const) {

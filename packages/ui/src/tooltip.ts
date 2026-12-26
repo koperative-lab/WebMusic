@@ -61,6 +61,8 @@ const HTML = 'http://www.w3.org/1999/xhtml';
 /** Distance from the pointer to the box, as on a pointer's own label. */
 const OFFSET = {x: 12, y: 18};
 const EDGE = 8;
+/** How long after a release, in milliseconds, a click may still give the focus to something. */
+const AFTER_PRESS = 250;
 
 const squash = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
 
@@ -137,10 +139,10 @@ class Tooltips {
   private shown?: Shown;
   /** Pressed: no box for it until the pointer leaves it. */
   private quiet?: HTMLElement;
-  /** A button of the pointer is down: what it drags has the page's attention, and no box shows. */
+  /** A button of the pointer is down: what it drags has the page's attention, and nothing it passes shows a box. */
   private held = false;
-  /** The last thing done was a press, which gives the focus to something: that shows no box. */
-  private pressed = false;
+  /** Until then the focus moves because of a press, which shows no box: from the press to just after it is let go. */
+  private pressedUntil = 0;
   private pointer = {x: 0, y: 0};
   /** What the pointer was over last: a move inside a shadow tree is told by nothing else. */
   private under?: EventTarget;
@@ -171,12 +173,12 @@ class Tooltips {
     listen(document, 'pointerover', (event) => this.over(event as PointerEvent));
     listen(document, 'pointermove', (event) => this.move(event as PointerEvent));
     listen(document, 'pointerout', (event) => { if (!(event as PointerEvent).relatedTarget) this.leave(event as PointerEvent); });
-    listen(document, 'pointerdown', (event) => { this.quiet = this.resolve(event.composedPath())?.element; this.held = this.pressed = true; this.hide(); });
-    for (const type of ['pointerup', 'pointercancel']) listen(document, type, () => { this.held = false; });
+    listen(document, 'pointerdown', (event) => { this.quiet = this.resolve(event.composedPath())?.element; this.held = true; this.pressedUntil = Infinity; this.hide(); });
+    for (const type of ['pointerup', 'pointercancel']) listen(document, type, () => { this.held = false; this.pressedUntil = performance.now() + AFTER_PRESS; });
     listen(document, 'focusin', (event) => this.focus(event));
     // The document hears that the focus leaves the outermost tree, and with it all those inside.
     listen(document, 'focusout', () => { this.blur(); this.leaveTrees(); });
-    listen(document, 'keydown', (event) => { this.pressed = false; if (!this.held) this.quiet = undefined; if ((event as KeyboardEvent).key === 'Escape') this.hide(); });
+    listen(document, 'keydown', (event) => { this.pressedUntil = 0; if (!this.held) this.quiet = undefined; if ((event as KeyboardEvent).key === 'Escape') this.hide(); });
     listen(document, 'scroll', () => { if (this.shown?.byPointer) this.hide(); });
     const view = document.defaultView;
     if (view) listen(view, 'blur', () => this.hide());
@@ -199,7 +201,7 @@ class Tooltips {
 
   private over(event: PointerEvent): void {
     // A release under a dialog of the browser is never told.
-    if (event.type === 'pointermove' && !event.buttons) this.held = false;
+    if (this.held && event.type === 'pointermove' && !event.buttons) { this.held = false; this.pressedUntil = 0; }
     if (this.held) return;
     this.under = event.composedPath()[0];
     if (event.pointerType === 'touch') { this.hide(); return; }
@@ -213,7 +215,7 @@ class Tooltips {
 
   private move(event: PointerEvent): void {
     // From one control of a shadow tree to the next, the document hears of the moves alone.
-    if (event.composedPath()[0] !== this.under) { this.over(event); return; }
+    if (event.composedPath()[0] !== this.under || (this.held && !event.buttons)) { this.over(event); return; }
     if (!this.shown?.byPointer) return;
     if (!this.shown.element.isConnected) { this.hide(); return; }
     this.pointer = {x: event.clientX, y: event.clientY};
@@ -258,7 +260,7 @@ class Tooltips {
     try { visible = !!target?.matches(':focus-visible'); } catch { visible = false; }
     if (!visible) return;
     const found = this.resolve(path);
-    if (found && found.element === target && !this.pressed) this.show(found.element, found.content, false);
+    if (found && found.element === target && performance.now() >= this.pressedUntil) this.show(found.element, found.content, false);
     else this.blur();
   };
 

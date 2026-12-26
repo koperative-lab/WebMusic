@@ -2377,7 +2377,9 @@ function valueTag(area: HTMLElement, kind: string): {show(x: number, y: number, 
       tag.textContent = text;
       tag.style.left = `${at(unit(x))}%`;
       tag.style.top = `${at(1 - unit(y))}%`;
-      tag.dataset.align = x < 0.2 ? 'start' : x > 0.8 ? 'end' : 'center';
+      // A flush plot is cut at its sides, and a narrow one has little room for half a tag.
+      const side = area.parentElement?.dataset.flush ? 0.3 : 0.2;
+      tag.dataset.align = x < side ? 'start' : x > 1 - side ? 'end' : 'center';
       tag.dataset.place = y > 0.72 ? 'below' : 'above';
       tag.hidden = false;
     },
