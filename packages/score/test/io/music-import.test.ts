@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {describe, expect, it} from 'vitest';
-import {noteVelocity, scoreFromJSON, soundingPitch, type Rational, type Score} from '../../src/core';
+import {mergedTiedNotes, noteVelocity, scoreFromJSON, soundingPitch, type Rational, type Score} from '../../src/core';
 import {detectFormat, loadScore, loadScoreDetailed, serializeMIDI} from '../../src/io';
 import {handleParseRequest} from '../../src/io/worker-protocol';
 import {musicFiles, musicReference, readMusic} from '../../../../test/music';
@@ -59,6 +59,13 @@ describe('MusicXML and MXL files, note by note', () => {
       index, String(note.voice).slice(String(part.id).length + 1), text(note.onsetQuarters), text(note.duration.quarters),
       soundingPitch(note, part).midi, note.tie ?? '-', note.grace ? 'grace' : '-', note.staff ?? '-',
     ].join(' ')))).toBe(expected.digest);
+    // With its ties joined every attack is there once, at the pitch that sounds.
+    const attacks: Record<string, number> = {};
+    for (const part of score.parts) for (const {first} of mergedTiedNotes(part)) if (!first.grace) {
+      const key = first.unpitched ? 'unpitched' : soundingPitch(first, part).midi;
+      attacks[key] = (attacks[key] ?? 0) + 1;
+    }
+    expect(attacks).toEqual(musicReference[file].pitches);
     expect(score.measures).toHaveLength(expected.bars!);
     expect(digest(score.measures.filter((measure) => inside(measure.onsetQuarters)).map((measure) => `${text(measure.onsetQuarters)} ${text(measure.durationQuarters)}`))).toBe(expected.barDigest);
     expect(tempos(score)).toEqual(expected.tempos.length ? expected.tempos : [['0', 120]]);
