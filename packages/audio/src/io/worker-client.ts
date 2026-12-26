@@ -9,7 +9,7 @@
 
 import {createAudioClip, type AudioClip, type AudioFormat} from '../core';
 import {decodeAudio} from './decode';
-import {detectAudioFormat, formatFromExtension} from './format-detect';
+import {formatFromExtension} from './format-detect';
 import {
   DECODE_WORKER_PROTOCOL,
   DECODE_WORKER_PROTOCOL_VERSION,
@@ -294,8 +294,7 @@ export function createDecoderWorker(
       timeoutMs: options.timeoutMs ?? workerOptions.requestTimeoutMs,
     };
     const buffer = await fetchAudioBytes(url, effectiveOptions);
-    const hint: AudioFormat | undefined =
-      (format && format !== 'auto' ? format : undefined) ?? formatFromExtension(url) ?? detectAudioFormat(buffer);
+    const hint: AudioFormat | undefined = (format && format !== 'auto' ? format : undefined) ?? formatFromExtension(url);
     return decodeClip(buffer, {...options, format: hint ?? 'auto', sourceUrl: url});
   }
 

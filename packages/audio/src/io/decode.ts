@@ -1,6 +1,6 @@
 // ============================================================================
 // Audio decoding. Strategy, in priority order:
-//   1. WAV bytes        → pure-JS parseWav (works in Node/worker, zero deps)
+//   1. WAV, AIFF        → pure-JS parseWav / parseAiff (Node, worker, zero deps)
 //   2. a context given  → native `decodeAudioData` (hardware-accelerated, broad
 //                          codec coverage on the main thread / OfflineContext)
 //   3. otherwise        → an optional WASM decoder for the sniffed format,
@@ -10,7 +10,9 @@
 // ============================================================================
 
 import type {AudioFormat} from '../core';
-import {detectAudioFormat} from './format-detect';
+import {parseAiff} from './aiff';
+import {audioStart, firstFrame, formatToDecode, mpegFrameLength} from './format-detect';
+import {oggCodec, opusHeader, wholeOggPages} from './ogg';
 import {parseWav} from './wav';
 
 /** Result of any decode: deinterleaved float channels + the sample rate. */
@@ -20,40 +22,61 @@ export interface DecodedAudio {
 }
 
 export interface DecodeOptions {
-  /** Explicit format; otherwise sniffed from the bytes. */
+  /** The format to assume when the bytes do not show one; what they show comes first. */
   format?: AudioFormat;
   /** A context to decode compressed formats with `decodeAudioData`. */
   context?: BaseAudioContext;
 }
 
 /**
- * Decode `bytes` into float channels. WAV takes the pure-JS path; compressed
- * formats prefer a provided context's native decoder, then fall back to an
- * optional WASM decoder. Throws a clear error when a format needs a peer that
- * isn't installed.
+ * Decode `bytes` into float channels. WAV and AIFF take the pure-JS path;
+ * compressed formats prefer a provided context's native decoder, then fall back
+ * to an optional WASM decoder. Throws an error that names the format and what
+ * is missing: a peer that isn't installed, a codec, or audio in the file.
  */
 export async function decodeAudio(
   bytes: ArrayBuffer | Uint8Array,
   opts: DecodeOptions = {},
 ): Promise<DecodedAudio> {
-  const buffer = toArrayBuffer(bytes);
-  const format = opts.format ?? detectAudioFormat(buffer);
+  const whole = new Uint8Array(toArrayBuffer(bytes));
+  if (whole.length === 0) throw new Error('The audio file is empty');
+  const format = formatToDecode(whole, opts.format);
+  // Not every decoder knows an ID3 tag, and Safari refuses an MP3 with a gap behind it: they all get the stream alone.
+  const start = audioStart(whole), stream = start > 0 ? whole.slice(start) : whole;
+  // Safari and the optional decoders make noise of Ogg pages that are damaged.
+  const data = format === 'ogg' || format === 'opus' ? wholeOggPages(stream) : stream;
+  const buffer = data.buffer as ArrayBuffer;
 
-  if (format === 'wav') {
-    return parseWav(buffer);
+  let failure: unknown;
+  if (format === 'wav' || format === 'aiff') {
+    try {
+      return format === 'wav' ? parseWav(buffer) : parseAiff(buffer);
+    } catch (error) {
+      failure = error; // perhaps a codec that the browser knows, such as MP3 in a WAV
+    }
   }
 
   // Native decode covers mp3/aac/m4a/flac/ogg on most browsers — try it first
   // whenever a context is available (cheapest, hardware-accelerated).
+  let refused: unknown;
   if (opts.context && typeof opts.context.decodeAudioData === 'function') {
     try {
       return await decodeWithContext(opts.context, buffer);
-    } catch {
-      // Fall through to the WASM decoders (e.g. Safari can't decode Ogg).
+    } catch (error) {
+      refused = error; // fall through to the WASM decoders
     }
   }
+  if (failure) throw failure;
 
-  return decodeWithWasm(format, buffer);
+  try {
+    return await decodeWithWasm(format, data);
+  } catch (error) {
+    if (refused === undefined) throw error;
+    // Asking for a context would mislead someone who gave one: say that it refused the file.
+    const both = new Error(`The context's decodeAudioData refused the file. ${messageOf(error)}`);
+    Object.defineProperty(both, 'cause', {value: refused, configurable: true, writable: true});
+    throw both;
+  }
 }
 
 /**
@@ -97,23 +120,27 @@ async function decodeWithContext(context: BaseAudioContext, buffer: ArrayBuffer)
 // WASM fall-backs (all dynamically imported, all optional)
 // ---------------------------------------------------------------------------
 
-async function decodeWithWasm(format: AudioFormat | undefined, buffer: ArrayBuffer): Promise<DecodedAudio> {
-  const data = new Uint8Array(buffer);
+async function decodeWithWasm(format: AudioFormat | undefined, data: Uint8Array): Promise<DecodedAudio> {
   switch (format) {
     case 'mp3':
       return decodeMp3(data);
     case 'flac':
       return decodeFlac(data);
-    case 'ogg':
-      return decodeVorbis(data);
     case 'opus':
-      return decodeOpus(data);
+    case 'ogg': {
+      const codec = oggCodec(data);
+      if (codec === 'speex') throw new Error('No decoder available for Speex, the codec of this Ogg file.');
+      if (codec === 'flac') return decodeFlac(data);
+      return codec === 'opus' || !codec && format === 'opus' ? decodeOpus(data) : decodeVorbis(data);
+    }
+    case undefined:
+      throw new Error(
+        'The bytes are in no audio format known here (WAV, AIFF, MP3, FLAC, Ogg Vorbis, Opus, AAC, M4A, WebM).',
+      );
     default:
       throw new Error(
-        `No decoder available for format "${format ?? 'unknown'}". ` +
-          'Provide an AudioContext (native decodeAudioData) or install the matching ' +
-          'optional WASM decoder (mpg123-decoder, @wasm-audio-decoders/flac, ' +
-          '@wasm-audio-decoders/ogg-vorbis, ogg-opus-decoder).',
+        `No decoder available for format "${format}": there is no optional WASM decoder for it. ` +
+          'Provide an AudioContext or OfflineAudioContext of a browser that reads it.',
       );
   }
 }
@@ -129,66 +156,105 @@ interface DecodedChannels {
   channelData: Float32Array[];
   samplesDecoded?: number;
   sampleRate: number;
+  bitDepth?: number;
 }
 
 async function decodeMp3(data: Uint8Array): Promise<DecodedAudio> {
-  const mod = await importPeer<{MPEGDecoder: new () => WasmDecoderLike}>(
-    'mpg123-decoder',
-    'mp3',
-  );
-  const decoder = new mod.MPEGDecoder();
-  await decoder.ready;
-  try {
-    const result = await callDecode(decoder, data);
-    return {sampleRate: result.sampleRate, channelData: result.channelData};
-  } finally {
-    decoder.free?.();
-  }
+  // mpg123 looks for anything like a frame and plays it: of another file it makes noise far beyond full scale.
+  const first = firstFrame(data, audioStart(data), data.length, mpegFrameLength);
+  if (first < 0) throw new Error('The bytes given to the MP3 decoder hold no MPEG audio frames: the file is damaged or in another format.');
+  const mod = await importPeer<{MPEGDecoder: new () => WasmDecoderLike}>('mpg123-decoder', 'mp3');
+  const {sampleRate, channelData} = await decodeWith(new mod.MPEGDecoder(), data, 'MP3');
+  // The peer gives a mono file two equal channels; the file and every browser have one.
+  const [left, right] = channelData;
+  const mono = data[first + 3] >> 6 === 3 && right !== undefined && left.every((sample, i) => sample === right[i]);
+  return {sampleRate, channelData: mono ? [left] : channelData};
 }
 
 async function decodeFlac(data: Uint8Array): Promise<DecodedAudio> {
-  const mod = await importPeer<{FLACDecoder: new () => WasmDecoderLike}>(
-    '@wasm-audio-decoders/flac',
-    'flac',
-  );
-  const decoder = new mod.FLACDecoder();
-  await decoder.ready;
-  try {
-    const result = await callDecode(decoder, data);
-    return {sampleRate: result.sampleRate, channelData: result.channelData};
-  } finally {
-    decoder.free?.();
-  }
+  const mod = await importPeer<{FLACDecoder: new () => WasmDecoderLike}>('@wasm-audio-decoders/flac', 'flac');
+  const {sampleRate, channelData, bitDepth} = await decodeWith(new mod.FLACDecoder(), data, 'FLAC');
+  return {sampleRate, channelData: bitDepth && bitDepth <= 24 ? channelData.map((channel) => exactPcm(channel, bitDepth)) : channelData};
 }
 
 async function decodeVorbis(data: Uint8Array): Promise<DecodedAudio> {
-  const mod = await importPeer<{OggVorbisDecoder: new () => WasmDecoderLike}>(
-    '@wasm-audio-decoders/ogg-vorbis',
-    'ogg',
-  );
+  const mod = await importPeer<{OggVorbisDecoder: new () => WasmDecoderLike}>('@wasm-audio-decoders/ogg-vorbis', 'ogg');
   const decoder = new mod.OggVorbisDecoder();
+  await decoder.ready;
+  endVorbisPackets(decoder);
+  return inWaveOrder(await decodeWith(decoder, data, 'Ogg Vorbis'));
+}
+
+async function decodeOpus(data: Uint8Array): Promise<DecodedAudio> {
+  const mod = await importPeer<{OggOpusDecoder: new () => WasmDecoderLike}>('ogg-opus-decoder', 'opus');
+  const decoded = await decodeWith(new mod.OggOpusDecoder(), data, 'Opus');
+  const header = opusHeader(data);
+  if (!header) return decoded;
+  // In a file of a single page, up to a second long, the peer forgets that the end counts the skipped start as well.
+  const extra = decoded.channelData[0].length - header.frames;
+  const channelData = extra > 0 && extra <= header.skip && header.frames > 0
+    ? decoded.channelData.map((channel) => channel.slice(0, header.frames)) : decoded.channelData;
+  // Only mapping family 1 has the channels of Vorbis.
+  const whole = {sampleRate: decoded.sampleRate, channelData};
+  return header.family === 1 ? inWaveOrder(whole) : whole;
+}
+
+/** Where each channel of WAV and Web Audio (left, right, centre, LFE, …) stands in Vorbis and Opus, by their number. */
+const VORBIS_ORDER: Record<number, number[]> = {
+  3: [0, 2, 1], 5: [0, 2, 1, 3, 4], 6: [0, 2, 1, 5, 3, 4], 7: [0, 2, 1, 6, 5, 3, 4], 8: [0, 2, 1, 7, 5, 6, 3, 4],
+};
+
+function inWaveOrder({sampleRate, channelData}: DecodedAudio): DecodedAudio {
+  const order = VORBIS_ORDER[channelData.length];
+  return {sampleRate, channelData: order ? order.map((from) => channelData[from]) : channelData};
+}
+
+/** Decode the whole file and free the decoder; a file with no audio in it is an error, not a clip of no channels. */
+async function decodeWith(decoder: WasmDecoderLike, data: Uint8Array, name: string): Promise<DecodedChannels> {
   await decoder.ready;
   try {
     const result = await callDecode(decoder, data);
-    return {sampleRate: result.sampleRate, channelData: result.channelData};
+    if (!(result.sampleRate > 0) || !result.channelData[0]?.length) throw new Error(`The ${name} decoder found no audio in the file.`);
+    return result;
   } finally {
     decoder.free?.();
   }
 }
 
-async function decodeOpus(data: Uint8Array): Promise<DecodedAudio> {
-  const mod = await importPeer<{OggOpusDecoder: new () => WasmDecoderLike}>(
-    'ogg-opus-decoder',
-    'opus',
-  );
-  const decoder = new mod.OggOpusDecoder();
-  await decoder.ready;
-  try {
-    const result = await callDecode(decoder, data);
-    return {sampleRate: result.sampleRate, channelData: result.channelData};
-  } finally {
-    decoder.free?.();
+/**
+ * The FLAC peer divides by the largest sample, 32767 of 16 bits, where
+ * everything else divides by 32768: its samples are a trace too loud, and -1
+ * lies beyond full scale. Bring them to the scale of WAV, so that a lossless
+ * file gives exactly its samples. Values that are not on the peer's scale are
+ * left as they are.
+ */
+function exactPcm(channel: Float32Array, bitDepth: number): Float32Array {
+  const scale = 2 ** (bitDepth - 1), out = new Float32Array(channel.length);
+  for (let i = 0; i < channel.length; i++) {
+    const sample = channel[i] * (scale - 1), whole = Math.round(sample);
+    if (Math.abs(sample - whole) > .3) return channel;
+    out[i] = whole / scale;
   }
+  return out;
+}
+
+/**
+ * Version 0.1 of the Vorbis peer writes each packet over the one before it and
+ * reads on past its end, into what the former packet left there. A packet may
+ * end early, and older bitrate-managed files are full of those: the rest is
+ * then zeros by the specification, and was loud noise. Clear what a longer
+ * packet left. A peer built another way has no such buffer and is left alone.
+ */
+function endVorbisPackets(peer: object): void {
+  const input = (peer as {_decoder?: {_input?: {buf?: unknown}}})._decoder?._input?.buf;
+  if (!(input instanceof Uint8Array)) return;
+  let used = input.length;
+  input.set = (packet: ArrayLike<number>, offset = 0): void => {
+    const end = offset + packet.length;
+    Uint8Array.prototype.set.call(input, packet, offset);
+    if (used > end) input.fill(0, end, used);
+    used = end;
+  };
 }
 
 async function callDecode(decoder: WasmDecoderLike, data: Uint8Array): Promise<DecodedChannels> {
@@ -222,6 +288,10 @@ async function importPeer<T>(name: keyof typeof DECODER_PEERS, format: string): 
         `Install it (npm i ${name}) or decode on a thread with an AudioContext.`,
     );
   }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function toArrayBuffer(bytes: ArrayBuffer | Uint8Array): ArrayBuffer {
