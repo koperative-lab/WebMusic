@@ -40,7 +40,7 @@ import {
   type ParseWorkerError,
   type ParseWorkerFormat,
 } from './worker-protocol';
-import {blobFormat, isBlob, namedFormat, type ScoreInput} from './input';
+import {blobFormat, formatOfFile, isBlob, type ScoreInput} from './input';
 
 /** Structured remote failure returned by the versioned parser Worker. */
 export class ParserWorkerRemoteError extends Error {
@@ -283,7 +283,7 @@ export function createParserWorker(workerOrFactory?: WorkerLike | (() => WorkerL
       // Worker route may transfer it without violating caller ownership.
       return requestParse(
         buffer,
-        format ?? namedFormat(buffer, url),
+        format ?? formatOfFile(buffer, url),
         options,
         true,
         operation,

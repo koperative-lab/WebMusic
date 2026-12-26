@@ -28,18 +28,33 @@ export function isBlob(input: unknown): input is Blob {
 }
 
 /**
- * The format of bytes with a name. MIDI and ZIP files say what they are, so a
- * wrong ending does not hide them; of a text the ending is the better witness.
+ * The format of a file's bytes. What they show goes before what the file is
+ * called: a download is often misnamed. ABC shows nothing, and taking whatever
+ * is left for it would make a silent score of an error page, a recording or an
+ * empty file, so its bytes must at least be text with a field such as `K:`,
+ * or be named `.abc`. @internal
  */
-export function namedFormat(bytes: ArrayBuffer, name: string | undefined): ScoreFormat | undefined {
-  const sniffed = detectFormat(bytes);
-  return sniffed === 'midi' || sniffed === 'mxl' ? sniffed : name === undefined ? undefined : formatFromExtension(name);
+export function formatOfFile(input: ArrayBuffer | Uint8Array, name?: string): ScoreFormat {
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+  if (bytes.length === 0) throw new Error('The score file is empty');
+  const shown = detectFormat(bytes);
+  if (shown === 'musicxml' && /^\uFEFF?\s*<(?:!doctype\s+)?html\b/i.test(decodeScoreText(bytes.subarray(0, 1024)))) {
+    throw new Error('This is a web page, not a score: check the address of the file');
+  }
+  if (shown !== 'abc') return shown;
+  const named = name === undefined ? undefined : formatFromExtension(name);
+  if (named !== undefined && named !== 'abc') return named;
+  const text = decodeScoreText(bytes.subarray(0, 1024 * 1024));
+  if (text.includes('\0') || named === undefined && !/^[A-Za-z]:/m.test(text)) {
+    throw new Error('These bytes are not a score: WebMusic reads MIDI, MusicXML, compressed MusicXML (.mxl) and ABC');
+  }
+  return 'abc';
 }
 
 /** The format of bytes read from a Blob; the name of a File may hold `#` or `?`, which end the path of a URL. */
-export function blobFormat(bytes: ArrayBuffer, blob: Blob): ScoreFormat | undefined {
+export function blobFormat(bytes: ArrayBuffer, blob: Blob): ScoreFormat {
   const name = (blob as File).name as string | undefined;
-  return namedFormat(bytes, name?.slice(name.lastIndexOf('.')));
+  return formatOfFile(bytes, name?.slice(name.lastIndexOf('.')));
 }
 
 /** Infer the score format from a URL/path file extension, if recognizable. */

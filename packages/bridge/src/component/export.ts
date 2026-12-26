@@ -208,8 +208,9 @@ export interface ComponentStandaloneOptions extends ComponentExportOptions {
 
 const MEDIA_TYPES: Readonly<Record<string, string>> = Object.freeze({
   mid: 'audio/midi', midi: 'audio/midi', mxl: 'application/vnd.recordare.musicxml', musicxml: 'application/vnd.recordare.musicxml+xml',
-  xml: 'application/vnd.recordare.musicxml+xml', wav: 'audio/wav', mp3: 'audio/mpeg', ogg: 'audio/ogg', oga: 'audio/ogg',
-  flac: 'audio/flac', m4a: 'audio/mp4', aac: 'audio/aac', webm: 'audio/webm',
+  xml: 'application/vnd.recordare.musicxml+xml', abc: 'text/vnd.abc', wav: 'audio/wav', wave: 'audio/wav', mp3: 'audio/mpeg',
+  ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac', m4a: 'audio/mp4', m4b: 'audio/mp4', aac: 'audio/aac',
+  webm: 'audio/webm', weba: 'audio/webm', aif: 'audio/aiff', aiff: 'audio/aiff', aifc: 'audio/aiff',
   // A processor the project carries (DEC-100): its worklet module and its WebAssembly binary.
   js: 'text/javascript', mjs: 'text/javascript', wasm: 'application/wasm',
   // The pictures and fonts a style loads (DEC-101).

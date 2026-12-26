@@ -253,7 +253,7 @@ Numeric attributes ignore missing or non-numeric values and use their defaults.
 
 | Member | Kind | Default | Description |
 | --- | --- | --- | --- |
-| `src` / `format` | attributes | none | Decode one URL read-only, with an optional decoder override. Conflicts with `.editor`. |
+| `src` / `format` | attributes | none | Decode one URL read-only, also with the browser's own decoders, with an optional decoder override. Conflicts with `.editor`. |
 | `input` | attribute | none | Unique selector of a player to follow; absent, the enclosing `<audio-player>` is followed. |
 | `port` | attribute | none | A source port of the input module (DEC-169): without a clip of its own, the element draws the clip that port lends, read-only. |
 | `width` / `height` | attributes | 100% / ruler + 180 px lanes | Bare numbers are px; CSS lengths pass through. |
@@ -285,6 +285,7 @@ Numeric attributes ignore missing or non-numeric values and use their defaults.
 | `webaudio:editpreview` | `AudioDraftResult` with `status: "preview"` | A fade, gain, envelope, marker or HUD drag produced a draft. |
 | `webaudio:editcommit` | `AudioEditResult` with `status: "committed"`; its change `label` names the edit | An edit, process, undo or redo committed. |
 | `webaudio:editerror` | `{error}` | An edit, processing run or frame field failed; nothing changed. |
+| `webaudio:error` | `{error}` | `src` did not load; the element shows the message too. |
 | `webaudio:clipsettingschange` | `{settings, changed}`: the complete `AudioClipSettings` and the changed key | The toolbar, a key or the wheel changed `tool`, `snap`, `envelopes`, `pixelsPerSecond`, `amplitude`, `fadeCurve`, `grid`, `quantize` or `gridEdit`. |
 
 ```ts

@@ -16,7 +16,7 @@ import {
 import {parseMIDIDetailed, type MIDIParseOptions} from './formats/midi';
 import {parseMusicXMLDetailed, type MusicXMLParseOptions} from './formats/musicxml';
 import {parseMXLDetailed, resolveMXLParseLimits, type MXLParseOptions} from './formats/mxl';
-import {blobFormat, detectFormat, isBlob, namedFormat, type ScoreFormat, type ScoreInput} from './input';
+import {blobFormat, detectFormat, formatOfFile, isBlob, type ScoreFormat, type ScoreInput} from './input';
 import {decodeScoreText} from './text';
 
 export {detectFormat, formatFromExtension, type ScoreFormat, type ScoreInput} from './input';
@@ -111,7 +111,7 @@ async function parseScoreDetailed(
 ): Promise<ScoreParseResult> {
   const limits = resolveLoadScoreLimits(opts);
   assertScoreInputByteLength(scoreInputByteLengthAtMost(input, limits.maxInputBytes), limits.maxInputBytes, 'input');
-  const format = opts.format ?? detectFormat(input);
+  const format = opts.format ?? (typeof input === 'string' ? detectFormat(input) : formatOfFile(input));
   switch (format) {
     case 'midi':
       return parseMIDIDetailed(toArrayBuffer(input), {
@@ -144,8 +144,8 @@ async function parseScoreDetailed(
 
 /**
  * Fetch a score file from a URL and parse it. The format is taken from
- * `opts.format`, otherwise from the magic bytes of MIDI and MXL, otherwise from
- * the file extension, otherwise sniffed from the text. Used by the `src` attribute of WebScore custom elements.
+ * `opts.format`, otherwise from what the bytes show, otherwise from the file
+ * extension. Used by the `src` attribute of WebScore custom elements.
  */
 export async function loadScoreFromUrl(url: string, opts: LoadScoreOptions = {}): Promise<Score> {
   return (await loadScoreFromUrlDetailed(url, opts)).score;
@@ -174,7 +174,7 @@ export async function loadScoreFromUrlDetailed(
     cancellation.throwIfAborted();
     const result = await raceWithScoreAbort(
       Promise.resolve().then(() =>
-        parseScoreDetailed(buffer, {...opts, format: opts.format ?? namedFormat(buffer, url)}),
+        parseScoreDetailed(buffer, {...opts, format: opts.format ?? formatOfFile(buffer, url)}),
       ),
       cancellation.signal,
     );

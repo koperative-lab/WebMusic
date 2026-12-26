@@ -541,4 +541,28 @@ describe('score grid playback', () => {
     handle.updatePlayback({seconds: at(3) + 2}); expect(viewport.scrollLeft).toBeGreaterThan(0);
     handle.dispose();
   });
+
+  it('opens on the notes of a low view, and goes to them with a turned page, but leaves rows that show some', () => {
+    // A bass line around E2, and an answer two octaves higher from bar 5 on.
+    const builder = new ScoreBuilder(); builder.addPart({id: p, name: 'Bass'});
+    Array.from({length: 32}, (_, index) => builder.addNote(p, {id: NoteId(`n${index}`), pitch: Pitch.fromMidi((index < 16 ? 40 : 76) + index % 3),
+      onsetQuarters: new Rational(index), duration: Duration.quarter(), voice: VoiceId('1')}));
+    const score = builder.build(), host = document.createElement('div'); document.body.append(host);
+    const sizes = {clientWidth: 448, clientHeight: 182}; // ten rows of 16 px below the ruler
+    const spies = Object.entries(sizes).map(([name, value]) => vi.spyOn(Element.prototype, name as 'clientWidth', 'get').mockReturnValue(value));
+    const handle = mountScoreGrid(host, {score}, {pixelsPerQuarter: 100});
+    const viewport = host.querySelector<HTMLElement>('[part~="viewport"]')!;
+    const rows = () => [...host.querySelectorAll<SVGRectElement>('[data-note-id]')].filter((note) => {
+      const x = Number(note.getAttribute('x')) - viewport.scrollLeft, y = Number(note.getAttribute('y')) - viewport.scrollTop;
+      return x > 48 && x < 448 && y >= 22 && y + 12 <= 182;
+    }).length;
+    expect(viewport.scrollTop).toBeGreaterThan(0); expect(rows()).toBeGreaterThan(2);
+    const at = (quarters: number) => score.timeMap.quartersToSeconds(new Rational(quarters));
+    handle.updatePlayback({seconds: at(0)});
+    // The page turns inside the bass: a reader who moved the rows a little keeps them.
+    const own = viewport.scrollTop - 32; viewport.scrollTop = own;
+    handle.updatePlayback({seconds: at(6)}); expect(viewport.scrollLeft).toBeGreaterThan(0); expect(viewport.scrollTop).toBe(own);
+    handle.updatePlayback({seconds: at(20)}); expect(viewport.scrollTop).toBeLessThan(own); expect(rows()).toBeGreaterThan(2);
+    handle.dispose(); spies.forEach((spy) => spy.mockRestore());
+  });
 });

@@ -162,7 +162,7 @@ export class AudioSpectrumAnalyzerElement extends AudioAnalyzeDisplayElement<Spe
   protected displayStatus(): StatusState {
     return this.#status === 'loading' ? analyzeStatus('', 'loading')
       : this.#status === 'waiting' ? analyzeStatus('', 'waiting')
-      : this.#status === 'unavailable' ? analyzeStatus('Analyser unavailable')
+      : this.#status === 'unavailable' ? analyzeStatus(this.#loadError?.message ?? 'Analyser unavailable')
       : analyzeStatus('');
   }
 

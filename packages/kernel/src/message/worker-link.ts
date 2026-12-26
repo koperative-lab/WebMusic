@@ -8,6 +8,7 @@
 // another that was there before it.
 
 import {MAX_WAITING_MESSAGES, MessageStackOverflowError} from '../module/cascade';
+import {workerFromSource} from '../source-worker';
 import {LONG_MESSAGE, MOST_BYTES, MOST_WAITED, TAKEN_STEP, TOO_LONG, ThreadLink, type ThreadLinkOptions} from '../thread-link';
 import {weigh} from '../weigh';
 import {FUNCTION_NAME} from './script-words';
@@ -126,11 +127,8 @@ const notStarted = (name: string, message?: string): Error =>
 
 function blobWorker(source: string, name: string): ScriptWorkerLike {
   if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') throw new Error(`A ${name} needs Web Workers.`);
-  const url = URL.createObjectURL(new Blob([source], {type: 'text/javascript'}));
-  // The Worker has read its source when it was made; the URL is not needed again.
-  try { return new Worker(url) as unknown as ScriptWorkerLike; }
+  try { return workerFromSource(source) as unknown as ScriptWorkerLike; }
   catch (error) { throw notStarted(name, error instanceof Error ? error.message : String(error)); }
-  finally { URL.revokeObjectURL(url); }
 }
 
 /** An error as the Worker told it. */

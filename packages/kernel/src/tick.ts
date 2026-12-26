@@ -9,6 +9,7 @@
 // ============================================================================
 
 import {renderTicks} from './render-ticks';
+import {workerFromSource} from './source-worker';
 
 /** Minimal Worker surface the tick source needs (a real `Worker` satisfies it). */
 export interface TickWorkerLike {
@@ -80,23 +81,10 @@ function defaultWorkerFactory(): TickWorkerLike | null {
   if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') {
     return null;
   }
-  let url: string | undefined;
   try {
-    url = URL.createObjectURL(new Blob([WORKER_SOURCE], {type: 'text/javascript'}));
-    return new Worker(url);
+    return workerFromSource(WORKER_SOURCE);
   } catch {
     return null; // e.g. CSP forbids blob: workers — fall back to main thread.
-  } finally {
-    // The constructor consumes the URL immediately. Revoke it on both the
-    // success and failure paths so repeated CSP failures cannot leak URLs.
-    if (url !== undefined) {
-      try {
-        URL.revokeObjectURL(url);
-      } catch {
-        // URL cleanup is best-effort; do not discard a successfully-created
-        // worker because of a partial DOM/polyfill implementation.
-      }
-    }
   }
 }
 

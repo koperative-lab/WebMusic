@@ -216,6 +216,26 @@ describe('createTickSource (main-thread fallback)', () => {
     source.dispose();
   });
 
+  it('keeps the Blob URL until the worker has spoken, failed or ended: Firefox may read it seconds later', () => {
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test-worker');
+    const made: EventTarget[] = [];
+    vi.stubGlobal('Worker', class extends EventTarget {
+      constructor() { super(); made.push(this); }
+      postMessage() {}
+      terminate() {}
+    });
+    for (const end of ['message', 'error', 'dispose']) {
+      revokeObjectURL.mockClear();
+      const source = createTickSource();
+      source.start(() => {});
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+      if (end !== 'dispose') made.at(-1)!.dispatchEvent(new Event(end));
+      source.dispose();
+      expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith('blob:test-worker');
+    }
+  });
+
   it('keeps a created worker when a URL polyfill throws during cleanup', () => {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test-worker');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {

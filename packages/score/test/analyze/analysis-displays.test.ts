@@ -577,7 +577,7 @@ describe('the Elements', () => {
     await vi.waitFor(() => expect(errors).toHaveLength(1));
     expect(errors[0]!.operation).toBe('score-scale');
     expect(errors[0]!.error).toBeInstanceOf(Error);
-    expect(errors[0]!.error.message).toBe('Could not load /missing.mid');
+    expect(errors[0]!.error.message).toBe('Could not load /missing.mid: offline');
     vi.unstubAllGlobals();
   });
 

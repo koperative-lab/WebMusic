@@ -95,6 +95,8 @@ async function loadScoreFromAttrs(
     // so it is neither an error to report nor one to show.
     if (signal.aborted) return {};
     console.error('[WebScore] analysis element failed to load', src, error, '(is @webmusic/score/io installed?)');
-    return {error: `Could not load ${src}`};
+    // A page can only mend what it is told: which file, and what is wrong with it. A data: address says nothing.
+    const reason = error instanceof Error ? error.message : String(error);
+    return {error: reason.includes(src) ? reason : `Could not load ${src.length > 200 ? 'the score' : src}: ${reason}`};
   }
 }

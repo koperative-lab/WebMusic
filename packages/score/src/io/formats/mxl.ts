@@ -89,7 +89,7 @@ export async function parseMXLDetailed(
   let containerOriginalSize = 0;
   let scorePath: string | undefined;
   {
-    const containerFiles = unzipSync(data, {
+    const containerFiles = unzip(data, {
       filter: (file) => {
         inspectEntry(file.name, entryNames, limits);
         if (file.name !== 'META-INF/container.xml') return false;
@@ -128,7 +128,7 @@ export async function parseMXLDetailed(
 
   // Second pass: extract only the target score entry, again size-capped.
   const target = scorePath;
-  const scoreFiles = unzipSync(data, {
+  const scoreFiles = unzip(data, {
     filter: (file) => {
       if (file.name !== target) return false;
       assertEntrySize(file.name, file.originalSize, limits, containerOriginalSize);
@@ -139,6 +139,17 @@ export async function parseMXLDetailed(
   if (!scoreEntry) throw new Error('MXL archive does not contain a MusicXML score');
 
   return parseMusicXMLDetailed(decodeScoreText(scoreEntry), {maxInputBytes: limits.maxEntryBytes});
+}
+
+/** Unzip, and say of an archive that is cut or damaged what it is: the ZIP reader only knows "invalid zip data". */
+function unzip(data: Uint8Array, options: Parameters<typeof unzipSync>[1]): ReturnType<typeof unzipSync> {
+  try {
+    return unzipSync(data, options);
+  } catch (error) {
+    // The limits thrown while the entries are listed are messages of their own.
+    if (typeof (error as {code?: unknown}).code !== 'number') throw error;
+    throw Object.assign(new Error(`This compressed MusicXML (.mxl) file is damaged or incomplete: ${(error as Error).message}`), {cause: error});
+  }
 }
 
 function inspectEntry(name: string, entryNames: string[], limits: MXLParseLimits): void {

@@ -978,6 +978,21 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
     parts.push('Escape cancels. Note values offers every edit without a pointer.');
     return parts.join(' ');
   }
+  /**
+   * Scroll the rows to the notes of the page when none of them is seen: the grid spans at least C3 to C6, and in a
+   * low view a bass would open, and play, on empty rows. Rows that show a note stay where the reader has them.
+   */
+  function bringNotes(): void {
+    const top = viewport.scrollTop, seen = viewport.clientHeight - RULER_HEIGHT - (laneVisible() ? LANE_HEIGHT : 0);
+    if (seen <= settings.noteHeight || gesture) return;
+    const left = viewport.scrollLeft, right = left + viewport.clientWidth;
+    const boxes = pitchedNotes(committed()).map(box);
+    const page = boxes.filter((note) => note.x + note.width > left + KEY_WIDTH && note.x < right).map((note) => note.top).sort((a, b) => a - b);
+    // Nothing yet, as before a late entry: go to where the music begins.
+    if (!page.length && boxes.length) page.push(boxes.reduce((first, note) => note.x < first.x ? note : first).top);
+    if (!page.length || page.some((row) => row >= top + RULER_HEIGHT && row + settings.noteHeight <= top + RULER_HEIGHT + seen)) return;
+    viewport.scrollTop = Math.max(0, page[page.length >> 1]! + settings.noteHeight / 2 - RULER_HEIGHT - seen / 2);
+  }
   /** Where the playing position last was, and whether it was within what is seen. */
   let followed: {seconds: number; inSight: boolean; left: number} | undefined;
   /**
@@ -994,7 +1009,10 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
     const jumped = followed !== undefined && Math.abs(seconds - followed.seconds) > 1;
     // The reader was with it if it was in sight and the page has not been moved since.
     const reading = followed === undefined || (followed.inSight && viewport.scrollLeft === followed.left);
-    if (!inSight() && (reading || jumped)) viewport.scrollLeft = Math.max(0, x - KEY_WIDTH - (shown - KEY_WIDTH) * 0.1);
+    if (!inSight() && (reading || jumped)) {
+      viewport.scrollLeft = Math.max(0, x - KEY_WIDTH - (shown - KEY_WIDTH) * 0.1);
+      bringNotes();
+    }
     followed = {seconds, inSight: inSight(), left: viewport.scrollLeft};
   }
   /** Playhead, sounding notes and status over the current drawing; writes only what changed. */
