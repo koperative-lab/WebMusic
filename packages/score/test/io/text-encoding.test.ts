@@ -29,6 +29,8 @@ const ENCODED: [string, Uint8Array][] = [
   ['a declared Windows-1252', single(xml('windows-1252'))],
   ['a declared ISO-8859-1', single(xml('ISO-8859-1'))],
   ['Latin-1 that says it is UTF-8', single(xml('UTF-8'))],
+  ['UTF-8 that says it is Latin-1', new TextEncoder().encode(xml('ISO-8859-1'))],
+  ['UTF-8 that says it is ASCII', new TextEncoder().encode(xml('US-ASCII'))],
   ['an encoding of an unknown name', new TextEncoder().encode(xml('x-none'))],
 ];
 
