@@ -24,6 +24,17 @@ describe('detectOnsets', () => {
     }
   });
 
+  it.each([8000, 11025, 16000, 22050])('finds eight soft chords and not the ripple inside them at %i Hz', (sr) => {
+    const chords = [[48, 55, 60, 64], [45, 52, 57, 60], [41, 48, 57, 60], [43, 50, 55, 59]];
+    const pcm = Float32Array.from({length: 4 * sr}, (_, i) => {
+      const step = Math.floor(i / sr / .5), at = i / sr - step * .5;
+      let sum = 0;
+      for (const midi of chords[step % 4]!) for (let k = 1; k <= 4; k++) sum += Math.sin(2 * Math.PI * midiToHz(midi) * k * at) / k ** 2;
+      return .1 * sum * Math.exp(-1.5 * at) * Math.min(1, at / .01, (.5 - at) / .02);
+    });
+    expect(detectOnsets(pcm, sr)).toHaveLength(8);
+  });
+
   it('finds roughly one onset per click in a 120-BPM click train', () => {
     const sr = 44100;
     const channel = clickTrain(120, 4, sr); // 8 beats
