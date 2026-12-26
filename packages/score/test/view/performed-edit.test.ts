@@ -3,6 +3,7 @@ import {afterAll, afterEach, beforeAll, describe, expect, it} from 'vitest';
 import {Duration, MeasureId, NoteId, PartId, Pitch, Rational, ScoreBuilder, VoiceId, type NoteData, type PartData, type Score, type ScoreEditOperation} from '../../src/core';
 import {applyScoreOperations} from '../../src/view/core/edit-operations';
 import {arrangeForGuitar} from '../../src/view/core/guitar-arrangement';
+import {notesToScore} from '../../src/play/core/record';
 import {isPerformedTimeline} from '../../src/view/core/performed-rhythm';
 import {projectStaffNotation} from '../../src/view/core/staff-notation';
 import {renderScoreVisualizer} from '../../src/view/render';
@@ -88,6 +89,15 @@ describe('an edit of music that has times', () => {
     expect(written.getNote(id('n2'))).toBe(keyboard.getNote(id('n2')));
     expect(rhythm(written, 1)).toEqual(QUARTERS);
   });
+});
+
+it('writes a recording of two hands on two staves', () => {
+  const hand = (pitches: readonly number[], length: number) => Array.from({length: 8 / length}, (_, index) =>
+    ({midi: pitches[index % pitches.length], velocity: 80, voice: 'keys', onsetSec: index * length / 2 + .01, durationSec: length / 2 - .04}));
+  const score = notesToScore([...hand([72, 74, 76, 77], 1), ...hand([36, 43], 2)]);
+  expect(rhythm(score, 0)).toEqual(QUARTERS);
+  expect(rhythm(score, 1)).toEqual(['0+2', '2+2', '4+2', '6+2']);
+  expect(projectStaffNotation(notesToScore(hand([72, 74], 1))).layers).toHaveLength(1);
 });
 
 describe('which parts only have times', () => {

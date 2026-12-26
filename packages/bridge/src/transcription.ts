@@ -108,7 +108,7 @@ export function scoreFromTranscription(
 
   const partId = PartId('transcription');
   const voice = VoiceId('v1');
-  builder.addPart({id: partId, name: options.partName ?? 'Transcribed', staves: 1});
+  builder.addPart({id: partId, name: options.partName ?? 'Transcribed'});
 
   let maxEndUnits = 0;
   for (const [index, note] of notes.entries()) {

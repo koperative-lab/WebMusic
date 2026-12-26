@@ -88,7 +88,7 @@ export function notesToScore(notes: ReadonlyArray<RecordedNote>, options: Record
   while (namedVoices.has(unnamedPart)) unnamedPart = `part-${unnamedSuffix++}`;
   for (const voiceName of voices) {
     const partId = PartId(voiceName || unnamedPart);
-    builder.addPart({id: partId, name: voiceName || 'Part', staves: 1});
+    builder.addPart({id: partId, name: voiceName || 'Part'});
     const voiceId = VoiceId(`${voiceName}-v1`);
     for (const note of notes) {
       if (note.voice !== voiceName) continue;
