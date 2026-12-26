@@ -23,7 +23,8 @@ export function decodeScoreText(bytes: Uint8Array): string {
     } catch { /* No encoding of that name. */ }
   }
   try { return new TextDecoder('utf-8', {fatal: true}).decode(bytes); } catch {
-    return new TextDecoder('windows-1252').decode(bytes);
+    // Early releases of Node 22 read it as Latin-1 unless it is a stream, and lose the curly quotes.
+    return new TextDecoder('windows-1252').decode(bytes, {stream: true});
   }
 }
 
