@@ -128,13 +128,13 @@ describe('the browser adapter of a streamed clip', () => {
   it('says why a stream cannot be played, before and while it plays', async () => {
     const adapter = browserMediaAdapterFactory(context(), '/a.mp3'), media = elements[0]!, onerror = vi.fn();
     adapter.onerror = onerror;
-    const refused = expect(adapter.prepare!()).rejects.toThrow('The audio stream cannot be played.');
+    const refused = expect(adapter.prepare!()).rejects.toThrow('The audio stream cannot be played: the browser does not know its format');
     media.say('error', {error: {code: 4, message: ''}});
     await refused;
     await expect(adapter.prepare!()).rejects.toThrow('cannot be played');
     expect(onerror).toHaveBeenCalledOnce();
     media.say('error', {error: {code: 3, message: 'broken data'}});
-    expect(onerror).toHaveBeenLastCalledWith(new Error('broken data'));
+    expect(onerror).toHaveBeenLastCalledWith(new Error('The browser could not decode the audio stream. (broken data)'));
     // Nothing is said, and nothing waited for, once it is let go.
     media.error = null;
     const waiting = adapter.prepare!();
