@@ -1,0 +1,87 @@
+// ============================================================================
+// What the decoders need to know of an Ogg file before they get it: the codec
+// it holds and which of its pages are whole.
+// ============================================================================
+
+/**
+ * The codec in an Ogg container, read off the packet that opens the stream.
+ * An `.ogg` or `.oga` file may hold any of them.
+ */
+export function oggCodec(bytes: Uint8Array, at = 0): 'opus' | 'vorbis' | 'flac' | 'speex' | undefined {
+  // Every stream in the file opens before any goes on, so this is among the first bytes.
+  const head = Array.from(bytes.subarray(at, at + 512), (byte) => String.fromCharCode(byte)).join('');
+  const found = ([['opus', 'OpusHead'], ['vorbis', '\x01vorbis'], ['flac', '\x7fFLAC'], ['speex', 'Speex   ']] as const)
+    .map(([codec, magic]) => ({codec, index: head.indexOf(magic)})).filter(({index}) => index >= 0);
+  return found.sort((a, b) => a.index - b.index)[0]?.codec;
+}
+
+/**
+ * The file without the pages that are cut or whose checksum fails, as the Ogg
+ * specification asks. The optional decoders check neither, and Safari not
+ * always: from the bytes that are missing at the end of a broken download they
+ * make seconds of noise, and from damaged ones a sound many times beyond full
+ * scale.
+ */
+export function wholeOggPages(bytes: Uint8Array): Uint8Array {
+  const pages: Uint8Array[] = [];
+  let kept = 0;
+  for (let at = 0; at + 27 <= bytes.length;) {
+    const end = pageEnd(bytes, at);
+    if (end > 0 && checksum(bytes, at, end) === (bytes[at + 22] | bytes[at + 23] << 8 | bytes[at + 24] << 16 | bytes[at + 25] << 24)) {
+      pages.push(bytes.subarray(at, end));
+      kept += end - at;
+      at = end;
+    } else at++;
+  }
+  if (kept === bytes.length) return bytes;
+  const out = new Uint8Array(kept);
+  let at = 0;
+  for (const page of pages) {
+    out.set(page, at);
+    at += page.length;
+  }
+  return out;
+}
+
+/** What an Opus file says of itself, or `undefined` when it does not open with a header. */
+export function opusHeader(bytes: Uint8Array): {family: number; skip: number; frames: number} | undefined {
+  // The first page is the header alone: 27 bytes and one segment length stand before "OpusHead".
+  if (oggCodec(bytes.subarray(0, 36)) !== 'opus' || bytes.length < 47) return undefined;
+  const skip = bytes[38] | bytes[39] << 8;
+  return {family: bytes[46], skip, frames: lastGranule(bytes) - skip};
+}
+
+/** The position at which the last whole page ends, in frames. */
+function lastGranule(bytes: Uint8Array): number {
+  let last = 0;
+  for (let at = 0, end = pageEnd(bytes, 0); end > 0; at = end, end = pageEnd(bytes, at)) last = at;
+  const granule = new DataView(bytes.buffer, bytes.byteOffset + last + 6, 8);
+  return granule.getUint32(0, true) + granule.getUint32(4, true) * 2 ** 32;
+}
+
+/** Where the page that begins at `at` ends, or 0 when none does or it is cut. */
+function pageEnd(bytes: Uint8Array, at: number): number {
+  if (bytes[at] !== 0x4f || bytes[at + 1] !== 0x67 || bytes[at + 2] !== 0x67 || bytes[at + 3] !== 0x53) return 0;
+  const segments = bytes[at + 26];
+  let end = at + 27 + segments;
+  if (end > bytes.length) return 0;
+  for (let i = 0; i < segments; i++) end += bytes[at + 27 + i];
+  return end <= bytes.length ? end : 0;
+}
+
+/** The checksum of each byte. Marked as pure, so that a page that decodes nothing does not carry this file. */
+const CRC = /* @__PURE__ */ Int32Array.from({length: 256}, (_, byte) => {
+  let value = byte << 24;
+  for (let bit = 0; bit < 8; bit++) value = value << 1 ^ (value < 0 ? 0x04c11db7 : 0);
+  return value;
+});
+
+/** The checksum of a page, taken with its own four bytes as zeros. */
+function checksum(bytes: Uint8Array, from: number, to: number): number {
+  let value = 0;
+  for (let at = from; at < to; at++) {
+    const own = at >= from + 22 && at < from + 26;
+    value = value << 8 ^ CRC[value >>> 24 ^ (own ? 0 : bytes[at])];
+  }
+  return value;
+}

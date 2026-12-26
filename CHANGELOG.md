@@ -597,6 +597,9 @@ say what a host upgrading from `0.4.0` has to know.
 
 **Added:**
 
+- `parseAiff` reads AIFF and AIFF-C, and `loadClip` loads them, without a context.
+- `parseWav` reads A-law, mu-law, IMA and Microsoft ADPCM, 20 bits and the RF64
+  form, and names a codec it does not read.
 - `timeStretch` and `pitchShift` for a clip; `engine="stretch"`, which plays one
   at another tempo or pitch. `AudioClipPlayer` and `AudioPlayer` have
   `pitchSemitones`, `preservesFormants`, `formantSemitones` and `setTempo`.
@@ -662,6 +665,11 @@ say what a host upgrading from `0.4.0` has to know.
 
 **Changed:**
 
+- The bytes of a file decide its decoder. An explicit `format`, a file name or an
+  extension counts where they show no format.
+- A mono MP3 has one channel through `mpg123-decoder`; it had two equal ones.
+- When a context refuses a file, the error says so and has the browser's as its
+  `cause`.
 - Five tags have shorter names: `<audio-level>`, `<audio-spectrum>`,
   `<audio-transient>`, `<audio-clip>` and `<audio-live>`. The classes of the
   last two are `AudioClipElement` and `AudioLiveElement`, and their functions
@@ -757,6 +765,18 @@ say what a host upgrading from `0.4.0` has to know.
 
 **Fixed:**
 
+- A FLAC or AAC file behind an ID3 tag, and any other file taken for an MP3, was
+  loud noise. The MP3 decoder now gets MPEG audio only, and Safari loads an MP3
+  with a gap behind its tag.
+- Without a context, many older Ogg Vorbis files had bursts of noise, Ogg and Opus
+  files that were cut or damaged as well, and Vorbis and Opus files of three and
+  more channels had them in another order than WAV.
+- A FLAC file without a context has exactly its samples; they were a trace too
+  loud. An Opus file shorter than a second ends where it should. FLAC in an Ogg
+  file loads.
+- `clipToWav` and `serializeWav` write the integer samples that were read. Those
+  above half of full scale lost one step.
+- An empty file and one without audio in it are refused with that reason.
 - `detectTempo` answered 120 for every signal.
 - `extractFeatures` threw for `spectralFlux` and gave zeros for the spectra.
 - `mfcc`, `chroma` and `melBands` were read with the filters of the first sample
