@@ -186,8 +186,8 @@ export class SessionScoreScheduler {
       let index = this.timeline.lowerBound(segment.positionStart - this.timeline.maxNoteDuration);
       for (; index < notes.length; ++index) {
         const entry = notes[index];
-        if (entry.start > segment.positionEnd || entry.start >= gateLimit) break;
-        if (entry.end <= segment.positionStart) continue;
+        if (entry.start > segment.positionEnd || entry.start >= gateLimit - SAME_PLACE) break;
+        if (entry.end <= segment.positionStart + SAME_PLACE) continue;
         const key = `${epoch}:${segment.iteration}:${index}`;
         if (this.committed.has(key)) continue;
         const startPosition = Math.max(entry.start, segment.positionStart);
@@ -248,7 +248,7 @@ export class SessionScoreScheduler {
     const retained = [...this.records.values()];
     this.committed.clear();
     for (const voice of retained) {
-      if (!segment || voice.entry.end <= segment.positionStart) { this.retire(voice, now, true); continue; }
+      if (!segment || voice.entry.end <= segment.positionStart + SAME_PLACE) { this.retire(voice, now, true); continue; }
       this.records.delete(voice.key);
       voice.epoch = this.binding.epoch;
       voice.iteration = segment.iteration;
