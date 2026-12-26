@@ -200,7 +200,8 @@ under drums the low notes decide only for a beat shorter than about a second.
 
 A band that speeds up or slows down keeps its level, and the reading follows
 within a few beats. After a sudden change of tempo, the new one usually shows
-within eight seconds.
+within eight seconds. Where the playing gives no clear answer for a while, the
+beat that was found last stays.
 
 Another piece starts fresh. When the last eight seconds repeat at a distance
 that does not fit the remembered beat, the tracker forgets the earlier
@@ -212,7 +213,9 @@ The accents do not always name one level. A swing groove, a waltz with a
 strong second beat or an unaccompanied melody can be reported at half,
 double, a third or three times the beat that a listener taps. Set `minBpm`
 and `maxBpm` when the application knows the range. The limits can cause the
-tracker to group attacks, or to lose lock when no grouping fits. The
+tracker to group attacks, or to lose lock when no grouping fits. Below about
+50 and above about 210 BPM, broken chords and crossing voices can go without
+a reading, or have a wrong one, for some seconds even with limits. The
 attacks come from the [native pulse evidence](/audio/api/analyze/#tempo).
 
 ### Reading a snapshot
@@ -232,8 +235,10 @@ notes. Consistent changes in spacing allow a short acceleration or
 deceleration forecast. Predictions never enter the history as observations.
 
 Confidence decays during missed beats. After three unsupported periods the
-status becomes `'lost'`. While listening or lost, BPM and confidence are zero
-and the grid, bar length, phase and prediction are absent. For a completed
+status becomes `'lost'`. Music that keeps leaving out more beats than that
+is given one period more than such a gap. While listening or lost, BPM
+and confidence are zero and the grid, bar length, phase and prediction are
+absent. For a completed
 recording, [`detectTempo`](/audio/api/analyze/#tempo) uses evidence on both
 sides of a rest to estimate elapsed beats for playback. Playback and
 scheduling remain under the caller's control.

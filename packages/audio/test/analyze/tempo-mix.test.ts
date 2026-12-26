@@ -144,8 +144,9 @@ it.each([
   // Every reading is a beat of the piece, and the last one is within a period of its end.
   const ends = expected.slice(-Math.max(1, 1 / level!));
   expect(Math.min(...ends.map(time => Math.abs(lastBeat - time)))).toBeLessThan(.035);
-  // At the fastest tempi the trailing silence exhausts the forecast.
-  if (left.length / sampleRate - lastBeat > 3.2 * beatSeconds / level!) expect(tracker.flush().status).toBe('lost');
+  // At the fastest tempi the trailing silence exhausts the forecast. Counted in quarters, the kit
+  // leaves out three beats after every strike, and the forecast is as long as that.
+  if (left.length / sampleRate - lastBeat > (level === 4 ? 5.2 : 3.2) * beatSeconds / level!) expect(tracker.flush().status).toBe('lost');
 });
 
 it.each([

@@ -13344,7 +13344,10 @@ acceptance.
    often comes only once in a bar, they do so only for a beat shorter than about
    a second.
 3. An attack counts when it stands above the quiet moments of the last six
-   seconds. Until enough speaks for music, no tempo is shown.
+   seconds. Until enough speaks for music, no tempo is shown. The beat is lost
+   after three periods without an attack, or after one more than the gaps that
+   the music keeps leaving. Where little speaks for any level, the last
+   confirmed one stays.
 4. When the last eight seconds twice in a row repeat at a distance that does
    not fit the remembered beat, the earlier evidence is dropped.
 5. A clip that follows the input relates it to a third, a half, one, two or

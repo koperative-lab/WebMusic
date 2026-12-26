@@ -1,7 +1,9 @@
 import {describe, expect, it} from 'vitest';
 import {BeatGrid} from '../../src/core';
+import {StreamingBeats} from '../../src/analyze/core/streaming-beats';
 import {StreamingTempoOnsets, type Pulse} from '../../src/analyze/core/tempo-onsets';
 import {createTempoTracker, type TempoTrackerSnapshot} from '../../src/analyze/headless';
+import {beatFixture} from './beat-fixture';
 import {clickTrain, silence, sine, whiteNoise} from './signals';
 
 const sampleRate = 16000;
@@ -176,6 +178,46 @@ describe('streaming tempo and beat tracking', () => {
     expect(resumed.grid!.beats.at(-1)).toBeCloseTo(16.4, 2);
     expect(first.grid!.beats.at(-1)).toBeCloseTo(7.5, 2);
     expect(resumed).toEqual(createTempoTracker({sampleRate}).push(data));
+  });
+
+  it('stays on a level whose beats are struck only now and then', () => {
+    // The bar has no attack for more than three quarters of its slow beat, and that is how it always goes.
+    const {left, right, sampleRate, bpm, firstDownbeat, beatSeconds} = beatFixture({sampleRate: 32000, bpm: 18, firstDownbeat: .327});
+    const tracker = createTempoTracker({sampleRate}), to = Math.round((firstDownbeat + 36 * beatSeconds) * sampleRate), seen = [];
+    for (let i = 0; i < to; i += 4096) {
+      const state = tracker.push([left.subarray(i, i + 4096), right.subarray(i, i + 4096)]);
+      if (state.seconds > firstDownbeat + 20 * beatSeconds) seen.push(state);
+    }
+    expect(seen.filter(s => s.status !== 'tracking')).toEqual([]);
+    for (const s of seen) {
+      expect([1, 2, 4].some(level => Math.abs(s.bpm / bpm / level - 1) < .05)).toBe(true);
+      expect(s.nextBeat).toBeGreaterThan(s.seconds);
+    }
+    // It does come to an end: four more seconds than the longest gap are silence.
+    const after = tracker.push([silence(9, sampleRate), silence(9, sampleRate)]);
+    expect(after.status).toBe('lost');
+  });
+
+  it('is lost soon after a single long pause, which is no habit of the music', () => {
+    // Eight bars of kick and snare, a pause of ten beats, then four beats more.
+    const tracker = new StreamingBeats(0, Infinity, 128), beats = [...Array.from({length: 32}, (_, i) => i), 42, 43, 44, 45];
+    for (const i of beats) for (const half of [0, .5]) {
+      tracker.accept({time: .5 + (i + half) * .5, strength: half ? .4 : 1, bass: half ? 0 : i % 2 ? .1 : .9, broadband: !!half || i % 2 === 1, aboveFloor: 20});
+    }
+    const last = .5 + 45.5 * .5;
+    expect(tracker.read(last + .1).status).toBe('tracking');
+    expect(tracker.read(last + 2.5).status).toBe('lost');
+  });
+
+  it('counts the last beat of very fast music, a sixth of whose beat is the jitter of its attacks', () => {
+    const {left, right, sampleRate, bpm, firstDownbeat, beatSeconds} = beatFixture({sampleRate: 32000, bpm: 420, firstDownbeat: .327});
+    const tracker = createTempoTracker({sampleRate, minBpm: bpm / 1.4, maxBpm: bpm * 1.4});
+    let last = 0;
+    for (let i = 0; i < left.length; i += 4096) {
+      const {grid} = tracker.push([left.subarray(i, i + 4096), right.subarray(i, i + 4096)]);
+      if (grid) last = grid.beats[grid.beats.length - 1];
+    }
+    expect(Math.abs(last - (firstDownbeat + 63 * beatSeconds))).toBeLessThan(.035);
   });
 
   it('bounds marker history without rebasing timestamps or modifying published snapshots', () => {

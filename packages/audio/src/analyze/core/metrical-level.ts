@@ -1,5 +1,5 @@
 import {emphasis, localPulseLevels, type TrackedBeat} from './beat-tracking';
-import {beatAt, clear, evenRun, gaps, groups, loneLine, median} from './even-line';
+import {beatAt, CLEAR, clear, evenRun, gaps, groups, loneLine, median} from './even-line';
 import {tempogram, type Tempogram} from './tempogram';
 import type {Pulse} from './tempo-onsets';
 
@@ -103,7 +103,9 @@ export class MetricalLevel implements FollowedPulse {
     if (!gram) return true;
     const support = (period: number) => strongest(p => supportOf(gram, p), period).value;
     const here = support(from), there = support(to);
-    return here < .4 || there > 1.15 * here || here * preference(from) < 1.1 * there * preference(to);
+    // Where little speaks for either, the pulse that the music confirmed last stays.
+    if (here < .4) return there >= .4 || Math.abs(from / this.confirmed - 1) >= .15;
+    return there > 1.15 * here || here * preference(from) < 1.1 * there * preference(to);
   }
 
   // A pause in music that keeps its beat ends on the beat, and a slow line pauses after every note.
@@ -118,6 +120,12 @@ export class MetricalLevel implements FollowedPulse {
     // One or two notes that a slow line leaves out are no rest.
     const step = median(gaps(notes.slice(-6)));
     return pause > Math.max(2, 3 * (played.period || Math.min(step, 2))) && Math.abs(pause / this.pause - 1) > .15;
+  }
+
+  /** The most beats from one attack on the beat to the next that the music has left out twice of late. */
+  get reach() {
+    const struck = this.beats.slice(-17).flatMap((b, i) => b.accent ? [i] : []);
+    return struck.slice(1).map((at, i) => at - struck[i]).sort((a, b) => b - a)[1] ?? 1;
   }
 
   private leave() {
@@ -135,7 +143,8 @@ export class MetricalLevel implements FollowedPulse {
   private keepTime(pulse: Pulse) {
     const {beats, period} = this, last = beats[beats.length - 1];
     const gap = (pulse.time - last.time) / period, steps = Math.round(gap);
-    if (Math.abs(gap - steps) >= .12 || !steps && beatAt(pulse).accent <= last.accent) return;
+    // The time of an attack is known to about ten milliseconds, which is much of a very short beat.
+    if (Math.abs(gap - steps) >= Math.max(.12, .025 / period) || !steps && beatAt(pulse).accent <= last.accent) return;
     if (!steps) beats.pop();
     for (let i = 1; i < steps; i++) beats.push({time: last.time + (pulse.time - last.time) * i / steps, accent: 0});
     beats.push(beatAt(pulse));
@@ -295,15 +304,19 @@ export class MetricalLevel implements FollowedPulse {
   private place(line: Pulse[], period: number, changed: boolean) {
     const now = line[line.length - 1].time, last = changed ? undefined : this.beats[this.beats.length - 1];
     const recent = line.filter(p => now - p.time < 12.5 * period);
+    // What a room or a drum skin adds after a strike is weak and hardly stands above the quiet moments. It
+    // does not carry the phase away. `line` is evened out, so the attacks themselves are compared.
+    const heard = last ? this.notes.filter(p => now - p.time < 12.5 * period) : [], faint = .2 * median(heard.map(p => p.strength));
+    const ripples = new Set(heard.filter(p => p.strength < faint && (p.aboveFloor ?? Infinity) < CLEAR).map(p => p.time));
     let most = 0, own = 0, origin = line[line.length - 1];
     for (const p of recent) {
-      if (now - p.time > 2.2 * period) continue;
+      if (now - p.time > 2.2 * period || ripples.has(p.time)) continue;
       const path = walk(recent, period, p, now), level = path.reduce((sum, b) => sum + b.accent, 0) / path.length;
       if (level > most) { most = level; origin = p; }
       const steps = last ? (p.time - last.time) / period : .5;
       if (Math.abs(steps - Math.round(steps)) < .12) own = Math.max(own, level);
     }
-    if (last && most <= 1.4 * own) this.shifts = 0;
+    if (last && (!most || most <= 1.4 * own)) this.shifts = 0;
     else if (!last || !own || ++this.shifts >= 2) {
       this.shifts = 0;
       this.beats = walk(line, period, origin, now).slice(-Math.max(this.historySize, 48));
