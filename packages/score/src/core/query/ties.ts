@@ -27,16 +27,19 @@ function tieKey(n: Note): string {
  *
  * Malformed ties are handled gracefully:
  * - a 'stop' (or 'continue') with no open chain starts/stands alone;
- * - a 'start' while a chain is already open closes the previous chain;
- * - a gap or overlap at a connection closes the previous chain; the next
- *   'continue' starts a new chain and the next 'stop' stands alone;
+ * - a gap or overlap at a connection does not connect: a 'continue' there
+ *   starts a new chain and a 'stop' stands alone;
  * - chains left open at the end of the part are emitted as-is.
+ *
+ * Two equal notes that overlap in a voice keep a chain each: a tied note goes
+ * on with the chain that ends where it begins.
  *
  * Chains are returned ordered by their first note's onset.
  */
 export function tieChains(part: Part): Note[][] {
   const chains: Note[][] = [];
-  const open = new Map<string, Note[]>();
+  // Two equal notes that overlap in one voice can both be tied on.
+  const open = new Map<string, Note[][]>();
 
   // part.notes is already sorted by onset (Part constructor invariant).
   for (const n of part.notes) {
@@ -46,39 +49,24 @@ export function tieChains(part: Part): Note[][] {
       continue;
     }
     const key = tieKey(n);
-    let chain = open.get(key);
+    let waiting = open.get(key);
+    if (!waiting) open.set(key, waiting = []);
     // A tie sustains one contiguous notated event. Summing disconnected
     // durations would shift a later attack into a gap or double an overlap.
     // Compare exact quarter positions so tuplets and cross-staff ties keep
     // their intended connections without an arbitrary floating tolerance.
-    if (chain && !chain[chain.length - 1].offsetQuarters.eq(n.onsetQuarters)) {
-      chains.push(chain);
-      open.delete(key);
-      chain = undefined;
+    // Of two that end at one barline, the one that began first goes on first.
+    const index = n.tie === 'start' ? -1 : waiting.findIndex((notes) => notes[notes.length - 1].offsetQuarters.eq(n.onsetQuarters));
+    const chain = waiting[index];
+    if (chain) {
+      chain.push(n);
+      if (n.tie === 'stop') waiting.splice(index, 1);
+      continue;
     }
-    switch (n.tie) {
-      case 'start':
-        // 'start' while open = malformed: close the previous chain first.
-        if (chain) chains.push(chain);
-        open.set(key, [n]);
-        break;
-      case 'continue':
-        if (chain) chain.push(n);
-        else open.set(key, [n]); // 'continue' without 'start': treat as start.
-        break;
-      case 'stop':
-        if (chain) {
-          chain.push(n);
-          chains.push(chain);
-          open.delete(key);
-        } else {
-          chains.push([n]); // 'stop' without 'start': standalone.
-        }
-        break;
-    }
+    // A 'start', or a 'continue' or 'stop' that no chain leads to.
+    chains.push([n]);
+    if (n.tie !== 'stop') waiting.push(chains[chains.length - 1]);
   }
-  // Unterminated chains (missing 'stop') are still valid groups.
-  for (const chain of open.values()) chains.push(chain);
 
   chains.sort((a, b) => a[0].onsetQuarters.cmp(b[0].onsetQuarters));
   return chains;

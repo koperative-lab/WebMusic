@@ -104,6 +104,7 @@ export function projectStaffNotation(score: Score, options: StaffNotationOptions
     const byStaff = new Map<number, Note[]>();
     // Keep explicitly declared empty staves: an all-rest voice still belongs
     // in a grand staff, and silence does not erase source structure.
+    const partMeasures = part.keyChanges ? withPartKeys(measures, part.keyChanges) : measures;
     const count = options.splitStaves === false ? 1 : Math.max(1, part.staves ?? 1);
     for (let staff = 1; staff <= count; staff += 1) byStaff.set(staff, []);
     if (options.splitStaves !== false) {
@@ -128,7 +129,7 @@ export function projectStaffNotation(score: Score, options: StaffNotationOptions
         const index = notationMeasureIndex(measures, direction.onsetQuarters);
         if (index >= 0) directionsByMeasure[index].push(direction);
       }
-      const layerMeasures = measures.map((measure, index): StaffNotationLayerMeasure => {
+      const layerMeasures = partMeasures.map((measure, index): StaffNotationLayerMeasure => {
         return {
           measure, clef: clefAt(clefChanges, measure.startQuarters),
           clefChanges: clefChanges.filter((change) => change.onsetQuarters.gt(measure.startQuarters) &&
@@ -145,6 +146,16 @@ export function projectStaffNotation(score: Score, options: StaffNotationOptions
     }
   });
   return {measures, layers, diagnostics};
+}
+
+/** The bars as a part with keys of its own writes them. */
+function withPartKeys(measures: readonly StaffNotationMeasure[], changes: NonNullable<Part['keyChanges']>): StaffNotationMeasure[] {
+  let next = 0;
+  let keySignature: KeySignature = {fifths: 0};
+  return measures.map((measure) => {
+    while (next < changes.length && changes[next].onsetQuarters.lte(measure.startQuarters)) keySignature = changes[next++].keySignature;
+    return {...measure, keySignature};
+  });
 }
 
 /** The measure grid the staff draws: authored measures, with meter-derived bars filling any gaps. */

@@ -1,5 +1,6 @@
 import {Duration} from '../primitives/Duration';
 import {Rational} from '../primitives/Rational';
+import type {KeySignature} from '../types/meta';
 import type {Clef} from './Measure';
 
 /** An authored clef declaration on one staff, including changes within a bar. */
@@ -7,6 +8,12 @@ export interface PartClefChange {
   onsetQuarters: Rational;
   staff: number;
   clef: Clef;
+}
+
+/** A key signature of one part that is not the one its score gives for the bar. */
+export interface PartKeyChange {
+  onsetQuarters: Rational;
+  keySignature: KeySignature;
 }
 
 /** Position is absolute musical time; optional engraving offsets use MusicXML tenths. */
@@ -48,6 +55,13 @@ export function snapshotClefChange(value: PartClefChange): PartClefChange {
   }
   if (clef.octaveChange !== undefined && !Number.isSafeInteger(clef.octaveChange)) throw new RangeError('clef octaveChange must be a safe integer');
   return Object.freeze({...value, clef: Object.freeze({...clef})});
+}
+
+export function snapshotKeyChange(value: PartKeyChange): PartKeyChange {
+  position(value, 'key change');
+  const fifths = value.keySignature?.fifths;
+  if (!Number.isSafeInteger(fifths) || Math.abs(fifths) > 7) throw new RangeError('key change fifths must be an integer from -7 to 7');
+  return Object.freeze({...value, keySignature: Object.freeze({...value.keySignature})});
 }
 
 export function snapshotDirection(value: PartDirection): PartDirection {

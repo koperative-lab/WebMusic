@@ -1,7 +1,7 @@
 import {Measure, type MeasureData} from '../model/Measure';
 import {Note} from '../model/Note';
 import {Part, type PartData} from '../model/Part';
-import type {PartClefChange, PartDirection} from '../model/notation';
+import type {PartClefChange, PartDirection, PartKeyChange} from '../model/notation';
 import {Score} from '../model/Score';
 import {Rational} from '../primitives/Rational';
 import {TimeMap, type MeterEntry, type TempoEntry} from '../time/TimeMap';
@@ -22,7 +22,8 @@ interface MeasureOccurrence {
  * repeat barlines (`MeasureData.repeat.start` / `.end`, play count
  * `repeat.times`, default 2) and volta brackets (`MeasureData.volta`: a
  * measure marked e.g. `[1]` is played only on pass 1 of the enclosing
- * repeat).
+ * repeat). A repeat with a third ending is played three times: after the
+ * second ending it returns to its start as after the first.
  *
  * Malformed structures degrade gracefully:
  * - a `start` with no matching `end` (or interrupted by another `start`)
@@ -36,34 +37,36 @@ interface MeasureOccurrence {
  */
 function playbackOrder(measures: ReadonlyArray<Measure>): {order: number[]; changed: boolean} {
   const order: number[] = [];
-  let i = 0;
-  while (i < measures.length) {
-    if (measures[i].repeat?.start) {
-      // Find the matching end barline before any new start.
-      let end = -1;
-      for (let j = i; j < measures.length; j++) {
-        if (j > i && measures[j].repeat?.start) break;
-        if (measures[j].repeat?.end) {
-          end = j;
-          break;
-        }
-      }
-      if (end !== -1) {
-        const times = Math.max(1, measures[end].repeat?.times ?? 2);
-        for (let pass = 1; pass <= times; pass++) {
-          for (let k = i; k <= end; k++) {
-            const volta = measures[k].volta;
-            if (volta && !volta.includes(pass)) continue; // wrong ending for this pass
-            order.push(k);
-          }
-        }
-        i = end + 1;
-        continue;
-      }
-      // start without end: fall through and play once.
+  // The section being repeated, the pass through it, and the last bar line it returned from.
+  let start = -1, pass = 1, returned = -1;
+  /** Is there an ending for this pass in the brackets that follow a bar? */
+  const endingAfter = (index: number, wanted: number): boolean => {
+    for (let next = index + 1; next < measures.length && measures[next].volta && !measures[next].repeat?.start; next += 1) {
+      if (measures[next].volta!.includes(wanted)) return true;
     }
-    order.push(i);
-    i++;
+    return false;
+  };
+  /** Does a repeat that starts here end before another starts? */
+  const hasEnd = (index: number): boolean => {
+    for (let next = index; next < measures.length && (next === index || !measures[next].repeat?.start); next += 1) {
+      if (measures[next].repeat?.end) return true;
+    }
+    return false;
+  };
+  for (let i = 0; i < measures.length; i += 1) {
+    const {repeat, volta} = measures[i];
+    if (repeat?.start && start !== i) { start = hasEnd(i) ? i : -1; pass = 1; returned = -1; }
+    // Past the last bar line it returned from, the first bar outside a bracket ends the repeat.
+    else if (start >= 0 && !volta && returned >= 0 && i > returned) { start = -1; pass = 1; returned = -1; }
+    const played = start < 0 || !volta || volta.includes(pass);
+    if (played) order.push(i);
+    if (!repeat?.end || start < 0) continue;
+    const again = endingAfter(i, played ? pass + 1 : pass);
+    if (played ? pass < Math.max(1, repeat.times ?? 2) || again : pass < (repeat.times ?? 2) && !again) {
+      pass += 1;
+      returned = Math.max(returned, i);
+      i = start - 1;
+    } else if (!endingAfter(i, pass)) { start = -1; pass = 1; returned = -1; }
   }
   return {order, changed: order.length !== measures.length || order.some((source, index) => source !== index)};
 }
@@ -167,8 +170,9 @@ function expandedTimeMap(
 }
 
 /** Replay authored notation on the same absolute musical axis as the notes. */
-function expandedNotation(part: Part, measures: readonly Measure[], occurrences: readonly MeasureOccurrence[]): Pick<PartData, 'clefChanges' | 'directions'> {
+function expandedNotation(part: Part, measures: readonly Measure[], occurrences: readonly MeasureOccurrence[]): Pick<PartData, 'clefChanges' | 'keyChanges' | 'directions'> {
   const clefChanges: PartClefChange[] | undefined = part.clefChanges ? [] : undefined;
+  const keyChanges: PartKeyChange[] | undefined = part.keyChanges ? [] : undefined;
   const directions: PartDirection[] | undefined = part.directions ? [] : undefined;
   const currentClefs = new Map<number, PartClefChange['clef']>();
   for (const occurrence of occurrences) {
@@ -198,6 +202,12 @@ function expandedNotation(part: Part, measures: readonly Measure[], occurrences:
         currentClefs.set(change.staff, change.clef);
       }
     }
+    for (const [index, change] of (part.keyChanges ?? []).entries()) {
+      // The key a repeat returns to is written again where the music jumps to it.
+      const next = part.keyChanges![index + 1];
+      if (change.onsetQuarters.lt(end) && !next?.onsetQuarters.lte(start)) keyChanges!.push({...change,
+        onsetQuarters: change.onsetQuarters.lt(start) ? occurrence.newOnset : change.onsetQuarters.add(delta)});
+    }
     for (const direction of part.directions ?? []) {
       // Span endpoints at a barline belong to the phrase which just ended;
       // ordinary marks and starts belong to the following bar.
@@ -212,7 +222,7 @@ function expandedNotation(part: Part, measures: readonly Measure[], occurrences:
       }
     }
   }
-  return {clefChanges, directions};
+  return {clefChanges, keyChanges, directions};
 }
 
 /**

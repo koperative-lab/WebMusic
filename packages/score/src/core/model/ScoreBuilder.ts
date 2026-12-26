@@ -14,7 +14,7 @@ import {Measure, type MeasureData} from './Measure';
 import {Note, type NoteData} from './Note';
 import {Part, type PartData} from './Part';
 import {Score} from './Score';
-import {snapshotClefChange, snapshotDirection, type PartClefChange, type PartDirection} from './notation';
+import {snapshotClefChange, snapshotDirection, snapshotKeyChange, type PartClefChange, type PartDirection, type PartKeyChange} from './notation';
 
 /**
  * Copy JSON-like metadata at the Builder boundary without imposing JSON
@@ -127,6 +127,7 @@ export class ScoreBuilder {
         staves: part.staves,
         transpose: part.transpose,
         clefChanges: part.clefChanges,
+        keyChanges: part.keyChanges,
         directions: part.directions,
       },
       notes: [],
@@ -150,6 +151,14 @@ export class ScoreBuilder {
     const snapshot = snapshotClefChange(change);
     if (!part.data.clefChanges || Object.isFrozen(part.data.clefChanges)) part.data.clefChanges = [...(part.data.clefChanges ?? []), snapshot];
     else (part.data.clefChanges as PartClefChange[]).push(snapshot);
+    return this;
+  }
+
+  /** Give a part the key signatures it writes, where they are not those of the measures. */
+  setKeyChanges(partId: PartId, changes: readonly PartKeyChange[]): this {
+    const part = this.parts.get(partId);
+    if (!part) throw new Error(`Unknown part: ${partId}`);
+    part.data.keyChanges = changes.map(snapshotKeyChange);
     return this;
   }
 
