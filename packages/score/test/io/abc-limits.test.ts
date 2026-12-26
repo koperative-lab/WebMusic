@@ -67,51 +67,41 @@ describe('ABC parser resource limits', () => {
     await expect(loadScore(abc, { format: 'abc' }).then(durations)).resolves.toEqual(expected);
   });
 
-  it('skips lyrics, fields, directives, and comments instead of turning their letters into notes', () => {
-    const abc = `${HEADER}w: C D E
-C: Composer C D
+  it('reads lyrics, fields, directives and comments as what they are, not as notes', () => {
+    const abc = `${HEADER}C: Composer C D
 %%MIDI program 1
 C % D E
+w: C D E
 D
-[K:G] [CEG] E`;
-    const detailed = parseABCDetailed(abc);
+[K:G] [CEG] F`;
+    const {score, diagnostics} = parseABCDetailed(abc);
 
-    expect(scoreNotes(detailed.score).map((note) => note.pitch.toString())).toEqual(['C4', 'D4', 'E4']);
-    expect(detailed.diagnostics.map((diagnostic) => diagnostic.code)).toEqual(
-      expect.arrayContaining([
-        'abc-lyrics-ignored',
-        'abc-header-fields-ignored',
-        'abc-directives-ignored',
-        'abc-comments-ignored',
-        'abc-chords-or-inline-fields-ignored',
-      ]),
-    );
+    expect(scoreNotes(score).map((note) => note.pitch.toString())).toEqual(['C4', 'D4', 'C4', 'E4', 'G4', 'F#4']);
+    expect(score.metadata.composer).toBe('Composer C D');
+    expect(score.parts[0].midiProgram).toBe(1);
+    expect(scoreNotes(score).map((note) => note.lyric)).toEqual(['C', undefined, undefined, undefined, undefined, undefined]);
+    expect(diagnostics.map((diagnostic) => diagnostic.code)).toEqual(['abc-comments-ignored', 'abc-mid-bar-change-moved']);
   });
 
-  it('skips quoted annotations instead of tokenizing chord-symbol text as notes', () => {
-    const detailed = parseABCDetailed(`${HEADER}"Cmaj7" C "G7" D`);
+  it('reads chord symbols as words above the staff, not as notes', () => {
+    const {score, diagnostics} = parseABCDetailed(`${HEADER}"Cmaj7" C "G7" D`);
 
-    expect(scoreNotes(detailed.score).map((note) => note.pitch.toString())).toEqual(['C4', 'D4']);
-    expect(detailed.diagnostics).toEqual(
-      expect.arrayContaining([expect.objectContaining({ code: 'abc-quoted-annotations-ignored' })]),
-    );
-  });
-
-  it('does not turn grace or decoration text into notes', () => {
-    const grace = parseABCDetailed(`${HEADER}C {c} D`);
-    const decoration = parseABCDetailed(`${HEADER}!fermata! C`);
-
-    expect(scoreNotes(grace.score).map((note) => [note.pitch.toString(), note.onsetQuarters.toString()])).toEqual([
-      ['C4', '0'],
-      ['D4', '1'],
+    expect(scoreNotes(score).map((note) => note.pitch.toString())).toEqual(['C4', 'D4']);
+    expect(score.parts[0].directions?.map((mark) => mark.kind === 'words' && [mark.text, mark.onsetQuarters.toString()])).toEqual([
+      ['Cmaj7', '0'], ['G7', '1'],
     ]);
-    expect(scoreNotes(decoration.score).map((note) => note.pitch.toString())).toEqual(['C4']);
-    expect(grace.diagnostics).toEqual(
-      expect.arrayContaining([expect.objectContaining({code: 'abc-grace-notes-ignored'})]),
-    );
-    expect(decoration.diagnostics).toEqual(
-      expect.arrayContaining([expect.objectContaining({code: 'abc-decorations-ignored'})]),
-    );
+    expect(diagnostics).toEqual([]);
+  });
+
+  it('gives grace notes and decorations no time of their own', () => {
+    const grace = parseABC(`${HEADER}C {c} D`);
+    const decoration = parseABCDetailed(`${HEADER}!fermata! C !snap! D`);
+
+    expect(grace.parts[0].notes.map((note) => [note.pitch.toString(), note.onsetQuarters.toString(), Boolean(note.grace)])).toEqual([
+      ['C4', '0', false], ['C5', '1', true], ['D4', '1', false],
+    ]);
+    expect(scoreNotes(decoration.score).map((note) => [note.pitch.toString(), note.ornaments])).toEqual([['C4', ['fermata']], ['D4', undefined]]);
+    expect(decoration.diagnostics).toEqual([expect.objectContaining({code: 'abc-decorations-ignored', message: expect.stringContaining('snap')})]);
   });
 
   it('writes implicit rests from note onsets when serializing a sparse monophonic part', () => {
@@ -144,7 +134,7 @@ D
     ]);
   });
 
-  it('reports and skips overlapping notes rather than retiming them during minimal serialization', () => {
+  it('writes overlapping notes of one voice as two ABC voices, each note at its time', () => {
     const builder = new ScoreBuilder();
     const part = PartId('p');
     const voice = VoiceId('p-v1');
@@ -166,40 +156,25 @@ D
     const serialized = serializeABCDetailed(builder.build());
     const twice = parseABC(serialized.data);
 
-    expect(serialized.diagnostics).toEqual(
-      expect.arrayContaining([expect.objectContaining({ code: 'abc-overlapping-notes-skipped' })]),
-    );
-    expect(scoreNotes(twice).map((note) => [note.pitch.toString(), note.onsetQuarters.toString()])).toEqual([
-      ['C4', '0'],
-      ['G4', '2'],
+    expect(serialized.diagnostics).toEqual([]);
+    expect(twice.parts).toHaveLength(1);
+    expect(scoreNotes(twice).map((note) => [note.pitch.toString(), note.onsetQuarters.toString(), note.duration.quarters.toString()])).toEqual([
+      ['C4', '0', '2'],
+      ['E4', '1', '1'],
+      ['G4', '2', '1'],
     ]);
   });
 
-  it('reports unsupported ABC semantics through the detailed parser and loader', async () => {
-    const abc = `${HEADER}K:G\nQ:1/4=90\nV:melody\nC |: (3DEF [CEG] A>B {c} & :|`;
+  it('gives the same diagnostics through the detailed parser and the loader', async () => {
+    const abc = `${HEADER}Q:1/4=90\nV:melody\nC |: (3DEF [CEG] A>B {c} & :|\nw: la\nw: second verse\n!snap! C`;
     const direct = parseABCDetailed(abc);
     const loaded = await loadScoreDetailed(abc, { format: 'abc' });
     const codes = direct.diagnostics.map((diagnostic) => diagnostic.code);
 
-    expect(codes).toEqual(
-      expect.arrayContaining([
-        'abc-key-signature-ignored',
-        'abc-tempo-ignored',
-        'abc-voices-ignored',
-        'abc-repeats-ignored',
-        'abc-tuplets-ignored',
-        'abc-chords-or-inline-fields-ignored',
-        'abc-broken-rhythm-ignored',
-        'abc-grace-notes-ignored',
-        'abc-overlay-ignored',
-      ]),
-    );
+    expect(codes).toEqual(['abc-verses-ignored', 'abc-decorations-ignored']);
     expect(loaded.diagnostics.map((diagnostic) => diagnostic.code)).toEqual(codes);
-    // C D E F A B survive; the chord, grace note, and overlay content do not,
-    // and the ignored K:G inline field leaves F natural.
-    const expectedMidis = [60, 62, 64, 65, 69, 71];
-    expect(scoreNotes(direct.score).map(noteMidi)).toEqual(expectedMidis);
-    expect(scoreNotes(parseABC(abc)).map(noteMidi)).toEqual(expectedMidis);
+    expect(scoreNotes(direct.score).map(noteMidi)).toEqual([60, 62, 64, 65, 60, 64, 67, 69, 71, 72, 60]);
+    expect(scoreNotes(parseABC(abc)).map(noteMidi)).toEqual(scoreNotes(direct.score).map(noteMidi));
   });
 });
 
