@@ -217,13 +217,32 @@ allocated response buffer directly. Views backed by `SharedArrayBuffer` are
 copied to a private transferable buffer rather than attempting to transfer
 shared memory.
 
+Parsing a large file on the page takes 100–400 ms. The Worker takes that off it;
+what stays is rebuilding the `Score`, about 50 ms. `loadFromUrl()` fetches on the
+page, with its cookies and relative URLs, and parses in the Worker.
+
+By default the client starts
+`new Worker(new URL('./worker.js', import.meta.url), {type: 'module'})`, which
+Vite, webpack and Rollup find and bundle. If your bundler does not, pass a Worker
+or a function that makes one, with a file of yours that contains
+`import '@webmusic/score/io/worker';`:
+
+```ts
+import {createParserWorker} from '@webmusic/score/io/worker-client';
+
+const parser = createParserWorker(
+  () => new Worker(new URL('./score-parse.worker.ts', import.meta.url), {type: 'module'}),
+);
+```
+
 If you pass a Worker instance or return one from a factory, its lifecycle is
 transferred to this parser client; it is not borrowed and must not be shared.
 `parser.dispose()` and terminal protocol failures terminate the supplied
 Worker. Use a dedicated Worker for each parser client.
 
-The self-registering Worker entry is `@webmusic/score/io/worker`. In environments
-without Web Workers, the client transparently falls back to in-process parsing.
+The self-registering Worker entry is `@webmusic/score/io/worker`. Where Web
+Workers do not exist, or the default one cannot be made, the client falls back
+to parsing on the page.
 Worker protocol v1 adds structured errors and a best-effort per-request cancel
 message; an explicit incompatible version retires the Worker rather than
 leaving a request pending.
@@ -275,7 +294,7 @@ are not re-exported by `/io`.
 | Export | Kind | Use it for |
 | --- | --- | --- |
 | `detectFormat` | function | Sniff a supported input; see [loading](#load-and-detect-formats). |
-| `formatFromExtension` | function | Infer from a URL/path, returning `undefined` if unknown. |
+| `formatFromExtension` | function | Infer from a URL/path: `.mid` and `.midi`, `.xml` and `.musicxml`, `.mxl`, `.abc`; `undefined` for any other. |
 | `loadScore` | loader | Parse bytes/text to `Promise<Score>`. |
 | `loadScoreDetailed` | loader | Parse bytes/text with diagnostics. |
 | `loadScoreFromUrl` | loader | Fetch and parse to `Promise<Score>`. |

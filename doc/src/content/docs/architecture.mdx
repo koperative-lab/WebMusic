@@ -209,7 +209,7 @@ the user connects things, or when you save such a graph as a project.
 | Any JavaScript, also Node and workers | The score and clip models, reading score files, reading and writing WAV, and the API functions of Analyze |
 | A browser page | Everything that sounds, records or draws |
 | An offline render | `renderScoreToWav`, `renderClipWithEffect` and `renderModuleGraph`. They use the browser's `OfflineAudioContext` and do not wait for real time |
-| A Web Worker | [Score parsing](/score/api/io/#parse-in-a-worker) and [analysis](/score/api/analyze/#analysis-in-a-worker), [audio decoding](/audio/api/io/#decode-worker--off-the-main-thread) and [analysis](/audio/api/analyze/#analysis-in-a-worker) |
+| A Web Worker | [Score parsing](/score/api/io/#parse-in-a-worker) and [analysis](/score/headless/analyze/analysis-session/#analysis-worker), [audio decoding](/audio/api/io/#decode-worker--off-the-main-thread) and [analysis](/audio/api/analyze/#analysis-in-a-worker) |
 | The audio thread (`AudioWorklet`) | [Processors you write](/kernel/processors/), SoundFonts and live time stretching |
 
 Headless means "without an interface". It does not mean "without a browser".

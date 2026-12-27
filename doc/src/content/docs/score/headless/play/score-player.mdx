@@ -417,7 +417,7 @@ remaining live voices.
 | --- | --- | --- |
 | `new ScorePlayer(score, options?)` · `createScorePlayer(score, options?)` | `ScorePlayer` | Constructs without starting playback. |
 | `createScorePlayerFromUrl(url, options?)` | `Promise<ScorePlayer>` | Loads a score, then constructs; adds an optional `format` to the player options. |
-| `playScore(score, options?)` · `playScoreFromUrl(url, options?)` | `Promise<ScorePlayer>` | Creates, starts and returns the player. The URL helper also accepts `format`. |
+| `playScore(score, options?)` · `playScoreFromUrl(url, options?)` | `Promise<ScorePlayer>` | Creates, starts and returns the player. If the start fails, it disposes the player and rejects. The URL helper also accepts `format`. |
 | `audioContext` · `destination` | Created context / its destination | Borrowed context and output node; context identities must match. |
 | `synth` · `synthOwnership` | Owned oscillator / `'borrowed'` for a supplied synth | A supplied `HeadlessSynth` is disposed only with explicit `'owned'` ownership. |
 | `tempo` | Score tempo | BPM override relative to the score's initial tempo. |

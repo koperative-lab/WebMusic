@@ -125,7 +125,7 @@ These projections do not render, select a reference or bind to a player. The app
 
 The key tracker exposes the estimate and total heard count, not its internal pitch-class bins. An application needing per-pitch counts retains its own 12 counters, increments the validated MIDI pitch’s class on each note-on, and passes those values to `projectPitchClassMeters`. That projection formats supplied bins; it does not collect note events. Reset the counters at the application’s chosen seek, stop or source-change boundary.
 
-For whole-score duration weights, use [`distributions(score).pitchClasses`](/score/api/analyze/#distributions), as shown in the [report workflow](/score/api/analyze/#report-histograms). Counts and duration weights are different units: use one source at a time, or normalize compatible evidence explicitly before comparing it.
+For whole-score duration weights, use [`distributions(score).pitchClasses`](/score/api/analyze/#distributions), as shown in the [report demo](/score/api/analyze/#reports). Counts and duration weights are different units: use one source at a time, or normalize compatible evidence explicitly before comparing it.
 
 ## Chord history
 

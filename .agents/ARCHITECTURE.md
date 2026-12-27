@@ -442,7 +442,7 @@ an address by function (DEC-232): `/play/headless/player`, `/instrument`,
 `/buffer` in Audio. A name belongs to one of them, `/play/headless` exports them
 all, and [one list](../doc/shared/page-groups.ts) holds the export maps, the
 inventories and the navigation equal. The documentation lists Analyze and View by
-function too (DEC-235); their import addresses stay whole. The platform packages, Kernel
+function too (DEC-235, DEC-236); their import addresses stay whole. The platform packages, Kernel
 and Bridge, organize theirs by concern (DEC-174): each entry is one contract a
 family or an application imports alone, and an entry that touches the DOM is
 separate from one that does not. Kernel exports `/events`, `/element`,

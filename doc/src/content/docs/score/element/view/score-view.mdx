@@ -456,7 +456,7 @@ while playback catches up.
 
 Type-specific attributes stay on the element when another type is selected and do not affect that other surface. Missing or invalid numeric values use their corresponding defaults.
 
-`ScoreViewElement`, `ScoreViewElementType`, `ScoreViewDirection`, `ScoreViewRenderOptions`, `ScoreViewType`, `parseColorAttr` and `defineScoreViewElement(tag?)` are exported from `@webmusic/score/view/element`. `ScoreViewElementType` is an alias of `ScoreViewType`: `piano-roll | staff | waterfall | tab`. Registration is idempotent and SSR-safe.
+`ScoreViewElement`, `ScoreViewElementType`, `ScoreViewDirection`, `ScoreViewRenderOptions`, `ScoreViewType`, `parseColorAttr` and `defineScoreViewElement(tag?)` are exported from `@webmusic/score/view/element`. `ScoreViewElementType` is an alias of `ScoreViewType`: `piano-roll | staff | waterfall | tab`. Registration is idempotent and SSR-safe. `parseColorAttr(value)` turns `#rgb`, `#rrggbb`, `rgb(r, g, b)` or `r, g, b` into the `"r, g, b"` form that `noteRGB` takes, and returns `undefined` for anything else.
 
 `ScoreViewConfiguration` and `ScoreViewOptionsByType` describe the four full
 renderer modes and are exported from both `@webmusic/score/view` and

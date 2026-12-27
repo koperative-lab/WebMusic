@@ -13575,8 +13575,10 @@ the navigation what a class is for.
 6. The addresses of the documentation's pages stay as they are.
 
 [DEC-235](#dec-235--every-section-of-the-documentation-has-one-shape-and-every-capability-is-listed-by-function)
-lists Analyze and View by function in the documentation. Their import addresses
-stay as point 1 has them.
+lists Analyze and View by function in the documentation, and
+[DEC-236](#dec-236--the-pages-of-stateless-functions-are-divided-by-function-and-explain-only-what-their-entry-exports)
+divides the pages of their functions. Their import addresses stay as point 1 has
+them, which the owner confirmed on 2026-12-27.
 
 **Alternatives considered.** Merging the API into Headless would undo DEC-172:
 a function that keeps nothing and an object that has to be released are used
@@ -13792,3 +13794,64 @@ groups](../doc/shared/page-groups.ts), its
 **Verification.** `doc/test/navigation.test.ts` reads the site's own pages and
 holds the shape of every section, the functions of both families and the concerns
 of Kernel; `doc/test/breadcrumbs.test.ts` holds the way to a page of each kind.
+
+## DEC-236 — The pages of stateless functions are divided by function, and explain only what their entry exports
+
+**Date / status:** 2026-12-27, implemented on the owner's request for review.
+After DEC-235 the owner asked which parts of the API pages to keep, and chose to
+remove what they repeat, to group Score's and Audio's by function with the same
+words, and to leave every import address as it is.
+
+**Problem.** Between them, the pages of `/play`, `/analyze` and `/view` of Score
+and Audio had 114 sections in the order in which they were written, so that
+Components and Headless were divided by function and the third form was not. They
+also explained classes and tags again: an engine, a view model, a follower or a
+tag had a short second description there, next to the page that owns it. Their API
+References listed classes and tags that the entry does not export, and left out
+types that it does.
+
+**Decision.**
+
+1. The page of `/play`, `/analyze` and `/view` of each family divides its
+   functions by the words of DEC-235, in the same order. A function is a `##`
+   section. It says in a sentence what the functions there are for, links the
+   Headless classes and the Components of the same function, and holds the
+   subjects as `###` sections. A word that has no function in the entry is left
+   out, and a word may stand here that has no class or tag: Audio reads harmony
+   with functions only.
+2. What concerns the whole entry stands before the functions (installation, the
+   data they take) or after them (projections, drawing, result types), never
+   between.
+3. A page explains what its entry and the smaller entries on it export. A class,
+   a tag and what they do has one explanation, on its own page, and is linked. A
+   class without a page of its own keeps its section here, as DEC-235 lists it:
+   Score's MIDI devices, clock and MPE and its `Sound` in a graph, and Audio's
+   shared buffers, analysis jobs, readings and Worker, and its View's editing
+   controller and waveform of a sequence.
+4. The API Reference names every value and type its entry exports, and nothing
+   else. Each smaller entry (`/drivers`, `/render`, `/transcribe`,
+   `/worker-protocol`) has a table of its own on the same terms.
+5. The roots, I/O and React keep their order: a root is divided by the model, I/O
+   by what is read or written, and React by component.
+6. No page address and no import address changes. A heading that other pages link
+   keeps its text when its section stays. Where a section was removed because
+   another page explains its subject, the links in the repository lead to that page.
+
+**Alternatives considered.** Removing the API pages would leave the functions
+without a reference, since a function that keeps nothing is no Headless class
+(DEC-172). A page per function would give six words a page with one subject on
+it, and break every link. Import addresses such as `/analyze/harmony` were put to
+the owner, who kept the present ones.
+
+**Consequences.** `check:docs` fails when a function stands in another order,
+has nothing under it or does not link its classes and tags, when another section
+stands between two functions, and when an API Reference and its entry differ. It
+reads no meaning: whether a subject is under the fitting function, and whether a
+class is explained twice, is read by a person.
+
+**Owners.** [API page template](docs/API-PAGE-TEMPLATE.md), the [list of the
+functions](../doc/shared/page-groups.ts), its
+[check](../scripts/page-groups-policy.mjs).
+
+**Verification.** `scripts/page-groups-policy.test.mjs` fails for each of these
+faults; `check:docs` holds the six pages and their entries to the rule.

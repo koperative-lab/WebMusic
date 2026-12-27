@@ -1,46 +1,65 @@
 ---
 title: '@webmusic/audio/play'
-description: Audio playback — time stretching, pitch shifting, AudioClipPlayer, the AudioPlaylist queue, the AudioMixer, the AudioRecorder, a composable Effect chain and offline render.
+description: Audio Play's stateless functions — time stretching, pitch shifting, rendering clips and edited sequences offline — with named sample memory and the browser transport drivers.
 ---
 
-`@webmusic/audio/play` is the **playback** capability for Audio. Its root stretches and transposes decoded audio, renders clips and edited sequences offline and formats transport time. `/headless` owns the player, mixer, recorder, and effect engines; `/element` supplies the styled controls. Loading, decoding and writing WAV are [`@webmusic/audio/io`](/audio/api/io/)'s (DEC-172).
+`@webmusic/audio/play` holds the stateless functions of Audio's **playback**: they stretch and transpose decoded audio, render clips and edited sequences offline, and write transport time as text. Loading, decoding and writing WAV are [`@webmusic/audio/io`](/audio/api/io/)'s (DEC-172).
 
-This page covers the **programmatic API**. For the drop-in custom elements (`<audio-player>` and friends) with live demos, see **[Component › Play](/audio/element/#play)**, and the **[Audio setup](/audio/)** guide for a first end-to-end example. The custom elements live on the `@webmusic/audio/play/element` subpath so this main entry tree-shakes free of DOM code.
+The players, instruments, effects, mixers and recorders themselves are classes: [Headless › Play](/audio/headless/#play) lists them with their import addresses. The tags for a page are in [Components › Play](/audio/element/#play). The **[Audio setup](/audio/)** guide has a first end-to-end example.
 
 ## Install
 
 `npm install @webmusic/audio` — use an available published version or the local workspace; [Install](/audio/#install) has the full setup.
 
-The player, mixer, recorder, effects and offline renderers use Audio and Kernel. Time stretching and pitch shifting need no external DSP engine. See [I/O](/audio/api/io/#optional-decoder-peers) for optional decoders.
+Time stretching, pitch shifting and the offline renderers need no other engine. See [I/O](/audio/api/io/#optional-decoder-peers) for optional decoders.
 
-## The transports and the recorder
+The functions are data operations, not modules: a clip they return, or one made with `createAudioClip` from the channels they return, feeds the modules of the Headless classes ([modular composition](/bridge/modular-composition/)).
 
-`AudioPlayer`, `AudioClipPlayer`, `AudioPlaylist`, `AudioMixer`, `AudioRecorder`, the exported
-buffer and media engines and the effect builders live on `@webmusic/audio/play/headless` and
-are documented under [Headless › Play](/audio/headless/#play), which gives the
-import address of each job: `/player`, `/instrument`, `/effect`, `/mixer`,
-`/recorder` and `/buffer`. This page documents the stateless
-half, including offline export. [Sample voices](/audio/headless/play/engines/#sample-voices)
-on the `/instrument` address let a processor render one sample at a time.
+## Player
 
-## Editable document playback
+Render what a player plays, follow the document it plays, and drive it from the page. The classes are in [Headless › Player](/audio/headless/#player), the tags in [Components › Player](/audio/element/#player).
 
-The stable `AudioPlayer` also accepts `setDocumentSource(editor)` through Core's
-read-only `AudioDocumentSource`. Its sequence engine applies revisions without
-whole-output rendering or implicit context creation. It pauses on edits and
-exposes requested/applied identities, retry outcomes and the discriminated
-`AudioPlaybackSourceSnapshot` (`empty | clip | sequence`). A sequence has no fake
-`.clip`; use editor-aware waveform views and explicit
-[sequence rendering/export](#render-an-edited-sequence) for static PCM analysis or WAV bytes.
-See [document playback](/audio/headless/play/audio-player/#edited-sequence-playback)
-for the full resource limits, position mapping, loop and lifecycle contract.
+### Render an edited sequence
+
+`renderAudioSequence` and `exportAudioSequenceWav` turn an editable document's
+sequence and asset reader, such as an `AudioClipEditor` snapshot's `content` and
+`assets`, into PCM or WAV bytes. They create no audio context. The sequence,
+asset and editor contracts are documented under
+[View editable documents](/audio/api/view/#editable-documents).
+
+Render first to analyze an edited document as well: the functions of
+[`@webmusic/audio/analyze`](/audio/api/analyze/) read a clip or its samples, and
+a player has no `.clip` while it plays a document.
+
+```ts
+import type {AudioDocumentSnapshot} from '@webmusic/audio';
+import {exportAudioSequenceWav} from '@webmusic/audio/play';
+
+declare const snapshot: AudioDocumentSnapshot; // e.g. editor.getSnapshot()
+const {content, assets} = snapshot;
+const wav = await exportAudioSequenceWav(content, assets, {bitDepth: 24});
+```
+
+| API / type | Contract |
+| --- | --- |
+| `renderAudioSequence(sequence, assets, options?)` | Promise of `RenderedAudioSequence`: sample rate, channel layout and caller-owned mutable channel arrays. Applies sequence gain, envelope and silence. |
+| `exportAudioSequenceWav(sequence, assets, options?)` | Promise of an `ArrayBuffer`; renders the selected range and encodes WAV. Default 16-bit integer PCM; 24/32-bit integer and 32-bit float supported. An odd-sized 24-bit data chunk is followed by one zero RIFF pad byte. Empty output is a valid header-only WAV. The file uses a plain 16-byte PCM or IEEE-float `fmt ` chunk, not `WAVE_FORMAT_EXTENSIBLE`, so channel count is preserved but `channelLayout` labels are not written; readers see the channels in layout order without speaker assignments. |
+| `renderAudioDocument(document, {signal?}?)` | Promise of a new `AudioClip` with the current sound of an `AudioClipEditor`, or of anything whose `getSnapshot()` gives `content` and `assets` (DEC-172). |
+| `AudioSequenceRenderOptions` | Optional `startFrame` (0), `endFrame` (sequence length), `maxBytes` (256 MiB), `chunkFrames` (65,536), `signal`. |
+| `AudioSequenceWavOptions` | Render options plus `bitDepth: 16 \| 24 \| 32` (16; a bare 32 is integer PCM), `float` (false; requires 32). Budget counts both float PCM and WAV output allocations, including a pad byte. |
+| `RenderedAudioSequence` | `{sampleRate, channelLayout, channelData}`; sample arrays are newly owned by the caller and do not expose retained source PCM. |
+
+Rendering retains source assets until completion/failure, performs bounded reads, yields between chunks and releases its lease on cancellation. Invalid ranges/options and excessive allocation fail before sample reads. Export rejects unsupported RIFF dimensions instead of overflowing header fields: a non-integer sample rate or format fields beyond their RIFF widths fail with `incompatible-audio-format`, and data beyond the 4 GiB RIFF size fails with `resource-limit`. No browser download is implicit. Saving an exported revision is an application choice: call `markSaved()` only if that content is still current.
 
 ### Document revision observation
 
+[`AudioPlayer.setDocumentSource(editor)`](/audio/headless/play/audio-player/#edited-sequence-playback) plays an editable document and takes over each new revision of it. This section describes what the player reports about these revisions.
+
 The root `@webmusic/audio` exports the observation and result types
 that playback reports for a borrowed document. The document's `documentRevision`
-is distinct from the snapshot's playback publication `revision`; compare both
-document identity and revision before using playback frames against current
+is distinct from the publication `revision` of the player's
+[`source`](/audio/headless/play/audio-player/), an `AudioPlaybackSourceSnapshot`
+of kind `empty`, `clip` or `sequence`; compare both document identity and revision before using playback frames against current
 document content.
 
 `AudioDocumentRevision` is `{documentId: string, documentRevision: number}`.
@@ -76,9 +95,58 @@ with optional `target`, `attempt` and `error`. These outcomes belong to the
 A disposed editor is not an error: it returns the binding to `empty`, and the
 Element reports `not-ready`.
 
-## Export — render offline with effects
+### Browser transport drivers
 
-`renderClipWithEffect` runs a clip through an effect chain **offline** via an `OfflineAudioContext` (browser-only, guarded) and returns a fresh, effected clip — the bounce/print step. Writing the result as WAV bytes is I/O's `clipToWav`.
+`@webmusic/audio/play/drivers` maps continuous browser input onto a player, as
+`@webmusic/score/play/drivers` does for a score (DEC-173). The functions are
+Kernel's ([`@webmusic/kernel/drivers`](/kernel/api/drivers/) has their options
+and defaults) and the same in both families: a
+`PlaybackTransport` reads `seconds`, `duration` and `playing` and takes
+`scrub`, `seekFraction`, `setRate`, `play` and `pause`, which `AudioPlayer`
+satisfies directly.
+
+```ts
+import {createAudioPlayerFromUrl} from '@webmusic/audio/play/headless/player';
+import {bindPointer, bindValue} from '@webmusic/audio/play/drivers';
+
+const player = await createAudioPlayerFromUrl('/mp3/Arabesque%20No.1.mp3');
+const slider = document.querySelector<HTMLInputElement>('#position')!;
+const surface = document.querySelector<HTMLElement>('#scrub')!;
+
+// Each binding returns its release; the player and the elements stay yours.
+const offValue = bindValue(player, {getValue: () => slider.valueAsNumber});
+const offPointer = bindPointer(player, surface, {axis: 'x'});
+
+offValue();
+offPointer();
+```
+
+| Function | Input |
+| --- | --- |
+| `bindScroll(transport, {container?, mode?, pixelsPerSecond?, autoplay?})` | Page or element scroll: its position seeks (`position`, the default) or its movement scrubs (`delta`, optionally playing while scrolling). |
+| `bindPointer(transport, element, {axis?, pixelsPerSecond?, cursor?})` | A drag on `element` scrubs, pausing a playing transport until the release. |
+| `bindOrientation(transport, {axis?, range?, mode?})` | Device tilt across `range` degrees seeks, or sets the rate from ¼× to 4×. |
+| `bindValue(transport, {getValue, interval?, mode?})` | A polled number 0–1 seeks, or sets the rate. |
+
+### Buffer regions
+
+`playBufferRegion(context, destination, buffer, region)`, from
+`@webmusic/audio/play/headless/player`, plays a region of a recording (DEC-145),
+Audio's part of an arrangement: it starts at clock time
+`region.when`, `region.from` seconds into a region `region.duration` long,
+read from `region.offset` seconds into the buffer, at `region.gain` with
+`fadeIn` and `fadeOut` seconds over the region's own ends — one joined
+part-way starts where its fade had got to — and at the Session's `rate`
+(1). It returns the function that stops it at once; the source and gain it
+made are its own, and the context, buffer and destination are borrowed.
+
+## Effect
+
+Change recorded sound, and read the parameters of an effect chain. The classes are in [Headless › Effect](/audio/headless/#effect), the tags in [Components › Effect](/audio/element/#effect).
+
+### Export — render offline with effects
+
+`renderClipWithEffect(clip, effect, {tailSeconds?}?)` runs a clip through an effect chain **offline** via an `OfflineAudioContext` (browser-only, guarded) and returns a fresh, effected clip — the bounce/print step. `tailSeconds` (0) lengthens the result, so that the tail of a reverb or a delay is kept. Writing the result as WAV bytes is I/O's `clipToWav`.
 
 ```ts
 import { renderClipWithEffect } from '@webmusic/audio/play';
@@ -90,11 +158,7 @@ const wet = await renderClipWithEffect(clip, delay({ delaySeconds: 0.3, feedback
 const wetBytes = clipToWav(wet);
 ```
 
-| Function | Description |
-| --- | --- |
-| `renderClipWithEffect(clip, effect, opts?)` | Offline-render through an effect → new clip (browser; `tailSeconds` for tails). |
-
-## Offline time stretching
+### Offline time stretching
 
 `timeStretch(channels, sampleRate, options)` renders decoded, equal-length
 `Float32Array` channels at the original sample rate in Hz. It returns new
@@ -175,7 +239,7 @@ export function slowDown(clip: AudioClip) {
   [class that loading uses](/audio/api/io/#failures-and-their-types),
   exported by `@webmusic/audio/io`. It extends `Error`, not `RangeError`.
 
-### Output headroom
+#### Output headroom
 
 Both `timeStretch` and `pitchShift` return floating-point samples. Overlapping
 grains or resampling can raise peaks above full scale even when the source
@@ -193,7 +257,7 @@ with `'phase-vocoder'`, and up to 2 dB with `'hybrid'`. `'wsola'` stays within a
 few tenths of a decibel. Where the level matters, measure both and raise the
 result.
 
-## Offline pitch shifting
+### Offline pitch shifting
 
 `pitchShift(channels, sampleRate, options)` returns new planar
 `Float32Array` channels with exactly the input frame count. Play the result
@@ -227,7 +291,7 @@ export function transpose(clip: AudioClip, semitones: number) {
   For changes during playback, use
   [`setPitchSemitones`](/audio/headless/play/audio-clip-player/#live-time-stretching).
 
-### Formant preservation and adjustment
+#### Formant preservation and adjustment
 
 Formants are resonances that help distinguish vowel sounds. Set
 `preservesFormants: true` to keep their frequencies close to those in the
@@ -278,113 +342,30 @@ Sparse harmonics, noisy consonants and large shifts can change the perceived
 vowel. A filter can only reshape the frequencies present in the audio.
 Mixed voices and instruments share one correction.
 
-## Render an edited sequence
+### Parameter groups
 
-`renderAudioSequence` and `exportAudioSequenceWav` turn an editable document's
-sequence and asset reader, such as an `AudioClipEditor` snapshot's `content` and
-`assets`, into PCM or WAV bytes. They create no audio context. The sequence,
-asset and editor contracts are documented under
-[View editable documents](/audio/api/view/#editable-documents).
-
-```ts
-import type {AudioDocumentSnapshot} from '@webmusic/audio';
-import {exportAudioSequenceWav} from '@webmusic/audio/play';
-
-declare const snapshot: AudioDocumentSnapshot; // e.g. editor.getSnapshot()
-const {content, assets} = snapshot;
-const wav = await exportAudioSequenceWav(content, assets, {bitDepth: 24});
-```
-
-| API / type | Contract |
-| --- | --- |
-| `renderAudioSequence(sequence, assets, options?)` | Promise of `RenderedAudioSequence`: sample rate, channel layout and caller-owned mutable channel arrays. Applies sequence gain, envelope and silence. |
-| `exportAudioSequenceWav(sequence, assets, options?)` | Promise of an `ArrayBuffer`; renders the selected range and encodes WAV. Default 16-bit integer PCM; 24/32-bit integer and 32-bit float supported. An odd-sized 24-bit data chunk is followed by one zero RIFF pad byte. Empty output is a valid header-only WAV. The file uses a plain 16-byte PCM or IEEE-float `fmt ` chunk, not `WAVE_FORMAT_EXTENSIBLE`, so channel count is preserved but `channelLayout` labels are not written; readers see the channels in layout order without speaker assignments. |
-| `AudioSequenceRenderOptions` | Optional `startFrame` (0), `endFrame` (sequence length), `maxBytes` (256 MiB), `chunkFrames` (65,536), `signal`. |
-| `AudioSequenceWavOptions` | Render options plus `bitDepth: 16 \| 24 \| 32` (16; a bare 32 is integer PCM), `float` (false; requires 32). Budget counts both float PCM and WAV output allocations, including a pad byte. |
-| `RenderedAudioSequence` | `{sampleRate, channelLayout, channelData}`; sample arrays are newly owned by the caller and do not expose retained source PCM. |
-
-Rendering retains source assets until completion/failure, performs bounded reads, yields between chunks and releases its lease on cancellation. Invalid ranges/options and excessive allocation fail before sample reads. Export rejects unsupported RIFF dimensions instead of overflowing header fields: a non-integer sample rate or format fields beyond their RIFF widths fail with `incompatible-audio-format`, and data beyond the 4 GiB RIFF size fails with `resource-limit`. No browser download is implicit. Saving an exported revision is an application choice: call `markSaved()` only if that content is still current.
-
-## API Reference — `@webmusic/audio/play`
-
-The table below lists exports of this exact entry. Stateful constructors and
-effect builders are values from
-[`@webmusic/audio/play/headless`](/audio/headless/#play); the root re-exports
-selected option and result **types**, not those runtime values. Loading,
-decoding, WAV and the decode worker are [`@webmusic/audio/io`](/audio/api/io/)'s.
-
-| API | Kind | Use it for |
-| --- | --- | --- |
-| `timeStretch` | Offline DSP | Render a new set of PCM channels at a constant or varying speed. |
-| `TimeStretchOptions`, `TimeStretchAlgorithm`, `TimeStretchPoint` | Types | Rate map, algorithm, phase locking and allocation limits. |
-| `pitchShift` | Offline DSP | [Transpose PCM at its original length](#offline-pitch-shifting). |
-| `PitchShiftOptions` | Type | Pitch, formant preservation and offset, phase locking and allocation limits. |
-| `renderClipWithEffect` | Export | Offline-render a clip through an effect. |
-| `renderAudioSequence`, `exportAudioSequenceWav` | Export | [Edited sequence → caller-owned PCM / WAV bytes](#render-an-edited-sequence). |
-| `renderAudioDocument`, `AudioDocumentHolder` | Export | [An edited document's current sound → a new clip](#shared-buffers-and-buffer-modules). |
-| `formatTime`, `parseLoopAttr` | Stateless helpers | Transport-time formatting and `loop` attribute parsing, as Score's `formatTime` writes time; the API's alone, not repeated by the element entry (DEC-173). |
-| `PlayerLike`, `PlaybackEngine`, `MediaPlaybackAdapter`, `MediaPlaybackAdapterFactory` | Types | Structural player, engine and injected media-host contracts; see [Headless Play](/audio/headless/#play). |
-| `AudioPlayerOptions`, `AudioPlayerEvents`, `AudioPlayerSourceDetail`, `AudioPlayerTransport` | Types | Stable player controls/source observation; sequence chunk budget/read size and explicit borrowed transport capabilities. Core owns the document/binding/result/source snapshot types. |
-| `AudioClipPlayerOptions`, `BeatSyncTarget`, `AudioClipPlayerEvents`, `AudioScratchSession`, `PlayerTimeUpdate`, `PlayerEngineKind` | Types | Player option / event / engine and [scratch-session](/audio/headless/play/audio-clip-player/#scratch-sessions) shapes. |
-| `PlaybackTimingCapabilities`, `PlaybackSchedulingMode` | Types | [Timing and scheduling modes](/audio/headless/play/audio-clip-player/#shared-session-scheduling) for each playback engine. |
-| `AudioMixerOptions`, `AudioMixerEvents`, `MixerMemberInit`, `AudioMixerSnapshot`, `AudioMixerMemberSnapshot` | Types | Mixer options, events and snapshots of a mix or a member. |
-| `AudioRecorderOptions`, `AudioRecorderEvents` | Types | Recorder option / event shapes. |
-| `BufferEngineOptions`, `MediaEngineOptions` | Types | Buffer and media engine options. |
-| `AdditiveVoiceOptions`, `StringVoiceOptions` | Types | Configure [harmonics or string modes](/audio/headless/play/engines/#sample-voices) on the Headless entry. |
-| `Effect`, `EffectNodes`, `GainOptions`, `FilterOptions`, `DelayOptions`, `CompressorOptions` | Types | Effect contract and built-in option shapes. |
-| `AudioSequenceRenderOptions`, `AudioSequenceWavOptions`, `RenderedAudioSequence` | Types | [Sequence render/export options and result](#render-an-edited-sequence). |
-
-See [Headless Play](/audio/headless/#play) for playlists, engines and effect builders,
-and [Headless Analyze](/audio/headless/#analyze) for the meter controller.
-
-## Browser transport drivers
-
-`@webmusic/audio/play/drivers` maps continuous browser input onto a player, as
-`@webmusic/score/play/drivers` does for a score (DEC-173). The functions are
-Kernel's (`@webmusic/kernel/drivers`) and the same in both families: a
-`PlaybackTransport` reads `seconds`, `duration` and `playing` and takes
-`scrub`, `seekFraction`, `setRate`, `play` and `pause`, which `AudioPlayer`
-satisfies directly.
+`<audio-panel>` (DEC-108) draws the parameters of a module and of each insert on
+its chain. Code gets the same groups from `parameterGroupsOf(module,
+fallbackLabel?)`, and hears of changes from `watchParameterGroups(module,
+changed)`. Both are Kernel's, and `@webmusic/audio/play/headless` re-exports them
+(DEC-160); [Shared parameters](/kernel/api/module/#shared-parameters) has their
+contracts.
 
 ```ts
-import {createAudioPlayerFromUrl} from '@webmusic/audio/play/headless/player';
-import {bindPointer, bindValue} from '@webmusic/audio/play/drivers';
+import {parameterGroupsOf, watchParameterGroups} from '@webmusic/audio/play/headless';
+import type {ModuleHandle} from '@webmusic/kernel/module';
 
-const player = await createAudioPlayerFromUrl('/mp3/Arabesque%20No.1.mp3');
-const slider = document.querySelector<HTMLInputElement>('#position')!;
-const surface = document.querySelector<HTMLElement>('#scrub')!;
+declare const track: ModuleHandle; // the module of an <audio-player> playing Arabesque No. 1
 
-// Each binding returns its release; the player and the elements stay yours.
-const offValue = bindValue(player, {getValue: () => slider.valueAsNumber});
-const offPointer = bindPointer(player, surface, {axis: 'x'});
-
-offValue();
-offPointer();
+let groups = parameterGroupsOf(track);
+const release = watchParameterGroups(track, (regroup) => { if (regroup) groups = parameterGroupsOf(track); });
+for (const group of groups) console.log(group.label, group.handles.map((handle) => handle.descriptor.id));
+release();
 ```
 
-| Function | Input |
-| --- | --- |
-| `bindScroll(transport, {container?, mode?, pixelsPerSecond?, autoplay?})` | Page or element scroll: its position seeks (`position`, the default) or its movement scrubs (`delta`, optionally playing while scrolling). |
-| `bindPointer(transport, element, {axis?, pixelsPerSecond?, cursor?})` | A drag on `element` scrubs, pausing a playing transport until the release. |
-| `bindOrientation(transport, {axis?, range?, mode?})` | Device tilt across `range` degrees seeks, or sets the rate from ¼× to 4×. |
-| `bindValue(transport, {getValue, interval?, mode?})` | A polled number 0–1 seeks, or sets the rate. |
+## Buffer
 
-
-## Ports and composition
-
-[Modular composition](/bridge/modular-composition/) is the only composition
-model (DEC-068): transport, audio routing, realized effect slots, parameter
-controls and analysis taps are separate borrowed relationships. Kernel owns the
-neutral [ModuleContext and SessionTransport](/kernel/api/module/).
-
-The [player](/audio/headless/play/audio-player/#ports-and-composition) and
-[mixer](/audio/headless/play/audio-mixer/#ports-and-composition) expose `.module`
-with one audio output and their prepared inserts; the
-[recorder](/audio/headless/play/audio-recorder/#ports-and-composition)'s
-`.module` lends the microphone while capturing. Loaders, WAV and export
-functions are data operations whose clips feed those modules. `AudioEffectElement` and
-`defineAudioEffectElement` belong to the Element entry and declare
-[one realized insert](/audio/element/play/audio-effect/).
+Keep samples under a name in one AudioContext, and play or record them there. The classes are in [Headless › Buffer](/audio/headless/#buffer).
 
 ### Shared buffers and buffer modules
 
@@ -469,13 +450,10 @@ for (const input of closed.splice(0)) input.connect().catch(console.error);
 A component mounted on a page does this by itself, with
 [the first press in it](/bridge/api/component/element/#the-microphone-of-a-project).
 
-`renderAudioDocument(document)` renders an audio document's current sound —
-an `AudioClipEditor`, or anything whose `getSnapshot()` gives its `content` and
-`assets` — to a new clip, so an edit made in
-[`<audio-clip>`](/audio/element/view/audio-clip/) can be written back (DEC-172):
-
-A buffer becomes a clip through I/O's `clipFromAudioBuffer`, the synchronous
-form of `loadClip(buffer)` (DEC-173):
+An edit made in [`<audio-clip>`](/audio/element/view/audio-clip/) is written back
+to a buffer with [`renderAudioDocument`](#render-an-edited-sequence). A buffer
+becomes a clip through I/O's `clipFromAudioBuffer`, the synchronous form of
+`loadClip(buffer)` (DEC-173):
 
 ```ts
 import {sharedBuffersFor} from '@webmusic/audio/play/headless/buffer';
@@ -490,41 +468,39 @@ const editor = createAudioClipEditor(clipFromAudioBuffer(buffers.get('arabesque'
 buffers.set('arabesque', (await renderAudioDocument(editor)).toAudioBuffer(context));
 ```
 
-### Buffer regions
+## API Reference
 
-`playBufferRegion(context, destination, buffer, region)` plays a region of a
-recording (DEC-145), Audio's part of an arrangement: it starts at clock time
-`region.when`, `region.from` seconds into a region `region.duration` long,
-read from `region.offset` seconds into the buffer, at `region.gain` with
-`fadeIn` and `fadeOut` seconds over the region's own ends — one joined
-part-way starts where its fade had got to — and at the Session's `rate`
-(1). It returns the function that stops it at once; the source and gain it
-made are its own, and the context, buffer and destination are borrowed.
+The tables name what this entry and its drivers export. The entry also gives some
+of the option and result **types** of the Headless classes, those named here; the
+classes, and the other types, are exported by
+[`@webmusic/audio/play/headless`](/audio/headless/#play).
 
-### Parameter groups
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `renderAudioSequence`, `exportAudioSequenceWav` | Export | [Edited sequence → caller-owned PCM / WAV bytes](#render-an-edited-sequence). |
+| `formatTime`, `parseLoopAttr` | Stateless helpers | Transport-time formatting and `loop` attribute parsing, as Score's `formatTime` writes time; the API's alone, not repeated by the element entry (DEC-173). |
+| `renderClipWithEffect` | Export | [Offline-render a clip through an effect](#export--render-offline-with-effects). |
+| `timeStretch` | Offline DSP | [Render PCM channels at a constant or varying speed](#offline-time-stretching). |
+| `pitchShift` | Offline DSP | [Transpose PCM at its original length](#offline-pitch-shifting). |
+| `renderAudioDocument` | Export | [An edited document's current sound → a new clip](#render-an-edited-sequence). |
+| `AudioSequenceRenderOptions`, `AudioSequenceWavOptions`, `RenderedAudioSequence` | Types | [Sequence render/export options and result](#render-an-edited-sequence). |
+| `TimeStretchOptions`, `TimeStretchAlgorithm`, `TimeStretchPoint` | Types | Rate map, algorithm, phase locking and allocation limits. |
+| `PitchShiftOptions` | Type | Pitch, formant preservation and offset, phase locking and allocation limits. |
+| `AudioDocumentHolder` | Type | Anything whose `getSnapshot()` gives an audio document. |
+| `PlayerLike`, `PlaybackEngine`, `MediaPlaybackAdapter`, `MediaPlaybackAdapterFactory` | Types | Structural player, engine and injected media-host contracts; see [Headless › Player](/audio/headless/#player). |
+| `AudioPlayerOptions`, `AudioPlayerEvents`, `AudioPlayerSourceDetail`, `AudioPlayerTransport` | Types | Stable player controls/source observation; sequence chunk budget/read size and explicit borrowed transport capabilities. Core owns the document/binding/result/source snapshot types. |
+| `AudioClipPlayerOptions`, `BeatSyncTarget`, `AudioClipPlayerEvents`, `AudioScratchSession`, `PlayerTimeUpdate`, `PlayerEngineKind` | Types | Player option / event / engine and [scratch-session](/audio/headless/play/audio-clip-player/#scratch-sessions) shapes. |
+| `PlaybackTimingCapabilities`, `PlaybackSchedulingMode` | Types | [Timing and scheduling modes](/audio/headless/play/audio-clip-player/#shared-session-scheduling) for each playback engine. |
+| `BufferEngineOptions`, `MediaEngineOptions` | Types | Buffer and media engine options. |
+| `AdditiveVoiceOptions`, `StringVoiceOptions` | Types | Configure [harmonics or string modes](/audio/headless/play/engines/#sample-voices) on the Headless entry. |
+| `Effect`, `EffectNodes`, `GainOptions`, `FilterOptions`, `DelayOptions`, `CompressorOptions` | Types | Effect contract and built-in option shapes. |
+| `AudioMixerOptions`, `AudioMixerEvents`, `MixerMemberInit`, `AudioMixerSnapshot`, `AudioMixerMemberSnapshot` | Types | Mixer options, events and snapshots of a mix or a member. |
+| `AudioRecorderOptions`, `AudioRecorderEvents` | Types | Recorder option / event shapes. |
 
-`<audio-panel>` (DEC-108) draws the parameters of a module and of each insert on
-its chain; `@webmusic/audio/play/headless` gives the same groups to code. Kernel
-owns these functions since DEC-160 —
-[`@webmusic/kernel/parameter`](/kernel/api/parameter/) exports them, and
-this entry re-exports them — so Score's Synth Panel groups its effects the same
-way.
-`parameterGroupsOf(module, fallbackLabel = 'Track')` returns the module's own
-parameters first, captioned with its `label`, then each `InsertChain` instance,
-in chain order, captioned with its recipe's label — a `ParameterGroup` of `key`,
-`label` and the borrowed `handles`, triggers left out. `watchParameterGroups(module,
-changed)` subscribes to the module, its chain and every handle, and calls
-`changed(true)` when the groups may differ and `changed(false)` when only a value
-moved; it returns the release. Neither builds, prepares nor disposes anything.
+### `@webmusic/audio/play/drivers`
 
-```ts
-import {parameterGroupsOf, watchParameterGroups} from '@webmusic/audio/play/headless';
-import type {ModuleHandle} from '@webmusic/kernel/module';
-
-declare const track: ModuleHandle; // the module of an <audio-player> playing Arabesque No. 1
-
-let groups = parameterGroupsOf(track);
-const release = watchParameterGroups(track, (regroup) => { if (regroup) groups = parameterGroupsOf(track); });
-for (const group of groups) console.log(group.label, group.handles.map((handle) => handle.descriptor.id));
-release();
-```
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `bindScroll`, `bindPointer`, `bindOrientation`, `bindValue` | Functions | [Drive a player](#browser-transport-drivers) from scrolling, a drag, the tilt of a device or a number. |
+| `PlaybackTransport` | Type | What a driver needs of a player. |
+| `ScrollDriverOptions`, `PointerDriverOptions`, `OrientationDriverOptions`, `ValueDriverOptions` | Types | The [options of each driver](/kernel/api/drivers/). |

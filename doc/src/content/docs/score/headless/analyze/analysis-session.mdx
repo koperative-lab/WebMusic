@@ -57,6 +57,22 @@ those caches.
 Calling `update` with the score it already holds is a no-op that returns the
 cached result, so a render loop can call it unconditionally.
 
+## What an update recomputes
+
+`update` returns a result deep-equal to a new analysis of the edited score. It
+computes again only what the edit reaches:
+
+| Part of the result | After an edit |
+| --- | --- |
+| `key` | The pitch-class histogram of the edited part; the others come from the cache. |
+| `chords` | The time window that was edited, spliced into the cached segments. Adding, removing or reordering parts segments the whole score again. |
+| `roman` | The numerals of the chords that are new. If the edit changes the estimated key, all of them. |
+| `issues` | The leaps in the voices of an edited part, and the pairs of voices that include one of them. |
+| `motifs` | The edited part, merged with the cached ones. |
+
+The React hook [`useScoreAnalysis`](/score/api/react/#customize-with-hooks) keeps
+a session, so editing through `@webmusic/score/react` works the same way.
+
 ## Off the main thread
 
 [createAnalysisWorker](/score/headless/analyze/analysis-session/#analysis-worker) runs the same
@@ -73,6 +89,11 @@ fallback, update supersession, errors and cleanup.
 | `windowQuarters` | option | `2` | Chord window length in quarter notes. |
 | `motifLength` | option | `4` | Notes per motif. |
 | `minOccurrences` | option | `2` | Minimum repeats before a motif counts. |
+
+`windowQuarters` must be finite; a value below `0.125` counts as `0.125`.
+`motifLength` and `minOccurrences` must be positive safe integers, and a motif
+always repeats at least twice. A session throws `RangeError` for another value,
+and a Worker client rejects the call.
 
 **Commands**
 
@@ -162,9 +183,12 @@ already executing in the Worker.
 When Workers are unavailable or the default worker cannot be constructed,
 the default factory uses an in-process implementation with the same Promise
 API. That fallback performs analysis on the calling thread; it does not move
-CPU work into a background task. A supplied factory's construction error is
+CPU work into a background task. Its errors are the local ones, not
+`AnalysisWorkerRemoteError`. A supplied factory's construction error is
 not hidden by fallback. Worker runtime/protocol failures can make a client
-terminal; future calls then reject and an application must replace the client.
+terminal: every pending call rejects, the client detaches its listeners and
+terminates a Worker it owns. Future calls then reject and an application must
+replace the client.
 Completed results are transitively frozen in both execution modes. Score
 serialization failures reject the returned promise without leaving a pending
 request. If installing a supplied worker’s listeners fails, construction removes

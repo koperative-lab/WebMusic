@@ -66,8 +66,8 @@ A part divides by the same rule wherever it is large enough to need it:
 | Page | One tag, class, entry or guide | A link named by the page's title |
 
 Capabilities are ordered **Play, Analyze, View**. The functions are the same
-words in both families and in both forms, and each word stands under one
-capability:
+words in both families, in Components, in Headless and as the sections of the
+API pages (DEC-236), and each word stands under one capability:
 
 | Capability | Functions, in order |
 |---|---|
@@ -105,7 +105,7 @@ to another heading than it names.
 | Headless inventory | `/<family>/headless/` | Export ownership and navigation, by capability and function; a section of Play is one import address (DEC-232) |
 | Headless instance | `/<family>/headless/<capability>/<object>/` | Headless template |
 | Root API | `/<family>/api/` | Package root reference and complete subpath inventory |
-| Capability/API entry | `/<family>/api/<entry>/` | API template, including related sub-entries without separate pages |
+| Capability/API entry | `/<family>/api/<entry>/` | API template, including related sub-entries without separate pages. Play, Analyze and View are divided by function, and link the classes and tags of each (DEC-236) |
 
 DEC-022 refines the **Score** family route: it owns orientation, capability
 navigation, installation and registration, while Quick Start owns the first
@@ -391,8 +391,8 @@ Shared `LiveDemoCanvas` owns the stage chrome; templates own the detailed
 authoring contract.
 
 The package root API page owns the complete published subpath inventory.
-Capability entry maps are local navigation derived from that inventory, with
-links to semantic owners; they must not become independent release lists.
+A capability page has no map of its own: it links the inventories, and gives each
+smaller entry it documents a table in its API Reference.
 The family page owns full installation; other pages provide the minimum command
 or prerequisite plus a link.
 

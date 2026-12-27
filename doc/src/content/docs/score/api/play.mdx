@@ -1,186 +1,10 @@
 ---
 title: '@webmusic/score/play'
-description: Score playback — Components, push and pull engines, Sound timbres, effects, racks, offline WAV rendering, recording, and input drivers.
+description: Score Play's stateless functions — offline rendering, note-input maps, sample zones, tuning, equalizer and LFO arithmetic, MIDI bytes and recorded notes — and the browser transport drivers.
 ---
 
 import ApiSandbox from '../../../../components/ApiSandbox.astro';
 import ProgrammaticTransportDriverDemo from '../../../../components/programmatic/ProgrammaticTransportDriverDemo.astro';
-
-export const scorePlayerCode = `import { loadScoreFromUrl } from '@webmusic/score/io';
-import { ScorePlayer } from '@webmusic/score/play/headless/player';
-import { Sound } from '@webmusic/score/play/headless/instrument';
-import { Effect } from '@webmusic/score/play/headless/effect';
-
-const score = await loadScoreFromUrl('/mxl/Arabesque%20No.1.mxl');
-
-// <player · score · sound · effect>
-const player = new ScorePlayer(score, {
-  synth: Sound.oscillator({ type: 'triangle' }),
-  effect: Effect.reverb({ wet: 0.25 }),
-});
-player.on('cursor', (pos) => console.log('beat', pos.beat.toFixed(2)));
-
-const play = document.createElement('button');
-play.textContent = 'Play';
-play.onclick = async () => {
-  try {
-    await player.play();
-  } catch (error) {
-    console.error('Playback failed', error);
-  }
-};
-document.body.append(play);`;
-
-export const interactiveCode = `import { loadScoreFromUrl } from '@webmusic/score/io';
-import { InteractivePlayer } from '@webmusic/score/play/headless/player';
-import { Sound } from '@webmusic/score/play/headless/instrument';
-import { Effect } from '@webmusic/score/play/headless/effect';
-
-const score = await loadScoreFromUrl('/mxl/Arabesque%20No.1.mxl');
-
-const player = new InteractivePlayer({ effect: Effect.reverb({ wet: 0.3 }) });
-player.addVoice('lead', Sound.oscillator({ type: 'triangle' }));
-player.addSource('lead', score);
-player.on('beat', (e) => console.log('beat', e.beat + 1, 'of', e.total));
-
-// PULL: each tap fires one beat; the gap between taps sets the tempo.
-let last = 0;
-let ready: Promise<void> | undefined;
-const tap = document.createElement('button');
-tap.textContent = 'Tap a beat';
-tap.onclick = async () => {
-  try {
-    ready ??= player.preload();
-    await ready;
-
-    const now = performance.now() / 1000;
-    const dt = last ? now - last : 0;
-    last = now;
-    player.advance(dt ? { secondsPerBeat: dt } : {});
-  } catch (error) {
-    ready = undefined;
-    console.error('Playback preparation failed', error);
-  }
-};
-document.body.append(tap);`;
-
-export const liveInputCode = `import { InteractivePlayer, Metronome } from '@webmusic/score/play/headless/player';
-import { Sound } from '@webmusic/score/play/headless/instrument';
-import { bindMidiInput } from '@webmusic/score/play/headless/midi';
-
-const player = new InteractivePlayer();
-player.addVoice('lead', Sound.oscillator({ type: 'triangle' }));
-// player.addSource('lead', score);
-
-// Drive the pull engine at a steady tempo:
-const clock = new Metronome((secondsPerBeat) => player.advance({ secondsPerBeat }), { bpm: 110 }).start();
-
-// …or let a MIDI keyboard advance beats (each key press = next beat):
-const stopMidi = bindMidiInput(player, { mode: 'note' });
-
-// …or a MIDI clock (24 pulses per beat) from a DAW:
-// bindMidiInput(player, { mode: 'clock' });
-
-// Send MIDI OUT to external hardware instead of making sound:
-// player.addVoice('hardware', Sound.midiOut({ channel: 1 }));
-
-// later: clock.stop(); stopMidi();
-console.log('live inputs wired');`;
-
-export const recordCode = `import { InteractivePlayer } from '@webmusic/score/play/headless/player';
-import { Sound } from '@webmusic/score/play/headless/instrument';
-import { serializeMIDI } from '@webmusic/score/io';
-
-const player = new InteractivePlayer();
-player.addVoice('lead', Sound.oscillator({ type: 'triangle' }));
-// player.addSource('lead', score);
-
-player.record(); // start capturing every note the player fires
-// …drive it live: player.advance() on each gesture / clock tick / key press…
-
-// When done, get the performance back as a Score (optionally quantized):
-const captured = player.stopRecording({ bpm: 110, quantizeGrid: 0.25 });
-const midiBytes = serializeMIDI(captured); // export the improvisation as MIDI
-console.log('recorded', captured.notes.length, 'notes →', midiBytes.length, 'bytes');`;
-
-export const soundCode = `import { Sound } from '@webmusic/score/play/headless/instrument';
-
-// Every factory returns a HeadlessSynth you hand to any player.
-const osc = Sound.oscillator({ type: 'sawtooth', gain: 0.2 }); // built-in synth
-const fm = Sound.fm({ ratio: 3, index: 220 });   // 2-op FM synthesis
-const wt = Sound.wavetable({ real: [0, 1, 0.5, 0.25] }); // harmonic partials
-const drum = Sound.noise({ pitched: true });     // filtered noise (percussion)
-const sampled = Sound.samples({ 60: '/c4.mp3', 72: '/c5.mp3' }); // one file per MIDI note
-const sfz = Sound.sfz('/piano.sfz');            // key ranges + pitch-shift + round-robin
-// .sf2/.sf3 need spessasynth_lib and the URL of its worklet file:
-const sf2 = Sound.soundfont2('/strings.sf2', {
-  workletUrl: '/assets/spessasynth_processor.min.js',
-});
-
-// Stack timbres into one voice (the Sound analog of Effect.chain):
-const pad = Sound.layer(Sound.oscillator({ type: 'triangle' }), Sound.fm({ ratio: 2 }));
-
-// The escape hatch: your own Web Audio graph.
-const custom = Sound.custom((ctx) => {
-  const out = ctx.createGain();
-  return {
-    connect(dest) {
-      out.connect(dest);
-      return () => out.disconnect(dest);
-    },
-    noteOn: (midi, vel, time, dur) => {
-      const o = ctx.createOscillator();
-      o.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
-      o.connect(out);
-      o.start(time);
-      o.stop(time + dur);
-    },
-  };
-});
-
-// new ScorePlayer(score, { synth: sfz });
-console.log('timbres ready', { osc, sampled, sfz, sf2, custom });`;
-
-export const effectCode = `import { Effect } from '@webmusic/score/play/headless/effect';
-
-// A chain is built lazily and inserted between the player's output and the speakers.
-const room = Effect.chain(
-  Effect.filter({ type: 'lowpass', frequency: 6000 }),
-  Effect.bitcrusher({ bits: 8 }),
-  Effect.tremolo({ frequency: 5, depth: 0.4 }),
-  Effect.delay({ delaySeconds: 0.3, feedback: 0.35, wet: 0.25 }),
-  Effect.reverb({ wet: 0.3 }),
-  Effect.limiter({ threshold: -3 }),
-);
-
-// A visualization tap hands you a live AnalyserNode:
-let scope;
-const tap = Effect.analyser({ fftSize: 1024, onReady: (node) => (scope = node) });
-
-// Hand any of these to a player as the "effect" layer:
-// new ScorePlayer(score, { synth, effect: room });
-// new InteractivePlayer({ effect: room });
-console.log('effects ready', { room, tap });`;
-
-export const rackCode = `import { loadScoreFromUrl } from '@webmusic/score/io';
-import { Sound } from '@webmusic/score/play/headless/instrument';
-import { Effect } from '@webmusic/score/play/headless/effect';
-import { Rack } from '@webmusic/score/play/headless/mixer';
-
-const score = await loadScoreFromUrl('/mxl/Arabesque%20No.1.mxl');
-
-// Two timbres share the same loaded piece, each with independent Rack gain/mute.
-const rack = new Rack({ effect: Effect.reverb({ wet: 0.25 }) });
-rack.add({ id: 'piano', score, sound: Sound.oscillator({ type: 'triangle' }) });
-rack.add({ id: 'layer', score, sound: Sound.oscillator({ type: 'sawtooth' }) });
-
-const play = document.createElement('button');
-play.textContent = 'Play ensemble';
-play.onclick = () => rack.play();
-const mute = document.createElement('button');
-mute.textContent = 'Mute layer';
-mute.onclick = () => rack.mute('layer');
-document.body.append(play, mute);`;
 
 export const renderCode = `import { loadScoreFromUrl } from '@webmusic/score/io';
 import { renderScoreToBuffer, bufferToWav } from '@webmusic/score/play';
@@ -205,106 +29,123 @@ btn.onclick = async () => {
 };
 document.body.append(btn);`;
 
-export const transportCode = `import { ScorePlayer } from '@webmusic/score/play/headless/player';
-import { bindPointer, bindScroll, bindValue, bindOrientation } from '@webmusic/score/play/drivers';
+`@webmusic/score/play` holds the stateless functions of Score's **playback**: what the players, instruments and effects compute with, and rendering a score to audio. Except for the renderer, which makes its own offline context, none of them owns a device, an audio graph or a clock.
 
-// ScorePlayer IS the transport — rate, progress, fractional seeks, scrubbing
-// and a 'timeupdate' event live directly on the engine. Drivers bind any input.
-// const player = new ScorePlayer(score);
-// player.setRate(1.25);                       // or read player.rate
-// player.seekFraction(0.5);                   // jump to the middle
-// player.scrub(-5);                           // nudge back five seconds
-// player.on('timeupdate', ({ transportSeconds, transportDurationSeconds, progress }) => render(progress));
-// bindScroll(player, { mode: 'position' });                       // scroll -> playhead
-// bindPointer(player, document.querySelector('#scrub'), { axis: 'x' }); // drag -> scrub
-// bindOrientation(player, { mode: 'rate' });                      // device tilt -> tempo
-// bindValue(player, { getValue: () => slider.valueAsNumber });    // any number -> seek
-console.log('transport + drivers');`;
-
-export const ioCode = `import { detectFormat, loadScore, loadScoreFromUrl } from '@webmusic/score/io';
-import { createScorePlayerFromUrl } from '@webmusic/score/play/headless/player';
-
-// Players take a Score, not a file. Parse once, reuse everywhere.
-// const a = await loadScore(bytes);                 // auto-detect midi/musicxml/mxl/abc
-// const b = await loadScore(xml, { format: 'musicxml' });
-const score = await loadScoreFromUrl('https://koperative-lab.github.io/WebMusic/mxl/Arabesque%20No.1.mxl'); // fetch + infer from extension
-// detectFormat(bytes); // 'midi' | 'mxl' | 'musicxml' | 'abc'
-
-// One-line sugar (parsers load lazily):
-// const player = await createScorePlayerFromUrl('/mxl/Arabesque%20No.1.mxl');
-console.log('loaded', score.notes.length, 'notes');`;
-
-`@webmusic/score/play` is the **playback** capability of the `@webmusic/score` package. It owns the playback engines, audio graph, interaction drivers and playback UI. MIDI, MusicXML, MXL and ABC import/export live exclusively in [`@webmusic/score/io`](/score/api/io/).
-
-This page is the **reference** for that surface — the **push** (`ScorePlayer`) and **pull** (`InteractivePlayer`) engines, the `Sound` timbre wrapper, the `Effect` chain, the `Rack` ensemble, DOM-free `LfoController`, offline **WAV render**, live **recording** back to a Score, and **clock / Web MIDI** input drivers — with linked object references and editable examples for offline rendering and file input. For the same objects introduced through live running demos, see **[Headless classes › Play](/score/headless/#play)**; for the drop-in custom elements — `<score-player>`, `<score-rack-control>`, `<score-note-input>`, `<score-recorder>`, `<score-synth-panel>` — see **[Component › Play](/score/element/#play)**.
-
-It does not render notation, piano rolls, analysis, or framework views — those live in [`@webmusic/score/view`](/score/api/view/), [`@webmusic/score/analyze`](/score/api/analyze/), and [`@webmusic/score/react`](/score/api/react/).
+The players, instruments, effects, racks and recorders themselves are classes: [Headless › Play](/score/headless/#play) lists them with their import addresses. The tags for a page are in [Components › Play](/score/element/#play). A player takes a `Score`, not a file; reading and writing MIDI, MusicXML, MXL and ABC is [`@webmusic/score/io`](/score/api/io/)'s.
 
 ## Install
 
 `npm install @webmusic/score` — use an available published version or the local workspace; [Install](/score/#install) has the full setup.
 
-The root model, I/O, and playback capabilities ship in that one package. `tone` and
-`spessasynth_lib` are **optional** peers used by `Sound.tone(instrument, {kind})` and SF2 playback.
+`tone` and `spessasynth_lib` are **optional** peers of the instruments: `Sound.tone(instrument, {kind})` and SF2 playback use them. Importing this entry loads neither, and touches no DOM. The browser drivers have an address of their own, [`@webmusic/score/play/drivers`](#browser-transport-drivers).
 
-The `@webmusic/score/play` root is the **stateless playback API**. The stateful, DOM-free **Headless classes** — engines, `Sound`, `Rack`, synths and `Effect` — live on `/headless`; browser transport adapters live on `/drivers`; styled custom elements live on `/element`. The root therefore tree-shakes free of both engine and DOM code.
+The functions here compute data; they are not modules. The modules that use their results have their ports on the Headless pages, except [a Sound in a graph](#a-sound-in-a-graph) and the [MIDI modules](#midi-devices-clock-and-mpe), which this page explains. [Modular composition](/bridge/modular-composition/) says how ports are joined.
 
-`@webmusic/score/play/headless` is also the stable public boundary for audio playback. Internally, `ScorePlayer` is a thin API and audio-graph coordinator over a lazy immutable score timeline and a rolling clock scheduler. `InteractivePlayer` coordinates an immutable beat-source index, a lazy per-voice mixer, and an independent performance recorder. `Sound` is likewise a lifecycle facade over isolated oscillator, FM, wavetable, noise, Web MIDI, SFZ sampler, exact-MIDI sampler, Tone adapter, and optional SF2 modules. Those parts are private: import the classes from this entry or from the entry of their job, such as `@webmusic/score/play/headless/player`. The [Headless inventory](/score/headless/#play) names the seven addresses.
+## Player
 
----
+Render what a player plays, drive a player from the page, and map keys and pads to notes. The classes are in [Headless › Player](/score/headless/#player), the tags in [Components › Player](/score/element/#player).
 
-## The playback stack
+### Export — render to audio (offline)
 
-A player is one instrument, composed of three pluggable layers:
+The editable example loads the existing Arabesque No. 1 MXL and renders that
+piece. The remote editor uses the existing asset's absolute published URL,
+including the `/WebMusic/` base path, instead of the sandbox's origin. The editor
+preview is disabled by default.
 
-```txt
-<player · score · sound · effect>
-          │        │       └ Effect — post-processing (reverb, delay, filter…)
-          │        └ Sound  — timbre (oscillator, samples, .sfz, .sf2, custom)
-          └ Score          — the notes (from a file or built in code)
+`renderScoreToBuffer` plays the same `score · sound · effect` stack through an `OfflineAudioContext` — deterministically and faster than real time — and hands back an `AudioBuffer`. To render a whole module graph instead — Racks, channel inserts, several players and Audio clips in one Session — build it in Kernel's [`renderModuleGraph`](/kernel/api/module/) scope; `ScorePlayerModule` schedules in rendered time there. `bufferToWav` (or `renderScoreToWav`) encodes it as a downloadable 16-bit PCM WAV. This closes the loop alongside the notation/MIDI serializers: load/build → play → **export audio**.
+
+<ApiSandbox code={renderCode} />
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `synth` | oscillator | Timbre — a `Sound` or `HeadlessSynth` that implements `connect()`. |
+| `effect` / `reverb` | — | Effect chain (legacy reverb sugar). |
+| `tempo` | score tempo | Override BPM. |
+| `sampleRate` / `channels` | `44100` / `2` | Output format. |
+| `tailSeconds` | `1.5` w/ effect, else `0.15` | Extra silence for effect tails. |
+
+> A synth without `connect()`, such as `SpessaSynthSynth`, sends its sound to its own destination, so the render does not contain it. Use a `Sound`, or a `HeadlessSynth` with `connect()` (oscillator / soundfont / sfz). A Tone.js PolySynth cannot be rendered offline: `Sound.tone()` refuses it.
+
+A SoundFont of [`Sound.soundfont2()`](/score/headless/play/sound/#time-and-environment)
+plays in an audio worklet. It gets every note with its time and starts it at the
+first block of 128 frames from then on; the render waits until the notes are there.
+
+### Browser transport drivers
+
+The `@webmusic/score/play/drivers` entry maps continuous browser input to a
+borrowed transport. The live example uses `bindValue` to scrub a ScorePlayer
+from a numeric slider. The drivers are Kernel's
+([`@webmusic/kernel/drivers`](/kernel/api/drivers/) has their options and defaults):
+nothing in them is Score's, so `@webmusic/audio/play/drivers` carries the same
+functions for Audio's players (DEC-173). A `PlaybackTransport` reads `seconds`,
+`duration` and `playing` and takes `scrub`, `seekFraction`, `setRate`, `play`
+and `pause`; `ScorePlayer` and `AudioPlayer` both satisfy it. These browser
+adapters are separate from
+[InteractivePlayer’s clock and MIDI helpers](/score/headless/play/interactive-player/#clock-input).
+
+<ProgrammaticTransportDriverDemo />
+
+#### Browser adapter composition
+
+```ts
+// Each browser adapter returns a cleanup; retain every binding you install.
+import { bindScroll, bindPointer, bindOrientation } from '@webmusic/score/play/drivers';
+
+const offScroll = bindScroll(player, { mode: 'position' });
+const offPointer = bindPointer(player, surfaceEl, { axis: 'x' });
+const offOrientation = bindOrientation(player, { axis: 'gamma' });
+
+offScroll();
+offPointer();
+offOrientation();
 ```
 
-For many instruments, give each its own player and group them in a **`Rack`**. Two engines sit at opposite ends, chosen by *who owns time*:
+Here `player` is a compatible continuous transport such as `ScorePlayer`,
+not an `InteractivePlayer`. These browser adapters own their installed event bindings; the transport and
+target elements remain caller-owned.
 
-| You want | Use |
+### Note-input mappings
+
+These functions are the key and pad maps of [`<score-note-input>`](/score/element/play/score-note-input/), for a surface of your own.
+
+`qwertyMidi(code, baseC)` returns the mapped MIDI number or `null` for an
+unmapped physical-key code. Only the map's own key entries are considered;
+inherited object names do not map to notes. `gridKeyboardMidi` and
+`gridQwertyCellMidi` share that lookup and their existing explicit-pad fallback.
+
+`parseGridMap(text)` reads sparse `ref=midi` pairs separated by commas,
+semicolons or whitespace, using refs such as `a1` and `z10`. Empty, malformed
+or non-finite assignments are ignored without clearing an earlier mapping;
+numeric zero remains a valid value. Finite values are rounded, with the last
+valid assignment for a cell winning. This mapping helper does not clamp MIDI
+range; callers choose and validate the playable range for their input surface.
+
+| Export | What it gives |
 | --- | --- |
-| Autonomous timeline playback (pure Web Audio) | **`ScorePlayer`** (push) |
-| External-signal / beat-at-a-time interaction, live score swap | **`InteractivePlayer`** (pull) |
-| Many instruments, each its own score/sound/effect, played together | **`Rack`** |
-| A progress-bar / scrub / rate widget | **`ScorePlayer`**'s transport surface + the `bind*` drivers |
+| `qwertyLabelMap(baseC)` | The letter to print on each MIDI note that the computer keyboard reaches from `baseC`, as a `Map`. |
+| `qwertyOffsetIsBlack(offset)` | Whether a semitone offset from the base C is a black key. |
+| `QWERTY_KEY_MAP`, `QWERTY_KEY_LABEL`, `QWERTY_SPAN` | The semitone offset and the letter of each mapped physical key, and the highest offset (16). |
+| `QWERTY_GRID_KEYS`, `QWERTY_GRID_ROWS`, `QWERTY_GRID_COLS`, `GRID_ROW_LETTERS` | The keys of the pad grid, top row first: 3 rows of 10, addressed by the row letters `q`, `a` and `z`. |
+| `gridCellMidi(start, rows, rowInterval, row, col)` | The note of a cell in an isomorphic grid: one semitone for each column, `rowInterval` for each row above the lowest. |
+| `gridPadIndex(rows, cols, rowFromTop, col)` | The index of a pad, counted from the lowest left one. |
+| `gridPadMidi(index, pad?)` | The note of a pad, or `null` without one. |
+| `gridIndexToRef(rowFromTop, col)`, `gridRefToCoords(ref)`, `gridRefToIndex(ref)` | A cell's ref such as `a1`, and back to its row and column or to its pad index; `''` or `null` outside the grid. |
+| `normalizeNoteInputLayout(raw)` | The `layout` attribute as `'piano'`, `'grid'` or `'chords'`; anything else is `'piano'`. |
+| `DEFAULT_CHORDS`, `DEFAULT_TR808_GRID_MAP` | The seven triads of C major as chord buttons, and a drum map in the form that `parseGridMap` reads. |
+| `pianoKeys(start, end)` | The keys from `start` to `end`, both included, with whether each is black. |
 
-> The examples below run in an **editable Sandpack environment**. The preview is disabled by default and must be enabled per embed after its package dependencies resolve. `@webmusic/score/play` is an import subpath of the `@webmusic/score` package; publication alone does not toggle the preview.
+### Tap tempo and time
 
-## The engines and controllers
+| Export | What it gives |
+| --- | --- |
+| `appendTap(taps, time, resetGap?, windowSize?)` · `tapTempo(taps, resetGap?)` | Kernel's tap tempo, re-exported (DEC-175): a new tap history with `time` (seconds) appended — a tap more than `resetGap` seconds (`TAP_RESET_GAP`, 2) after the last starts a fresh one, and at most `windowSize` intervals (`TAP_WINDOW`, 6) are kept, the input never changed — and 60 over the median interval of the latest run, unrounded, or `undefined` before two taps. `TempoController` and `<score-metronome>` round it; Audio's beat grid keeps its decimals. See [`@webmusic/kernel/transport`](/kernel/api/transport/#tap-tempo). |
+| `formatTime(seconds)` | Seconds as `m:ss`, as Audio's `formatTime` writes them. |
 
-Every Headless class this capability publishes is exported by
-`@webmusic/score/play/headless` and by the address of its job, such as
-`@webmusic/score/play/headless/effect`. Each is documented with its primary workflow under
-[Headless › Play](/score/headless/#play): the
-[push](/score/headless/play/score-player/) and
-[pull](/score/headless/play/interactive-player/) engines,
-[`Sound`](/score/headless/play/sound/),
-[`Effect`](/score/headless/play/effect/),
-[`Rack`](/score/headless/play/rack/),
-[`Metronome`](/score/headless/play/metronome/),
-[`PlayerController`](/score/headless/play/player-controller/), the
-[synth backends](/score/headless/play/sound/#synth-backends) — `LfoController`,
-`EqController` and the meter controller among them — and the
-[Web MIDI](/score/headless/play/interactive-player/#web-midi-input) adapters.
+## Instrument
 
-[`SynthPanelAudioGraph`](/score/headless/play/sound/#synth-backends-synthpanelaudiograph)
-is the reusable effects/EQ graph coordinator behind `<score-synth-panel>`. It retains
-same-context routing ports across successful DSP replacements and keeps the old
-usable chain after a failed candidate build. Its Headless reference owns the
-options, dormant-port behavior and cleanup contract; the
-[Element reference](/score/element/play/score-synth-panel/#audio-routing-and-parameter-updates)
-owns section controls and asynchronous sound-parameter feedback.
+Read a sample instrument and compute its pitches. The classes are in [Headless › Instrument](/score/headless/#instrument), the tags in [Components › Instrument](/score/element/#instrument).
 
-This page owns stateless functions and browser transport adapters. Headless
-classes and their supporting helpers link to the workflow that owns their
-construction and lifecycle contracts.
-
-## SFZ data and recording conversion
+### SFZ data and sample zones
 
 `parseSfz(text, options?)` flattens supported `<global>`, `<group>` and
 `<region>` opcodes into `SfzRegion[]`. `parseSfzKey(value)` accepts numeric keys
@@ -326,23 +167,13 @@ Limits must be positive safe integers. Parsing rejects a non-string source with
 Zone resolution accepts only the `maxRegions` option and omits regions without
 a sample. None of these functions fetches or decodes audio.
 
-`notesToScore(notes, options?)` accepts `RecordedNote` values with `midi`,
-`velocity`, `voice`, `onsetSec` and `durationSec`. It creates one part per voice,
-preserves performed seconds and velocity, and derives notated quarters at
-`bpm` (default 120). `ppq` is a positive safe integer tick resolution (default
-480); `title` defaults to `Recording`. A finite positive `quantizeGrid` snaps
-onsets and durations to that many quarters; zero, negative or omitted values
-disable snapping. Notated durations are at least one tick, including a captured
-zero-duration note. The generated measures use 4/4. The parts leave `staves`
-out, so a staff writes the two hands of a keyboard on two.
+`chooseZone(zones, midi, velocity, roundRobin?)` gives the zone that covers a
+key and a velocity, or one that covers the key alone. Equal alternates take
+turns through the caller's `roundRobin` map.
+`playbackRateFor(rootKey, midi, tuneCents?)` is the resampling ratio from a
+zone's root key to a pitch.
 
-Invalid tempo, PPQ, non-finite quantization, negative or non-finite captured
-timings, and derived timing beyond the supported measure range throw
-`RangeError` before allocating measures. Empty recordings still validate
-options and produce one empty measure. The conversion owns no recording device,
-player or clock.
-
-## Tuning and polyphonic glissandi
+### Tuning and polyphonic glissandi
 
 The functions below belong to `@webmusic/score/play`. They run without a
 device or clock. A renderer and a synthesizer can sample the same score at
@@ -373,254 +204,7 @@ non-increasing or negative transition times and overlapping glides throw
 `RangeError`. For live note changes, see
 [PitchVoices and MPE](/score/headless/play/score-player/#live-pitch-and-mpe).
 
-## Note-input mappings
-
-`qwertyMidi(code, baseC)` returns the mapped MIDI number or `null` for an
-unmapped physical-key code. Only the map's own key entries are considered;
-inherited object names do not map to notes. `gridKeyboardMidi` and
-`gridQwertyCellMidi` share that lookup and their existing explicit-pad fallback.
-
-`parseGridMap(text)` reads sparse `ref=midi` pairs separated by commas,
-semicolons or whitespace, using refs such as `a1` and `z10`. Empty, malformed
-or non-finite assignments are ignored without clearing an earlier mapping;
-numeric zero remains a valid value. Finite values are rounded, with the last
-valid assignment for a cell winning. This mapping helper does not clamp MIDI
-range; callers choose and validate the playable range for their input surface.
-
-## Export — render to audio (offline)
-
-The editable example loads the existing Arabesque No. 1 MXL and renders that
-piece. The remote editor uses the existing asset's absolute published URL,
-including the `/WebMusic/` base path, instead of the sandbox's origin. The editor
-preview is disabled by default.
-
-`renderScoreToBuffer` plays the same `score · sound · effect` stack through an `OfflineAudioContext` — deterministically and faster than real time — and hands back an `AudioBuffer`. To render a whole module graph instead — Racks, channel inserts, several players and Audio clips in one Session — build it in Kernel's [`renderModuleGraph`](/kernel/api/module/) scope; `ScorePlayerModule` schedules in rendered time there. `bufferToWav` (or `renderScoreToWav`) encodes it as a downloadable 16-bit PCM WAV. This closes the loop alongside the notation/MIDI serializers: load/build → play → **export audio**.
-
-<ApiSandbox code={renderCode} />
-
-| Option | Default | Description |
-| --- | --- | --- |
-| `synth` | oscillator | Timbre — a `Sound` or `HeadlessSynth` that implements `connect()`. |
-| `effect` / `reverb` | — | Effect chain (legacy reverb sugar). |
-| `tempo` | score tempo | Override BPM. |
-| `sampleRate` / `channels` | `44100` / `2` | Output format. |
-| `tailSeconds` | `1.5` w/ effect, else `0.15` | Extra silence for effect tails. |
-
-> A synth without `connect()`, such as `SpessaSynthSynth`, sends its sound to its own destination, so the render does not contain it. Use a `Sound`, or a `HeadlessSynth` with `connect()` (oscillator / soundfont / sfz). A Tone.js PolySynth cannot be rendered offline: `Sound.tone()` refuses it.
-
-A SoundFont of [`Sound.soundfont2()`](/score/headless/play/sound/#time-and-environment)
-plays in an audio worklet. It gets every note with its time and starts it at the
-first block of 128 frames from then on; the render waits until the notes are there.
-
-## File input → Score
-
-Players take a `Score`, not a file. Conversion lives in one place, so the same parsed `Score` feeds a player, a [visualizer](/score/api/view/), and an [analyzer](/score/api/analyze/). Each format has a parser and serializer (`parseMIDI` / `serializeMIDI`, `parseMusicXML` / `serializeMusicXML`, `parseMXL` / `serializeMXL`, `parseABC` / `serializeABC`).
-
-<ApiSandbox code={ioCode} />
-
-| Format | Extensions | Notes |
-| --- | --- | --- |
-| MIDI | `.mid` `.midi` | Standard MIDI File |
-| MusicXML | `.xml` `.musicxml` | |
-| MXL | `.mxl` | zip-compressed MusicXML |
-| ABC | `.abc` | |
-
-### Parsing off the main thread
-
-Parsing large files blocks the main thread — measured ~160ms for a 20k-note MusicXML and ~360ms for a 100k-note MIDI. `createParserWorker()` moves the parse into a Web Worker: the worker posts back plain Score JSON and the main thread only pays the cheap `scoreFromJSON` rebuild (~50ms), so the UI stays responsive.
-
-```ts
-import {createParserWorker} from '@webmusic/score/io/worker-client';
-
-const parser = createParserWorker();
-
-// Bytes / text you already have — caller-owned buffers are never detached.
-const score = await parser.parse(buffer); // format sniffed; or parse(data, 'midi')
-
-// Fetch happens on the main thread (page cookies, relative URLs), parse in the worker.
-const fromUrl = await parser.loadFromUrl('/mxl/Arabesque%20No.1.mxl');
-
-parser.dispose(); // terminate the worker when done
-```
-
-After checking `maxInputBytes`, `parse*()` snapshots the caller's `ArrayBuffer`
-or exact `Uint8Array` range once. A real Worker receives that private snapshot
-by transfer; the fallback parses the same snapshot. URL loading may transfer
-its own bounded response buffer directly. Every route preserves caller
-ownership and never mutates or detaches the original.
-
-By default the worker is spawned with the bundler-friendly pattern `new Worker(new URL('./worker.js', import.meta.url), {type: 'module'})`, which Vite / webpack / Rollup detect and bundle automatically. If your bundler can't handle it, pass your own `Worker` instance or factory:
-
-```ts
-const parser = createParserWorker(
-  () => new Worker(new URL('@webmusic/score/io/worker', import.meta.url), {type: 'module'}),
-);
-```
-
-Where `Worker` doesn't exist (Node, SSR) — or constructing one throws — every call transparently falls back to in-process parsing behind the same Promise API, so the code is safe to run anywhere. The worker protocol itself (`ParseRequest` / `ParseResponse` and the pure `handleParseRequest`) is exported too, in case you want to host the handler in your own worker.
-
----
-
-## Stateless helpers
-
-The Headless classes compute with these functions, and they live here because
-they keep no state: a stateless function is the API's even where an object uses
-it (DEC-172, DEC-173). None owns a device, an audio graph or a clock.
-
-| Function or value | What it gives |
-| --- | --- |
-| `appendTap(taps, time, resetGap?, windowSize?)` · `tapTempo(taps, resetGap?)` | Kernel's tap tempo, re-exported (DEC-175): a new tap history with `time` (seconds) appended — a tap more than `resetGap` seconds (`TAP_RESET_GAP`, 2) after the last starts a fresh one, and at most `windowSize` intervals (`TAP_WINDOW`, 6) are kept, the input never changed — and 60 over the median interval of the latest run, unrounded, or `undefined` before two taps. `TempoController` and `<score-metronome>` round it; Audio's beat grid keeps its decimals. See [`@webmusic/kernel/transport`](/kernel/api/transport/#tap-tempo). |
-| `lfoWave(shape, phase)` | The LFO value in −1…1 at `phase` 0…1 of a cycle for `sine`, `triangle`, `square` or `saw`; `LFO_SHAPES` lists the four. |
-| `eqFrequencyToX(hz)` · `eqXToFrequency(x)` | A band frequency on the equalizer's logarithmic axis, 0…1 between `EQ_MIN_FREQUENCY` (30 Hz) and `EQ_MAX_FREQUENCY` (18 kHz), and back. Values outside are clamped. |
-| `eqGainToY(db)` · `eqYToGain(y)` | A gain on the graph's vertical axis, 0 at the top for +`EQ_MAX_GAIN` (18 dB) to 1 at the bottom, and back. `DEFAULT_EQ_BANDS` are three flat bands at 120 Hz, 1 kHz and 6 kHz; `EQ_RESPONSE_SAMPLES` (64) is how many points a response curve has. |
-| `midiBytes(message)` | The MIDI bytes a message names — `cc c v [ch]`, `bend v [ch]`, `program p [ch]`, `pressure v [ch]`, `sysex …` or a byte list — or `undefined`. |
-| `sendSysex(output, bytes)` | Check and send one system exclusive message to a Web MIDI output: it must start with 240, end with 247 and hold bytes 0–127 between, or it throws `RangeError`. `MIDI_CLOCK_PPQ` is 24. |
-| `chooseZone(zones, midi, velocity, roundRobin?)` | The sample zone covering the key and velocity, falling back to the key alone; equal alternates rotate through the caller's `roundRobin` map. |
-| `playbackRateFor(rootKey, midi, tuneCents?)` | The resampling ratio from a zone's root key to a pitch. |
-| `recordedNotesToScore(notes, {bpm, quantize, title?})` | Captured notes as a `Score`, or `undefined` when there are none; `quantize` is a fraction of a quarter (`0.25` snaps to sixteenths, `0` disables). Notes land in the `SCORE_RECORDER_VOICE` voice (`'rec'`). `recorderNow()` is the monotonic seconds clock a recording uses by default. |
-| `formatTime(seconds)` · `pianoKeys(start, end)` | Seconds as `m:ss`, as Audio's `formatTime` writes them; the keys from `start` to `end` with whether each is black. |
-
-## Browser transport drivers
-
-The `@webmusic/score/play/drivers` entry maps continuous browser input to a
-borrowed transport. The live example uses `bindValue` to scrub a ScorePlayer
-from a numeric slider. The drivers are Kernel's (`@webmusic/kernel/drivers`):
-nothing in them is Score's, so `@webmusic/audio/play/drivers` carries the same
-functions for Audio's players (DEC-173). A `PlaybackTransport` reads `seconds`,
-`duration` and `playing` and takes `scrub`, `seekFraction`, `setRate`, `play`
-and `pause`; `ScorePlayer` and `AudioPlayer` both satisfy it. These browser
-adapters are separate from
-[InteractivePlayer’s clock and MIDI helpers](/score/headless/play/interactive-player/#clock-input).
-
-<ProgrammaticTransportDriverDemo />
-
-### Browser adapter composition
-
-```ts
-// Each browser adapter returns a cleanup; retain every binding you install.
-import { bindScroll, bindPointer, bindOrientation } from '@webmusic/score/play/drivers';
-
-const offScroll = bindScroll(player, { mode: 'position' });
-const offPointer = bindPointer(player, surfaceEl, { axis: 'x' });
-const offOrientation = bindOrientation(player, { axis: 'gamma' });
-
-offScroll();
-offPointer();
-offOrientation();
-```
-
-Here `player` is a compatible continuous transport such as `ScorePlayer`,
-not the `InteractivePlayer` in the earlier independent example. These
-browser adapters own their installed event bindings; the transport and
-target elements remain caller-owned.
-
-## Editable document playback
-
-Native `ScorePlayer.setDocumentSource(source)` borrows the Core document port.
-Each revision pauses, prepares and adopts into the same player and clock, and
-never resumes playback; a stopped or ended transport keeps that state. Requested
-and applied revisions are distinct; explicit wait/retry operations return tagged
-outcomes. See the [complete Headless contract](/score/headless/play/score-player/#apply-document-revisions)
-for position maps, failed preparation, resource ownership and repeat fallback.
-The [Element binding](/score/element/play/score-player/#play-an-editable-document)
-adds a borrowing `.editor` property without copying edited data into a second owner.
-This contract belongs to the native player; Rack and controller sources do not
-implicitly acquire document editing.
-
-## API Reference
-
-| API | Kind | Use it for |
-| --- | --- | --- |
-| `createScorePlayer` / `ScorePlayer` | Engine | Timeline engine with an autonomous clock or borrowed Session scheduling binding. `ScoreSchedulingCapabilities` declares native/callback timing. |
-| `createScorePlayerFromUrl(url, opts?)` | Engine | Load a file and build a `ScorePlayer`. |
-| `playScore(score, opts?)` / `playScoreFromUrl(url, opts?)` | Headless action | Create, start and return a caller-controlled `ScorePlayer`; failed startup disposes owned resources. |
-| `InteractivePlayer` / `createInteractivePlayer` | Engine | Event-driven pull engine: voices, sources, mixing, live score swap. |
-| `Rack` / `createRack` | Ensemble | Compose single-instrument players into a synced, individually-mixed group; `.effect` / `setEffect()` replace the summed master-bus chain. |
-| `LfoController` / `createLfoController` | Modulation | DOM-free LFO state, scheduling and borrowed-target modulation. |
-| `NoteInputController`, `SCORE_NOTE_INPUT`, `NoteInputTarget`, `NoteInputOccurrence` | Class / key / types (`@webmusic/score/play/headless/player`) | [Occurrence-safe live note input](/score/headless/play/score-player/#live-note-occurrences) with source-owned cleanup and explicit target preparation. |
-| `ParamLfoController`, `getParamLfoController`, `ParameterMacroController`, `getParameterMacroController` | Classes / shared-controller accessors (`@webmusic/score/play/headless/modulation`) | [Native LFO and macros over shared parameter handles](/score/headless/play/sound/#shared-parameter-controllers). `ParamLfoConfig`, `ParamLfoState`, `ParameterMacroTarget`, `ParameterMacroConfig` and `ParameterMacroState` describe their inputs/readback. |
-| `SynthPanelAudioGraph`, `SynthPanelAudioOptions`, `SynthPanelSection` | Headless class / types (`@webmusic/score/play/headless/effect`) | [Effects/EQ graph with stable same-context ports](/score/headless/play/sound/#synth-backends-synthpanelaudiograph); separate from the stateless Play entry. |
-| `Sound` | Timbre | Uniform wrapper: `oscillator` / `samples` / `sfz` / `soundfont2` / `tone` / `from` / `custom`. |
-| `OscillatorSynth`, `SoundfontSynth`, `RangeSampler` | Synth | Oscillator, per-note sampler, pitch-shifting range sampler. |
-| `SpessaSynthSynth` | Synth adapter | Adopt an existing spessasynth instance as a `HeadlessSynth`. |
-| `createReverbNode` | Audio helper (`@webmusic/score/play/headless/effect`) | A convolution reverb node. |
-| `chooseZone`, `playbackRateFor`, `parseSfz` | Stateless helpers | Zone selection, pitch math, `.sfz` parsing — with tap tempo, LFO waves, EQ scales, MIDI bytes and recording, see [Stateless helpers](#stateless-helpers). |
-| `renderScoreToBuffer`, `renderScoreToWav`, `bufferToWav` | Export | Render a score offline to an `AudioBuffer` / downloadable WAV. |
-| `InteractivePlayer.record` / `.stopRecording`, `notesToScore`, `recordedNotesToScore` | Record | Capture a live performance back into a `Score`. |
-| `Effect` | Effect | `reverb` / `delay` / `filter` / `distortion` / `compressor` / `gain` / `chain` / `custom`. |
-| `insertEffect`, `resolveEffect` | Effect helpers | Wire an effect into a custom graph. |
-| `bindScroll`, `bindPointer`, `bindOrientation`, `bindValue` | Driver (`@webmusic/score/play/drivers`, Kernel's) | Bind scroll / pointer / orientation / value to a `PlaybackTransport` (a `ScorePlayer` or an `AudioPlayer`). |
-| `Metronome`, `bindMidiInput` | Live input | Drive the pull engine's `advance()` from a clock or Web MIDI. |
-| `defineScorePlayerElement`, `ScorePlayerElement` | Component | Register / the class behind `<score-player>`. |
-| `defineRackControlElement`, `defineScoreRecorderElement` | Component | Register `<score-rack-control>` (Rack mixer with a master `.effect` proxy) / `<score-recorder>`. |
-| `defineNoteInputElement`, `defineSynthPanelElement` | Component | Register `<score-note-input>` / `<score-synth-panel>`. |
-| `defineAllScorePlayElements` | Component | Register every element in the flat set at its default tag (the `/auto` entry calls this). |
-| `loadScore`, `loadScoreFromUrl`, `detectFormat` | IO (`@webmusic/score/io`) | Parse / fetch+parse / sniff format. |
-| `createParserWorker`, `handleParseRequest` | IO (`@webmusic/score/io/worker-client`, `/worker-protocol`) | Parse off the main thread in a Web Worker (with in-process fallback). |
-| `parseMIDI` / `serializeMIDI`, `parseMusicXML` / `serializeMusicXML`, `parseMXL` / `serializeMXL`, `parseABC` / `serializeABC` | IO (`@webmusic/score/io`) | Each format ⇄ `Score`. |
-| `HeadlessSynth`, `ScorePlayerOptions`, `PlayerTimeUpdate`, `PlaybackTransport`, `InteractivePlayerOptions`, `RackOptions`, `RackAddOptions`, `LfoControllerOptions`, `LfoControllerState`, `LfoTarget`, `LfoShape`, `SynthPanelLfoErrorDetail`, `RenderOptions`, `RecordedNote`, `RecordToScoreOptions`, `EffectNode`, `ReverbOptions` / `DelayOptions` / `FilterOptions` / `DistortionOptions` / `CompressorOptions` / `LimiterOptions` / `AnalyserOptions` / `BitcrusherOptions` / `TremoloOptions` / `ChorusOptions`, `FmOptions` / `WavetableOptions` / `NoiseOptions` / `MidiOutOptions`, `ClockOptions` / `MidiInputOptions`, `ScoreFormat`, … | Types | Option, event, and contract shapes. |
-
-
-## Ports and composition
-
-[Modular composition](/bridge/modular-composition/) is the only composition
-model (DEC-068): transport, audio routing, realized effect slots, parameter
-controls and analysis taps are separate borrowed relationships. Kernel owns the
-neutral [ModuleContext and SessionTransport](/kernel/api/module/).
-
-This entry's module runtimes are `ScorePlayerModule`, which adapts one real
-engine ([ports and Session role](/score/headless/play/score-player/#ports-and-composition));
-`ScoreRackModule`, [a hierarchical audio bus](/score/headless/play/rack/#ports-and-composition)
-without another transport registration; the note modules `MidiNoteSource`
-and `MidiNoteSink` ([note ports](/score/headless/play/score-player/#note-sources-and-sinks));
-and `MidiControlSource`, MIDI controllers as control events and messages.
-Engines, sounds, effect recipes and controllers are what those modules consume. `ScoreEffectElement` and
-`defineScoreEffectElement` are Element exports for
-[one insert declaration](/score/element/play/score-effect/).
-
-### MIDI devices, clock and MPE
-
-DEC-077 completes MIDI. `MidiNoteSource` takes `mpe: {bendRange}` (48
-semitones by default): a member channel's bend before a note-on detunes that
-note as `pitch.cents`. `MidiControlSource` also reports channel pressure (a
-`pressure` control event and message), `polypressure note value channel` and
-`sysex bytes…`. `MidiClockSource(input)` turns 24-pulse clock into `start`,
-`stop`, `continue`, `position sixteenths`, `beat n` and `tempo bpm` messages on
-`clock`; `MidiClockSink(output, transport)` sends Start or Continue, Stop, Song
-Position and clock pulses from any `MidiClockTransport` (`tempo()`, `playing()`,
-`position()`, `subscribe()`, and `map()` for a tempo that changes), which the
-Kernel's `MusicalTimeSource` satisfies. The first pulse is where it starts, and
-where a loop jumps the device gets Stop, Song Position and Continue, so it plays
-the loop as well. Pulses come from a main-thread timer and jitter by about its
-period.
-`MidiMessageSink(output)` sends `cc`, `bend`, `program`, `note`, `pressure`,
-`sysex` and byte-list messages from its `midi` port; `midiBytes(message)` and
-`sendSysex(output, bytes)` are its parts. Channels are 0–15 throughout.
-
-`createMidiPlugins(access?)` returns the restore registrations of these
-classes (DEC-097), named in `MIDI_MODULE_TYPES`: `webmusic.midi-note-source`
-(`channel`, `mpe`), `webmusic.midi-control-source` (`channel`),
-`webmusic.midi-clock-source`, `webmusic.midi-note-sink` (`channel`, 0 by
-default), `webmusic.midi-message-sink` and `webmusic.midi-clock-sink`. Each
-record chooses a device by `config.device` (a name or ID; the first device
-when absent). One `MidiAccessSource` asks for Web MIDI once, lists `devices()`
-for a picker and fans each device input out to every module using it,
-restoring the device's own handler with the last one. A refused permission or
-a missing device leaves the module unresolved with the reason. A clock sink
-starts to send once its graph is the one that plays, so a device follows one
-clock through an edit of a running project.
-
-```ts
-import {MidiAccessSource, createMidiPlugins} from '@webmusic/score/play/headless/midi';
-import {ProjectPluginRegistry} from '@webmusic/kernel/module';
-
-const midi = new MidiAccessSource();
-const plugins = new ProjectPluginRegistry();
-for (const plugin of createMidiPlugins(midi)) plugins.register(plugin);
-const inputs = (await midi.devices()).filter(device => device.direction === 'input');
-// A record such as {plugin: {id: 'webmusic.midi-note-source', version: '1.0.0'},
-// config: {channel: 0, mpe: true, device: inputs[0]?.name}} now plays that keyboard.
-```
+### A Sound in a graph
 
 `new SoundModule(sound, {context, id?, soundOwnership?, signal?})` is any
 `Sound` as an instrument in a graph (DEC-097), with a note input `notes` and
@@ -668,3 +252,157 @@ and `imag` coefficients (2 to 4096 each, equal in length), `gain`,
 `attackSeconds`, `decaySeconds`, `sustainLevel` and `releaseSeconds`; or
 `oscillator` with a `waveform`. Parameters are saved as the record's
 `params`, and invalid options are refused before anything is allocated.
+
+## Effect
+
+Place equalizer bands on a graph. The classes are in [Headless › Effect](/score/headless/#effect), the tags in [Components › Effect](/score/element/#effect).
+
+### Equalizer scales
+
+| Export | What it gives |
+| --- | --- |
+| `eqFrequencyToX(hz)` · `eqXToFrequency(x)` | A band frequency on the equalizer's logarithmic axis, 0…1 between `EQ_MIN_FREQUENCY` (30 Hz) and `EQ_MAX_FREQUENCY` (18 kHz), and back. Values outside are clamped. |
+| `eqGainToY(db)` · `eqYToGain(y)` | A gain on the graph's vertical axis, 0 at the top for +`EQ_MAX_GAIN` (18 dB) to 1 at the bottom, and back. |
+| `DEFAULT_EQ_BANDS` | Three flat bands, at 120 Hz, 1 kHz and 6 kHz. |
+| `EQ_RESPONSE_SAMPLES` | How many points a response curve has: 64. |
+
+## Modulation
+
+The waves of the LFOs. The classes are in [Headless › Modulation](/score/headless/#modulation).
+
+### LFO waves
+
+`lfoWave(shape, phase)` is the LFO value in −1…1 at `phase` 0…1 of a cycle for
+`sine`, `triangle`, `square` or `saw`. `LFO_SHAPES` lists the four.
+
+## MIDI
+
+Write MIDI bytes, and use MIDI devices in a graph. The classes are in [Headless › MIDI](/score/headless/#midi).
+
+### MIDI bytes
+
+| Export | What it gives |
+| --- | --- |
+| `midiBytes(message)` | The MIDI bytes a message names — `cc c v [ch]`, `bend v [ch]`, `program p [ch]`, `pressure v [ch]`, `sysex …` or a byte list — or `undefined`. |
+| `sendSysex(output, bytes)` | Check and send one system exclusive message to a Web MIDI output: it must start with 240, end with 247 and hold bytes 0–127 between, or it throws `RangeError`. |
+| `MIDI_CLOCK_PPQ` | The pulses of a MIDI clock in a quarter note: 24. |
+
+### MIDI devices, clock and MPE
+
+DEC-077 completes MIDI. `MidiNoteSource` takes `mpe: {bendRange}` (48
+semitones by default): a member channel's bend before a note-on detunes that
+note as `pitch.cents`. `MidiControlSource` also reports channel pressure (a
+`pressure` control event and message), `polypressure note value channel` and
+`sysex bytes…`. `MidiClockSource(input)` turns 24-pulse clock into `start`,
+`stop`, `continue`, `position sixteenths`, `beat n` and `tempo bpm` messages on
+`clock`; `MidiClockSink(output, transport)` sends Start or Continue, Stop, Song
+Position and clock pulses from any `MidiClockTransport` (`tempo()`, `playing()`,
+`position()`, `subscribe()`, and `map()` for a tempo that changes), which the
+Kernel's `MusicalTimeSource` satisfies. The first pulse is where it starts, and
+where a loop jumps the device gets Stop, Song Position and Continue, so it plays
+the loop as well. Pulses come from a main-thread timer and jitter by about its
+period.
+`MidiMessageSink(output)` sends `cc`, `bend`, `program`, `pressure`, `sysex`
+and byte-list messages from its `midi` port; `midiBytes(message)` and
+`sendSysex(output, bytes)` are its parts. Channels are 0–15 throughout.
+
+`createMidiPlugins(access?)` returns the restore registrations of these
+classes (DEC-097), named in `MIDI_MODULE_TYPES`: `webmusic.midi-note-source`
+(`channel`, `mpe`), `webmusic.midi-control-source` (`channel`),
+`webmusic.midi-clock-source`, `webmusic.midi-note-sink` (`channel`, 0 by
+default), `webmusic.midi-message-sink` and `webmusic.midi-clock-sink`. Each
+record chooses a device by `config.device` (a name or ID; the first device
+when absent). One `MidiAccessSource` asks for Web MIDI once, lists `devices()`
+for a picker and fans each device input out to every module using it,
+restoring the device's own handler with the last one. A refused permission or
+a missing device leaves the module unresolved with the reason. A clock sink
+starts to send once its graph is the one that plays, so a device follows one
+clock through an edit of a running project.
+
+```ts
+import {MidiAccessSource, createMidiPlugins} from '@webmusic/score/play/headless/midi';
+import {ProjectPluginRegistry} from '@webmusic/kernel/module';
+
+const midi = new MidiAccessSource();
+const plugins = new ProjectPluginRegistry();
+for (const plugin of createMidiPlugins(midi)) plugins.register(plugin);
+const inputs = (await midi.devices()).filter(device => device.direction === 'input');
+// A record such as {plugin: {id: 'webmusic.midi-note-source', version: '1.0.0'},
+// config: {channel: 0, mpe: true, device: inputs[0]?.name}} now plays that keyboard.
+```
+
+## Recorder
+
+Turn captured notes into a score. The classes are in [Headless › Recorder](/score/headless/#recorder), the tags in [Components › Recorder](/score/element/#recorder).
+
+### Recorded notes to a score
+
+`notesToScore(notes, options?)` accepts `RecordedNote` values with `midi`,
+`velocity`, `voice`, `onsetSec` and `durationSec`. It creates one part per voice,
+preserves performed seconds and velocity, and derives notated quarters at
+`bpm` (default 120). `ppq` is a positive safe integer tick resolution (default
+480); `title` defaults to `Recording`. A finite positive `quantizeGrid` snaps
+onsets and durations to that many quarters; zero, negative or omitted values
+disable snapping. Notated durations are at least one tick, including a captured
+zero-duration note. The generated measures use 4/4. The parts leave `staves`
+out, so a staff writes the two hands of a keyboard on two.
+
+Invalid tempo, PPQ, non-finite quantization, negative or non-finite captured
+timings, and derived timing beyond the supported measure range throw
+`RangeError` before allocating measures. Empty recordings still validate
+options and produce one empty measure. The conversion owns no recording device,
+player or clock.
+
+`recordedNotesToScore(notes, {bpm, quantize, title?})` is the form for a take of
+[`ScoreRecorderSession`](/score/headless/play/interactive-player/#scorerecordersession):
+it gives `undefined` when there are no notes, and `quantize` is a fraction of a
+quarter (`0.25` snaps to sixteenths, `0` disables). The session writes its notes
+to the voice `SCORE_RECORDER_VOICE` (`'rec'`) and, unless you give it another
+clock, takes their times from `recorderNow()`, the monotonic clock in seconds.
+
+## API Reference
+
+The tables name what this entry and its drivers export. The classes that take
+the option types below are exported by
+[`@webmusic/score/play/headless`](/score/headless/#play).
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `renderScoreToBuffer`, `renderScoreToWav`, `bufferToWav` | Functions | [Render a score](#export--render-to-audio-offline) to an `AudioBuffer` or a WAV. |
+| `qwertyMidi`, `qwertyLabelMap`, `qwertyOffsetIsBlack`, `gridKeyboardMidi`, `gridQwertyCellMidi`, `gridCellMidi`, `gridPadIndex`, `gridPadMidi`, `gridIndexToRef`, `gridRefToCoords`, `gridRefToIndex`, `parseGridMap`, `normalizeNoteInputLayout`, `pianoKeys` | Functions | [Map keys and pads to notes](#note-input-mappings). |
+| `QWERTY_KEY_MAP`, `QWERTY_KEY_LABEL`, `QWERTY_SPAN`, `QWERTY_GRID_KEYS`, `QWERTY_GRID_ROWS`, `QWERTY_GRID_COLS`, `GRID_ROW_LETTERS`, `DEFAULT_CHORDS`, `DEFAULT_TR808_GRID_MAP` | Constants | [The keys, the grid and the default chords](#note-input-mappings). |
+| `appendTap`, `tapTempo`, `formatTime` | Functions | [Tap tempo and time text](#tap-tempo-and-time). |
+| `TAP_RESET_GAP`, `TAP_WINDOW` | Constants | [The defaults of a tap history](#tap-tempo-and-time). |
+| `parseSfz`, `parseSfzKey`, `resolveSfzZones`, `chooseZone`, `playbackRateFor` | Functions | [Read SFZ text and choose a sample](#sfz-data-and-sample-zones). |
+| `DEFAULT_SFZ_PARSE_LIMITS` | Constant | [The limits of the SFZ parser](#sfz-data-and-sample-zones). |
+| `pitchRatio`, `hzToCents`, `centsToHz`, `createTuning`, `compileRatioSequence` | Functions | [Tunings and glides](#tuning-and-polyphonic-glissandi). |
+| `eqFrequencyToX`, `eqXToFrequency`, `eqGainToY`, `eqYToGain` | Functions | [Equalizer scales](#equalizer-scales). |
+| `EQ_MIN_FREQUENCY`, `EQ_MAX_FREQUENCY`, `EQ_MAX_GAIN`, `EQ_RESPONSE_SAMPLES`, `DEFAULT_EQ_BANDS` | Constants | [The ranges and default bands](#equalizer-scales). |
+| `lfoWave` | Function | [An LFO's value at a phase](#lfo-waves). |
+| `LFO_SHAPES` | Constant | [The four waves](#lfo-waves). |
+| `midiBytes`, `sendSysex` | Functions | [MIDI messages as bytes](#midi-bytes). |
+| `MIDI_CLOCK_PPQ` | Constant | [Clock pulses in a quarter note](#midi-bytes). |
+| `notesToScore`, `recordedNotesToScore`, `recorderNow` | Functions | [Recorded notes to a score](#recorded-notes-to-a-score). |
+| `SCORE_RECORDER_VOICE` | Constant | [The voice a recorder writes to](#recorded-notes-to-a-score). |
+| `RenderOptions` | Type | The options of the [offline render](#export--render-to-audio-offline); a supplied `synth` is borrowed unless `synthOwnership` is `'owned'`. |
+| `NoteInputLayout`, `NoteInputChord`, `NoteInputPad`, `NoteInputDetail` | Types | The three layouts, a chord button, a pad, and what a note-input event carries. |
+| `PianoKey` | Type | A key: its MIDI number and whether it is black. |
+| `SfzParseOptions`, `SfzRegion`, `SampleZone` | Types | The parser's limits, a parsed region and a playable zone. |
+| `PitchRatio`, `TuningOptions`, `PitchTuning`, `RatioSequenceOptions`, `RatioSequence`, `GlideCurve` | Types | The inputs and results of [tunings and glides](#tuning-and-polyphonic-glissandi). |
+| `EqBand`, `EqResponsePoint` | Types | A band — `frequency` in Hz, `gain` in dB (0) and `q` (1) — and a point of a response curve: `x` on the axis and the summed `gain` in dB. |
+| `LfoShape` | Type | One of the four waves. |
+| `MidiOutputLike` | Type | Anything with `send(data, timestamp?)`, as a Web MIDI output has. |
+| `RecordedNote`, `RecordToScoreOptions`, `ScoreRecorderNotationOptions` | Types | A captured note, and the options of `notesToScore` and `recordedNotesToScore`. |
+| `HeadlessSynth`, `SynthBackend`, `SynthOwnership`, `OscillatorSynthOptions`, `SoundfontSynthOptions` | Types | What a player takes as its instrument, with its other name; who disposes it; and the options of two [synths](/score/headless/play/sound/#synth-backends). |
+| `ScorePlayerOptions`, `ScorePlayerEvents`, `PlayerOptions`, `PlayerEvents`, `PlayerTimeUpdate` | Types | The options and events of [`ScorePlayer`](/score/headless/play/score-player/), with their other names, and its time update. |
+| `InteractivePlayerOptions`, `InteractivePlayerEvents`, `AddVoiceOptions`, `AddSourceOptions`, `AdvanceOptions` | Types | The options and events of [`InteractivePlayer`](/score/headless/play/interactive-player/). |
+| `RackOptions`, `RackAddOptions`, `RackEvents` | Types | The options and events of [`Rack`](/score/headless/play/rack/). |
+| `ReverbOptions` | Type | The options of a [reverb](/score/headless/play/effect/). |
+
+### `@webmusic/score/play/drivers`
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `bindScroll`, `bindPointer`, `bindOrientation`, `bindValue` | Functions | [Drive a player](#browser-transport-drivers) from scrolling, a drag, the tilt of a device or a number. |
+| `PlaybackTransport` | Type | What a driver needs of a player. |
+| `ScrollDriverOptions`, `PointerDriverOptions`, `OrientationDriverOptions`, `ValueDriverOptions` | Types | The [options of each driver](/kernel/api/drivers/). |

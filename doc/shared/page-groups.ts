@@ -2,8 +2,9 @@
  * The groups the pages of a package are listed in, once for the navigation,
  * the inventories and Play's import addresses; check:docs holds them equal
  * (DEC-232, DEC-235). Score and Audio divide Play, Analyze and View by
- * function, with the same words in Components and in Headless; Kernel divides
- * its classes and its entries by concern. The order here is the reading order
+ * function, with the same words in Components, in Headless and as the sections
+ * of the API pages (DEC-236); Kernel divides its classes and its entries by
+ * concern. The order here is the reading order
  * everywhere, and a list that is left out means the form has nothing there.
  */
 
@@ -41,6 +42,9 @@ const FUNCTIONS = {
 } as const;
 
 export type FunctionSlug = keyof typeof FUNCTIONS;
+
+/** Every function word, in the reading order of the pages. */
+export const FUNCTION_WORDS: readonly string[] = Object.values(FUNCTIONS);
 
 export interface FunctionGroup {
   /** Anchor of the inventory section; for Play's Headless also the last word of the import address. */

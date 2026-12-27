@@ -43,9 +43,13 @@ goes from what you want to do to the class.
 
 These are the classes with state: you create them and drive them from your own
 interface, or from none. The stateless functions of the capability are on
-[`@webmusic/score/play`](/score/api/play/): SFZ parsing, rendering a score to
-WAV, turning recorded notes into a `Score`, and the
-[helpers the classes compute with](/score/api/play/#stateless-helpers).
+[`@webmusic/score/play`](/score/api/play/), in the same groups: rendering a
+score to WAV, SFZ parsing, MIDI bytes, turning recorded notes into a `Score`,
+and the arithmetic the classes compute with.
+
+A player combines a score, a `Sound` that plays its notes and an `Effect` that
+the sound passes through. Several such players share one clock and one output in
+a `Rack`.
 
 ### Player
 
@@ -96,7 +100,7 @@ Import from `@webmusic/score/play/headless/instrument`.
 | `SoundfontSynth` · `createSoundfontSynth` | class · factory | [Synth backends](/score/headless/play/sound/#synth-backends) |
 | `RangeSampler` | class | [Synth backends](/score/headless/play/sound/#synth-backends) |
 | `SpessaSynthSynth` | class | [Synth backends](/score/headless/play/sound/#synth-backends): wraps a `spessasynth_lib` instance that you made; for a file, use `Sound.soundfont2()` |
-| `SoundModule` · `soundModulePlugin` · `SOUND_MODULE_TYPE` | module · project plugin · module type | [MIDI devices, clock and MPE](/score/api/play/#midi-devices-clock-and-mpe): a `Sound` as an instrument in a graph |
+| `SoundModule` · `soundModulePlugin` · `SOUND_MODULE_TYPE` | module · project plugin · module type | [A Sound in a graph](/score/api/play/#a-sound-in-a-graph): a `Sound` as an instrument in a graph |
 | `PitchVoices` | class | [Live pitch and MPE](/score/headless/play/score-player/#live-pitch-and-mpe): the pitch of each voice while it glides and bends |
 
 Types, by the export they belong to:

@@ -23,7 +23,7 @@ import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
 import {join, relative, dirname} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {headlessDocProblems} from './headless-docs-policy.mjs';
-import {pageGroupProblems, playAddressProblems} from './page-groups-policy.mjs';
+import {apiPageProblems, pageGroupProblems, playAddressProblems} from './page-groups-policy.mjs';
 import {elementDocProblems, headlessShapeProblems} from './element-docs-policy.mjs';
 import {capabilityAliases, packageDirectories, requiredFeatureLayers} from './package-policy.mjs';
 import {declaredAgentContextPaths} from '../doc/scripts/agent-context.mjs';
@@ -379,7 +379,7 @@ function checkInventories(files) {
  * classes have the group in their import address too (DEC-232).
  */
 async function checkPageGroups(pages) {
-  const {CAPABILITIES, FUNCTION_GROUPS, KERNEL_CONCERNS} = await load('doc/shared/page-groups.ts');
+  const {CAPABILITIES, FUNCTION_GROUPS, FUNCTION_WORDS: words, KERNEL_CONCERNS} = await load('doc/shared/page-groups.ts');
   const slugs = (dir) => readdirSync(abs(`${DOCS}/${dir}`)).filter((name) => name.endsWith('.mdx') && name !== 'index.mdx').map((name) => name.slice(0, -4));
   const headingAt = (href) => { const [route, anchor] = href.split('#'); return pages.get(route)?.titles.get(anchor); };
   const compare = (dir, inventoryName, part, groups, words) => {
@@ -389,7 +389,6 @@ async function checkPageGroups(pages) {
     })) fail('page-groups', message);
   };
 
-  const words = [...new Set(Object.values(FUNCTION_GROUPS).flatMap((family) => Object.values(family).flat().map(({label}) => label)))];
   const findByTask = read(`${DOCS}/headless.mdx`);
   for (const [family, capabilities] of Object.entries(FUNCTION_GROUPS)) {
     for (const {slug: capability, label} of CAPABILITIES) {
@@ -401,6 +400,30 @@ async function checkPageGroups(pages) {
         const href = `/${family}/headless/#${group.slug}`;
         if (!findByTask.includes(`](${href})`)) fail('page-groups', `headless.mdx, "Every group": does not link ${href}`);
       }
+    }
+    for (const {slug: capability} of CAPABILITIES) {
+      const packageJson = `packages/${family}/package.json`;
+      // The classes, the tags and what runs in or talks to a Worker have their own owners.
+      const entries = entryNames(packageJson).filter((entry) => entry === capability ||
+        (entry.startsWith(`${capability}/`) && !/^(headless|element|auto|global|worker|worker-client)(\/|$)/.test(entry.slice(capability.length + 1))));
+      const labels = new Set(Object.values(FUNCTION_GROUPS).flatMap((each) => each[capability]).map(({label}) => label));
+      for (const message of apiPageProblems({
+        name: `${family}/api/${capability}.mdx`,
+        source: read(`${DOCS}/${family}/api/${capability}.mdx`),
+        words: words.filter((word) => labels.has(word)),
+        groups: capabilities[capability].map((group) => ({
+          label: group.label,
+          links: ['headless', 'element'].filter((form) => group[form].length).map((form) => `/${family}/${form}/#${group.slug}`),
+        })),
+        entry: `@webmusic/${family}/${capability}`,
+        exported: Object.fromEntries(entries.map((entry) => {
+          const exports = JSON.parse(read(packageJson)).exports[`./${entry}`];
+          const types = typeof exports === 'string' ? exports : exports.import?.types ?? exports.types;
+          const barrel = typesSource(packageJson, types);
+          if (!barrel) fail('page-groups', `${family}/api/${capability}.mdx: cannot find the source of @webmusic/${family}/${entry}`);
+          return [`@webmusic/${family}/${entry}`, barrel ? [...valueExports(barrel), ...typeExports(barrel)] : []];
+        })),
+      })) fail('page-groups', message);
     }
     const play = capabilities.play.filter(({headless}) => headless.length).map(({slug, label, headless}) => ({slug, label, rows: headless}));
     const source = `packages/${family}/src/play/headless`;

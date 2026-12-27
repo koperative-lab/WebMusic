@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {pageGroupProblems, playAddressProblems} from './page-groups-policy.mjs';
+import {apiPageProblems, pageGroupProblems, playAddressProblems} from './page-groups-policy.mjs';
 
 const directory = '/score/headless/play';
 const row = {label: 'Web MIDI input', href: `${directory}/score-player/#web-midi-input`};
@@ -70,4 +70,85 @@ for (const [name, change, expected] of [
   ['a page that imports from the aggregate', (input) => { input.pages['score-player'] = input.pages['score-player'].replace('/player', ''); }, /does not import from .*\/player/],
 ]) {
   test(`reports ${name}`, () => { const input = good(); change(input); assert.match(playAddressProblems(input).join('\n'), expected); });
+}
+
+const play = '@webmusic/score/play';
+const page = () => ({
+  name: 'score/api/play.mdx',
+  words: ['Player', 'Effect', 'MIDI'],
+  groups: [
+    {label: 'Player', links: ['/score/headless/#player', '/score/element/#player']},
+    {label: 'MIDI', links: ['/score/headless/#midi']},
+  ],
+  entry: play,
+  exported: {[play]: ['renderScore', 'RenderOptions', 'midiToHz'], [`${play}/drivers`]: ['bindScroll'], [`${play}/render`]: ['paint']},
+  source: `## Install
+
+## Player
+
+[Headless](/score/headless/#player) and [Components](/score/element/#player)
+
+### Export
+
+## MIDI
+
+[Headless](/score/headless/#midi)
+
+### MIDI bytes
+
+## API Reference
+
+The classes are in \`${play}/headless\`.
+
+| Export | Kind |
+| --- | --- |
+| \`renderScore(score, options?)\` | Function |
+
+| Type | What it is |
+| --- | --- |
+| \`RenderOptions\`, \`midiToHz\` | \`Unlisted\` |
+
+### \`${play}/drivers\`
+
+| Export | Kind |
+| --- | --- |
+| \`bindScroll\` | Function |
+
+### Drawing
+
+| Export — \`${play}/render\` | Kind |
+| --- | --- |
+| \`paint\` | Function |
+`,
+});
+
+test('a page of functions in the catalog\'s order, with its exports named, has no problem', () => {
+  assert.deepEqual(apiPageProblems(page()), []);
+});
+
+const edit = (from, to) => (input) => { assert.ok(input.source.includes(from)); input.source = input.source.replace(from, to); };
+for (const [name, change] of [
+  ['a lower heading in the part of an entry', edit(`### \`${play}/drivers\`\n`, `### \`${play}/drivers\`\n\n#### Functions\n`)],
+  ['headings and tables inside an example', edit('### MIDI bytes', '### MIDI bytes\n\n```md\n## Stateless helpers\n```')],
+  ['a type written with an escaped bar', edit('| `renderScore(score, options?)` |', '| `renderScore(score: Score \\| string)` |')],
+]) {
+  test(`accepts ${name}`, () => { const input = page(); change(input); assert.deepEqual(apiPageProblems(input), []); });
+}
+for (const [name, change, expected] of [
+  ['functions in another order', (input) => input.words.reverse(), /its functions are Player, MIDI; the catalog's order is MIDI, Player/],
+  ['a function that has two sections', edit('## API Reference', '## Player\n\n### Again\n\n## API Reference'), /its functions are Player, MIDI, Player/],
+  ['a page without functions', (input) => { input.words = ['Viewer']; }, /no section is a function word/],
+  ['another section between the functions', edit('## MIDI\n', '## Stateless helpers\n\n## MIDI\n'), /"## Stateless helpers" stands between its functions/],
+  ['a function with nothing under it', edit('### MIDI bytes', ''), /"MIDI": has no "###" section/],
+  ['a function that does not link its classes', edit('/score/headless/#midi', '/score/headless/'), /"MIDI": does not link \/score\/headless\/#midi/],
+  ['a function that does not link its tags', edit('/score/element/#player', '/score/element/'), /"Player": does not link \/score\/element\/#player/],
+  ['a page without a reference', edit('## API Reference', '## Exports'), /has no "## API Reference"/],
+  ['an export the reference leaves out', (input) => input.exported[play].push('formatTime'), /does not name formatTime, which @webmusic\/score\/play exports/],
+  ['a class among the functions', edit('| `renderScore(', '| `ScorePlayer`, `renderScore('), /names ScorePlayer for @webmusic\/score\/play, which does not export it/],
+  ['a tag among the functions', edit('| `renderScore(', '| `<score-player>`, `renderScore('), /names <score-player> for @webmusic\/score\/play, which does not export it/],
+  ['a function whose only subject is inside an example', edit('### MIDI bytes', '```md\n### MIDI bytes\n```'), /"MIDI": has no "###" section/],
+  ['a name in the table of another entry', edit('| `bindScroll` |', '| `bindScroll`, `midiToHz` |'), /names midiToHz for @webmusic\/score\/play\/drivers/],
+  ['an entry without a table', edit(`### \`${play}/drivers\``, '### Drivers'), /does not name bindScroll, which @webmusic\/score\/play\/drivers exports/],
+]) {
+  test(`reports ${name}`, () => { const input = page(); change(input); assert.match(apiPageProblems(input).join('\n'), expected); });
 }

@@ -98,9 +98,8 @@ you use; importing a visual Element requires `@webmusic/ui`.
 `spessasynth_lib`, and what happens without them.
 
 The built-in oscillator needs no SoundFont peer. SoundFont playback also needs
-a served AudioWorklet. Resource preparation, worklet URLs and ownership details
-belong to the [Play API](/score/api/play/) and
-[View API](/score/api/view/) references.
+a served AudioWorklet. [Sound](/score/headless/play/sound/#time-and-environment)
+has the worklet URLs, the preparation of resources and who owns them.
 
 ## Drop-in Components
 
@@ -197,7 +196,7 @@ underlying data model or resource ownership rules.
 - [Headless](/score/headless/) for engines, sessions and their export ownership.
 - [Core API](/score/api/) for the score model, builder, time map and events.
 - [I/O API](/score/api/io/) for MIDI, MusicXML, MXL and ABC import/export.
-- [Play API](/score/api/play/) for playback, rendering, recording, sounds and effects.
+- [Play API](/score/api/play/) for rendering to audio, input maps, tuning, SFZ and MIDI data, and recorded notes.
 - [Analyze API](/score/api/analyze/) for musical analysis.
 - [View API](/score/api/view/) for visualization and layout primitives.
 - [React API](/score/api/react/) for providers, hooks and view bindings.

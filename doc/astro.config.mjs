@@ -53,7 +53,7 @@ export default defineConfig({
     '/audio/headless/view/peaks': withDocsBase('/audio/api/view/#fit-a-static-overview'),
     // Retired Audio Analyze result tags resolve to their API workflow or live tool.
     '/audio/element/analyze/audio-analysis': withDocsBase('/audio/api/analyze/#analysis-in-a-worker'),
-    '/audio/element/analyze/audio-analysis-view': withDocsBase('/audio/api/analyze/#choose-an-analysis-surface'),
+    '/audio/element/analyze/audio-analysis-view': withDocsBase('/audio/api/analyze/'),
     '/audio/element/analyze/audio-clip-summary': withDocsBase('/audio/api/analyze/#clip-summary'),
     '/audio/element/analyze/audio-analysis-timeline': withDocsBase('/audio/api/analyze/#onsets'),
     '/audio/element/analyze/audio-histogram': withDocsBase('/audio/api/analyze/#key'),
@@ -146,9 +146,9 @@ export default defineConfig({
     '/score/web-component/play': withDocsBase('/score/element/#play'),
     '/score/web-component/analyze': withDocsBase('/score/element/#analyze'),
     // Whole-score reports now share their stateless API workflow.
-    '/score/element/analyze/score-analysis': withDocsBase('/score/api/analyze/#report-summary-report'),
-    '/score/element/analyze/analysis-histogram': withDocsBase('/score/api/analyze/#report-histograms'),
-    '/score/element/analyze/rhythm-patterns': withDocsBase('/score/api/analyze/#report-rhythm-patterns'),
+    '/score/element/analyze/score-analysis': withDocsBase('/score/api/analyze/#reports'),
+    '/score/element/analyze/analysis-histogram': withDocsBase('/score/api/analyze/#reports'),
+    '/score/element/analyze/rhythm-patterns': withDocsBase('/score/api/analyze/#rhythm-patterns'),
     '/score/element/analyze/key-analysis': withDocsBase('/score/api/analyze/#detect-key'),
     '/score/element/analyze/interval-analysis': withDocsBase('/score/element/analyze/score-interval/'),
     '/score/element/analyze/rhythm-analysis': withDocsBase('/score/element/analyze/score-rhythm/'),
