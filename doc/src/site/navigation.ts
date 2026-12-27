@@ -4,7 +4,9 @@ import type {BreadcrumbSidebarEntry} from './breadcrumbs';
 
 /**
  * The site's navigation, owned here rather than by a theme. The top bar shows
- * one tab per section; the left column lists that section's tree. Groups that
+ * one tab per section; the list of all pages shows every section's tree. A
+ * group that starts with its Overview is that page: its name is the link, and
+ * the Overview has no line of its own (`overviewOf`). Groups that
  * name a directory list its pages by `sidebar.order`, then title, leaving out
  * `sidebar.hidden` pages. Every other page of the site is in the tree
  * (test/navigation.test.ts), which the breadcrumbs and the pager read.
@@ -194,6 +196,21 @@ export function links(entries: readonly NavEntry[]): NavLink[] {
   return entries.flatMap((entry) => entry.type === 'link' ? [entry] : links(entry.entries));
 }
 
+/** The page a group's own name leads to: the Overview it starts with. */
+export function overviewOf(group: Pick<NavGroup, 'entries'>): NavLink | undefined {
+  const first = group.entries[0];
+  return first?.type === 'link' && first.label === 'Overview' ? first : undefined;
+}
+
+/** Every link in reading order, an Overview by the name of its group. */
+function namedLinks(entries: readonly NavEntry[]): NavLink[] {
+  return entries.flatMap((entry): NavLink[] => {
+    if (entry.type === 'link') return [entry];
+    const own = overviewOf(entry);
+    return own ? [{...own, label: entry.label}, ...namedLinks(entry.entries.slice(1))] : namedLinks(entry.entries);
+  });
+}
+
 const normalize = (path: string): string => `/${path.split(/[?#]/, 1)[0]!.replace(/^\/+|\/+$/g, '')}`;
 
 /** The section a route belongs to: its first path segment, or start. */
@@ -212,7 +229,7 @@ export const holds = (entry: NavEntry, path: string): boolean => entry.type === 
 
 /** The neighbours of a route in reading order across every section. */
 export function pager(tree: readonly NavEntry[], path: string): {prev?: NavLink; next?: NavLink} {
-  const order = links(tree).filter((entry) => !entry.href.includes('#'));
+  const order = namedLinks(tree).filter((entry) => !entry.href.includes('#'));
   const index = order.findIndex((entry) => isCurrent(entry.href, path));
   if (index < 0) return {};
   return {prev: order[index - 1], next: order[index + 1]};

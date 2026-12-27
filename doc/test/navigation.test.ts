@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {describe, expect, it} from 'vitest';
 import {HEADLESS_GROUPS} from '../shared/headless-groups';
 import {UI_OBJECT_FAMILIES} from '../shared/ui-presenter-catalog';
-import {docId, holds, isCurrent, links, navigationSections, navigationTree, pager, sectionFor, type NavEntry, type NavGroup, type NavPage} from '../src/site/navigation';
+import {docId, holds, isCurrent, links, navigationSections, navigationTree, overviewOf, pager, sectionFor, type NavEntry, type NavGroup, type NavPage} from '../src/site/navigation';
 
 const page = (id: string, title: string, sidebar: NavPage['sidebar'] = {}): NavPage => ({id, title, sidebar});
 
@@ -83,6 +83,28 @@ describe('documentation navigation', () => {
       }
     }
     expect(links(tree).find((entry) => entry.href === '/score/headless/play/sound/')?.label).toBe('Sound');
+  });
+
+  it('makes the name of a group its Overview, where it has one', () => {
+    const tree = navigationTree(sitePages());
+    const groups = (entries: readonly NavEntry[]): NavGroup[] => entries.flatMap((entry) => entry.type === 'group' ? [entry, ...groups(entry.entries)] : []);
+    const own = groups(tree).flatMap((entry) => overviewOf(entry)?.href ?? []);
+    expect(own).toEqual([
+      '/agent-toolkit/',
+      '/score/', '/score/element/', '/score/headless/',
+      '/audio/', '/audio/element/', '/audio/headless/',
+      '/bridge/', '/bridge/headless/', '/uikit/', '/kernel/', '/kernel/headless/',
+    ]);
+    // An Overview is the first of its group, or the list would show it twice over.
+    expect(links(tree).filter((entry) => entry.label === 'Overview').map((entry) => entry.href)).toEqual(own);
+    expect(overviewOf({entries: [{type: 'link', label: 'Player', href: '/score/element/play/score-player/'}]})).toBeUndefined();
+    expect(overviewOf({entries: []})).toBeUndefined();
+  });
+
+  it('names an Overview by its group in the previous and next pages', () => {
+    const tree = navigationTree(fixture());
+    expect(pager(tree, '/score/').next).toEqual({type: 'link', label: 'Components', href: '/score/element/'});
+    expect(pager(tree, '/score/element/').prev).toEqual({type: 'link', label: 'Score', href: '/score/'});
   });
 
   it('marks and pages through whole pages only, never a section of one', () => {

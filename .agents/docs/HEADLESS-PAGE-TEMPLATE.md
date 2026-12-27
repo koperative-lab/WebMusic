@@ -262,8 +262,8 @@ catalogs: an existing tag does not prove the stated relationship.
 
 `<family>/headless/index.mdx` is the family's Headless inventory, one section per
 capability. The [Site Plan](DOCS-SITE-PLAN.md) owns its responsibilities: each
-entry's purpose, the shared layer boundary, and export navigation. The sidebar
-lists it as the Overview of the Headless group, and it
+entry's purpose, the shared layer boundary, and export navigation. It is the page
+the name of the Headless group leads to, and it
 carries navigation rather than a demo or a second complete member reference.
 
 Its export table gives every value the capability's `/headless` barrel publishes

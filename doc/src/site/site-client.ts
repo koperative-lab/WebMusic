@@ -1,6 +1,6 @@
 /**
- * Page chrome behaviour: the list of all pages, the navigation column's
- * scroll offset across page loads, copy buttons on code blocks and the current
+ * Page chrome behaviour: the list of all pages and its scroll
+ * offset across page loads, copy buttons on code blocks and the current
  * heading in the contents column, and the name of every icon button in an
  * ink box on hover. Each part works without the others.
  */
@@ -13,14 +13,17 @@ function storage(): Storage | undefined {
   try { return window.sessionStorage; } catch { return undefined; }
 }
 
+/** Up to this width site.css lays the list of all pages over the page; beyond it is a column. */
+const NARROW = '(max-width: 60rem)';
+const PAGES_KEY = 'webmusic:pages';
+
 /** Bring the current page to the middle of the navigation unless it is in view. */
 function revealCurrentPage(nav: HTMLElement, always = false): void {
   const current = nav.querySelector<HTMLElement>('[aria-current="page"]');
   if (!current) return;
-  const top = current.offsetTop - nav.scrollTop;
-  if (always || top < 0 || top + current.offsetHeight > nav.clientHeight) {
-    nav.scrollTop = current.offsetTop - nav.clientHeight / 2 + current.offsetHeight / 2;
-  }
+  const {top, height} = current.getBoundingClientRect();
+  const offset = top - nav.getBoundingClientRect().top;
+  if (always || offset < 0 || offset + height > nav.clientHeight) nav.scrollTop += offset - (nav.clientHeight - height) / 2;
 }
 
 /** Every click is a full page load, so the long navigation column keeps its offset per tab. */
@@ -32,41 +35,62 @@ export function keepNavigationScroll(nav: HTMLElement): void {
   // A first visit has nothing to restore, and an offset from another section
   // can hide the current page: show it then.
   revealCurrentPage(nav, !restored);
-  // On a narrow screen the column is hidden and has no offset.
+  // Only the column keeps it: over the page the list opens at the current page.
   const write = (): void => {
-    if (!nav.clientHeight) return;
+    if (!nav.clientHeight || window.matchMedia(NARROW).matches) return;
     try { store?.setItem(SCROLL_KEY, String(nav.scrollTop)); } catch { /* storage is optional */ }
   };
   nav.addEventListener('click', write, {capture: true});
   window.addEventListener('pagehide', write);
 }
 
-/** The last button of the bar opens the pages of the whole site over the page. */
+/**
+ * The last button of the bar shows and hides the pages of the whole site: a
+ * column that is there until it is hidden, and stays hidden on the next pages;
+ * or, without room for one, a list over the page that starts closed.
+ */
 export function mountAllPages(document: Document): void {
   const button = document.querySelector<HTMLButtonElement>('[data-pages-toggle]');
   const pages = document.getElementById('doc-pages');
   if (!button || !pages) return;
-  const body = document.querySelector<HTMLElement>('.doc-body');
-  const isOpen = (): boolean => document.body.hasAttribute('data-pages-open');
-  const set = (open: boolean): void => {
-    button.setAttribute('aria-expanded', String(open));
+  const root = document.documentElement;
+  const page = document.querySelector<HTMLElement>('.doc-page');
+  const narrow = window.matchMedia(NARROW);
+  const isOver = (): boolean => document.body.hasAttribute('data-pages-open');
+  const isOpen = (): boolean => narrow.matches ? isOver() : !root.hasAttribute('data-pages-closed');
+  const announce = (): void => button.setAttribute('aria-expanded', String(isOpen()));
+
+  const setOver = (open: boolean): void => {
     document.body.toggleAttribute('data-pages-open', open);
     // What lies under the scrim is out of reach of the keyboard and a screen reader too.
-    body?.toggleAttribute('inert', open);
+    page?.toggleAttribute('inert', open);
+    announce();
     if (!open) return;
     revealCurrentPage(pages, true);
     (pages.querySelector<HTMLElement>('[aria-current="page"]') ?? pages.querySelector<HTMLElement>('summary'))?.focus({preventScroll: true});
   };
-  button.addEventListener('click', () => set(!isOpen()));
+  const setColumn = (open: boolean): void => {
+    root.toggleAttribute('data-pages-closed', !open);
+    try {
+      if (open) window.localStorage.removeItem(PAGES_KEY);
+      else window.localStorage.setItem(PAGES_KEY, 'closed');
+    } catch { /* storage is optional */ }
+    announce();
+    if (open) revealCurrentPage(pages);
+  };
+
+  announce();
+  button.addEventListener('click', () => (narrow.matches ? setOver : setColumn)(!isOpen()));
   // The scrim listens itself: iOS sends no click up from an element without a listener.
-  document.querySelector('[data-pages-scrim]')?.addEventListener('click', () => { set(false); button.focus(); });
+  document.querySelector('[data-pages-scrim]')?.addEventListener('click', () => { setOver(false); button.focus(); });
   // A link may lead to a section of this page, and Back may restore this one as it was left.
   pages.addEventListener('click', (event) => {
-    if (event.target instanceof Element && event.target.closest('a')) set(false);
+    if (isOver() && event.target instanceof Element && event.target.closest('a')) setOver(false);
   });
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && isOpen()) { set(false); button.focus(); }
+    if (event.key === 'Escape' && isOver()) { setOver(false); button.focus(); }
   });
+  narrow.addEventListener('change', () => setOver(false));
 }
 
 /** One delegated listener copies the code of the block whose button was pressed. */
@@ -114,8 +138,8 @@ export function revealCurrentTab(document: Document): void {
 
 export function mountSite(document: Document): void {
   revealCurrentTab(document);
-  const nav = document.getElementById('doc-nav');
-  if (nav) keepNavigationScroll(nav);
+  const pages = document.getElementById('doc-pages');
+  if (pages) keepNavigationScroll(pages);
   mountAllPages(document);
   mountCodeCopy(document);
   mountContentsTracking(document);

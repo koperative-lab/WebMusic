@@ -102,8 +102,8 @@ mode control, not a page per drawing. The capability's anchor is ordered first
 where one exists, followed by other elements in useful reading order.
 
 Family-level `element/index.mdx` and `headless/index.mdx` are the inventories,
-with one section per capability. The navigation lists each as the Overview of
-its form, and a capability group below it expands straight to its owning pages.
+with one section per capability. In the navigation each is the page its form's
+name leads to, and a capability group below it expands straight to its owning pages.
 They carry selection, registration, export ownership and shared theming — not
 duplicated member reference.
 
@@ -294,6 +294,8 @@ Autogenerate groups of leaf pages; hand-list stable orientation and API links.
 Every page stands in the navigation (`doc/test/navigation.test.ts`).
 A capability group expands directly to its leaves, densely ordered from 1: a
 domain capability has no Overview leaf. UI Kit families are pages, not groups.
+A group that starts with a link labelled `Overview` is that page: its name is
+the link, and the Overview has no line of its own.
 
 ### Site shell
 
@@ -303,11 +305,10 @@ and the acceptance runner's chrome. Light only.
 
 | Part | Behaviour |
 |---|---|
-| Top bar | One control height: the brand, `Doc`, which returns to the introduction, a tab per section (the current one inverted; the tabs scroll sideways on narrow screens), the search icon, and last the button that opens all pages. Both icons are on every page at every width. |
-| Navigation | The current section's tree in the left column; the Start pages (Introduction, Quick Start) have none and centre the article. Groups are collapsible; a collapsed group opens when it holds the current page. The column keeps its scroll offset per tab and otherwise centres the current page. Below 60rem the column is hidden and all pages take its place. |
-| All pages | Every section's tree, the current section open and the current page in view, over the right edge of the page with a scrim. A link, the scrim, Escape or its button closes it. |
+| Top bar | One control height: the brand, `Doc`, which returns to the introduction, a tab per section (the current one inverted; the tabs scroll sideways on narrow screens), the search icon, and last the button that shows and hides all pages. Both icons are on every page at every width. |
+| All pages | Every section's tree, the current section open and the current page in view. The name of a group with an Overview leads to it, and the chevron beside it opens the group; the name of any other group opens it. A collapsed group opens when it holds the current page. Above 60rem it is a column on the right, open until its button hides it: the browser remembers that, and the column keeps its scroll offset per tab. Up to 60rem it lies over the page with a scrim, and a link, the scrim, Escape or its button closes it. |
 | Article | Breadcrumbs, the title, the content, then the previous and next pages in reading order across all sections. |
-| Contents | Level-two and level-three headings beside the article from 78rem, marking the heading being read. |
+| Contents | Level-two and level-three headings between the article and all pages from 78rem, marking the heading being read. |
 | Search | A modal card over a scrim, opened by the icon, `/` or Ctrl/⌘ K; it reads the built `search-index.json`. |
 | Code and asides | Code blocks use a monochrome Shiki theme in a hairline frame with a language caption and a copy icon. `:::note` and `:::caution` render as a framed aside with a caption. |
 
