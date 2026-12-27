@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
   ManualMessageClock, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, NoteOutputPort, ProjectPluginRegistry,
   getModulePort, parseMessage, type MessageInputPort, type NoteEvent, type NoteInputPort,
@@ -217,8 +217,13 @@ describe('a Sound that releases by pitch only, as a SoundFont and a Tone.js inst
     const notes = new NoteOutputPort({id: 'keys'}), lease = sound.notes.connect(notes);
     const give = (gate: NoteEvent['gate'], occurrenceId: string, time?: number, midi = 60) => notes.emit({occurrenceId, sourceId: 'keys',
       pitch: {midi}, velocity: 0.8, gate, axis: time === undefined ? 'performance-seconds' : 'audio-context-seconds', time: time ?? 0, epoch: 0});
-    return {audio, sent, sound, lease, give};
+    const run = (time: number) => {
+      while (audio.currentTime < time - 1e-9) { audio.currentTime = Math.min(time, audio.currentTime + 0.025); vi.advanceTimersByTime(25); }
+    };
+    return {audio, sent, sound, lease, give, run};
   }
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
 
   it('lets a key go, and what is held as its connection ends', () => {
     const {audio, sent, sound, lease, give} = setup();
@@ -246,12 +251,43 @@ describe('a Sound that releases by pitch only, as a SoundFont and a Tone.js inst
   });
 
   it('lets a note go at its given end, though the same key is struck again then or later', () => {
-    const {sent, sound, give} = setup();
+    const {sent, sound, give, run} = setup();
     give('on', 'a', 1);
-    give('on', 'b', 2);
     give('off', 'a', 2);
+    run(1.5);
+    // Its end is kept until it is near, or until the key is struck again: the release comes before the strike.
+    expect(sent).toEqual(['on 60@1.00']);
+    give('on', 'b', 2);
     give('off', 'b', 3);
-    expect(sent).toEqual(['on 60@1.00', 'on 60@2.00', 'off 60@2.00', 'off 60@3.00']);
+    expect(sent).toEqual(['on 60@1.00', 'off 60@2.00', 'on 60@2.00']);
+    run(2.85);
+    expect(sent).toHaveLength(3);
+    run(2.95);
+    expect(sent.slice(3)).toEqual(['off 60@3.00']);
+    expect(vi.getTimerCount()).toBe(0);
+    sound.dispose();
+  });
+
+  it('releases a note that sounds once, where it is taken back before its end', () => {
+    const {sent, sound, lease, give, run} = setup();
+    give('on', 'a', 0);
+    give('off', 'a', 4);
+    run(1);
+    // An instrument may heed the first release alone, so the later one must not have been given.
+    lease.release();
+    expect(sent).toEqual(['on 60@0.00', 'off 60@1.00']);
+    run(5);
+    expect(sent).toHaveLength(2);
+    sound.dispose();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('gives a render the end of a note with the note', () => {
+    const {audio, sent, sound, give} = setup();
+    Object.assign(audio.native, {startRendering: () => Promise.resolve()});
+    give('on', 'a', 1);
+    give('off', 'a', 4);
+    expect(sent).toEqual(['on 60@1.00', 'off 60@4.00']);
     sound.dispose();
   });
 
@@ -260,7 +296,7 @@ describe('a Sound that releases by pitch only, as a SoundFont and a Tone.js inst
     give('on', 'a', 1);
     give('off', 'a', 2);
     lease.release();
-    expect(sent).toEqual(['on 60@1.00', 'off 60@2.00', 'off 60@1.01']);
+    expect(sent).toEqual(['on 60@1.00', 'off 60@1.01']);
     sound.dispose();
   });
 });

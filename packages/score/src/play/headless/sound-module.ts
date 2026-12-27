@@ -14,7 +14,9 @@ import {
   type ConnectionLease, type ModuleContext, type ModuleHandle, type ModulePort, type NoteEvent, type NoteOutputPort, type ParamSurface,
   type ProjectFactoryRequest, type ProjectJsonObject, type ProjectModuleInstance, type ProjectPluginFactory,
 } from '@webmusic/kernel/module';
+import {createTickSource, type TickSource} from '@webmusic/kernel/tick';
 import type {SynthOwnership} from './audio-contracts';
+import {reportPlaybackOperationFailure} from './playback-events';
 import {Sound, type WavetableOptions} from './sound';
 
 export interface SoundModuleOptions {
@@ -30,6 +32,13 @@ export interface SoundModuleOptions {
 
 /** How long after its onset a note is let go that a Sound without handles can no longer take back: its strike has to come first. */
 const RELEASE_AFTER_ONSET_SECONDS = 0.01;
+/**
+ * How far ahead of its time a release is given to a Sound that cannot take one back, and how often the clock is read for it.
+ * Such a Sound may heed the first release of a note alone, so one given with the note would let it ring to its written end after a pause.
+ * A render is not paused, and is given them at once.
+ */
+const RELEASE_AHEAD_SECONDS = 0.1;
+const RELEASE_TICK_MS = 25;
 
 interface Occurrence {
   /** What releases this very note; undefined where the Sound releases by pitch, as a SoundFont or a Tone.js Sampler does. */
@@ -39,6 +48,8 @@ interface Occurrence {
   /** When it is let go. */
   end: number;
   scheduled: boolean;
+  /** Its end is known and the Sound was not told yet. */
+  waits?: boolean;
   /** Whether its source follows the Session and ends it itself. */
   follows?: boolean;
   releaseSeconds: number;
@@ -63,6 +74,7 @@ export class SoundModule implements ModuleHandle {
   #route?: ConnectionLease;
   #registration?: ConnectionLease;
   #unsubscribe?: () => void;
+  #ticks?: TickSource;
   #disposed = false;
   #preparing = false;
 
@@ -131,6 +143,7 @@ export class SoundModule implements ModuleHandle {
       () => this.#owned ? this.sound.dispose() : this.sound.disconnect(), () => this.#output?.disconnect()]) {
       try { cleanup(); } catch (error) { failure ??= error; }
     }
+    this.#ticks?.dispose();
     this.#occurrences.clear();
     if (failure !== undefined) throw failure;
   }
@@ -165,6 +178,7 @@ export class SoundModule implements ModuleHandle {
     if (event.axis === 'session-seconds' && binding!.snapshot.paused) return;
     this.prepare();
     const now = this.#context.audio.peek()!.currentTime;
+    this.#releaseDue(now);
     for (const [id, entry] of this.#occurrences) if (entry.expires <= now) this.#occurrences.delete(id);
     const requested = !scheduled ? now : event.axis === 'audio-context-seconds' ? event.time : binding!.clock.timeAt(event.time);
     if (!Number.isFinite(requested)) throw new RangeError('A note time must map to finite audio seconds.');
@@ -174,16 +188,43 @@ export class SoundModule implements ModuleHandle {
       const pitch = event.pitch.midi + (event.pitch.cents ?? 0) / 100;
       const frequency = 440 * 2 ** ((pitch - 69) / 12);
       if (!Number.isFinite(frequency) || frequency <= 0) throw new RangeError('A note pitch must map to a finite positive frequency.');
+      // What ends by then is let go first: a key is not struck and then released at one time.
+      this.#releaseDue(time);
       const handle = this.sound.noteOn(pitch, event.velocity * 127, time, Infinity);
       this.#occurrences.set(key, {handle, pitch, onset: time, end: Infinity, scheduled, follows: event.follows, producer, expires: Infinity,
         releaseSeconds: this.sound.params.get('releaseSeconds')?.snapshot.baseValue ?? 0});
     } else if (held && held.expires === Infinity) {
-      this.#release(held, time);
       held.end = time;
+      if (time > now + RELEASE_AHEAD_SECONDS && !this.sound.supportsScheduledCancellation && !('startRendering' in this.#context.audio.peek()!)) this.#wait(held);
+      else this.#release(held, time);
       // Exact handles are kept until their tails finish, so a seek or a
       // disconnect can still cancel a release scheduled in the future.
       held.expires = time + held.releaseSeconds;
     }
+  }
+
+  #wait(entry: Occurrence): void {
+    entry.waits = true;
+    this.#ticks ??= this.#context.audio.createTickSource?.(RELEASE_TICK_MS)
+      ?? createTickSource({intervalMs: RELEASE_TICK_MS, context: this.#context.audio.peek()});
+    if (!this.#ticks.running) this.#ticks.start(() => {
+      try { this.#releaseDue(this.#now() + RELEASE_AHEAD_SECONDS); }
+      catch (error) { reportPlaybackOperationFailure('SoundModule', 'noteOff', error); }
+    });
+  }
+
+  /** Give the Sound the releases that waited and come at or before `until`, in their order. */
+  #releaseDue(until: number): void {
+    if (!this.#ticks?.running) return;
+    const waiting = [...this.#occurrences.values()].filter(entry => entry.waits), due = waiting.filter(entry => entry.end <= until);
+    if (due.length === waiting.length) this.#ticks.stop();
+    const now = this.#now();
+    let failure: unknown;
+    for (const entry of due.sort((a, b) => a.end - b.end)) {
+      entry.waits = false;
+      try { this.#release(entry, Math.max(now, entry.end)); } catch (error) { failure ??= error; }
+    }
+    if (failure !== undefined) throw failure;
   }
 
   /** End a note now, its later release with it; a Sound that cannot withdraw one, such as a MIDI output, releases it. */

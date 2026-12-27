@@ -637,7 +637,11 @@ as well, but for the notes that
 [follow the Session](/kernel/api/module/#port-families), as those of a sequence
 do, which sound on. A producer that disconnects
 or is disposed takes its own voices with it, including release tails already
-scheduled; two producers that use the same labels stay apart. `prepare()`
+scheduled; two producers that use the same labels stay apart. A Sound without
+`supportsScheduledCancellation`, such as one that knows its notes by pitch only,
+is told the end of a note at most 0.1 s ahead, so a pause ends a long note at
+once; a strike that it was given already, up to as far ahead as the notes come,
+sounds for a moment and is let go. `prepare()`
 creates the output and its default route, which a cord replaces; nothing is
 allocated before it or the first note. `params` is the Sound's surface, and
 `dispose()` is repeatable. The Sound is borrowed and only disconnected
