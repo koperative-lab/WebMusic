@@ -10,8 +10,8 @@ Components, without an interface. Import them, with their helpers, from
 | Capability | Contents |
 | --- | --- |
 | [Play](#play) | [Player](#player), [Instrument](#instrument), [Effect](#effect), [Mixer](#mixer), [Modulation](#modulation), [MIDI](#midi) and [Recorder](#recorder), each with its own import address. |
-| [Analyze](#analyze) | Analysis sessions, playback followers, live trackers, workers and presentation prediction. |
-| [View](#view) | Score windows, map navigation, current-pitch views, held-note tracking and the `ScoreEditor` document owner with its URL loader. |
+| [Analyze](#analyze) | [Session](#session) and [Harmony](#harmony). |
+| [View](#view) | [Viewer](#viewer), [Editor](#editor), [Timeline](#timeline) and [Live](#live). |
 
 Under [modular composition](/bridge/modular-composition/) (DEC-068) the module
 runtimes here are `ScorePlayerModule` (one engine with audio, note, source,
@@ -229,46 +229,57 @@ To write a score to an audio file instead, use `renderScoreToWav` from
 
 ## Analyze
 
-Analyze's Headless does one job and has one address. It contains a session with
-caches that survive edits, a playback follower, a worker client, and trackers
-that accumulate notes. The report and the transport's rate are stateless, so they are
-the API's ([createScoreReport](/score/api/analyze/#reports)).
-The capability root provides the stateless analytical functions.
+Import every class of Analyze from `@webmusic/score/analyze/headless`. No DOM, no
+styles, no drawing: the elements that draw these results are under
+[Components › Analyze](/score/element/#analyze). The capability root provides the
+functions without state, among them the [report](/score/api/analyze/#reports)
+(`ScoreReport`), which formats an analysis and keeps nothing.
 
-No DOM, no styles, no rendering. Import from
-`@webmusic/score/analyze/headless`; the elements that draw these results are
-under [Components › Analyze](/score/element/#analyze).
+A **session** analyses a whole score and re-analyses it cheaply after an edit.
+A **tracker** never sees a score at all: it accumulates note events as they
+arrive, so it works for a live keyboard as readily as for playback. Take the
+session when you have the piece, and a tracker when you have the performance.
+
+### Session
+
+Analyse a whole score, keep the analysis current, and read it at the playhead.
 
 | Export | Kind | Page |
 | --- | --- | --- |
 | `createScoreAnalysisSession` | session | [createScoreAnalysisSession](/score/headless/analyze/analysis-session/) |
-| `createAnalysisFollower` | playback follower | [createAnalysisFollower](/score/headless/analyze/analysis-follower/) |
 | `createAnalysisWorker` · `AnalysisWorkerRemoteError` · `ANALYSIS_WORKER_PROTOCOL` · `ANALYSIS_WORKER_PROTOCOL_VERSION` | factory · error · constants | [createAnalysisWorker](/score/headless/analyze/analysis-session/#analysis-worker) |
-| `createLiveChordTracker` | tracker | [Live trackers](/score/headless/analyze/live-trackers/) |
-| `createLiveKeyTracker` | tracker | [Live trackers](/score/headless/analyze/live-trackers/) |
+| `createAnalysisFollower` | playback follower | [createAnalysisFollower](/score/headless/analyze/analysis-follower/) |
 | `createTransportClock` | predictor | [createTransportClock](/score/headless/analyze/analysis-follower/#presentation-clock) |
-| `projectBasicInspection` · `projectSounding` · `projectNameplate` · `soundingMidisAt` · `projectProgression` · `projectKeyFlow` · `projectMotifFlow` · `projectMotifOccurrences` · `projectRhythmPatternFlow` · `projectVoiceFlow` · `projectTonality` · `projectKeyCandidates` · `projectPitchClassMeters` · `keyPitchClasses` · `formatMetricalPosition` | projections (API) | [Analyze API projections](/score/api/analyze/#the-projections) |
 
-The worker row is one source file: the entry re-exports
-`./worker-client` whole, and `@webmusic/score/analyze/worker-client`
-publishes the same four values as an entry of its own. Result and option types
-(`ScoreAnalysisResult`,
-`ScoreAnalysisSession`, `ScoreAnalysisSessionOptions`, `AnalysisFollower`,
-`AnalysisFollowerOptions`, `AnalysisFollowerState`, `AnalysisSeekOutcome`, `LiveChordState`,
-`LiveChordTracker`, `LiveKeyTracker`, `ScoreReport`) are described with the
-export that produces them. Clock types (`TransportClock`,
-`TransportClockOptions`, `TransportSample`, `TransportReading`) belong to the
-follower’s presentation-clock section; projection types belong to [the projection reference](/score/api/analyze/#the-projections).
+`@webmusic/score/analyze/worker-client` publishes the four values of the worker
+row as an entry of its own. A worker client has explicit ownership and
+disposal; a session allocates no background resource.
 
-A **session** analyses a whole score and re-analyses it cheaply after an edit.
-A **tracker** never sees a score at all: it accumulates note events as they
-arrive, so it works for a live keyboard as readily as for playback. Reach for
-the session when you have the piece, and a tracker when you have the
-performance.
+The functions that turn an analysis and a position into what a display shows, such
+as `projectSounding`, `projectKeyFlow` and `projectVoiceFlow`, keep nothing. Import
+them from `@webmusic/score/analyze`; [the
+projections](/score/api/analyze/#the-projections) lists them.
 
-The report builder is a third shape: a pure formatting function with no
-retained state or disposal. Worker clients have explicit ownership and
-disposal; sessions and live trackers do not allocate background resources.
+Types, by the export they belong to:
+
+- [createScoreAnalysisSession](/score/headless/analyze/analysis-session/):
+  `ScoreAnalysisSession`, `ScoreAnalysisSessionOptions`, `ScoreAnalysisResult`.
+- [createAnalysisFollower](/score/headless/analyze/analysis-follower/):
+  `AnalysisFollower`, `AnalysisFollowerOptions`, `AnalysisFollowerState`,
+  `AnalysisSeekOutcome`.
+- [createTransportClock](/score/headless/analyze/analysis-follower/#presentation-clock):
+  `TransportClock`, `TransportClockOptions`, `TransportSample`, `TransportReading`.
+
+### Harmony
+
+Name the chord that sounds, and estimate the key from what was heard.
+
+| Export | Kind | Page |
+| --- | --- | --- |
+| `createLiveChordTracker` · `createLiveKeyTracker` | trackers | [Live trackers](/score/headless/analyze/live-trackers/) |
+
+Types: `LiveChordTracker`, `LiveChordState` and `LiveKeyTracker`, explained on the
+same page. A tracker allocates no background resource.
 
 ## View
 
@@ -277,53 +288,82 @@ tracks what a viewer should be looking at without drawing any of it. No DOM,
 no canvas, no styles — that is the rule every `/headless` entry follows, and
 here it is the whole point, because your framework owns the surface.
 
-Import from `@webmusic/score/view/headless`. `createScoreView` owns sequence
-and viewport state for one Score or a borrowed editing document.
-`createScoreViewEditing` supplies its selection/draft controller independently.
-`createScoreMapView` follows score replacement
-and delegates quarter-note navigation. `createPitchView` follows held pitches
-without needing a score for manual input. Each releases its subscriptions through
-`dispose()` and leaves borrowed playback with its owner. The smaller
-`createActiveNoteTracker` retains only pitch counts and subscriptions and has no
-dispose method. None owns an audio or playback clock.
+Import every class of View from `@webmusic/score/view/headless`. A view that
+follows a player or an editor releases its subscriptions through `dispose()` and
+leaves what it borrowed with its owner; none owns an audio or playback clock.
 
-Editing is part of View. `ScoreEditor` is the persistent owner for one immutable
-Score document, with atomic commands, local history, checkpoints and
-interaction drafts. It has no DOM or playback resources; `loadScoreEditor`
-fetches and parses a URL into a new caller-owned editor, loading the I/O stack on
-demand. Its read-only
-source and command ports live in Core; native ScorePlayer and the editing
-controllers above borrow those interfaces without importing the editor
-implementation.
+### Viewer
+
+Know which notes are visible, which sound, and where the playhead is.
 
 | Export | Kind | Page |
 | --- | --- | --- |
-| `createScoreView` | view model | [createScoreView](/score/headless/view/score-view/) |
+| `createScoreView` | view model | [createScoreView](/score/headless/view/score-view/): sequence and viewport state for one Score or a borrowed editing document |
+
+Types: `ScoreView`, `ScoreViewOptions`, `ScoreViewState`, `ScoreViewTimeRange`,
+`ScoreViewType` and `ScoreViewListener`, explained on the same page.
+
+### Editor
+
+Own a score that is edited, with undo.
+
+| Export | Kind | Page |
+| --- | --- | --- |
 | `ScoreEditor` · `createScoreEditor` | document owner · factory | [ScoreEditor](/score/headless/view/score-editor/) |
 | `loadScoreEditor` | URL loader | [Load from a URL](/score/headless/view/score-editor/#load-from-a-url) |
-| `createScoreViewEditing` | document interaction model | [Editing controller](/score/headless/view/score-view/#follow-an-editing-document) |
-| `createScoreMapView` | navigation model | [createScoreMapView](/score/headless/view/score-map-view/) |
-| `createPitchView` | held-pitch model | [createPitchView](/score/headless/view/pitch-view/) |
-| `createActiveNoteTracker` | tracker | [createActiveNoteTracker](/score/headless/view/pitch-view/#active-note-tracker) |
-| `createLiveNoteView` | live note window | [`<score-live>`](/score/element/view/score-live/#headless-window) |
+| `createScoreViewEditing` | document interaction model | [Editing controller](/score/headless/view/score-view/#follow-an-editing-document): selection and drafts over a borrowed editor |
 
-Types (`ScoreView`, `ScoreViewOptions`, `ScoreViewState`,
-`ScoreViewTimeRange`, `ScoreViewType`, `ScoreViewListener`, `ScoreViewEditing`,
-`ScoreViewEditingOptions`, `ScoreViewEditingState`, `ActiveNoteState`,
-`ActiveNoteTracker`, `ActiveNoteListener`) are described with the export that
-produces them. `ScoreMapView`, `ScoreMapViewOptions`, `ScoreMapViewState`,
-`ScoreMapViewListener` and `ScoreMapSeekOutcome` belong to the map-view page;
-`PitchView`, `PitchViewOptions`, `PitchViewState` and `PitchViewListener` belong
-to the pitch-view page; `LiveNoteView`, `LiveNoteViewOptions`, `LiveNoteSnapshot`
-and `LiveNote` to the window behind `<score-live>`.
-`ScoreEditorOptions`, `LoadScoreEditorOptions`, `ScoreEditorState`, `ScoreEditorPort`,
-`ScoreDocumentSource`, `ScoreDocumentSnapshot`, `ScoreDocumentChange`,
-`ScoreEditCommand`, `ScoreEditOperation`, `ScoreEditResult`,
-`ScoreEditTransaction`, `ScoreRevisionGuard`, `ScoreCheckpoint`,
-`ScoreInteractionSession`, `ScoreInteractionSnapshot` and `ScoreDraftResult`
-belong to the [ScoreEditor reference](/score/headless/view/score-editor/). The
-pure operation and position-map functions belong to
+`ScoreEditor` is the persistent owner for one immutable
+Score document, with atomic commands, local history, checkpoints and
+interaction drafts. It has no DOM or playback resources; `loadScoreEditor`
+fetches and parses a URL into a new caller-owned editor, loading the I/O stack on
+demand. Its read-only source and command ports live in Core; `ScorePlayer` and the
+editing controller borrow those interfaces without importing the editor
+implementation.
+
+Types, by the export they belong to:
+
+- [ScoreEditor](/score/headless/view/score-editor/): `ScoreEditorOptions`,
+  `LoadScoreEditorOptions`, `ScoreEditorState`, `ScoreEditorPort`,
+  `ScoreDocumentSource`, `ScoreDocumentSnapshot`, `ScoreDocumentChange`,
+  `ScoreEditCommand`, `ScoreEditOperation`, `ScoreEditResult`, `ScoreEditTransaction`,
+  `ScoreRevisionGuard`, `ScoreCheckpoint`, `ScoreInteractionSession`,
+  `ScoreInteractionSnapshot`, `ScoreDraftResult`.
+- [Editing controller](/score/headless/view/score-view/#follow-an-editing-document):
+  `ScoreViewEditing`, `ScoreViewEditingOptions`, `ScoreViewEditingState`.
+
+The pure operation and position-map functions belong to
 [document editing](/score/api/view/#document-editing) in the View API.
+
+### Timeline
+
+Show the whole piece as a map, and move in it by quarter notes.
+
+| Export | Kind | Page |
+| --- | --- | --- |
+| `createScoreMapView` | navigation model | [createScoreMapView](/score/headless/view/score-map-view/): follows the replacement of a score |
+
+Types: `ScoreMapView`, `ScoreMapViewOptions`, `ScoreMapViewState`,
+`ScoreMapViewListener` and `ScoreMapSeekOutcome`, explained on the same page.
+
+### Live
+
+Follow the notes that sound now, with or without a score.
+
+| Export | Kind | Page |
+| --- | --- | --- |
+| `createPitchView` | held-pitch model | [createPitchView](/score/headless/view/pitch-view/) |
+| `createActiveNoteTracker` | tracker | [createActiveNoteTracker](/score/headless/view/pitch-view/#active-note-tracker): pitch counts and subscriptions alone, without a dispose method |
+| `createLiveNoteView` | live note window | [`<score-live>`](/score/element/view/score-live/#headless-window): the notes of the last seconds; it follows nothing, so it has no dispose method either |
+
+Types, by the export they belong to:
+
+- [createPitchView](/score/headless/view/pitch-view/): `PitchView`, `PitchViewOptions`,
+  `PitchViewState`, `PitchViewListener`.
+- [createActiveNoteTracker](/score/headless/view/pitch-view/#active-note-tracker):
+  `ActiveNoteTracker`, `ActiveNoteState`, `ActiveNoteListener`.
+- [`<score-live>`](/score/element/view/score-live/#headless-window): `LiveNoteView`,
+  `LiveNoteViewOptions`, `LiveNoteSnapshot`, `LiveNote`.
 
 ### Not here: the renderers
 

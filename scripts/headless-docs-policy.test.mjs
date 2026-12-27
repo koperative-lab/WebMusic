@@ -18,7 +18,7 @@ Public reference.
 
 ## Related
 `;
-const page = (content = body, order = 1, file = pageFile) => ({file, source: `---\nsidebar:\n  order: ${order}\n---\n${content}`});
+const page = (content = body, file = pageFile) => ({file, source: `---\ntitle: 'Player'\n---\n${content}`});
 const frame = `<LiveDemoCanvas><slot /></LiveDemoCanvas>
 <p data-hl-feedback hidden></p>`;
 const direct = `---\nimport Frame from './HeadlessDemoFrame.astro';\n---\n<Frame><slot /></Frame>`;
@@ -59,24 +59,17 @@ test('requires ordered Import, API details and Related; a loose API summary is i
   assert.ok(check([page(afterRelated)]).some((failure) => failure.includes('exactly one API')));
 });
 
-test('validates dense orders independently in each capability and rejects Overview leaves', () => {
-  const second = 'docs/score/headless/play/other.mdx';
-  const view = 'docs/score/headless/view/view.mdx';
-  assert.deepEqual(check([page(), page(body, 2, second), page(body, 1, view)]), []);
-  for (const order of [1, 3, 'undefined']) {
-    assert.ok(check([page(), page(body, order, second)]).some((failure) => failure.includes('Headless orders')));
-  }
-  assert.ok(check([page(body, 1, 'docs/score/headless/play/index.mdx')]).some((failure) => failure.includes('Overview leaf')));
+test('rejects an Overview leaf of a capability', () => {
+  assert.ok(check([page(body, 'docs/score/headless/play/index.mdx')]).some((failure) => failure.includes('Overview leaf')));
 });
 
-test('View editor Headless pages retain the same demo, reference and ordering requirements', () => {
+test('View editor Headless pages retain the same demo and reference requirements', () => {
   const edit = 'docs/score/headless/view/score-editor.mdx';
   const audioEdit = 'docs/audio/headless/view/audio-clip-editor.mdx';
-  assert.deepEqual(check([page(body, 1, edit), page(body, 1, audioEdit)]), []);
-  assert.ok(check([page(body.replace('<PlayerPlayground />', ''), 1, audioEdit)]).some((failure) => failure.includes('found 0')));
-  assert.ok(check([page(body.replace('<PlayerPlayground />', ''), 1, edit)])
+  assert.deepEqual(check([page(body, edit), page(body, audioEdit)]), []);
+  assert.ok(check([page(body.replace('<PlayerPlayground />', ''), audioEdit)]).some((failure) => failure.includes('found 0')));
+  assert.ok(check([page(body.replace('<PlayerPlayground />', ''), edit)])
     .some((failure) => failure.includes('found 0')));
-  assert.ok(check([page(body, 2, edit)]).some((failure) => failure.includes('Headless orders')));
 });
 
 test('an unused frame import, missing import or import cycle cannot satisfy frame reachability', () => {

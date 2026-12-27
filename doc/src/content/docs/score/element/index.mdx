@@ -14,47 +14,73 @@ names; the `define*` functions in the sections below register one tag, or
 
 | Capability | Elements |
 | --- | --- |
-| [Play](#play) | Playing a score: the transport, a rack mixer, note input, recording and synth control. |
-| [Analyze](#analyze) | Elementary inspection: chord score/live modes, intervals, explicit scales and grouped rhythm. |
-| [View](#view) | Whole-score representations with optional editing, held-pitch representations and optional sheet engraving. |
+| [Play](#play) | [Player](#player), [Instrument](#instrument), [Effect](#effect), [Mixer](#mixer) and [Recorder](#recorder). |
+| [Analyze](#analyze) | [Harmony](#harmony) and [Rhythm](#rhythm). |
+| [View](#view) | [Viewer](#viewer), [Editor](#editor) and [Live](#live). |
+
+Each capability is divided by what its elements do. The [Headless classes](/score/headless/)
+and [Audio](/audio/element/) use the same words for the same work.
 
 ## Play
 
-The elements of [`@webmusic/score/play`](/score/api/play/). **Six interactive elements and one effect declaration cover the capability**, with an individual reference and live demo for each.
+The elements of [`@webmusic/score/play`](/score/api/play/). Import the `define*`
+functions from `@webmusic/score/play/element`; `defineAllScorePlayElements()`
+registers every element at its default tag, as `@webmusic/score/play/auto` does.
 
-| Element | Job |
-| --- | --- |
-| [`<score-player>`](/score/element/play/score-player/) | **Play a score back.** Load a file or assign a `Score`; play/pause, seek, emit note events. Drive a whole `Rack` via `.rack`, or assign `.controller` to drive an engine you already own. |
-| [`<score-rack-control>`](/score/element/play/score-rack-control/) | **Mix a rack.** Master and per-member volume faders for a shared `Rack`. |
-| [`<score-note-input>`](/score/element/play/score-note-input/) | **Play notes by hand.** One element with three layouts — piano / grid / chords — plus optional QWERTY control through `keyboard`. |
-| [`<score-recorder>`](/score/element/play/score-recorder/) | **Capture a performance.** Record note input into a `Score`, replay it, download MIDI / MusicXML. |
-| [`<score-synth-panel>`](/score/element/play/score-synth-panel/) | **Shape the sound.** Timbre, effect chain, ADSR, EQ, LFO and macro knobs in one panel; the `sections` attribute picks which areas render, so `sections="eq"` is an EQ on its own. |
-| [`<score-metronome>`](/score/element/play/score-metronome/) | **Keep time.** Click on every beat, type or tap the tempo; inside a graph or an app it follows the Session's beats and sets its tempo. |
+### Player
 
-Transport and mixing are deliberately separate: point [`<score-player>`](/score/element/play/score-player/) and [`<score-rack-control>`](/score/element/play/score-rack-control/) at one shared `Rack`.
-
-The input surfaces share one tiny contract — bubbling `webscore:noteon` / `webscore:noteoff` `CustomEvent`s (`{ midi, velocity }`) plus an optional `.onNote(midi, velocity, on)` callback — so any of them wires to any player or a `Sound.midiOut`. For the programmatic engines, timbres, effects, and ensemble behind them, see the [Play API](/score/api/play/).
-
-Each element page has a live demo, API details and styling variables.
-[`<score-recorder>`](/score/element/play/score-recorder/) captures note events from
-[`<score-note-input>`](/score/element/play/score-note-input/) or another event source; the
-recorder page owns that composition and its recording contract.
+Play a score, play notes by hand, and keep time.
 
 | Element | Register | Job |
 | --- | --- | --- |
-| [`<score-player>`](/score/element/play/score-player/) | `defineScorePlayerElement(tag?)` | Load a file or assign a `Score`; play/pause, seek, emit note events. |
-| [`<score-rack-control>`](/score/element/play/score-rack-control/) | `defineRackControlElement(tag?)` | Mixer (master + per-member volume faders) for a shared `Rack`. |
-| [`<score-note-input>`](/score/element/play/score-note-input/) | `defineNoteInputElement(tag?)` | Discrete note surface — `layout` piano / grid / chords, `keyboard` for QWERTY. |
-| [`<score-recorder>`](/score/element/play/score-recorder/) | `defineScoreRecorderElement(tag?)` | Record note input → `Score`, replay, download MIDI / MusicXML. |
-| [`<score-synth-panel>`](/score/element/play/score-synth-panel/) | `defineSynthPanelElement(tag?)` | Control panel — `sections` sound / effects / envelope / eq / lfo / macros. |
-| [`<score-metronome>`](/score/element/play/score-metronome/) | `defineScoreMetronomeElement(tag?)` | Clicks on the beats of its own tempo or of the Session's; tap tempo. |
-| — | `defineAllScorePlayElements()` | Register every element at its default tag (what `@webmusic/score/play/auto` calls). |
+| [`<score-player>`](/score/element/play/score-player/) | `defineScorePlayerElement(tag?)` | Load a file or assign a `Score`; play, pause, seek and emit note events. Drive a whole `Rack` through `.rack`, or an engine you already own through `.controller`. |
+| [`<score-note-input>`](/score/element/play/score-note-input/) | `defineNoteInputElement(tag?)` | Play notes by hand on a piano, a grid or chords; `keyboard` adds the computer's keys. |
+| [`<score-metronome>`](/score/element/play/score-metronome/) | `defineScoreMetronomeElement(tag?)` | Click on every beat, type or tap the tempo. In a graph or an app it follows the Session's beats and sets its tempo. |
 
-### Effect declarations and module scope
+The input surfaces share one small contract: `webscore:noteon` and
+`webscore:noteoff` `CustomEvent`s that bubble, with `{ midi, velocity }`, and an
+optional `.onNote(midi, velocity, on)` callback. Any of them drives any player or a
+`Sound.midiOut`.
 
-[`<score-effect>`](/score/element/play/score-effect/) is a nonvisual insert declaration,
-registered by `defineScoreEffectElement()` from `@webmusic/score/play/element` and included
-in the auto-registration entry. Every player is a module scope
+### Instrument
+
+Shape the sound of the notes.
+
+| Element | Register | Job |
+| --- | --- | --- |
+| [`<score-synth-panel>`](/score/element/play/score-synth-panel/) | `defineSynthPanelElement(tag?)` | Timbre, effect chain, ADSR, EQ, LFO and macro knobs in one panel. `sections` picks the areas: `sections="eq"` is an EQ on its own. |
+
+### Effect
+
+Change the sound after the instrument.
+
+| Element | Register | Job |
+| --- | --- | --- |
+| [`<score-effect>`](/score/element/play/score-effect/) | `defineScoreEffectElement(tag?)` | Declare one insert effect of a player. It draws nothing. |
+
+### Mixer
+
+Play several parts together.
+
+| Element | Register | Job |
+| --- | --- | --- |
+| [`<score-rack-control>`](/score/element/play/score-rack-control/) | `defineRackControlElement(tag?)` | Master and member volume faders for a shared `Rack`. |
+| [`<score-rack-part>`](/score/element/play/score-rack-control/#score-rack-part) | `defineRackPartElement(tag?)` | Declare one member of the desk around it: a score and its sound. It draws nothing. |
+
+Transport and mixing are separate: point `<score-player>` and
+`<score-rack-control>` at one shared `Rack`.
+
+### Recorder
+
+Record what is played.
+
+| Element | Register | Job |
+| --- | --- | --- |
+| [`<score-recorder>`](/score/element/play/score-recorder/) | `defineScoreRecorderElement(tag?)` | Record note events from `<score-note-input>` or another source into a `Score`, replay them, and download MIDI or MusicXML. |
+
+### Module scope
+
+Every player is a module scope
 (DEC-068): the outermost player owns the Session, nested players borrow it
 unless `session="local"`, and nested effects, note inputs, panels, views and
 analysis connect to the nearest provider by containment. Each Element page has
@@ -68,12 +94,28 @@ Choose one tool for the musical question you want to inspect. Each tag draws
 one display, chosen with `type`, and can borrow an enclosing or `input`-named
 player without editing the score.
 
-| Purpose | Component | What it does |
+Import the `define*` functions from `@webmusic/score/analyze/element`;
+`defineAllScoreAnalyzeElements()` registers all four.
+
+### Harmony
+
+Name chords, intervals and the notes of a scale.
+
+| Element | Register | Job |
 | --- | --- | --- |
-| Inspect chord structure | [`<score-chord>`](/score/element/analyze/score-chord/) | Score or live mode: complete triads/sevenths, bass and inversion; degrees only with an explicit key. Types `name`, `track`, `wheel` and `tonnetz`. |
-| Compare two notes | [`<score-interval>`](/score/element/analyze/score-interval/) | Spelled melodic or harmonic intervals, direction and semitones. Types `clock`, `ladder` and `contour`. |
-| Compare notes with a scale | [`<score-scale>`](/score/element/analyze/score-scale/) | Pitch classes against an explicit tonic and scale form, without guessing a key. Types `chroma`, `necklace` and `keyscape`. |
-| Locate an attack in meter | [`<score-rhythm>`](/score/element/analyze/score-rhythm/) | Attacks in the bar against its beats and divisions, in simple, compound or explicitly grouped meter. Types `necklace`, `grid` and `radar`. |
+| [`<score-chord>`](/score/element/analyze/score-chord/) | `defineChordAnalysisElement(tag?)` | Inspect chord structure, in a score or live: complete triads and sevenths, bass and inversion; degrees only with an explicit key. Types `name`, `track`, `wheel` and `tonnetz`. |
+| [`<score-interval>`](/score/element/analyze/score-interval/) | `defineIntervalAnalysisElement(tag?)` | Compare two notes: spelled melodic or harmonic intervals, direction and semitones. Types `clock`, `ladder` and `contour`. |
+| [`<score-scale>`](/score/element/analyze/score-scale/) | `defineScaleAnalysisElement(tag?)` | Compare notes with a scale: pitch classes against an explicit tonic and scale form, without guessing a key. Types `chroma`, `necklace` and `keyscape`. |
+
+### Rhythm
+
+Locate attacks in the meter.
+
+| Element | Register | Job |
+| --- | --- | --- |
+| [`<score-rhythm>`](/score/element/analyze/score-rhythm/) | `defineRhythmAnalysisElement(tag?)` | Attacks in the bar against its beats and divisions, in simple, compound or explicitly grouped meter. Types `necklace`, `grid` and `radar`. |
+
+### Reports and estimates
 
 Whole-score summaries, histograms and rhythmic-vocabulary reports use the [Headless report workflow](/score/api/analyze/#reports). [Motif search](/score/api/analyze/#find-motifs), [recurring rhythmic phrases](/score/api/analyze/#find-recurring-rhythmic-phrases), [key estimates](/score/api/analyze/#detect-key), specialist [Roman analysis](/score/api/analyze/#roman-numerals) and [voice-leading checks](/score/api/analyze/#voice-leading) remain code-only building blocks. These four elementary tools describe supplied evidence; they do not guess tonal function or grade musical correctness.
 
@@ -125,28 +167,40 @@ A custom target may expose `.playback` and dispatch a bubbling
 `webmusic:sourcechange` when replacing that property. Disconnecting releases
 subscriptions, discovery and owned analysis work, without stopping the player.
 
-| Element | Register |
-| --- | --- |
-| [`<score-chord>`](/score/element/analyze/score-chord/) | `defineChordAnalysisElement(tag?)` |
-| [`<score-interval>`](/score/element/analyze/score-interval/) | `defineIntervalAnalysisElement(tag?)` |
-| [`<score-scale>`](/score/element/analyze/score-scale/) | `defineScaleAnalysisElement(tag?)` |
-| [`<score-rhythm>`](/score/element/analyze/score-rhythm/) | `defineRhythmAnalysisElement(tag?)` |
-| — | `defineAllScoreAnalyzeElements()` registers all four. |
-
 ## View
 
-Five View elements group representations by the data and resources they
-use.
+Five elements, divided by what they show and whether they edit it. Import the
+`define*` functions from `@webmusic/score/view/element`;
+`defineAllScoreViewElements()` registers all five.
 
-| Element | Representations | Register |
+### Viewer
+
+Draw a whole score.
+
+| Element | Register | Job |
 | --- | --- | --- |
-| [`<score-view>`](/score/element/view/score-view/) | Read-only `piano-roll`, `staff`, `waterfall` and `tab` over a whole Score. | `defineScoreViewElement(tag?)` |
-| [`<score-grid>`](/score/element/view/score-grid/) | DAW-style piano-roll grid; edits a borrowed editor with a switchable toolbar. | `defineScoreGridViewElement(tag?)` |
-| [`<score-pitch>`](/score/element/view/score-pitch/) | `keyboard`, `staff` and `fretboard` for currently held MIDI pitches. | `definePitchViewElement(tag?)` |
-| [`<score-sheet>`](/score/element/view/score-sheet/) | Engraved sheet music in pages or a continuous column, editable like a notation program. | `defineSheetViewElement(tag?)` |
-| [`<score-live>`](/score/element/view/score-live/) | `piano-roll` and `waterfall` of the notes played in the last seconds, scrolling as they are played. | `defineScoreLiveElement(tag?)` |
+| [`<score-view>`](/score/element/view/score-view/) | `defineScoreViewElement(tag?)` | A read-only `piano-roll`, `staff`, `waterfall` or `tab` of a whole Score. |
 
-`defineAllScoreViewElements()` from `@webmusic/score/view/element` registers all five.
+### Editor
+
+Draw a score and edit it.
+
+| Element | Register | Job |
+| --- | --- | --- |
+| [`<score-grid>`](/score/element/view/score-grid/) | `defineScoreGridViewElement(tag?)` | A piano-roll grid, as in a DAW; edits a borrowed editor with a switchable toolbar. |
+| [`<score-sheet>`](/score/element/view/score-sheet/) | `defineSheetViewElement(tag?)` | Engraved sheet music in pages or a continuous column, editable like a notation program. |
+
+### Live
+
+Show what sounds now.
+
+| Element | Register | Job |
+| --- | --- | --- |
+| [`<score-pitch>`](/score/element/view/score-pitch/) | `definePitchViewElement(tag?)` | A `keyboard`, `staff` or `fretboard` of the pitches held now. |
+| [`<score-live>`](/score/element/view/score-live/) | `defineScoreLiveElement(tag?)` | A `piano-roll` or `waterfall` of the notes of the last seconds, scrolling as they are played. |
+
+### Follow a player, borrow an editor
+
 Each type stays on its owning page.
 `score-view`, `score-grid` and `score-sheet` borrow resolved score data and position;
 `score-pitch` and `score-live` borrow held notes. Each connects to an enclosing player or Rack part by

@@ -38,7 +38,7 @@ const urlPath = Astro.url.pathname.startsWith(`${base}/`) || Astro.url.pathname 
   : Astro.url.pathname;
 const path = Astro.props.route ?? urlPath;
 
-const pages = (await getCollection('docs')).map((entry) => ({id: entry.id, title: entry.data.title, sidebar: entry.data.sidebar}));
+const pages = (await getCollection('docs')).map((entry) => ({id: entry.id, title: entry.data.title}));
 const tree = navigationTree(pages);
 const sections = navigationSections(tree);
 const section = sectionFor(sections, path);
@@ -93,7 +93,7 @@ const pageTitle = title === 'Introduction' && path === '/' ? 'WebMusic' : `${tit
       <div class="doc-page">
         <main id="doc-main" class="doc-main" tabindex="-1">
           <header class="doc-head">
-            <Breadcrumbs title={title} sidebar={tree} />
+            <Breadcrumbs title={title} tree={tree} />
             <h1 id="_top">{title}</h1>
           </header>
           <div class="doc-content">

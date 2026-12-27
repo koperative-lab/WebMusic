@@ -18,18 +18,37 @@ they use. Install it with `npm install @webmusic/kernel`; the
 ## Entry map
 
 Kernel organizes its entries by concern, not by layer (DEC-174): each is one
-contract an application imports alone. The [Headless pages](/kernel/headless/)
-explain the classes these entries export.
+contract an application imports alone. [Headless](/kernel/headless/) lists the
+main classes these entries export under the same concerns.
+
+### Time and playback
+
+Run a clock, conduct a session, and follow events on tracks.
 
 | Entry | Contract |
 | --- | --- |
-| [`@webmusic/kernel/events`](/kernel/api/events/) | Typed `EventEmitter` with throwing and isolating delivery |
-| [`@webmusic/kernel/element`](/kernel/api/element/) | `WebMusicElement` connected-lifetime cleanup, SSR-safe attributes and registration, and module-context discovery |
-| [`@webmusic/kernel/worker`](/kernel/api/worker/) | `WorkerLike`, `RequestTracker` correlation, `dedicatedWorkerScope()`, `postAnswer()` and `onWorkerFailure()` |
-| [`@webmusic/kernel/audio-context`](/kernel/api/audio-context/) | SSR-safe AudioContext construction |
+| [`@webmusic/kernel/transport`](/kernel/api/transport/) | `TransportClock` affine anchor math, `TimelineMapping`, tempo grids, `TempoClock`, tap tempo and time formatting |
+| [`@webmusic/kernel/tick`](/kernel/api/tick/) | Throttling-resistant tick delivery for lookahead schedulers |
+| [`@webmusic/kernel/session`](/kernel/api/session/) | Source-free Session conductor, shared scheduling anchors and participant leases |
 | [`@webmusic/kernel/player`](/kernel/api/player/) | `PlayerLike` playback control contract and capability guards |
+| [`@webmusic/kernel/sequence`](/kernel/api/sequence/) | Timed events on tracks: immutable data with pure edits, a document with history, and a player over a borrowed transport |
 | [`@webmusic/kernel/drivers`](/kernel/api/drivers/) | Browser scroll, pointer, orientation and value drivers over a structural `PlaybackTransport` |
+
+### Effects and meters
+
+Put effects in a chain, and measure what comes out.
+
+| Entry | Contract |
+| --- | --- |
 | [`@webmusic/kernel/effect`](/kernel/api/effect/) | `Effect`/`EffectNodes` over `BaseAudioContext`, `InsertChain`, and the eleven effect recipes both families insert |
+| [`@webmusic/kernel/meter`](/kernel/api/meter/) | Shared analyser meter contract and implementation |
+
+### Building blocks
+
+Build the sound of an instrument or an effect. [Build a sound](/kernel/blocks/) shows how.
+
+| Entry | Contract |
+| --- | --- |
 | [`@webmusic/kernel/block`](/kernel/api/block/) | The contract of a building block, `connectAudio()`, and the providers that make blocks: `nativeBlocks` or your own; [Build a sound](/kernel/blocks/) explains them |
 | [`@webmusic/kernel/source`](/kernel/api/source/) | `Oscillator`, `Noise` and `SampleSource`, which can be started again |
 | [`@webmusic/kernel/signal`](/kernel/api/signal/) | Arithmetic on the audio thread: a constant, sums, products, scales, shapes and comparisons |
@@ -37,19 +56,39 @@ explain the classes these entries export.
 | [`@webmusic/kernel/dynamics`](/kernel/api/dynamics/) | `Compressor`, `Limiter` and `NoiseGate` |
 | [`@webmusic/kernel/channel`](/kernel/api/channel/) | `Gain`, `Panner`, `CrossFade`, the mixer strip `Channel` with sends, and `Bus` |
 | [`@webmusic/kernel/tone`](/kernel/api/tone/) | `toneBlocks(Tone)`: the same blocks and effects made of Tone.js, which you install and hand over |
-| [`@webmusic/kernel/module`](/kernel/api/module/) | Module contexts and handles, racks, voices, musical time and offline rendering; it also exports the next four entries whole |
+
+### Graphs
+
+Connect modules, set and move their parameters, and save the graph.
+
+| Entry | Contract |
+| --- | --- |
+| [`@webmusic/kernel/module`](/kernel/api/module/) | Module contexts and handles, racks, voices, musical time and offline rendering; it also exports `/port`, `/parameter`, `/modulation` and `/project` whole |
 | [`@webmusic/kernel/port`](/kernel/api/port/) | The ports of all six families, the notes and messages that pass through them, and connection leases |
 | [`@webmusic/kernel/parameter`](/kernel/api/parameter/) | `ParamHandle` and `ParamSurface`, presets, published parameters, device mappings, bindings and drawn curves |
 | [`@webmusic/kernel/modulation`](/kernel/api/modulation/) | `ControlLFO`, `ControlEnvelope`, `AmplitudeEnvelope`, `EnvelopeFollower`, macros, and the depth and matrix of modulations; [which LFO to take](/kernel/api/modulation/#which-lfo) |
+| [`@webmusic/kernel/message`](/kernel/api/message/) | Message functions given ports, and Headless classes for timers, counters, values, control sources, scripts and device input |
 | [`@webmusic/kernel/project`](/kernel/api/project/) | A graph as versioned JSON: checking, plugins, the runtime, editing, automation and watchpoints |
-| [`@webmusic/kernel/meter`](/kernel/api/meter/) | Shared analyser meter contract and implementation |
-| [`@webmusic/kernel/transport`](/kernel/api/transport/) | `TransportClock` affine anchor math, `TimelineMapping`, tempo grids, `TempoClock`, tap tempo and time formatting |
-| [`@webmusic/kernel/tick`](/kernel/api/tick/) | Throttling-resistant tick delivery for lookahead schedulers |
-| [`@webmusic/kernel/session`](/kernel/api/session/) | Source-free Session conductor, shared scheduling anchors and participant leases |
+
+### Processors
+
+Write DSP of your own. [Write a processor](/kernel/processors/) shows how.
+
+| Entry | Contract |
+| --- | --- |
 | [`@webmusic/kernel/processor`](/kernel/api/processor/) | Authored DSP definitions, per-context worklet preparation, processor modules, insert effects, instruments, project plugins and the thread protocol |
 | [`@webmusic/kernel/processor-worklet`](/kernel/api/processor-worklet/) | Audio-thread kit: `defineProcessor` over a reused render block, the ring, FFT frames and drawn curves |
-| [`@webmusic/kernel/message`](/kernel/api/message/) | Message functions given ports, and Headless classes for timers, counters, values, control sources, scripts and device input |
-| [`@webmusic/kernel/sequence`](/kernel/api/sequence/) | Timed events on tracks: immutable data with pure edits, a document with history, and a player over a borrowed transport |
+
+### Pages and platforms
+
+Work with Elements, events, workers, audio contexts and React.
+
+| Entry | Contract |
+| --- | --- |
+| [`@webmusic/kernel/element`](/kernel/api/element/) | `WebMusicElement` connected-lifetime cleanup, SSR-safe attributes and registration, and module-context discovery |
+| [`@webmusic/kernel/events`](/kernel/api/events/) | Typed `EventEmitter` with throwing and isolating delivery |
+| [`@webmusic/kernel/worker`](/kernel/api/worker/) | `WorkerLike`, `RequestTracker` correlation, `dedicatedWorkerScope()`, `postAnswer()` and `onWorkerFailure()` |
+| [`@webmusic/kernel/audio-context`](/kernel/api/audio-context/) | SSR-safe AudioContext construction |
 | [`@webmusic/kernel/react`](/kernel/api/react/) | React readings of a Session's snapshot and a module's ports; React is an optional peer |
 
 ## Errors

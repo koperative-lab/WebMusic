@@ -1,9 +1,6 @@
 ---
 title: Architecture
 description: 'How WebMusic is divided: Components, Headless classes and the parts under them, five packages, what each word of an import address means, how large a piece to take, and where the code runs.'
-sidebar:
-  label: Architecture
-  order: 2
 ---
 
 This page explains how the parts of WebMusic fit together. Read it once, and
@@ -136,8 +133,7 @@ another thread. The package maps of [Score](/score/api/#package-subpaths) and
 [Audio](/audio/api/#package-subpaths) list every address.
 
 **Function** exists only after `play/headless`, because Play does several jobs.
-Analyze and View each do one job and have one Headless address. The same word
-means the same job in both packages:
+The same word means the same job in both packages:
 
 | Word | Job | In Score | In Audio |
 | --- | --- | --- | --- |
@@ -153,6 +149,19 @@ means the same job in both packages:
 The shorter address `@webmusic/score/play/headless` exports all of Score's
 groups, and Audio has the same. You get the same classes from either address.
 The longer one tells the reader of your code what you use.
+
+Analyze and View have one Headless address each, such as
+`@webmusic/score/view/headless`. Their pages are listed by function too, and the
+Components of all three capabilities use the same words:
+
+| Word | Job |
+| --- | --- |
+| Session | Analyse a whole piece, and keep the analysis current |
+| Level, Signal | Measure loudness; read samples and the spectrum |
+| Harmony, Rhythm | Name chords, keys, intervals and scales; find attacks and tempo |
+| Viewer, Editor | Show a whole piece; edit it with undo |
+| Timeline | Move in a piece, and find the time of a place in it |
+| Live | Show what sounds now |
 
 Kernel and Bridge have no capabilities. The word after the package names a
 subject, such as `@webmusic/kernel/session` or `@webmusic/bridge/app`. See the

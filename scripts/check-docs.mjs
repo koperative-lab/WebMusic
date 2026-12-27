@@ -7,9 +7,10 @@
 //   2. catalog integrity — every tag has a page, an entry and a live href
 //   3. one Component page shape and type switch, shared Score Headless leaf/demo shape and exports
 //   4. live demo integration — every rendered demo uses LiveDemoCanvas
-//   5. plan rules — both family form inventories exist and carry no demos, dense
-//      element order, UI Kit labels mirror the catalog, root API entry coverage
+//   5. plan rules — both family form inventories exist and carry no demos,
+//      UI Kit labels mirror the catalog, root API entry coverage
 //   6. supported internal-link and anchor forms resolve
+//   7. page groups — one list groups the pages, the inventories and Play's addresses
 //
 // Runs on source, not on `dist/`, so it is cheap enough for `npm run check`.
 // TypeScript catalogs are loaded through Node's type stripping: every catalog
@@ -22,7 +23,7 @@ import {existsSync, readFileSync, readdirSync, statSync} from 'node:fs';
 import {join, relative, dirname} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {headlessDocProblems} from './headless-docs-policy.mjs';
-import {headlessGroupProblems} from './headless-groups-policy.mjs';
+import {pageGroupProblems, playAddressProblems} from './page-groups-policy.mjs';
 import {elementDocProblems, headlessShapeProblems} from './element-docs-policy.mjs';
 import {capabilityAliases, packageDirectories, requiredFeatureLayers} from './package-policy.mjs';
 import {declaredAgentContextPaths} from '../doc/scripts/agent-context.mjs';
@@ -262,11 +263,9 @@ async function checkCatalogs(pages, paramsCatalog) {
 function frontmatter(source) {
   const match = /^---\n([\s\S]*?)\n---/.exec(source);
   if (!match) return {};
-  // Flattened one level: `sidebar.label` and `sidebar.order` are the two nested
-  // keys the plan constrains, and no frontmatter key name is used at two depths.
   const data = {};
   for (const line of match[1].split('\n')) {
-    const kv = /^\s*([a-z]+):\s*(.+)$/.exec(line);
+    const kv = /^([a-z]+):\s*(.+)$/.exec(line);
     if (kv) data[kv[1]] = kv[2].trim();
   }
   return data;
@@ -313,7 +312,7 @@ async function checkTypeSwitches(catalog) {
 // ---------------------------------------------------------------------------
 // 3b. Title form, per DOCS-SITE-PLAN.md §"Titles and labels": a title names the
 // thing — a tag in angle brackets, or an entry as imported. Titles are
-// deliberately NOT unique site-wide; the sidebar and breadcrumb disambiguate.
+// deliberately NOT unique site-wide; the navigation and breadcrumb disambiguate.
 // ---------------------------------------------------------------------------
 
 function checkTitles(files) {
@@ -348,39 +347,16 @@ function checkTitles(files) {
 // ---------------------------------------------------------------------------
 
 /**
- * A capability group expands straight to its element pages, numbered densely
- * from 1 (plan §"Site tree and page ownership"). There is no per-capability
- * Overview leaf: each family's `element/index.mdx` and `headless/index.mdx`
- * inventory every tag and every exported value in one place, and neither
- * carries demos — a demo belongs on the page owning the element or object.
+ * Each family's `element/index.mdx` and `headless/index.mdx` inventory every
+ * tag and every exported value in one place, so a capability has no Overview
+ * leaf of its own, and neither carries demos — a demo belongs on the page
+ * owning the element or object.
  */
-function checkCapabilityGroups(files) {
-  const groups = {};
+function checkInventories(files) {
   for (const file of files) {
-    const match = /^(score|audio)\/element\/(play|analyze|view)\/([a-z-]+)\.mdx$/.exec(relative(DOCS, file));
-    if (!match) continue;
-    const [, family, capability, name] = match;
-    if (name === 'index') {
-      fail('plan', `${family}/${capability}: a capability group has no Overview leaf; inventory it on ${family}/element/index.mdx`);
-      continue;
-    }
-    ((groups[`${family}/${capability}`] ??= [])).push({name, data: frontmatter(read(file))});
+    const match = /^(score|audio)\/element\/(play|analyze|view)\/index\.mdx$/.exec(relative(DOCS, file));
+    if (match) fail('plan', `${match[1]}/${match[2]}: a capability group has no Overview leaf; inventory it on ${match[1]}/element/index.mdx`);
   }
-
-  for (const [group, pages] of Object.entries(groups)) {
-    // `Number(undefined)` is NaN, and NaN makes the sort comparator useless, so
-    // a missing order is reported against its own page rather than smeared
-    // across the group's order list.
-    for (const page of pages) {
-      if (!Number.isInteger(Number(page.data.order))) fail('plan', `${group}/${page.name}.mdx: no integer sidebar.order`);
-    }
-    const orders = pages.map((page) => Number(page.data.order)).filter(Number.isInteger).sort((a, b) => a - b);
-    const dense = orders.every((order, index) => order === index + 1);
-    if (!dense) fail('plan', `${group}: element orders are ${orders.join(', ')}, expected 1…${orders.length}`);
-  }
-
-  // Both form inventories are required, and for the same reason: each is the
-  // only page that lists its whole form for the family.
   for (const family of ['score', 'audio']) {
     for (const [form, what] of [['element', 'Components'], ['headless', 'Headless']]) {
       const inventory = `${DOCS}/${family}/${form}/index.mdx`;
@@ -394,6 +370,55 @@ function checkCapabilityGroups(files) {
       }
     }
   }
+}
+
+/**
+ * The pages of a package are grouped once, in `doc/shared/page-groups.ts`
+ * (DEC-235): every page is in one group, and the inventories have the groups
+ * and their pages in the order the navigation shows them. Play's Headless
+ * classes have the group in their import address too (DEC-232).
+ */
+async function checkPageGroups(pages) {
+  const {CAPABILITIES, FUNCTION_GROUPS, KERNEL_CONCERNS} = await load('doc/shared/page-groups.ts');
+  const slugs = (dir) => readdirSync(abs(`${DOCS}/${dir}`)).filter((name) => name.endsWith('.mdx') && name !== 'index.mdx').map((name) => name.slice(0, -4));
+  const headingAt = (href) => { const [route, anchor] = href.split('#'); return pages.get(route)?.titles.get(anchor); };
+  const compare = (dir, inventoryName, part, groups, words) => {
+    for (const message of pageGroupProblems({
+      directory: `/${dir}`, groups, pages: slugs(dir), part, words, headingAt,
+      inventory: read(`${DOCS}/${inventoryName}`), inventoryName, route: `/${dirname(inventoryName)}/`,
+    })) fail('page-groups', message);
+  };
+
+  const words = [...new Set(Object.values(FUNCTION_GROUPS).flatMap((family) => Object.values(family).flat().map(({label}) => label)))];
+  const findByTask = read(`${DOCS}/headless.mdx`);
+  for (const [family, capabilities] of Object.entries(FUNCTION_GROUPS)) {
+    for (const {slug: capability, label} of CAPABILITIES) {
+      const groups = capabilities[capability];
+      for (const form of ['element', 'headless']) {
+        compare(`${family}/${form}/${capability}`, `${family}/${form}/index.mdx`, label, groups.map((group) => ({slug: group.slug, label: group.label, rows: group[form]})), words);
+      }
+      for (const group of groups.filter(({headless}) => headless.length)) {
+        const href = `/${family}/headless/#${group.slug}`;
+        if (!findByTask.includes(`](${href})`)) fail('page-groups', `headless.mdx, "Every group": does not link ${href}`);
+      }
+    }
+    const play = capabilities.play.filter(({headless}) => headless.length).map(({slug, label, headless}) => ({slug, label, rows: headless}));
+    const source = `packages/${family}/src/play/headless`;
+    const exportsOf = (reader) => Object.fromEntries(play.filter(({slug}) => existsSync(abs(`${source}/groups/${slug}.ts`)))
+      .map(({slug}) => [slug, reader(`${source}/groups/${slug}.ts`)]));
+    for (const message of playAddressProblems({
+      family, groups: play,
+      entries: entryNames(`packages/${family}/package.json`),
+      barrel: read(`${source}/index.ts`),
+      values: exportsOf(valueExports), types: exportsOf(typeExports),
+      inventory: read(`${DOCS}/${family}/headless/index.mdx`),
+      pages: Object.fromEntries(slugs(`${family}/headless/play`).map((name) => [name, read(`${DOCS}/${family}/headless/play/${name}.mdx`)])),
+    })) fail('page-groups', message);
+  }
+
+  const concerns = KERNEL_CONCERNS.map(({label}) => label);
+  compare('kernel/headless', 'kernel/headless/index.mdx', 'Classes by concern', KERNEL_CONCERNS.map(({slug, label, headless}) => ({slug, label, rows: headless})), concerns);
+  compare('kernel/api', 'kernel/api/index.mdx', 'Entry map', KERNEL_CONCERNS.map(({slug, label, api}) => ({slug, label, rows: api})), concerns);
 }
 
 /** The UI Kit family labels have one source; the navigation lists its family pages from it. */
@@ -727,16 +752,20 @@ function collectPages(files) {
   for (const file of files) {
     const source = read(file);
     const headings = new Set();
+    const titles = new Map();
     let fenced = false;
     for (const line of source.split('\n')) {
       if (/^\s*```/.test(line)) fenced = !fenced;
       if (fenced) continue;
       const heading = /^#{2,6}\s+(.+?)\s*$/.exec(line);
-      if (heading) headings.add(slug(heading[1]));
+      if (heading) {
+        headings.add(slug(heading[1]));
+        titles.set(slug(heading[1]), heading[1].replaceAll('`', ''));
+      }
       // Components render their own ids; honour an explicit one when a page writes it.
       for (const explicit of line.matchAll(/\bid="([^"]+)"/g)) headings.add(explicit[1]);
     }
-    pages.set(pageUrl(file), {file, headings});
+    pages.set(pageUrl(file), {file, headings, titles});
   }
   return pages;
 }
@@ -960,7 +989,7 @@ for (const message of headlessDocProblems({
 })) fail('headless-page', message);
 checkLiveDemoCanvases(files);
 checkTitles(files);
-checkCapabilityGroups(files);
+checkInventories(files);
 await checkUiKitLabels();
 // Kernel organizes its entries by concern, one reference page each (DEC-174):
 // a page per entry, titled with its path, and its API Reference names every
@@ -985,24 +1014,7 @@ for (const [packageName, capabilities] of Object.entries(requiredFeatureLayers))
     checkHeadlessExports(family, capability);
   }
 }
-// Play's Headless classes are grouped by function in one way: the import
-// address, the inventory and the navigation (DEC-232).
-const {HEADLESS_GROUPS} = await load('doc/shared/headless-groups.ts');
-for (const [family, groups] of Object.entries(HEADLESS_GROUPS)) {
-  const play = `${DOCS}/${family}/headless/play`;
-  const source = `packages/${family}/src/play/headless`;
-  for (const message of headlessGroupProblems({
-    family, groups,
-    entries: entryNames(`packages/${family}/package.json`),
-    barrel: read(`${source}/index.ts`),
-    values: Object.fromEntries(groups.filter(({slug}) => existsSync(abs(`${source}/groups/${slug}.ts`)))
-      .map(({slug}) => [slug, valueExports(`${source}/groups/${slug}.ts`)])),
-    types: Object.fromEntries(groups.filter(({slug}) => existsSync(abs(`${source}/groups/${slug}.ts`)))
-      .map(({slug}) => [slug, typeExports(`${source}/groups/${slug}.ts`)])),
-    inventory: read(`${DOCS}/${family}/headless/index.mdx`),
-    pages: Object.fromEntries(readdirSync(abs(play)).filter((name) => name.endsWith('.mdx')).map((name) => [name.slice(0, -4), read(`${play}/${name}`)])),
-  })) fail('headless-groups', message);
-}
+await checkPageGroups(pages);
 checkDocsCssNamespace();
 checkDocumentedCssVariables(files);
 checkRetiredNames();

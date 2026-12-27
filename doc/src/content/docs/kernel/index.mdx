@@ -30,17 +30,17 @@ application imports alone, and the root re-exports all of them except
 
 | Concern | Entries |
 | --- | --- |
-| Time and playback | [`/transport`](/kernel/api/transport/) — affine clocks, tempo grids and time formatting · [`/session`](/kernel/api/session/) — the Session conductor · [`/tick`](/kernel/api/tick/) — scheduler ticks · [`/player`](/kernel/api/player/) — the `PlayerLike` contract · [`/drivers`](/kernel/api/drivers/) — browser input onto a transport |
-| Sound | [`/audio-context`](/kernel/api/audio-context/) — SSR-safe context construction · [`/effect`](/kernel/api/effect/) — insert chains and the eleven shared recipes · [`/meter`](/kernel/api/meter/) — the analyser meter |
-| Building a sound | [`/block`](/kernel/api/block/) — what a block is, and who makes it · [`/source`](/kernel/api/source/) — oscillator, noise and samples · [`/signal`](/kernel/api/signal/) — arithmetic on signals · [`/filter`](/kernel/api/filter/) — filters and a delay line · [`/dynamics`](/kernel/api/dynamics/) — compressor, limiter and gate · [`/channel`](/kernel/api/channel/) — levels, places, sends and buses · [`/tone`](/kernel/api/tone/) — the same made of Tone.js · [Build a sound](/kernel/blocks/) explains them |
-| Graphs | [`/module`](/kernel/api/module/) — contexts, racks and voices, with the next four entries whole · [`/port`](/kernel/api/port/) — what passes between modules · [`/parameter`](/kernel/api/parameter/) — parameters and what sets them · [`/modulation`](/kernel/api/modulation/) — what moves a parameter over time · [`/project`](/kernel/api/project/) — saved graphs and their runtime · [`/message`](/kernel/api/message/) — message functions and modules · [`/sequence`](/kernel/api/sequence/) — timed events on tracks |
-| Authored DSP | [`/processor`](/kernel/api/processor/) — definitions, preparation, modules and plugins · [`/processor-worklet`](/kernel/api/processor-worklet/) — the audio-thread kit |
-| Pages and platforms | [`/element`](/kernel/api/element/) — the Element base and module-context discovery · [`/events`](/kernel/api/events/) — the typed emitter · [`/worker`](/kernel/api/worker/) — worker plumbing · [`/react`](/kernel/api/react/) — React readings of a Session and a module |
+| [Time and playback](/kernel/api/#time-and-playback) | [`/transport`](/kernel/api/transport/) — affine clocks, tempo grids and time formatting · [`/tick`](/kernel/api/tick/) — scheduler ticks · [`/session`](/kernel/api/session/) — the Session conductor · [`/player`](/kernel/api/player/) — the `PlayerLike` contract · [`/sequence`](/kernel/api/sequence/) — timed events on tracks · [`/drivers`](/kernel/api/drivers/) — browser input onto a transport |
+| [Effects and meters](/kernel/api/#effects-and-meters) | [`/effect`](/kernel/api/effect/) — insert chains and the eleven shared recipes · [`/meter`](/kernel/api/meter/) — the analyser meter |
+| [Building blocks](/kernel/api/#building-blocks) | [`/block`](/kernel/api/block/) — what a block is, and who makes it · [`/source`](/kernel/api/source/) — oscillator, noise and samples · [`/signal`](/kernel/api/signal/) — arithmetic on signals · [`/filter`](/kernel/api/filter/) — filters and a delay line · [`/dynamics`](/kernel/api/dynamics/) — compressor, limiter and gate · [`/channel`](/kernel/api/channel/) — levels, places, sends and buses · [`/tone`](/kernel/api/tone/) — the same made of Tone.js |
+| [Graphs](/kernel/api/#graphs) | [`/module`](/kernel/api/module/) — contexts, racks and voices, with `/port`, `/parameter`, `/modulation` and `/project` whole · [`/port`](/kernel/api/port/) — what passes between modules · [`/parameter`](/kernel/api/parameter/) — parameters and what sets them · [`/modulation`](/kernel/api/modulation/) — what moves a parameter over time · [`/message`](/kernel/api/message/) — message functions and modules · [`/project`](/kernel/api/project/) — saved graphs and their runtime |
+| [Processors](/kernel/api/#processors) | [`/processor`](/kernel/api/processor/) — definitions, preparation, modules and plugins · [`/processor-worklet`](/kernel/api/processor-worklet/) — the audio-thread kit |
+| [Pages and platforms](/kernel/api/#pages-and-platforms) | [`/element`](/kernel/api/element/) — the Element base and module-context discovery · [`/events`](/kernel/api/events/) — the typed emitter · [`/worker`](/kernel/api/worker/) — worker plumbing · [`/audio-context`](/kernel/api/audio-context/) — SSR-safe context construction · [`/react`](/kernel/api/react/) — React readings of a Session and a module |
 
 The classes these entries export — `SessionTransport`, `InsertChain`,
-`ModuleProjectRuntime`, `ParamHandle` and the rest — each have a
-[Headless page](/kernel/headless/) with their construction, ownership and
-members.
+`ModuleProjectRuntime`, `ParamHandle` and others — are listed under the same
+concerns in [Headless](/kernel/headless/). The main ones have a page with their
+construction, ownership and members, and the page of the entry explains the others.
 
 ## Shared contracts and explicit instances
 

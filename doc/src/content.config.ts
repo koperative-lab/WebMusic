@@ -9,13 +9,6 @@ export const collections = {
     schema: z.object({
       title: z.string(),
       description: z.string().optional(),
-      /** Placement inside an automatically listed navigation group. */
-      sidebar: z.object({
-        label: z.string().optional(),
-        order: z.number().optional(),
-        /** Reachable by link and breadcrumb, but not listed in the navigation. */
-        hidden: z.boolean().optional(),
-      }).strict().default({}),
     }).strict(),
   }),
 };

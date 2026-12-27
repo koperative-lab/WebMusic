@@ -11,9 +11,12 @@ see [Audio setup](/audio/#drop-in-components).
 
 | Capability | Elements |
 | --- | --- |
-| [Play](#play) | A central player, attached queue/mix controls and recording. |
-| [Analyze](#analyze) | Five live signal tools for metering, waveform, spectrum and transient inspection. |
-| [View](#view) | Drawing audio: a multi-view stage for clips and regions, a waveform clip editor, and a live signal strip. |
+| [Play](#play) | [Player](#player), [Effect](#effect), [Mixer](#mixer) and [Recorder](#recorder). |
+| [Analyze](#analyze) | [Level](#level), [Signal](#signal) and [Rhythm](#rhythm). |
+| [View](#view) | [Viewer](#viewer), [Editor](#editor) and [Live](#live). |
+
+Each capability is divided by what its elements do. The [Headless classes](/audio/headless/)
+and [Score](/score/element/) use the same words for the same work.
 
 ## Play
 
@@ -23,29 +26,53 @@ or `.player`; a mixer links as a mix backend with `input="#session"`.
 The player delegates to one clip, document sequence, queue or mix backend. The linked playlist and
 mixer display selection and mix controls without a duplicate transport bar.
 
-| Element | Register | Purpose |
-| --- | --- | --- |
-| [`<audio-player>`](/audio/element/play/audio-player/) | `defineAudioPlayerElement(tag?)` | Core play/pause, seek and time control over the selected backend. |
-| [`<audio-playlist>`](/audio/element/play/audio-playlist/) | `defineAudioPlaylistElement(tag?)` | Queue selection, auto-advance, list loop and prefetch, attached to the player. |
-| [`<audio-mixer>`](/audio/element/play/audio-mixer/) | `defineAudioMixerElement(tag?)` | Master/member volume, mute and solo for the player's mix backend. |
-| [`<audio-recorder>`](/audio/element/play/audio-recorder/) | `defineAudioRecorderElement(tag?)` | Capture microphone input and audition the finished take through the player. |
-| [`<audio-microphone>`](/audio/element/play/audio-microphone/) | `defineAudioMicrophoneElement(tag?)` | Open the microphone as an audio source an analyzer, a view or a meter taps. |
-| [`<audio-panel>`](/audio/element/play/audio-panel/) | `defineAudioPanelElement(tag?)` | Dials for the parameters of a player and of each of its inserts. |
-| — | `defineAllAudioPlayElements()` | Register the Play tags, including the nonvisual effect declaration. |
-
-Imports come from `@webmusic/audio/play/element`; `/play/auto` registers them on
+Import the `define*` functions from `@webmusic/audio/play/element`;
+`defineAllAudioPlayElements()` registers every Play tag, as `/play/auto` does on
 import.
 
 Play events use `webaudio:*` CustomEvents with `bubbles: true` and `composed: true`.
 Queues keep their sequencing policy and mixers keep their member state. The
-central facade does not add a clock or promise sample-accurate group playback.
+central player does not add a clock or promise sample-accurate group playback.
 The compact meter is an [Analyze tool](#analyze), not another transport.
 
-### Effect declarations and module scope
+### Player
 
-[`<audio-effect>`](/audio/element/play/audio-effect/) is a nonvisual insert declaration,
-registered by `defineAudioEffectElement()` from `@webmusic/audio/play/element` and included
-in the auto-registration entry. Every player is a module scope;
+Play one recording, or several in order.
+
+| Element | Register | Job |
+| --- | --- | --- |
+| [`<audio-player>`](/audio/element/play/audio-player/) | `defineAudioPlayerElement(tag?)` | Core play/pause, seek and time control over the selected backend. |
+| [`<audio-playlist>`](/audio/element/play/audio-playlist/) | `defineAudioPlaylistElement(tag?)` | Queue selection, auto-advance, list loop and prefetch, attached to the player. |
+
+### Effect
+
+Change the sound of a player.
+
+| Element | Register | Job |
+| --- | --- | --- |
+| [`<audio-effect>`](/audio/element/play/audio-effect/) | `defineAudioEffectElement(tag?)` | Declare one insert effect of a player. It draws nothing. |
+| [`<audio-panel>`](/audio/element/play/audio-panel/) | `defineAudioPanelElement(tag?)` | Dials for the parameters of a player and of each of its inserts. |
+
+### Mixer
+
+Play several recordings together.
+
+| Element | Register | Job |
+| --- | --- | --- |
+| [`<audio-mixer>`](/audio/element/play/audio-mixer/) | `defineAudioMixerElement(tag?)` | Master/member volume, mute and solo for the player's mix backend. |
+
+### Recorder
+
+Take live sound in.
+
+| Element | Register | Job |
+| --- | --- | --- |
+| [`<audio-recorder>`](/audio/element/play/audio-recorder/) | `defineAudioRecorderElement(tag?)` | Capture microphone input and audition the finished take through the player. |
+| [`<audio-microphone>`](/audio/element/play/audio-microphone/) | `defineAudioMicrophoneElement(tag?)` | Open the microphone as an audio source an analyzer, a view or a meter taps. |
+
+### Module scope
+
+Every player is a module scope;
 [the shared example](/bridge/modular-composition/) shows inherited transport,
 master inserts, attached parameter panels and output taps.
 
@@ -54,16 +81,37 @@ master inserts, attached parameter panels and output taps.
 The five Analyze Elements are live tools. Each taps the audio output of one
 module, such as an [`<audio-player>`](/audio/element/play/audio-player/), chosen
 with `input="#id"` or by nesting the tool inside it, without loading another URL
-or adding a transport. Choose the measurement or playing task and place the
-surface inside or beside the player:
+or adding a transport. Import the `define*` functions from
+`@webmusic/audio/analyze/element`; `defineAllAudioAnalyzeElements()` registers all
+five.
 
-| Element | Live task |
-| --- | --- |
-| [`<audio-level>`](/audio/element/analyze/audio-level/) | Inspect sampled RMS, sample peak, crest and a peak threshold, as a history or a readout. |
-| [`<audio-meter>`](/audio/element/analyze/audio-meter/) | Monitor playback at a glance as a VU or PPM dial, peak or loudness bars, loudness history, band levels, stereometer or tuner, in page greys or colour. |
-| [`<audio-oscilloscope>`](/audio/element/analyze/audio-oscilloscope/) | Inspect a trigger-aligned waveform window, or read its frequency and amplitude. |
-| [`<audio-spectrum>`](/audio/element/analyze/audio-spectrum/) | Draw a live log-frequency FFT with held peaks, or read its strongest frequency and centroid. |
-| [`<audio-transient>`](/audio/element/analyze/audio-transient/) | Inspect approximate live attack strength against a sensitivity, as a timeline or a readout. |
+### Level
+
+See how loud the sound is.
+
+| Element | Register | Job |
+| --- | --- | --- |
+| [`<audio-meter>`](/audio/element/analyze/audio-meter/) | `defineAudioMeterElement(tag?)` | Monitor playback at a glance as a VU or PPM dial, peak or loudness bars, loudness history, band levels, stereometer or tuner, in page greys or colour. |
+| [`<audio-level>`](/audio/element/analyze/audio-level/) | `defineAudioLevelAnalyzerElement(tag?)` | Inspect sampled RMS, sample peak, crest and a peak threshold, as a history or a readout. |
+
+### Signal
+
+See the spectrum and the waveform of the sound.
+
+| Element | Register | Job |
+| --- | --- | --- |
+| [`<audio-spectrum>`](/audio/element/analyze/audio-spectrum/) | `defineAudioSpectrumAnalyzerElement(tag?)` | Draw a live log-frequency FFT with held peaks, or read its strongest frequency and centroid. |
+| [`<audio-oscilloscope>`](/audio/element/analyze/audio-oscilloscope/) | `defineAudioOscilloscopeElement(tag?)` | Inspect a trigger-aligned waveform window, or read its frequency and amplitude. |
+
+### Rhythm
+
+Find attacks as they arrive.
+
+| Element | Register | Job |
+| --- | --- | --- |
+| [`<audio-transient>`](/audio/element/analyze/audio-transient/) | `defineAudioTransientAnalyzerElement(tag?)` | Inspect approximate live attack strength against a sensitivity, as a timeline or a readout. |
+
+### What a live tool measures
 
 These tools sample a live `AnalyserNode`: their own side tap on the input's
 audio port, or a node a caller supplies through `.analyser`. A stream can feed them without decoded clip
@@ -99,28 +147,52 @@ point regions and assign them to [`<audio-view>.regions`](/audio/element/view/au
 ```
 
 `import '@webmusic/audio/analyze/auto'` registers the five tags at their default
-names. `defineAllAudioAnalyzeElements()` does the same from the tree-shakeable
-`@webmusic/audio/analyze/element` entry, which does not auto-register. Individual
-registration helpers allow a smaller selected surface.
-
-| Element | Register | Surface |
-| --- | --- | --- |
-| `<audio-level>` | `defineAudioLevelAnalyzerElement(tag?)` | Sampled dynamics inspector. |
-| `<audio-meter>` | `defineAudioMeterElement(tag?)` | Compact type-selected live monitor. |
-| `<audio-oscilloscope>` | `defineAudioOscilloscopeElement(tag?)` | Triggered time-domain inspection. |
-| `<audio-spectrum>` | `defineAudioSpectrumAnalyzerElement(tag?)` | Probeable live spectrum. |
-| `<audio-transient>` | `defineAudioTransientAnalyzerElement(tag?)` | Approximate streaming attack inspection. |
-| — | `defineAllAudioAnalyzeElements()` | Register all five default tags. |
+names. The tree-shakeable `@webmusic/audio/analyze/element` entry does not
+auto-register; its functions allow a smaller selected surface.
 
 ## View
 
-The **visualization** elements of [`@webmusic/audio/view`](/audio/api/view/). `<audio-view>` provides three drawings of the same audio under one `type` attribute, including waveform regions. `<audio-clip>` edits a document. `<audio-live>` shows a scrolling strip of a live signal. An editable document is an application-owned [AudioClipEditor](/audio/headless/view/audio-clip-editor/) that playback, the clip editor and read-only views borrow.
+The elements that draw audio, from [`@webmusic/audio/view`](/audio/api/view/). Import the
+`define*` functions from `@webmusic/audio/view/element`;
+`defineAllAudioViewElements()` registers all three.
 
-| Element | Purpose |
-| --- | --- |
-| [`<audio-view>`](/audio/element/view/audio-view/) | The projection stage — waveform, spectrogram or meter, chosen with `type`; follows a bound player, seeks, zooms, pans and annotates; follows an editor read-only. |
-| [`<audio-clip>`](/audio/element/view/audio-clip/) | The waveform clip editor — range selection, split, trim, delete, silence, clipboard, amplify, fades, gain envelopes, markers, range processing, snap, zoom and history over a borrowed editor. |
-| [`<audio-live>`](/audio/element/view/audio-live/) | A scrolling projection of a live `AnalyserNode` — waveform, spectrogram or pitch. The only live *time-axis* surface here; Score's counterpart is [`<score-live>`](/score/element/view/score-live/). |
+### Viewer
+
+Draw a whole recording.
+
+| Element | Register | Job |
+| --- | --- | --- |
+| [`<audio-view>`](/audio/element/view/audio-view/) | `defineAudioViewElement(tag?)` | A [waveform, spectrogram or pitch contour](/audio/element/view/audio-view/#what-each-drawing-needs), chosen with `type`. Follows a bound player, seeks, zooms, pans and annotates; follows an editor read-only. |
+
+`type="waveform"`, the default, draws minima and maxima with a playhead;
+`type="spectrogram"` a heatmap of time and frequency; `type="pitch"` the
+recording's pitch on a note axis.
+[`AudioViewDragMode`](/audio/element/view/audio-view/#dragging-and-seeking) is the type of
+its `dragMode` property: `seek`, `scrub`, `pan` or `none`.
+
+### Editor
+
+Edit a recording.
+
+| Element | Register | Job |
+| --- | --- | --- |
+| [`<audio-clip>`](/audio/element/view/audio-clip/) | `defineAudioClipElement(tag?)` | The waveform clip editor: range selection, split, trim, delete, silence, clipboard, amplify, fades, gain envelopes, markers, range processing, snap, zoom and history over a borrowed editor. |
+
+### Live
+
+Draw the sound that arrives now.
+
+| Element | Register | Job |
+| --- | --- | --- |
+| [`<audio-live>`](/audio/element/view/audio-live/) | `defineAudioLiveElement(tag?)` | A scrolling projection of a live `AnalyserNode`: waveform, spectrogram or pitch. The only live *time-axis* surface here; Score's counterpart is [`<score-live>`](/score/element/view/score-live/). |
+
+`AudioViewElement`, `AudioClipElement` and `AudioLiveElement` are the classes behind
+the three tags: extend one to build a custom surface.
+
+### Follow a player, borrow an editor
+
+An editable document is an application-owned [AudioClipEditor](/audio/headless/view/audio-clip-editor/)
+that playback, the clip editor and read-only views borrow.
 
 Every View follows a player through `input="#id"` or by nesting inside an
 `<audio-player>`; `<audio-live>` can also borrow an analyser through
@@ -146,17 +218,7 @@ These Elements compose published UI Kit surfaces. `<audio-view>` uses stage + st
 in Audio Headless/render adapters; the presenters own generic DOM, canvas
 sizing/DPR, accessible interaction, status and cleanup.
 
-Point `<audio-view>` at an [`<audio-player>`](/audio/element/play/audio-player/) with `input="#id"`, or nest it inside one, and every drawing **follows the playhead** as it plays; `port="source"` draws the clip the player's source port lends. This binding is event-based and uses no player-package imports. For browser renderers, code-only view models, colormaps and layout math behind the tags, see the [View API](/audio/api/view/). Existing `@webmusic/audio/view/element` and `/view/auto` imports still expose and register `<audio-meter>`, whose source is Analyze's since DEC-167; a live signal scrolling past — waveform, spectrogram or pitch — is `<audio-live>`'s (DEC-169).
-
-| Element | Register | Renders |
-| --- | --- | --- |
-| [`<audio-view type="waveform">`](/audio/element/view/audio-view/#what-each-drawing-needs) | `defineAudioViewElement(tag?)` | Min/max waveform with a playhead (default). |
-| [`<audio-view type="spectrogram">`](/audio/element/view/audio-view/#what-each-drawing-needs) | — | STFT magnitude heatmap (time × frequency). |
-| [`<audio-view type="pitch">`](/audio/element/view/audio-view/#what-each-drawing-needs) | — | The recording's pitch contour on a note axis. |
-| [`<audio-clip>`](/audio/element/view/audio-clip/) | `defineAudioClipElement(tag?)` | Waveform clip editor over a borrowed editor. |
-| [`<audio-live>`](/audio/element/view/audio-live/) | `defineAudioLiveElement(tag?)` | A scrolling projection of a live `AnalyserNode`: waveform, spectrogram or pitch. |
-| `AudioViewElement`, `AudioClipElement`, `AudioLiveElement` | `defineAllAudioViewElements()` | The classes behind the tags — extend one to build a custom surface, or register every element at its default tag. |
-| [`AudioViewDragMode`](/audio/element/view/audio-view/#dragging-and-seeking) | type from `@webmusic/audio/view/element` | `seek`, `scrub`, `pan` or `none` for the AudioView Element's `dragMode` property. |
+Point `<audio-view>` at an [`<audio-player>`](/audio/element/play/audio-player/) with `input="#id"`, or nest it inside one, and every drawing **follows the playhead** as it plays; `port="source"` draws the clip the player's source port lends. This binding is event-based and uses no player-package imports. For browser renderers, code-only view models, colormaps and layout math behind the tags, see the [View API](/audio/api/view/). A live signal scrolling past — waveform, spectrogram or pitch — is `<audio-live>`'s (DEC-169), and `<audio-meter>` is an [Analyze](#level) tag, which the View entries do not register.
 
 ## Theming
 

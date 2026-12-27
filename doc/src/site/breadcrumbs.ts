@@ -1,3 +1,4 @@
+import {isCurrent, links, overviewOf, type NavEntry, type NavGroup, type NavLink} from './navigation';
 
 export interface Breadcrumb {
   label: string;
@@ -5,118 +6,50 @@ export interface Breadcrumb {
   href?: string;
 }
 
-export type BreadcrumbSidebarEntry =
-  | {type: 'link'; label: string; href: string}
-  | {type: 'group'; label: string; entries: readonly BreadcrumbSidebarEntry[]};
-
 export interface BreadcrumbOptions {
   pathname: string;
   base: string;
   title: string;
-  sidebar?: readonly BreadcrumbSidebarEntry[];
+  /** The site's navigation, whose links leave out the deployment base. */
+  tree?: readonly NavEntry[];
 }
 
-const capabilities: Record<string, string> = {
-  play: 'Play',
-  analyze: 'Analyze',
-  view: 'View',
-};
-
-function normalizePath(path: string): string {
-  const pathname = path.split(/[?#]/, 1)[0] ?? '/';
-  return `/${pathname.replace(/^\/+|\/+$/g, '')}`;
-}
-
-function withoutBase(pathname: string, base: string): string {
-  const path = normalizePath(pathname);
-  if (base === '/') return path;
-  if (path === base) return '/';
-  return path.startsWith(`${base}/`) ? path.slice(base.length) : path;
-}
-
-function sidebarTrail(
-  entries: readonly BreadcrumbSidebarEntry[],
-  path: string,
-  base: string,
-): readonly BreadcrumbSidebarEntry[] | undefined {
+/** The groups that hold a page, from the section inwards. */
+function trailOf(entries: readonly NavEntry[], path: string): readonly NavGroup[] | undefined {
   for (const entry of entries) {
     if (entry.type === 'link') {
-      if (entry.href.startsWith('/') && !entry.href.startsWith('//')
-        && withoutBase(entry.href, base) === path) return [entry];
+      if (isCurrent(entry.href, path)) return [];
     } else {
-      const nested = sidebarTrail(entry.entries, path, base);
-      if (nested) return [entry, ...nested];
+      const inner = trailOf(entry.entries, path);
+      if (inner) return [entry, ...inner];
     }
   }
   return undefined;
 }
 
+/** The page of a section or a part. API has no Overview: the page of its root entry maps the others. */
+const pageOf = (group: NavGroup): NavLink | undefined =>
+  overviewOf(group) ?? (group.label === 'API' ? links(group.entries)[0] : undefined);
+
 /**
- * Match the site's published hierarchy, whose family inventories are ancestors
- * also where the tree does not list them. Group links target real pages/anchors
- * instead of legacy redirects.
+ * The way to a page through the navigation: its section, the part, then the
+ * capability or the concern, which is a section of the part's page. A part
+ * without a page (Guides, Objects) and the heading of a function are no step.
  */
-export function getBreadcrumbs({pathname, base, title, sidebar = []}: BreadcrumbOptions): Breadcrumb[] {
-  const normalizedBase = normalizePath(base);
-  const path = withoutBase(pathname, normalizedBase);
-  const href = (route: string): string => normalizedBase === '/' ? route : `${normalizedBase}${route}`;
-  const home = {label: 'WebMusic', href: href('/')};
-  if (path === '/' || path === '/introduction') return [{label: home.label}];
+export function getBreadcrumbs({pathname, base, title, tree = []}: BreadcrumbOptions): Breadcrumb[] {
+  const prefix = base.replace(/\/+$/, '');
+  const route = pathname.split(/[?#]/, 1)[0]!;
+  const path = (prefix && (route === prefix || route.startsWith(`${prefix}/`)) ? route.slice(prefix.length) : route).replace(/\/*$/, '/');
+  if (path === '/' || path === '/introduction/') return [{label: 'WebMusic'}];
 
-  const trail = sidebarTrail(sidebar, path, normalizedBase);
-  const groupLabels = trail?.filter((entry) => entry.type === 'group').map((entry) => entry.label) ?? [];
-  const crumbs: Breadcrumb[] = [home];
-  const ancestor = (label: string, route: string): void => { crumbs.push({label, href: href(route)}); };
-  const current = (label = title): Breadcrumb[] => [...crumbs, {label}];
-  const [, section, form, capability] = path.split('/');
-
-  if (section === 'score' || section === 'audio') {
-    const label = section === 'score' ? 'Score' : 'Audio';
-    if (path === `/${section}`) return current(label);
-    const isInventory = path === `/${section}/element` || path === `/${section}/headless`;
-    if (!trail && !isInventory && path !== `/${section}/api`) return current();
-    ancestor(groupLabels[0] ?? label, `/${section}/`);
-    if (form === 'element' || form === 'headless') {
-      const formLabel = groupLabels[1] ?? (form === 'element' ? 'Components' : 'Headless');
-      if (isInventory) return current(formLabel);
-      ancestor(formLabel, `/${section}/${form}/`);
-      if (capability && capabilities[capability]) {
-        ancestor(groupLabels[2] ?? capabilities[capability], `/${section}/${form}/#${capability}`);
-      }
-    } else if (form === 'api') {
-      const apiLabel = groupLabels[1] ?? 'API';
-      if (path === `/${section}/api`) return current(apiLabel);
-      ancestor(apiLabel, `/${section}/api/`);
-    }
-    return current();
+  const crumbs: Breadcrumb[] = [{label: 'WebMusic', href: `${prefix}/`}];
+  let part: string | undefined;
+  for (const group of trailOf(tree, path) ?? []) {
+    if (group.heading) continue;
+    if (!group.anchor) part = pageOf(group)?.href;
+    if (!part) continue;
+    if (isCurrent(part, path)) return [...crumbs, {label: group.label}];
+    crumbs.push({label: group.label, href: `${prefix}${part}${group.anchor ? `#${group.anchor}` : ''}`});
   }
-
-  if (section === 'bridge') {
-    if (path === '/bridge') return current('Bridge');
-    const isInventory = path === '/bridge/headless';
-    if (!trail && !isInventory) return current();
-    ancestor(groupLabels[0] ?? 'Bridge', '/bridge/');
-    if (form === 'headless') {
-      const formLabel = groupLabels[1] ?? 'Headless';
-      if (isInventory) return current(formLabel);
-      ancestor(formLabel, '/bridge/headless/');
-    }
-    return current();
-  }
-
-  if (section === 'uikit') {
-    if (path === '/uikit') return current('UI Kit');
-    if (!trail) return current();
-    // Every UI Kit page sits directly under the overview; a family is a page,
-    // not a group of pages (DEC-110).
-    ancestor(groupLabels[0] ?? 'UI Kit', '/uikit/');
-    return current();
-  }
-
-  if (section === 'agent-toolkit' || section === 'kernel') {
-    const label = section === 'agent-toolkit' ? 'Agent Toolkit' : 'Kernel';
-    if (path === `/${section}`) return current(label);
-    if (trail) ancestor(groupLabels[0] ?? label, `/${section}/`);
-  }
-  return current();
+  return [...crumbs, {label: title}];
 }

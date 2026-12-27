@@ -1,9 +1,6 @@
 ---
 title: 'Headless'
 description: 'The Headless classes @webmusic/kernel exports, each with its construction, ownership and members, and the rules every one of them follows.'
-sidebar:
-  label: 'Overview'
-  order: 0
 ---
 
 Kernel has no `/headless` subpath: each Headless class is exported by the
@@ -16,41 +13,106 @@ and what `dispose()` releases. A page shows a demo where the instance can be
 heard or seen at work; a clock, a document or a registry is explained without
 one.
 
-## Classes documented here
+## Classes by concern
 
-| Class | Import | Page |
+The concerns are those of the [package map](/kernel/api/). A class that is not listed
+here is explained on the page of its entry.
+
+### Time and playback
+
+Keep time, conduct a session, and play timed events.
+
+| Class | Import | Explained at |
 | --- | --- | --- |
-| `WebMusicElement`, `HTMLElementBase` | [`@webmusic/kernel/element`](/kernel/api/element/) | [WebMusicElement](/kernel/headless/web-music-element/) |
-| `EventEmitter` | [`@webmusic/kernel/events`](/kernel/api/events/) | [EventEmitter](/kernel/headless/event-emitter/) |
-| `InsertChain`, `TransitionInsertChain` | [`@webmusic/kernel/effect`](/kernel/api/effect/) | [InsertChain](/kernel/headless/insert-chain/) |
-| `AnalyserMeter` | [`@webmusic/kernel/meter`](/kernel/api/meter/) | [AnalyserMeter](/kernel/headless/analyser-meter/) |
 | `TransportClock`, `TempoClock` | [`@webmusic/kernel/transport`](/kernel/api/transport/) | [TransportClock](/kernel/headless/transport-clock/) |
 | `SessionTransport`, `SessionLFO` | [`@webmusic/kernel/session`](/kernel/api/session/) | [SessionTransport](/kernel/headless/session-transport/) |
+| `SequenceDocument`, `SequencePlayer`, `Sequencer` | [`@webmusic/kernel/sequence`](/kernel/api/sequence/) | [SequencePlayer](/kernel/headless/sequence-player/) |
+
+### Effects and meters
+
+Put effects in a chain, and measure a signal.
+
+| Class | Import | Explained at |
+| --- | --- | --- |
+| `InsertChain`, `TransitionInsertChain` | [`@webmusic/kernel/effect`](/kernel/api/effect/) | [InsertChain](/kernel/headless/insert-chain/) |
+| `AnalyserMeter` | [`@webmusic/kernel/meter`](/kernel/api/meter/) | [AnalyserMeter](/kernel/headless/analyser-meter/) |
+
+### Building blocks
+
+Make a sound of your own and shape it. [Build a sound](/kernel/blocks/) shows how
+the blocks work together, and how Tone.js can make them in place of the browser.
+
+#### Sources
+
+`Oscillator`, `Noise` and `SampleSource`, from
+[`@webmusic/kernel/source`](/kernel/api/source/), make the sound. [Start and
+stop](/kernel/api/source/#start-and-stop) says when.
+
+#### Signals
+
+`ConstantSignal`, `AddSignal`, `MultiplySignal`, `ScaleSignal`, `ClampSignal`,
+`AbsSignal`, `PowerSignal`, `CompareSignal`, `ShapeSignal` and `SmoothSignal`, from
+[`@webmusic/kernel/signal`](/kernel/api/signal/), calculate with signals. See [what
+each one does](/kernel/api/signal/#what-each-one-does).
+
+#### Filters
+
+`Filter` and `DelayLine`, from [`@webmusic/kernel/filter`](/kernel/api/filter/), take
+frequencies away and hold a sound back.
+
+#### Envelopes
+
+`AmplitudeEnvelope`, from [`@webmusic/kernel/modulation`](/kernel/api/modulation/),
+gives a note its beginning and its end. See [shape a
+note](/kernel/api/modulation/#shape-a-note).
+
+#### Dynamics
+
+`Compressor`, `Limiter` and `NoiseGate`, from
+[`@webmusic/kernel/dynamics`](/kernel/api/dynamics/), control how loud a sound gets.
+See [which one](/kernel/api/dynamics/#which-one).
+
+#### Channels
+
+`Gain`, `Panner`, `CrossFade`, `Channel` and `Bus`, from
+[`@webmusic/kernel/channel`](/kernel/api/channel/), set levels and places and join
+sounds. See [which one](/kernel/api/channel/#which-one).
+
+### Graphs
+
+Make modules, connect them, and restore a saved graph.
+
+| Class | Import | Explained at |
+| --- | --- | --- |
 | `ModuleContext`, `ModuleAudioEnvironment`, `ModuleRegistry` | [`@webmusic/kernel/module`](/kernel/api/module/) | [ModuleContext](/kernel/headless/module-context/) |
 | `GraphModule`, `FunctionModule` | [`@webmusic/kernel/module`](/kernel/api/module/), [`@webmusic/kernel/message`](/kernel/api/message/) | [GraphModule](/kernel/headless/graph-module/) |
 | `ParamHandle`, `ParamSurface` | [`@webmusic/kernel/parameter`](/kernel/api/parameter/) | [ParamHandle](/kernel/headless/param-handle/) |
 | `ParamMacro` | [`@webmusic/kernel/modulation`](/kernel/api/modulation/) | [ParamHandle](/kernel/headless/param-handle/) |
 | `ModuleProjectRuntime`, `ProjectPluginRegistry` | [`@webmusic/kernel/project`](/kernel/api/project/) | [ModuleProjectRuntime](/kernel/headless/module-project-runtime/) |
-| `ProcessorModule`, `ProcessorInstrument` | [`@webmusic/kernel/processor`](/kernel/api/processor/) | [ProcessorModule](/kernel/headless/processor-module/) |
-| `SequenceDocument`, `SequencePlayer`, `Sequencer` | [`@webmusic/kernel/sequence`](/kernel/api/sequence/) | [SequencePlayer](/kernel/headless/sequence-player/) |
+| `NoteOutputPort`, `NoteInputPort`, `MessageOutputPort`, `MessageInputPort`, `AudioOutputPort`, `AudioInputPort`, `SourcePublisher` | [`@webmusic/kernel/port`](/kernel/api/port/) | [Port families](/kernel/api/port/#port-families) |
+| `PresetBank`, `ControlMappings`, `ParameterBindings` | [`@webmusic/kernel/parameter`](/kernel/api/parameter/) | [`/parameter`](/kernel/api/parameter/) |
+| `ControlLFO`, `ControlEnvelope`, `EnvelopeFollower` | [`@webmusic/kernel/modulation`](/kernel/api/modulation/) | [Which LFO](/kernel/api/modulation/#which-lfo), [Control generators](/kernel/api/module/#control-generators) |
+| `RackModule`, `DeviceSink`, `CaptureSink`, `PolyComponent` | [`@webmusic/kernel/module`](/kernel/api/module/) | [Racks and sinks](/kernel/api/module/#racks-provider-scopes-and-sinks), [Graph modules](/kernel/api/module/#graph-modules-and-restore-registrations) |
 
 [`/module`](/kernel/api/module/) also exports the classes of `/port`,
 `/parameter`, `/modulation` and `/project`.
 
-These classes have no page of their own; the page of the entry explains them.
+### Processors
+
+Run DSP of your own.
 
 | Class | Import | Explained at |
 | --- | --- | --- |
-| `NoteOutputPort`, `NoteInputPort`, `MessageOutputPort`, `MessageInputPort`, `AudioOutputPort`, `AudioInputPort`, `SourcePublisher` | [`@webmusic/kernel/port`](/kernel/api/port/) | [Port families](/kernel/api/port/#port-families) |
-| `PresetBank`, `ControlMappings`, `ParameterBindings` | [`@webmusic/kernel/parameter`](/kernel/api/parameter/) | [`/parameter`](/kernel/api/parameter/) |
-| `Oscillator`, `Noise`, `SampleSource` | [`@webmusic/kernel/source`](/kernel/api/source/) | [Build a sound](/kernel/blocks/), [Start and stop](/kernel/api/source/#start-and-stop) |
-| `ConstantSignal`, `AddSignal`, `MultiplySignal`, `ScaleSignal`, `ClampSignal`, `AbsSignal`, `PowerSignal`, `CompareSignal`, `ShapeSignal`, `SmoothSignal` | [`@webmusic/kernel/signal`](/kernel/api/signal/) | [What each one does](/kernel/api/signal/#what-each-one-does) |
-| `Filter`, `DelayLine` | [`@webmusic/kernel/filter`](/kernel/api/filter/) | [`/filter`](/kernel/api/filter/) |
-| `Compressor`, `Limiter`, `NoiseGate` | [`@webmusic/kernel/dynamics`](/kernel/api/dynamics/) | [Which one](/kernel/api/dynamics/#which-one) |
-| `Gain`, `Panner`, `CrossFade`, `Channel`, `Bus` | [`@webmusic/kernel/channel`](/kernel/api/channel/) | [Which one](/kernel/api/channel/#which-one) |
-| `AmplitudeEnvelope` | [`@webmusic/kernel/modulation`](/kernel/api/modulation/) | [Shape a note](/kernel/api/modulation/#shape-a-note) |
-| `ControlLFO`, `ControlEnvelope`, `EnvelopeFollower` | [`@webmusic/kernel/modulation`](/kernel/api/modulation/) | [Which LFO](/kernel/api/modulation/#which-lfo), [Control generators](/kernel/api/module/#control-generators) |
-| `RackModule`, `DeviceSink`, `CaptureSink`, `PolyComponent` | [`@webmusic/kernel/module`](/kernel/api/module/) | [Racks and sinks](/kernel/api/module/#racks-provider-scopes-and-sinks), [Graph modules](/kernel/api/module/#graph-modules-and-restore-registrations) |
+| `ProcessorModule`, `ProcessorInstrument` | [`@webmusic/kernel/processor`](/kernel/api/processor/) | [ProcessorModule](/kernel/headless/processor-module/) |
+
+### Pages and platforms
+
+Build an Element, and send typed events.
+
+| Class | Import | Explained at |
+| --- | --- | --- |
+| `WebMusicElement`, `HTMLElementBase` | [`@webmusic/kernel/element`](/kernel/api/element/) | [WebMusicElement](/kernel/headless/web-music-element/) |
+| `EventEmitter` | [`@webmusic/kernel/events`](/kernel/api/events/) | [EventEmitter](/kernel/headless/event-emitter/) |
 
 ## The rules they share
 

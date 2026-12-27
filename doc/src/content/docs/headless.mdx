@@ -1,9 +1,6 @@
 ---
 title: Find by task
 description: 'Find the WebMusic class or function for a task, such as play, add an effect, record, send MIDI, render or analyse, with its import address and what it needs.'
-sidebar:
-  label: Find by task
-  order: 3
 ---
 
 Find your task in the table and copy the import address. The name links to the
@@ -104,17 +101,38 @@ import address. The link opens the complete list of the group.
 `@webmusic/score/play/headless` and `@webmusic/audio/play/headless` export all
 the groups of their package. The classes are the same ones.
 
-### Analyze, View, Kernel and Bridge
+### Score Analyze and View
 
-These entries are not divided by function.
+Analyze has one import address and View has one. Their classes are divided by
+what they do on the page that lists them. The link opens that list.
+
+| Group | Import | For | Main names |
+| --- | --- | --- | --- |
+| [Session](/score/headless/#session) | `@webmusic/score/analyze/headless` | Analyse a score, and keep the analysis current while it is edited or played | `createScoreAnalysisSession`, `createAnalysisFollower`, `createAnalysisWorker` |
+| [Harmony](/score/headless/#harmony) | `@webmusic/score/analyze/headless` | Name live chords and keys | `createLiveChordTracker`, `createLiveKeyTracker` |
+| [Viewer](/score/headless/#viewer) | `@webmusic/score/view/headless` | Know which notes a view shows, and where the playhead is | `createScoreView` |
+| [Editor](/score/headless/#editor) | `@webmusic/score/view/headless` | Edit a score with undo | `ScoreEditor`, `createScoreViewEditing` |
+| [Timeline](/score/headless/#timeline) | `@webmusic/score/view/headless` | Show the whole piece as a map | `createScoreMapView` |
+| [Live](/score/headless/#live) | `@webmusic/score/view/headless` | Follow the notes that sound now | `createPitchView`, `createActiveNoteTracker`, `createLiveNoteView` |
+
+### Audio Analyze and View
+
+| Group | Import | For | Main names |
+| --- | --- | --- | --- |
+| [Session](/audio/headless/#session) | `@webmusic/audio/analyze/headless` | Analyse a clip, and keep the analysis current while it is edited | `createAudioAnalysisSession`, `AnalysisJob`, `createAnalysisWorker` |
+| [Level](/audio/headless/#level) | `@webmusic/audio/analyze/headless` | Measure how loud a live signal is | `AudioMeterController`, `AudioMeterDisplay` |
+| [Signal](/audio/headless/#signal) | `@webmusic/audio/analyze/headless` | Read the samples, the spectrum and the pitch of a live signal | `createRealtimeAnalyzer`, `createAudioFrameReader` |
+| [Rhythm](/audio/headless/#rhythm) | `@webmusic/audio/analyze/headless` | Find attacks and follow the tempo while sound plays | `createTransientDetector`, `createTempoTracker`, `createMicrophoneTempoTracker` |
+| [Viewer](/audio/headless/#viewer) | `@webmusic/audio/view/headless` | Prepare waveforms and spectrograms for drawing | `createAudioView`, `WaveformViewModel`, `SpectrogramViewModel` |
+| [Editor](/audio/headless/#editor) | `@webmusic/audio/view/headless` | Edit a clip with undo | `AudioClipEditor`, `createAudioViewEditing` |
+| [Timeline](/audio/headless/#timeline) | `@webmusic/audio/view/headless` | Zoom, scroll and find the time under a pointer | `AudioTimeline` |
+| [Live](/audio/headless/#live) | `@webmusic/audio/view/headless` | Keep the last seconds of a live signal | `LiveAudioView`, `LiveScrollBuffer` |
+
+### Kernel and Bridge
 
 | Import | For | Complete list |
 | --- | --- | --- |
-| `@webmusic/score/analyze/headless` | Keep an analysis current while a score is edited or played, and name live chords and keys | [Score Analyze](/score/headless/#analyze) |
-| `@webmusic/audio/analyze/headless` | Keep an analysis of a clip current, and measure level, pitch and tempo while sound plays | [Audio Analyze](/audio/headless/#analyze) |
-| `@webmusic/score/view/headless` | Know which notes a view shows, and edit a score with undo | [Score View](/score/headless/#view) |
-| `@webmusic/audio/view/headless` | Prepare waveforms and spectrograms for drawing, and edit a clip with undo | [Audio View](/audio/headless/#view) |
-| `@webmusic/kernel/session`, `/effect`, `/module`, `/message` and others | Time, effect chains, modules and messages, with no score or recording in them | [Kernel Headless](/kernel/headless/) |
+| `@webmusic/kernel/session`, `/effect`, `/module`, `/message` and others | Time, effect chains, modules and messages, with no score or recording in them | [Kernel Headless](/kernel/headless/), by concern |
 | `@webmusic/bridge` | One Session for a score and a recording, and conversions between them | [Bridge Headless](/bridge/headless/) |
 
 [Architecture](/architecture/#read-an-import-address) explains how the addresses

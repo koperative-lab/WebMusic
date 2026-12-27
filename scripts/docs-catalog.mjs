@@ -5,7 +5,7 @@ import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {packageDirectories, requiredFeatureLayers} from './package-policy.mjs';
 import {elementCompositionPolicy} from './element-composition-policy.mjs';
-import {HEADLESS_GROUPS} from '../doc/shared/headless-groups.ts';
+import {FUNCTION_GROUPS} from '../doc/shared/page-groups.ts';
 import {UI_COMPOSITION_CATALOG} from '../doc/shared/ui-catalog.ts';
 import {UI_OBJECT_FAMILIES, UI_PRESENTER_CATALOG} from '../doc/shared/ui-presenter-catalog.ts';
 
@@ -101,9 +101,9 @@ function referenceForEntry(manifest, entry) {
   return `${DOCS}/${family}/api/${capability}.mdx`;
 }
 
-/** The source barrel of a Play page's group, as its import address names it (DEC-232). */
+/** The source barrel of a Play class's group, as its import address names it (DEC-232). */
 const headlessGroup = ([family, , capability, page]) => {
-  const group = capability === 'play' && HEADLESS_GROUPS[family]?.find(({pages}) => pages.includes(page.replace(/\.mdx$/, '')));
+  const group = capability === 'play' && FUNCTION_GROUPS[family]?.play.find(({headless}) => headless.includes(page.replace(/\.mdx$/, '')));
   return group ? `groups/${group.slug}` : undefined;
 };
 
@@ -268,7 +268,7 @@ const DECISION_TOPICS = [
   ['Score components', [12, 13, 14, 15, 16, 19, 24, 32, 34, 38, 39, 40, 41, 42, 43, 47, 48, 49, 50, 54, 56, 67, 113, 129, 130, 170, 233]],
   ['Audio components', [25, 26, 27, 28, 29, 30, 31, 35, 36, 37, 44, 51, 62, 140, 151, 154, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 169, 172, 194, 200, 201, 203, 204, 206, 224, 225, 226, 227, 228, 229, 230]],
   ['Visual language and UI Kit', [23, 52, 59, 82, 83, 98, 99, 101, 102, 103, 104, 105, 106, 109, 110, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 131, 132, 133, 134, 135, 136, 137, 138, 139, 156, 157, 168, 176, 177, 178, 179, 180, 181, 182, 219, 222, 223]],
-  ['Documentation and demos', [10, 20, 22, 33, 66, 70, 71, 72]],
+  ['Documentation and demos', [10, 20, 22, 33, 66, 70, 71, 72, 235]],
   ['Packaging and release scope', [21, 45, 46, 112, 128, 173, 174, 175, 232]],
 ];
 const decisionId = (number) => `DEC-${String(number).padStart(3, '0')}`;

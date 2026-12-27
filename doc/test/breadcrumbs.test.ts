@@ -1,131 +1,77 @@
 import {describe, expect, it} from 'vitest';
 import {UI_OBJECT_FAMILIES} from '../shared/ui-presenter-catalog';
-import {getBreadcrumbs, type BreadcrumbSidebarEntry} from '../src/site/breadcrumbs';
+import {getBreadcrumbs, type Breadcrumb} from '../src/site/breadcrumbs';
+import {navigationTree} from '../src/site/navigation';
+import {sitePages} from './site-pages';
 
-const group = (label: string, entries: BreadcrumbSidebarEntry[]): BreadcrumbSidebarEntry => ({type: 'group', label, entries});
-const link = (label: string, href: string): BreadcrumbSidebarEntry => ({type: 'link', label, href});
-
-function sidebar(base = '/'): BreadcrumbSidebarEntry[] {
-  const prefix = base === '/' ? '' : base.replace(/\/$/, '');
-  const page = (label: string, path: string): BreadcrumbSidebarEntry => link(label, `${prefix}${path}`);
-  return [
-    page('Introduction', '/'),
-    page('Quick Start', '/quick-start/'),
-    group('Score', [
-      page('Overview', '/score/'),
-      ...(['element', 'headless'] as const).map((form) => group(form === 'element' ? 'Components' : 'Headless',
-        ['play', 'analyze', 'view'].map((capability) => group(capability[0]!.toUpperCase() + capability.slice(1), [
-          page('Player', `/score/${form}/${capability}/example/`),
-        ])),
-      )),
-      group('API', [page('@webmusic/score', '/score/api/'), page('@webmusic/score/play', '/score/api/play/')]),
-    ]),
-    group('UI Kit', [
-      page('Overview', '/uikit/'),
-      ...UI_OBJECT_FAMILIES.map((family) => page(family.label, `/uikit/${family.slug}/`)),
-      page('@webmusic/ui', '/uikit/api/'),
-    ]),
-    group('Agent Toolkit', [page('Overview', '/agent-toolkit/'), page('Skills', '/agent-toolkit/skills/')]),
-    group('Kernel', [page('Overview', '/kernel/'), page('@webmusic/kernel', '/kernel/api/')]),
-  ];
-}
+const pages = sitePages();
+const tree = navigationTree(pages);
+const crumbs = (pathname: string, title: string, base = '/'): Breadcrumb[] => getBreadcrumbs({pathname, base, title, tree});
+/** The same as one line, `Label /route/ > … > Current`. */
+const way = (...args: Parameters<typeof crumbs>): string => crumbs(...args).map(({label, href}) => href ? `${label} ${href}` : label).join(' > ');
 
 describe('documentation breadcrumbs', () => {
-  it.each(['/', '/WebMusic/'])('uses direct capability anchors and exactly one %s base prefix', (base) => {
-    const prefix = base === '/' ? '' : base.slice(0, -1);
-    for (const form of ['element', 'headless']) {
-      for (const capability of ['play', 'analyze', 'view']) {
-        expect(getBreadcrumbs({
-          pathname: `${prefix}/score/${form}/${capability}/example/?demo=1#details`,
-          base,
-          title: '<score-player>',
-          sidebar: sidebar(base),
-        })).toEqual([
-          {label: 'WebMusic', href: `${prefix}/`},
-          {label: 'Score', href: `${prefix}/score/`},
-          {label: form === 'element' ? 'Components' : 'Headless', href: `${prefix}/score/${form}/`},
-          {label: capability[0]!.toUpperCase() + capability.slice(1), href: `${prefix}/score/${form}/#${capability}`},
-          {label: '<score-player>'},
-        ]);
-      }
-    }
-  });
-
-  it('leads a Headless class of Play to the Play section, whichever function it is grouped under', () => {
-    const nested = [group('Score', [group('Headless', [group('Play', [group('Mixer', [link('Rack', '/score/headless/play/rack/')])])])])];
-    expect(getBreadcrumbs({pathname: '/score/headless/play/rack/', base: '/', title: 'Rack', sidebar: nested})).toEqual([
-      {label: 'WebMusic', href: '/'},
-      {label: 'Score', href: '/score/'},
-      {label: 'Headless', href: '/score/headless/'},
-      {label: 'Play', href: '/score/headless/#play'},
-      {label: 'Rack'},
-    ]);
-  });
-
-  it('keeps hidden inventories discoverable without a sidebar entry', () => {
-    for (const [path, label] of [['element', 'Components'], ['headless', 'Headless']]) {
-      expect(getBreadcrumbs({pathname: `/score/${path}/`, base: '/', title: `Score ${label}`, sidebar: sidebar()})).toEqual([
-        {label: 'WebMusic', href: '/'},
-        {label: 'Score', href: '/score/'},
-        {label},
-      ]);
-    }
-  });
-
-  it('links Score API references to the root API page', () => {
-    expect(getBreadcrumbs({pathname: '/score/api/play/', base: '/', title: '@webmusic/score/play', sidebar: sidebar()})).toEqual([
-      {label: 'WebMusic', href: '/'},
-      {label: 'Score', href: '/score/'},
-      {label: 'API', href: '/score/api/'},
-      {label: '@webmusic/score/play'},
-    ]);
-    expect(getBreadcrumbs({pathname: '/score/api', base: '/', title: '@webmusic/score', sidebar: sidebar()}).at(-1)).toEqual({label: 'API'});
-  });
-
-  it('puts every UI object family directly under the UI Kit', () => {
-    for (const family of UI_OBJECT_FAMILIES) {
-      expect(getBreadcrumbs({pathname: `/uikit/${family.slug}/`, base: '/', title: family.label, sidebar: sidebar()})).toEqual([
-        {label: 'WebMusic', href: '/'},
-        {label: 'UI Kit', href: '/uikit/'},
-        {label: family.label},
-      ]);
-    }
+  it.each([
+    ['/score/element/analyze/score-chord/', '<score-chord>', 'Score /score/ > Components /score/element/ > Analyze /score/element/#analyze'],
+    ['/audio/element/view/audio-live/', '<audio-live>', 'Audio /audio/ > Components /audio/element/ > View /audio/element/#view'],
+    // The function a class is listed under is a heading, not a step.
+    ['/score/headless/play/rack/', 'Rack', 'Score /score/ > Headless /score/headless/ > Play /score/headless/#play'],
+    ['/audio/headless/analyze/audio-meter/', 'AudioMeterController', 'Audio /audio/ > Headless /audio/headless/ > Analyze /audio/headless/#analyze'],
+    ['/score/api/play/', '@webmusic/score/play', 'Score /score/ > API /score/api/'],
+    ['/bridge/headless/score-audio-session/', 'createScoreAudioSession', 'Bridge /bridge/ > Headless /bridge/headless/'],
+    ['/bridge/api/component/element/', '@webmusic/bridge/component/element', 'Bridge /bridge/ > API /bridge/api/'],
+    ['/kernel/headless/param-handle/', 'ParamHandle', 'Kernel /kernel/ > Headless /kernel/headless/ > Graphs /kernel/headless/#graphs'],
+    ['/kernel/api/filter/', '@webmusic/kernel/filter', 'Kernel /kernel/ > API /kernel/api/ > Building blocks /kernel/api/#building-blocks'],
+    // Guides and Objects have no page of their own.
+    ['/bridge/composition/', 'Playback composition', 'Bridge /bridge/'],
+    ['/kernel/blocks/', 'Build a sound', 'Kernel /kernel/'],
+    ['/agent-toolkit/skills/', 'Skills', 'Agent Toolkit /agent-toolkit/'],
+    ...UI_OBJECT_FAMILIES.map((family) => [`/uikit/${family.slug}/`, family.label, 'UI Kit /uikit/']),
+  ])('leads to %s through its section, part and group', (pathname, title, parents) => {
+    expect(way(pathname!, title!)).toBe(`WebMusic / > ${parents} > ${title}`);
   });
 
   it.each([
-    ['/uikit/api/', '@webmusic/ui', 'UI Kit', '/uikit/'],
-    ['/kernel/api/', '@webmusic/kernel', 'Kernel', '/kernel/'],
-    ['/agent-toolkit/skills/', 'Skills', 'Agent Toolkit', '/agent-toolkit/'],
-  ])('gives %s its section parent', (pathname, title, section, href) => {
-    expect(getBreadcrumbs({pathname, title, base: '/', sidebar: sidebar()})).toEqual([
-      {label: 'WebMusic', href: '/'}, {label: section, href}, {label: title},
-    ]);
+    ['/score/', 'Score', 'Score'], ['/audio/', 'Audio', 'Audio'], ['/bridge/', 'Bridge', 'Bridge'],
+    ['/uikit/', 'UI Kit', 'UI Kit'], ['/kernel/', 'Kernel', 'Kernel'], ['/agent-toolkit/', 'Agent Toolkit', 'Agent Toolkit'],
+    ['/score/element/', 'Score Components', 'Score /score/ > Components'], ['/audio/headless/', 'Audio Headless', 'Audio /audio/ > Headless'],
+    ['/bridge/headless/', 'Headless', 'Bridge /bridge/ > Headless'], ['/kernel/headless', 'Headless', 'Kernel /kernel/ > Headless'],
+    ['/score/api/', '@webmusic/score', 'Score /score/ > API'], ['/uikit/api/', '@webmusic/ui', 'UI Kit /uikit/ > API'],
+    ['/kernel/api/', '@webmusic/kernel', 'Kernel /kernel/ > API'], ['/bridge/api/', '@webmusic/bridge', 'Bridge /bridge/ > API'],
+  ])('names the page %s by its place, once', (pathname, title, line) => {
+    expect(way(pathname, title)).toBe(`WebMusic / > ${line}`);
   });
 
-  it.each([
-    ['/score/', 'Score'], ['/uikit/', 'UI Kit'], ['/kernel/', 'Kernel'], ['/agent-toolkit/', 'Agent Toolkit'],
-  ])('does not duplicate Overview on %s', (pathname, label) => {
-    expect(getBreadcrumbs({pathname, title: label, base: '/', sidebar: sidebar()})).toEqual([
-      {label: 'WebMusic', href: '/'}, {label},
-    ]);
+  it('adds the deployment base to every link once, and reads a path with or without it', () => {
+    const line = 'WebMusic /WebMusic/ > Kernel /WebMusic/kernel/ > Headless /WebMusic/kernel/headless/ > Graphs /WebMusic/kernel/headless/#graphs > ParamHandle';
+    expect(way('/WebMusic/kernel/headless/param-handle/?demo=1#details', 'ParamHandle', '/WebMusic/')).toBe(line);
+    expect(way('/WebMusic/kernel/headless/param-handle', 'ParamHandle', '/WebMusic')).toBe(line);
+    // A path that only starts with the same letters is not under the base.
+    expect(way('/WebMusical/kernel/', 'Page not found', '/WebMusic/')).toBe('WebMusic /WebMusic/ > Page not found');
   });
 
   it.each(['/', '/introduction', '/introduction/', '/introduction?reset-cache=1'])('treats %s as the homepage', (route) => {
     for (const base of ['/', '/WebMusic/']) {
-      const prefix = base === '/' ? '' : base.slice(0, -1);
-      expect(getBreadcrumbs({pathname: prefix + route, title: 'Introduction', base, sidebar: sidebar(base)})).toEqual([{label: 'WebMusic'}]);
+      expect(crumbs((base === '/' ? '' : base.slice(0, -1)) + route, 'Introduction', base)).toEqual([{label: 'WebMusic'}]);
+    }
+    expect(crumbs('/WebMusic', 'Introduction', '/WebMusic/')).toEqual([{label: 'WebMusic'}]);
+  });
+
+  it('uses the page title on a start page and does not invent hierarchy for a route that is not listed', () => {
+    expect(way('/quick-start', 'Quick Start')).toBe('WebMusic / > Quick Start');
+    expect(way('/headless/', 'Find by task')).toBe('WebMusic / > Find by task');
+    for (const route of ['/404/', '/score/not-a-page/', '/uikit/no-such-category/', '/bridge/missing/']) {
+      expect(way(route, 'Page not found')).toBe('WebMusic / > Page not found');
     }
   });
 
-  it('uses the page title on a direct page and never makes the current item a link', () => {
-    expect(getBreadcrumbs({pathname: '/quick-start', base: '/', title: 'Quick Start', sidebar: sidebar()})).toEqual([
-      {label: 'WebMusic', href: '/'}, {label: 'Quick Start'},
-    ]);
-  });
-
-  it.each(['/404/', '/score/not-a-page/', '/uikit/no-such-category/', '/WebMusical/score/api/'])('does not invent hierarchy for %s', (pathname) => {
-    expect(getBreadcrumbs({pathname, base: '/WebMusic/', title: 'Page not found', sidebar: sidebar('/WebMusic/')})).toEqual([
-      {label: 'WebMusic', href: '/WebMusic/'}, {label: 'Page not found'},
-    ]);
+  it('gives every page a way that starts at its section and ends without a link', () => {
+    for (const {id, title} of pages.filter((page) => page.id !== 'index')) {
+      const items = crumbs(`/${id}/`, title);
+      expect(items.at(-1)!.href).toBeUndefined();
+      expect(items.slice(0, -1).every((item) => item.href)).toBe(true);
+      const section = `/${id.split('/')[0]}/`;
+      if (id.includes('/')) expect(items[1]?.href).toBe(section);
+    }
   });
 });

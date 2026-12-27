@@ -60,9 +60,6 @@ root API page or another family page is not an authoritative member list.
 ---
 title: 'Values'
 description: 'One sentence naming the objects and the binding they read.'
-sidebar:
-  label: 'Values'
-  order: N
 ---
 
 import UiObjectFamily from '../../../components/UiObjectFamily.astro';

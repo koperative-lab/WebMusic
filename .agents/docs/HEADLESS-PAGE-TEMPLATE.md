@@ -34,9 +34,8 @@ Normally, each object a reader looks up by name has one semantic owning page:
 - Bridge has no published `/headless` subpath. `createScoreAudioSession` and
   `registerAudioParticipant` are root exports: explain their lifecycle here and
   list links in the Bridge root API Reference. Bridge's group and Kernel's keep
-  an Overview of their own at `/bridge/headless/` and `/kernel/headless/`,
-  ordered 0 with the sidebar label `Overview`; a capability group of the domain
-  families has no such leaf.
+  an Overview of their own at `/bridge/headless/` and `/kernel/headless/`; a
+  capability group of the domain families has no such leaf.
 
 Use stable object slugs, such as `score-player.mdx` or `analysis-session.mdx`.
 The public barrel, options/events types, implementation, and JSDoc are evidence;
@@ -49,7 +48,7 @@ Here, `src/` paths are relative to `doc/`.
 
 | File/facility | Author responsibility |
 |---|---|
-| `src/content/docs/<family>/headless/index.mdx` | Family inventory: each entry's purpose, the layer boundary, and the export ownership table with its associated types, one section per capability |
+| `src/content/docs/<family>/headless/index.mdx` | Family inventory: each entry's purpose, the layer boundary, and the export ownership table with its associated types, one section per capability and one below it per function |
 | `src/content/docs/<family>/headless/<capability>/<object>.mdx` | Explanation, Import, topics, complete API, and composition navigation |
 | `src/components/headless/<Name>Demo.astro` | Actual object in its default configuration, demo input, the controls that operate it, and cleanup |
 | `src/lib/headless-params/<family>-<capability>.ts` | Catalog entries: entry, name, construction, options, commands, state, events and composedBy, kept as data for checks and tools |
@@ -74,8 +73,6 @@ surrounding example.
 ---
 title: 'ScorePlayer'
 description: 'One sentence about the object and the resources it owns or borrows.'
-sidebar:
-  order: N
 ---
 
 import ScorePlayerPlayground from '../../../../../components/headless/ScorePlayerPlayground.astro';
@@ -135,9 +132,11 @@ working demo does not replace Import and API reference content.
 
 `title` is the exported object name, such as `'ScorePlayer'`,
 `'createScoreAnalysisSession'`, or `'AudioTimeline'`, without a package prefix or
-promotional subtitle. The capability directory supplies context. Object order is
-dense from 1, and a capability group has no Overview leaf: the sidebar expands
-straight to the objects, and the family inventory holds the whole list.
+promotional subtitle. The capability directory supplies context. Give a new page
+its function, or its concern in Kernel, in `doc/shared/page-groups.ts`, and a page of
+Bridge its place in `doc/src/site/navigation.ts`: the navigation and the inventory
+list it there. A capability group has no
+Overview leaf.
 
 After the main demo, in 1–3 short prose paragraphs, explain what the object does, construction inputs, what
 it owns or borrows, and how to choose its neighbors. For example, `ScorePlayer`
@@ -261,7 +260,7 @@ catalogs: an existing tag does not prove the stated relationship.
 ## The family `index.mdx`
 
 `<family>/headless/index.mdx` is the family's Headless inventory, one section per
-capability. The [Site Plan](DOCS-SITE-PLAN.md) owns its responsibilities: each
+capability and one below it per function. The [Site Plan](DOCS-SITE-PLAN.md) owns its responsibilities: each
 entry's purpose, the shared layer boundary, and export navigation. It is the page
 the name of the Headless group leads to, and it
 carries navigation rather than a demo or a second complete member reference.

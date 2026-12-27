@@ -30,7 +30,6 @@ export function markup(source) {
 /** Return actionable failures for the current leaf pages and shared frame. */
 export function headlessDocProblems({pages, readFile, frameFile}) {
   const failures = [];
-  const groups = new Map();
   const loaded = new Map();
   const load = (file) => {
     if (loaded.has(file)) return loaded.get(file);
@@ -56,19 +55,12 @@ export function headlessDocProblems({pages, readFile, frameFile}) {
   };
 
   for (const {file, source: raw} of pages) {
-    const match = /(?:^|\/)([^/]+)\/headless\/(play|analyze|view)\/([^/]+)\.mdx$/.exec(file);
+    const match = /(?:^|\/)[^/]+\/headless\/(?:play|analyze|view)\/([^/]+)\.mdx$/.exec(file);
     if (!match) continue;
-    const [, family, capability, name] = match;
-    if (name === 'index') {
+    if (match[1] === 'index') {
       failures.push(`${file}: Headless capability groups have no Overview leaf`);
       continue;
     }
-    const group = `${family}/headless/${capability}`;
-    const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(raw)?.[1] ?? '';
-    const order = Number(/^\s+order:\s*([^\n]+)/m.exec(frontmatter)?.[1]);
-    if (!Number.isInteger(order)) failures.push(`${file}: no integer sidebar.order`);
-    groups.set(group, [...(groups.get(group) ?? []), order]);
-
     const source = prose(raw);
     const rendered = markup(source);
     const demos = imports(source).filter(({name}) => /(?:Demo|Playground|Showcase|Sandbox)$/.test(name))
@@ -96,13 +88,6 @@ export function headlessDocProblems({pages, readFile, frameFile}) {
       if (!(demos[0].index < importAt && apiSections.every((api) => importAt < api.index && api.index < relatedAt))) {
         failures.push(`${file}: required order is main demo → Import → API details → Related`);
       }
-    }
-  }
-
-  for (const [group, orders] of groups) {
-    const sorted = [...orders].sort((a, b) => a - b);
-    if (!sorted.every((order, index) => order === index + 1)) {
-      failures.push(`${group}: Headless orders are ${sorted.join(', ')}, expected 1…${sorted.length}`);
     }
   }
 

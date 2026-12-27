@@ -60,8 +60,6 @@ publishing.
 ---
 title: '<my-element>'
 description: 'One sentence describing the element and its input contract.'
-sidebar:
-  order: N
 ---
 
 import MyElementDemo from '../../../../../components/elements/MyElementDemo.astro';
@@ -125,8 +123,8 @@ complete API table.
 ### Frontmatter and introduction
 
 - `title` is the primary tag in angle brackets, such as `'<audio-view>'`.
-  `description` is one plain sentence. A capability group expands straight to
-  its element pages, so leaf `sidebar.order` is dense from 1.
+  `description` is one plain sentence. Give a new page its function in
+  `doc/shared/page-groups.ts`, whose order the navigation and the inventory follow.
 - After the main demo, use 1–3 short prose paragraphs to explain what the
   element does, required input or binding, and when to choose it against
   related elements, with links. When the demo has a type switch, name the
@@ -285,20 +283,19 @@ page behind it. Label an element by its tag in code and backticks.
 ## Components inventory and acceptance
 
 One Components inventory per family, at `/<family>/element/`, covers each
-implemented capability in its own section: Play, Analyze and View.
+implemented capability in its own section, Play, Analyze and View, and each
+function of it in a section below, with one table `Element | Register | Job`.
 The [Site Plan](DOCS-SITE-PLAN.md) owns its responsibilities: selection,
 composition, registration, and shared theming, with no live demo.
 
-An element page contributes three things to its capability's section, and owns
-none of them alone:
+An element page contributes one row to its function's table, and owns none of its
+cells alone:
 
-- A tag row under that section: the primary tag, its one-line job, and a link to
-  this page, or to the exact section of the host workflow page when a companion
+- The primary tag, linked to this page, or to the exact section of the host workflow page when a companion
   shares one.
-- The purpose that row states, phrased to distinguish this element from its
+- Its `define*` function, matching the exported name and its optional tag argument.
+- Its job in one line, phrased to distinguish this element from its
   siblings rather than to summarize its API.
-- Its `define*` entry in the same section's registration reference, matching the
-  exported function name and its optional tag argument.
 
 Complete member tables stay here, on the owning page. The inventory links to
 them; it does not repeat them.

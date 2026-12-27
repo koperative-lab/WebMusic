@@ -440,8 +440,9 @@ The two families organize their entries by capability and layer (`/play`,
 an address by function (DEC-232): `/play/headless/player`, `/instrument`,
 `/effect`, `/mixer` and `/recorder` in both, `/modulation` and `/midi` in Score,
 `/buffer` in Audio. A name belongs to one of them, `/play/headless` exports them
-all, and [one list](../doc/shared/headless-groups.ts) holds the export maps, the
-inventories and the navigation equal. The platform packages, Kernel
+all, and [one list](../doc/shared/page-groups.ts) holds the export maps, the
+inventories and the navigation equal. The documentation lists Analyze and View by
+function too (DEC-235); their import addresses stay whole. The platform packages, Kernel
 and Bridge, organize theirs by concern (DEC-174): each entry is one contract a
 family or an application imports alone, and an entry that touches the DOM is
 separate from one that does not. Kernel exports `/events`, `/element`,
@@ -456,8 +457,8 @@ no `/session` alias. Bridge exports its Score/Audio coordination from its
 package root; `/component`, the component runtime as data — manifests,
 settings, themes, saved documents, plugins and exported code — with no DOM or
 UI Kit; `/component/element`, a component on a page, with the UI Kit and the
-families' Elements; and `/component/global`, both as one browser bundle
-(DEC-095). Exact entry sets are reconciled between manifests and
+families' Elements; `/app`, an app's page (DEC-142); and `/component/global`, the
+three as one browser bundle (DEC-095). Exact entry sets are reconciled between manifests and
 `expectedPublicEntries`.
 
 Editing adds no entries of its own: its API, Headless and Element pieces ship
@@ -474,8 +475,8 @@ require: { types: *.d.cts, default: *.cjs }
 ```
 
 `/global` is a browser IIFE of `/auto`, with `types` + `default` only, not ESM/CJS
-conditions. Bridge's `/component/global` is the IIFE of `/component` and
-`/component/element` together: it exposes `WebMusicComponent`, carries Kernel,
+conditions. Bridge's `/component/global` is the IIFE of `/component`,
+`/component/element` and `/app` together: it exposes `WebMusicComponent`, carries Kernel,
 UI Kit, Score and Audio from source, and registers no element until a page
 calls `defineComponentElement`. Score exposes `WebMusicScoreView`,
 `WebMusicScorePlay` and `WebMusicScoreAnalyze`; Audio exposes

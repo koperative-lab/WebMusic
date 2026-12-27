@@ -1,15 +1,21 @@
-import {HEADLESS_GROUPS} from '../../shared/headless-groups';
+import {CAPABILITIES, FUNCTION_GROUPS, KERNEL_CONCERNS, type Family, type GroupRow} from '../../shared/page-groups';
 import {UI_OBJECT_FAMILIES, uiObjectFamilyHref} from '../../shared/ui-presenter-catalog';
-import type {BreadcrumbSidebarEntry} from './breadcrumbs';
 
 /**
  * The site's navigation, owned here rather than by a theme. The top bar shows
- * one tab per section; the list of all pages shows every section's tree. A
- * group that starts with its Overview is that page: its name is the link, and
- * the Overview has no line of its own (`overviewOf`). Groups that
- * name a directory list its pages by `sidebar.order`, then title, leaving out
- * `sidebar.hidden` pages. Every other page of the site is in the tree
- * (test/navigation.test.ts), which the breadcrumbs and the pager read.
+ * one tab per section; the list of all pages shows every section's tree.
+ *
+ * Every section has the same parts in the same order, and leaves out what it
+ * does not have (DEC-235): Guides, Components, Headless, Objects, API. A part
+ * lists its pages, or groups that open and close: the capabilities of a
+ * family, or the concerns of Kernel. Inside a capability the pages stand under
+ * a heading for each function. `doc/shared/page-groups.ts` owns those groups
+ * and their order.
+ *
+ * A group that starts with its Overview is that page: its name is the link,
+ * and the Overview has no line of its own (`overviewOf`). Every page of the
+ * site is in the tree (test/navigation.test.ts), which the breadcrumbs and the
+ * pager read.
  */
 
 /**
@@ -25,7 +31,6 @@ export interface NavPage {
   /** Route without slashes at either end; the root page is `index`. */
   id: string;
   title: string;
-  sidebar: {label?: string; order?: number; hidden?: boolean};
 }
 
 export interface NavLink {
@@ -39,8 +44,12 @@ export interface NavGroup {
   type: 'group';
   label: string;
   entries: readonly NavEntry[];
+  /** Section of the part's own page that lists a capability or a concern. */
+  anchor?: string;
   /** Starts closed unless it holds the current page. */
   collapsed?: boolean;
+  /** A heading over its pages, which does not close. */
+  heading?: boolean;
 }
 
 export type NavEntry = NavLink | NavGroup;
@@ -57,47 +66,37 @@ export interface NavSection {
 type Spec =
   | {link: string; label: string}
   | {page: string}
-  | {directory: string}
-  | {group: string; items: readonly Spec[]; collapsed?: boolean};
+  | {group: string; items: readonly Spec[]} & Pick<NavGroup, 'anchor' | 'collapsed' | 'heading'>;
 
 const link = (label: string, href: string): Spec => ({link: href, label});
-const group = (label: string, items: readonly Spec[], collapsed = false): Spec => ({group: label, items, collapsed});
-const directory = (path: string): Spec => ({directory: path});
+const page = (id: string): Spec => ({page: id});
+/** A section, or one of its parts. */
+const group = (label: string, items: readonly Spec[]): Spec => ({group: label, items});
+/** A capability or a concern: it opens and closes inside its part. */
+const branch = (label: string, anchor: string, items: readonly Spec[]): Spec => ({group: label, anchor, items, collapsed: true});
+/** A function: a heading over the pages of a capability. */
+const heading = (label: string, items: readonly Spec[]): Spec => ({group: label, items, heading: true});
 
-const capability = (family: string, form: 'element' | 'headless', name: 'play' | 'analyze' | 'view') =>
-  group({play: 'Play', analyze: 'Analyze', view: 'View'}[name], [directory(`${family}/${form}/${name}`)], form === 'element');
+/** A page by its slug, or the section of another page that explains a class without one. */
+const row = (directory: string) => (entry: GroupRow): Spec =>
+  typeof entry === 'string' ? page(`${directory}/${entry}`) : link(entry.label, entry.href);
 
-/**
- * Play's Headless classes by function, in the words their import addresses
- * use. A group without a page of its own links its section of the inventory.
- */
-const playHeadless = (family: 'score' | 'audio') => group('Play', HEADLESS_GROUPS[family].map(({slug, label, pages}) => pages.length
-  ? group(label, pages.map((page) => ({page: `${family}/headless/play/${page}`})))
-  : link(label, `/${family}/headless/#${slug}`)));
+/** Play, Analyze and View of one form, each by function. */
+const capabilities = (family: Family, form: 'element' | 'headless'): readonly Spec[] => CAPABILITIES.map(({slug, label}) =>
+  branch(label, slug, FUNCTION_GROUPS[family][slug]
+    .filter((entry) => entry[form].length)
+    .map((entry) => heading(entry.label, entry[form].map(row(`${family}/${form}/${slug}`))))));
 
-const domain = (family: 'score' | 'audio', label: string, entries: readonly string[]): Spec => group(label, [
+/** The entries of a package by their import address; '' is the root. */
+const entryLinks = (name: string, entries: readonly string[]): readonly Spec[] =>
+  entries.map((entry) => link(`@webmusic/${name}${entry && `/${entry}`}`, `/${name}/api/${entry && `${entry}/`}`));
+
+const domain = (family: Family, label: string, entries: readonly string[]): Spec => group(label, [
   link('Overview', `/${family}/`),
-  group('Components', [
-    link('Overview', `/${family}/element/`),
-    capability(family, 'element', 'play'),
-    capability(family, 'element', 'analyze'),
-    capability(family, 'element', 'view'),
-  ]),
-  group('Headless', [
-    link('Overview', `/${family}/headless/`),
-    playHeadless(family),
-    capability(family, 'headless', 'analyze'),
-    capability(family, 'headless', 'view'),
-  ]),
-  group('API', entries.map((entry) => link(`@webmusic/${family}${entry ? `/${entry}` : ''}`, `/${family}/api/${entry ? `${entry}/` : ''}`))),
+  group('Components', [link('Overview', `/${family}/element/`), ...capabilities(family, 'element')]),
+  group('Headless', [link('Overview', `/${family}/headless/`), ...capabilities(family, 'headless')]),
+  group('API', entryLinks(family, entries)),
 ]);
-
-/** Kernel's entries by concern, as its package map lists them; '' is the root. */
-const KERNEL_ENTRIES = ['', 'events', 'element', 'worker', 'audio-context', 'player', 'drivers', 'effect', 'block', 'source', 'signal', 'filter', 'dynamics', 'channel', 'tone', 'module', 'port', 'parameter', 'modulation', 'project', 'meter',
-  'transport', 'tick', 'session', 'processor', 'processor-worklet', 'message', 'sequence', 'react'] as const;
-
-/** The Bridge's entries by concern; '' is the root. */
-const BRIDGE_ENTRIES = ['', 'component', 'component/element', 'app', 'component/global'] as const;
 
 /** The published hierarchy. Top-level links are the start section; top-level groups are sections. */
 export const SITE_NAVIGATION: readonly Spec[] = [
@@ -108,36 +107,45 @@ export const SITE_NAVIGATION: readonly Spec[] = [
   link('Optional libraries', '/optional-libraries/'),
   group('Agent Toolkit', [
     link('Overview', '/agent-toolkit/'),
-    link('llms.txt', '/agent-toolkit/llms-txt/'),
-    link('Skills', '/agent-toolkit/skills/'),
-    link('AGENTS.md', '/agent-toolkit/agents-md/'),
+    group('Guides', [
+      link('llms.txt', '/agent-toolkit/llms-txt/'),
+      link('Skills', '/agent-toolkit/skills/'),
+      link('AGENTS.md', '/agent-toolkit/agents-md/'),
+    ]),
   ]),
   domain('score', 'Score', ['', 'io', 'play', 'analyze', 'view', 'react']),
   domain('audio', 'Audio', ['', 'io', 'play', 'analyze', 'view', 'react']),
   group('Bridge', [
     link('Overview', '/bridge/'),
-    link('Playback composition', '/bridge/composition/'),
-    link('Modular composition', '/bridge/modular-composition/'),
-    link('Components', '/bridge/components/'),
-    group('Headless', [directory('bridge/headless')]),
+    group('Guides', [page('bridge/composition'), page('bridge/modular-composition'), page('bridge/components')]),
+    group('Headless', [
+      link('Overview', '/bridge/headless/'),
+      page('bridge/headless/score-audio-session'),
+      link('The arrangement', '/bridge/api/#the-arrangement'),
+    ]),
     // One reference page per entry (DEC-174).
-    group('API', BRIDGE_ENTRIES.map((entry) => link(`@webmusic/bridge${entry ? `/${entry}` : ''}`, `/bridge/api/${entry ? `${entry}/` : ''}`)), true),
+    group('API', entryLinks('bridge', ['', 'component', 'component/element', 'app', 'component/global'])),
   ]),
   group('UI Kit', [
     link('Overview', '/uikit/'),
+    group('Guides', [link('Theming', '/uikit/theming/'), link('Styling and skins', '/uikit/styling/')]),
     // The object families come from the catalog, so labels and order stay one list (DEC-110).
-    ...UI_OBJECT_FAMILIES.map((family) => link(family.label, uiObjectFamilyHref(family))),
-    link('Theming', '/uikit/theming/'),
-    link('Styling and skins', '/uikit/styling/'),
-    link('@webmusic/ui', '/uikit/api/'),
+    group('Objects', UI_OBJECT_FAMILIES.map((family) => link(family.label, uiObjectFamilyHref(family)))),
+    group('API', [link('@webmusic/ui', '/uikit/api/')]),
   ]),
   group('Kernel', [
     link('Overview', '/kernel/'),
-    link('Build a sound', '/kernel/blocks/'),
-    link('Write a processor', '/kernel/processors/'),
-    group('Headless', [directory('kernel/headless')]),
-    // One reference page per entry, in the order the package map lists them (DEC-174).
-    group('API', KERNEL_ENTRIES.map((entry) => link(`@webmusic/kernel${entry ? `/${entry}` : ''}`, `/kernel/api/${entry ? `${entry}/` : ''}`)), true),
+    group('Guides', [page('kernel/blocks'), page('kernel/processors')]),
+    group('Headless', [
+      link('Overview', '/kernel/headless/'),
+      ...KERNEL_CONCERNS.filter(({headless}) => headless.length).map(({label, slug, headless}) =>
+        branch(label, slug, headless.map(row('kernel/headless')))),
+    ]),
+    // The package map, then one reference page per entry (DEC-174).
+    group('API', [
+      ...entryLinks('kernel', ['']),
+      ...KERNEL_CONCERNS.map(({label, slug, api}) => branch(label, slug, entryLinks('kernel', api))),
+    ]),
   ]),
 ];
 
@@ -146,34 +154,20 @@ const TAB_LABELS: Record<string, string> = {'Agent Toolkit': 'Agents'};
 
 const route = (id: string): string => id === 'index' ? '/' : `/${id}/`;
 
-/** The pages of a directory, its own overview among them when it has one. */
-function directoryLinks(path: string, pages: readonly NavPage[]): NavLink[] {
-  const prefix = `${path}/`;
-  return pages
-    .filter((page) => (page.id === path || page.id.startsWith(prefix) && !page.id.slice(prefix.length).includes('/')) && !page.sidebar.hidden)
-    .sort((a, b) => (a.sidebar.order ?? Number.POSITIVE_INFINITY) - (b.sidebar.order ?? Number.POSITIVE_INFINITY)
-      || a.title.localeCompare(b.title))
-    .map((page) => ({type: 'link', label: page.sidebar.label ?? page.title, href: route(page.id)}));
-}
-
 function resolve(specs: readonly Spec[], pages: readonly NavPage[]): NavEntry[] {
-  return specs.flatMap((spec): NavEntry[] => {
-    if ('link' in spec) return [{type: 'link', label: spec.label, href: spec.link}];
+  return specs.map((spec): NavEntry => {
+    if ('link' in spec) return {type: 'link', label: spec.label, href: spec.link};
     if ('page' in spec) {
-      const found = pages.find((page) => page.id === spec.page);
+      const found = pages.find((entry) => entry.id === spec.page);
       if (!found) throw new Error(`Navigation page ${spec.page} does not exist.`);
-      return [{type: 'link', label: found.sidebar.label ?? found.title, href: route(found.id)}];
+      return {type: 'link', label: found.title, href: route(found.id)};
     }
-    if ('directory' in spec) {
-      const links = directoryLinks(spec.directory, pages);
-      if (!links.length) throw new Error(`Navigation directory ${spec.directory} lists no pages.`);
-      return links;
-    }
-    return [{type: 'group', label: spec.group, entries: resolve(spec.items, pages), collapsed: spec.collapsed}];
+    const {group: label, items, ...rest} = spec;
+    return {type: 'group', label, entries: resolve(items, pages), ...rest};
   });
 }
 
-/** The full tree, in the shape the breadcrumbs read. */
+/** The full tree. */
 export function navigationTree(pages: readonly NavPage[]): NavEntry[] {
   return resolve(SITE_NAVIGATION, pages);
 }
@@ -234,6 +228,3 @@ export function pager(tree: readonly NavEntry[], path: string): {prev?: NavLink;
   if (index < 0) return {};
   return {prev: order[index - 1], next: order[index + 1]};
 }
-
-/** The breadcrumbs read the same tree. */
-export const breadcrumbSidebar = (tree: readonly NavEntry[]): readonly BreadcrumbSidebarEntry[] => tree;

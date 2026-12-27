@@ -1,8 +1,6 @@
 ---
 title: 'EventEmitter'
 description: 'A typed event emitter with two delivery modes: one that lets a listener throw to the caller and one that isolates a faulty listener.'
-sidebar:
-  order: 2
 ---
 `EventEmitter<Events>` delivers a typed payload per event name. `emit` calls
 each listener and lets a throw reach the caller; `emitSafely` keeps

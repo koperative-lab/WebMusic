@@ -38,28 +38,56 @@ Examples should make those entry points and their ownership boundaries visible.
 Longer-term DAW or music installation compositions are direction, not evidence
 that the repository already ships a finished application.
 
-Section order, one top-bar tab each: **Start (Introduction, Quick Start) · Agent
-Toolkit · Score · Audio · Bridge · UI Kit · Kernel**. Score and Audio organize the domain material; Bridge joins the two;
+Section order, one top-bar tab each: **Start (Introduction, Quick Start,
+Architecture, Find by task, Optional libraries) · Agent Toolkit · Score · Audio · Bridge · UI Kit · Kernel**. Score and Audio organize the domain material; Bridge joins the two;
 UI Kit provides presentation; Kernel exposes shared platform contracts.
 
-| Section shape | Sections | Page groups |
-|---|---|---|
-| Site | Introduction, Quick Start, Agent Toolkit | Orientation, first working examples and guidance for working with an agent |
-| Domain family | Score, Audio | Family page, Components, Headless, API |
-| Presenter layer | UI Kit | Overview, object families, Theming, Styling, root API |
-| Platform package | Bridge, Kernel | Overview, API; Bridge also has a domain Headless group |
+Every section has one shape (DEC-235). Its name is its Overview, and its parts
+stand in one order: **Guides, Components, Headless, Objects, API**. A section
+leaves out a part it has nothing for, and adds none of its own. Start is a flat
+list of orientation pages.
 
-Within each family's Components and Headless groups, capabilities are ordered
-**Play, Analyze, View**, omitting capabilities whose form is not implemented.
-Both families have an I/O API page; React belongs to the API
-reference. Published subpaths, rather than an aspirational list, determine which
-forms actually exist.
+| Section | Guides | Components | Headless | Objects | API |
+|---|---|---|---|---|---|
+| Agent Toolkit | Context, skill, application instructions | — | — | — | — |
+| Score, Audio | — | By capability and function | By capability and function | — | Root, then one page per capability, I/O and React |
+| Bridge | Composition, modules, running a component | — | Its Session factory and what stands on the root | — | Root, then one page per entry |
+| UI Kit | Theming, Styling | — | — | One page per object family | One page |
+| Kernel | Building a sound, writing a processor | — | By concern | — | Root, then the entries by concern |
+
+A part divides by the same rule wherever it is large enough to need it:
+
+| Level | What it is | In the navigation |
+|---|---|---|
+| Section | A package, or the site's own pages | A group whose name is its Overview |
+| Part | Guides, Components, Headless, Objects or API | Open; its name leads to its inventory where it has one |
+| Capability or concern | Play, Analyze and View of a family; a concern of Kernel | Closed until it holds the current page |
+| Function | What a class or a tag of a capability does | A caption over its pages, which nothing folds |
+| Page | One tag, class, entry or guide | A link named by the page's title |
+
+Capabilities are ordered **Play, Analyze, View**. The functions are the same
+words in both families and in both forms, and each word stands under one
+capability:
+
+| Capability | Functions, in order |
+|---|---|
+| Play | Player, Instrument, Effect, Mixer, Modulation, MIDI, Recorder, Buffer |
+| Analyze | Session, Level, Signal, Harmony, Rhythm |
+| View | Viewer, Editor, Timeline, Live |
+
+Kernel's concerns, for its classes and its entries alike, are Time and playback,
+Effects and meters, Building blocks, Graphs, Processors, and Pages and platforms.
+A group with nothing in it is left out. Published subpaths, rather than an
+aspirational list, determine which forms actually exist.
 
 ## Site tree and page ownership
 
-`order` below means frontmatter `sidebar.order`. Directory groups in
-`src/site/navigation.ts` list their owning directory by that order, then title;
-`sidebar.label` is navigation wording, while `title` names the thing.
+`doc/shared/page-groups.ts` is the one list of the groups of Components, Headless
+and Kernel's entries, in reading order; `src/site/navigation.ts` puts the sections
+and parts around them. A page has no order or label of its own in its frontmatter:
+the navigation shows its `title`. `check:docs` fails for a page in no group, a
+group whose inventory section is missing or in another order, and a row that leads
+to another heading than it names.
 
 ### Site and families
 
@@ -72,10 +100,10 @@ forms actually exist.
 | Optional libraries | `/optional-libraries/` | Every library a host may install or hand over, how it is chosen, what happens without it, its licence (DEC-233) |
 | Agent Toolkit | `/agent-toolkit/` | Context downloads, reusable skill and application instructions |
 | Family page | `/<family>/` | Scope, capability navigation and full setup; Audio also owns its reviewed progressive workflow |
-| Components inventory | `/<family>/element/` | Every tag by capability, composition, registration and shared theming |
-| Element/workflow | `/<family>/element/<capability>/<tag>/` | Element template; dense order from 1 |
-| Headless inventory | `/<family>/headless/` | Export ownership and navigation, per capability; Play's by function, one section per import address (DEC-232) |
-| Headless instance | `/<family>/headless/<capability>/<object>/` | Headless template; dense order from 1 |
+| Components inventory | `/<family>/element/` | Every tag by capability and function, composition, registration and shared theming |
+| Element/workflow | `/<family>/element/<capability>/<tag>/` | Element template |
+| Headless inventory | `/<family>/headless/` | Export ownership and navigation, by capability and function; a section of Play is one import address (DEC-232) |
+| Headless instance | `/<family>/headless/<capability>/<object>/` | Headless template |
 | Root API | `/<family>/api/` | Package root reference and complete subpath inventory |
 | Capability/API entry | `/<family>/api/<entry>/` | API template, including related sub-entries without separate pages |
 
@@ -102,8 +130,9 @@ mode control, not a page per drawing. The capability's anchor is ordered first
 where one exists, followed by other elements in useful reading order.
 
 Family-level `element/index.mdx` and `headless/index.mdx` are the inventories,
-with one section per capability. In the navigation each is the page its form's
-name leads to, and a capability group below it expands straight to its owning pages.
+with one section per capability and one below it per function. In the navigation
+each is the page its form's name leads to, and a capability group below it lists its
+owning pages under their functions.
 They carry selection, registration, export ownership and shared theming — not
 duplicated member reference.
 
@@ -146,11 +175,12 @@ objects (DEC-176).
 | Bridge Overview | `/bridge/` | Cross-family role, the entries and when to use each |
 | Playback composition | `/bridge/composition/` | Runnable Score + Audio composition, shared transport, source replacement, late followers and explicit cleanup; links to owning member references |
 | Modular composition | `/bridge/modular-composition/` | Racks, effects, modulation and saved projects composed as modules, with live demos |
-| Components | `/bridge/components/` | A component as data and on a page, with a live Arabesque component mounted by `mountComponent`, and the forms it leaves an editor in |
+| Run a component | `/bridge/components/` | A component as data and on a page, with a live Arabesque component mounted by `mountComponent`, and the forms it leaves an editor in |
 | Bridge Headless Overview | `/bridge/headless/` | Navigation to `createScoreAudioSession` |
 | createScoreAudioSession | `/bridge/headless/score-audio-session/` | Composition lifecycle under the Headless template |
 | Bridge API | `/bridge/api/` and one page per entry: `/bridge/api/component/`, `/bridge/api/component/element/`, `/bridge/api/app/`, `/bridge/api/component/global/` | The root page maps the entries and documents the root; each entry page is titled with its path and its API Reference names every value its barrel exports and gives every type a row (DEC-174, DEC-175) |
 | Kernel Overview | `/kernel/` | Platform scope, the entries by concern and the admission boundary |
+| Build a sound | `/kernel/blocks/` | Guide to the building blocks: a first sound, parameters, signals, the choice of the browser or Tone.js for each block, a score played with them, effects and cleanup; members stay in the entry pages (DEC-234) |
 | Write a processor | `/kernel/processors/` | Self-contained author guide for authored DSP: definition, DSP, worklet file, instrument/effect/module use, controls, Element recipe, projects and testing, with a live demo of the reference processor playing Arabesque No. 1; members stay in the processor entry pages |
 | Kernel Headless | `/kernel/headless/` and one page per main object | Construction, ownership, members and composition of Kernel's objects, with a demo where the object can be heard at work (DEC-174) |
 | Kernel API | `/kernel/api/` and `/kernel/api/<entry>/` for each entry | The root page maps the entries; each entry page is titled with its path and its API Reference names every value its barrel exports and gives every type a row (DEC-174, DEC-175) |
@@ -159,12 +189,13 @@ Bridge has no published `/headless` subpath. Its composition factory and
 participant adapter are root exports: list them in the root API Reference and
 link to their full object page. Stateless conversions, rendering, and types
 remain on the API pages. The Bridge publishes no Element of its own, so it has
-no Components inventory group; the Components guide explains the component
+no Components part; the guide Run a component explains the component
 runtime, whose element `defineComponentElement` defines on demand.
 
 The platform packages organize their entries by concern (DEC-174), so Kernel
 and Bridge have one API page per entry rather than capability pages. Kernel's
-main objects have Headless pages under `/kernel/headless/`; a page shows a
+main objects have Headless pages under `/kernel/headless/`, divided by the same
+concerns; a page shows a
 demo only where the object can be heard or seen at work, and the shape check
 allows a Kernel object page without one. Derive the inventory from the
 package manifest rather than maintaining a count in this plan.
@@ -194,10 +225,12 @@ range, its loading, its licence and the behaviour without it; the page of a
 function names its engines and links there. Every optional peer of a manifest
 has a row.
 
-The navigation lists Play's Headless classes by function from
-`doc/shared/headless-groups.ts`; a group without a page of its own links its
-section of the inventory. `check:docs` compares that list with the export maps,
-the inventories and the Import section of each page.
+`/headless/` ends with every group of the families' Headless classes, by
+capability and function, each linked to its section of the inventory. A class that
+is explained on another page has a row in the navigation that leads to that
+section, named by its heading, where its group has no page of its own.
+`check:docs` compares Play's groups with the export
+maps and the Import section of each page as well.
 
 ### Quick Start — `/quick-start/`
 
@@ -236,7 +269,8 @@ per-capability member prose on their owning pages.
 
 ### Components inventory — `/<family>/element/`
 
-Owns selection and composition for the whole family, one section per capability:
+Owns selection and composition for the whole family, one section per capability
+and one below it per function, with one table `Element | Register | Job` each:
 tag → purpose → owning page/section, each group's anchor and binding
 relationships, shared registration entries, common theming, and registration
 reference (`define*`, `defineAll*` where present).
@@ -249,7 +283,8 @@ on the anchor's topic section. Audio may also use its family page's workbench.
 ### Headless inventory — `/<family>/headless/`
 
 Owns each entry's purpose, the shared layer boundary, and export navigation, one
-section per capability. Each value export links to one semantic owner; associated
+section per capability and one below it per function, in the order of
+`doc/shared/page-groups.ts`. Each value export links to one semantic owner; associated
 types have an identified object/group rather than disappearing from the
 inventory. Explain borrowed and owned resources according to actual contracts,
 not a blanket claim that every object borrows everything. Bridge uses this
@@ -286,14 +321,16 @@ stable object name, or documented entry.
 
 Titles name the thing: `'<score-player>'`, `'ScorePlayer'`, or
 `'@webmusic/score/play'`; inventory and platform titles use family/platform
-names. Sidebar labels provide navigation wording such as `Overview`. API labels
-use their import path, not the word `API`.
+names. The navigation shows a page's title, and calls the first page of a
+section, of Components and of Headless `Overview`. API pages are titled with their
+import path, not the word `API`.
 Titles need not be unique across the site.
 
-Autogenerate groups of leaf pages; hand-list stable orientation and API links.
-Every page stands in the navigation (`doc/test/navigation.test.ts`).
-A capability group expands directly to its leaves, densely ordered from 1: a
-domain capability has no Overview leaf. UI Kit families are pages, not groups.
+Every page stands in the navigation once (`doc/test/navigation.test.ts`), and a
+new page of Components, of Headless or of a Kernel entry is given its group in
+`doc/shared/page-groups.ts`, any other its place in `doc/src/site/navigation.ts`.
+A capability group lists its leaves under their functions and has no Overview leaf.
+UI Kit families are pages, not groups.
 A group that starts with a link labelled `Overview` is that page: its name is
 the link, and the Overview has no line of its own.
 
@@ -306,8 +343,8 @@ and the acceptance runner's chrome. Light only.
 | Part | Behaviour |
 |---|---|
 | Top bar | One control height: the brand, `Doc`, which returns to the introduction, a tab per section (the current one inverted; the tabs scroll sideways on narrow screens), the search icon, and last the button that shows and hides all pages. Both icons are on every page at every width. |
-| All pages | Every section's tree, the current section open and the current page in view. The name of a group with an Overview leads to it, and the chevron beside it opens the group; the name of any other group opens it. A collapsed group opens when it holds the current page. Above 60rem it is a column on the right, open until its button hides it: the browser remembers that, and the column keeps its scroll offset per tab. Up to 60rem it lies over the page with a scrim, and a link, the scrim, Escape or its button closes it. |
-| Article | Breadcrumbs, the title, the content, then the previous and next pages in reading order across all sections. |
+| All pages | Every section's tree, the current section open and the current page in view. The name of a group with an Overview leads to it, and the chevron beside it opens the group; the name of any other group opens it. A function is a caption that neither folds nor leads anywhere. A collapsed group opens when it holds the current page. Above 60rem it is a column on the right, open until its button hides it: the browser remembers that, and the column keeps its scroll offset per tab. Up to 60rem it lies over the page with a scrim, and a link, the scrim, Escape or its button closes it. |
+| Article | Breadcrumbs through the section, the part and the capability or concern, each a link to the page or the section that lists what is below it. Guides and Objects have no page of their own and are no step, and neither is a function. Then the title, the content, then the previous and next pages in reading order across all sections. |
 | Contents | Level-two and level-three headings between the article and all pages from 78rem, marking the heading being read. |
 | Search | A modal card over a scrim, opened by the icon, `/` or Ctrl/⌘ K; it reads the built `search-index.json`. |
 | Code and asides | Code blocks use a monochrome Shiki theme in a hairline frame with a language caption and a copy icon. `:::note` and `:::caution` render as a framed aside with a caption. |

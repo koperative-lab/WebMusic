@@ -13568,11 +13568,15 @@ the navigation what a class is for.
 4. Kernel organizes its entries by concern (DEC-174) and has four more: `/port`,
    `/parameter`, `/modulation` and `/project`. `/module` exports them whole
    beside what it keeps.
-5. `doc/shared/headless-groups.ts` is the one list of the groups. The navigation
+5. `doc/shared/page-groups.ts` is the one list of the groups. The navigation
    reads it, and `check:docs` compares it with the export maps, the shorter
    entry, the sections of each inventory and the Import section of each class's
    page.
 6. The addresses of the documentation's pages stay as they are.
+
+[DEC-235](#dec-235--every-section-of-the-documentation-has-one-shape-and-every-capability-is-listed-by-function)
+lists Analyze and View by function in the documentation. Their import addresses
+stay as point 1 has them.
 
 **Alternatives considered.** Merging the API into Headless would undo DEC-172:
 a function that keeps nothing and an object that has to be released are used
@@ -13590,7 +13594,7 @@ address says what a page uses. It is not a promise of a smaller bundle.
 
 **Owners.** [Architecture](ARCHITECTURE.md#public-entries-and-build-contracts),
 [package policy](../scripts/package-policy.mjs), the [groups'
-check](../scripts/headless-groups-policy.mjs), [How WebMusic is
+check](../scripts/page-groups-policy.mjs), [How WebMusic is
 built](../doc/src/content/docs/architecture.mdx).
 
 **Verification.** The type checker finds the same names with the same
@@ -13726,3 +13730,65 @@ compares every descriptor with the native block's. On 2026-12-27 each block of
 both providers was rendered or played in Chromium, Firefox and Playwright's
 WebKit, with Tone.js 15.1.22 and 14.9.17, and its level, pitch or timing
 measured. How they sound belongs to the manual acceptance.
+
+## DEC-235 — Every section of the documentation has one shape, and every capability is listed by function
+
+**Date / status:** 2026-12-27, implemented on the owner's request for review.
+The owner found that the six sections were each divided in another way, and that
+Play's Headless classes were grouped while Analyze and View were not, and asked
+for one fitting hierarchy throughout. The words for the functions of Analyze and
+View are the implementer's and stand until the owner changes them.
+
+**Problem.** Bridge listed guides between its entries, the UI Kit mixed object
+families with guides and its API, Kernel had its entries in one list of 29 and its
+classes in another order, and the families grouped one capability of three in one
+form of two. Each page also carried an order of its own, so no file showed how a
+list reads, and a new page could be out of place without a failure.
+
+**Decision.**
+
+1. Every section but Start has the same parts in one order: Guides, Components,
+   Headless, Objects, API. Its name is its Overview. A part it has nothing for is
+   left out.
+2. Score and Audio divide Play, Analyze and View by function, in Components and in
+   Headless. Play has Player, Instrument, Effect, Mixer, Modulation, MIDI,
+   Recorder and Buffer; Analyze has Session, Level, Signal, Harmony and Rhythm;
+   View has Viewer, Editor, Timeline and Live. One word has one meaning in both
+   families and both forms, and belongs to one capability.
+3. Kernel divides its classes and its entries by the same concerns: Time and
+   playback, Effects and meters, Building blocks, Graphs, Processors, and Pages
+   and platforms.
+4. The navigation folds a capability or a concern and heads the pages below it
+   with their function. Nothing is folded deeper than that.
+5. A group without a page of its own lists the sections that explain its main
+   classes, each under the section's own heading: Score's Modulation, MIDI and
+   Recorder, Audio's Instrument, Buffer and Rhythm, and Kernel's Building blocks,
+   divided into Sources, Signals, Filters, Envelopes, Dynamics and Channels. The
+   inventory says where every other class is explained. `<score-rack-part>`, the
+   one tag that another tag's page explains, has a row as well.
+6. `doc/shared/page-groups.ts` holds the groups and the order of Components,
+   Headless and Kernel's entries; `doc/src/site/navigation.ts` holds the sections,
+   their parts, the guides and the pages of Bridge and the UI Kit. Pages have no
+   order or label in their frontmatter. `check:docs` compares the list with the
+   pages, the inventories and Find by task.
+7. The addresses of the pages do not change, and no import address does.
+
+**Alternatives considered.** Dividing only the Headless side would leave the tags
+of the same function in another order. Folding each function would hide one or two
+pages behind a third click. Moving pages under their functions would break links
+and give nothing that the navigation does not. Addresses such as
+`/view/headless/editor` would follow the same words, but DEC-232 keeps one address
+for a capability that does one job, and that is the owner's to change.
+
+**Consequences.** A new page of Components, of Headless or of a Kernel entry fails
+`check:docs` until it has a group; any other page fails the navigation's test until
+the navigation lists it. The page at
+`/bridge/components/` is titled Run a component, because Components names a part.
+
+**Owners.** [Site plan](docs/DOCS-SITE-PLAN.md), the [list of the
+groups](../doc/shared/page-groups.ts), its
+[check](../scripts/page-groups-policy.mjs).
+
+**Verification.** `doc/test/navigation.test.ts` reads the site's own pages and
+holds the shape of every section, the functions of both families and the concerns
+of Kernel; `doc/test/breadcrumbs.test.ts` holds the way to a page of each kind.

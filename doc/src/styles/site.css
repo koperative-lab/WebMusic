@@ -163,6 +163,13 @@ webmusic-doc-search { display: flex; }
   font: 600 0.7rem/1.4 var(--ws-mono); text-transform: uppercase; letter-spacing: 0.12em; color: var(--ws-text-muted);
 }
 .doc-nav__head::-webkit-details-marker { display: none; }
+/* A function over its pages: smaller than a page, in the case of a word, and nothing to press. */
+.doc-nav__heading {
+  display: block; padding: 0.55rem var(--ws-pad) 0.15rem calc(var(--ws-pad) + var(--depth, 0) * var(--ws-pad));
+  font-size: 0.75rem; line-height: 1.35; color: var(--ws-text-muted);
+}
+/* A section and its parts are in ink; what a part divides into is muted. */
+.doc-nav__head--major { color: var(--ws-fg); }
 /* Every chevron stands in the middle of a square at the row's end. */
 .doc-nav__group > .doc-nav__head { padding-right: calc((var(--nav-row) - 12px) / 2); }
 .doc-nav__item:hover, .doc-nav__head:hover { background: var(--ws-subtle); }
@@ -171,13 +178,11 @@ webmusic-doc-search { display: flex; }
 .doc-nav__group[open] > .doc-nav__head .doc-svg { transform: rotate(90deg); }
 /* A group that is a page: its name is the link, beside the button that opens it. */
 .doc-nav__branch { position: relative; }
-.doc-nav__own { position: absolute; inset: 0 var(--nav-row) auto 0; color: var(--ws-fg); }
+.doc-nav__own { position: absolute; inset: 0 var(--nav-row) auto 0; }
 .doc-nav__toggle { width: var(--nav-row); margin-left: auto; padding-left: 0; }
 .doc-nav__item[aria-current='page'], .doc-nav__own[aria-current='page'],
 .doc-nav__own[aria-current='page'] + .doc-nav__group > .doc-nav__toggle { background: var(--ws-fg); color: var(--ws-on-accent); }
-/* Sections, and the groups of a section, are separated by hairlines. */
-.doc-nav > .doc-nav__list > li > .doc-nav__group > .doc-nav__head { color: var(--ws-fg); }
-.doc-nav > .doc-nav__list > li > .doc-nav__own[aria-current='page'] + .doc-nav__group > .doc-nav__toggle { color: var(--ws-on-accent); }
+/* Sections, and the parts of a section, are separated by hairlines. */
 .doc-nav > .doc-nav__list > li + li { border-top: 1px solid var(--ws-line-strong); }
 .doc-nav > .doc-nav__list > li > .doc-nav__group > .doc-nav__list > li:has(> .doc-nav__group) { border-top: 1px solid var(--ws-line-strong); }
 .doc-nav > .doc-nav__list > li > .doc-nav__group > .doc-nav__list > li:has(> .doc-nav__group) + li:not(:has(> .doc-nav__group)) { border-top: 1px solid var(--ws-line-strong); }
