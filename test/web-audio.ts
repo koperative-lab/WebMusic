@@ -95,6 +95,7 @@ export class FakeAudioContext extends EventTarget {
   readonly createConstantSource = vi.fn(() => this.node());
   readonly createOscillator = vi.fn(() => this.node('sine'));
   readonly createPeriodicWave = vi.fn((real: Float32Array, imag: Float32Array) => ({real: Array.from(real), imag: Array.from(imag)}));
+  readonly createIIRFilter = vi.fn((_feedforward: number[], _feedback: number[]) => this.node());
   readonly createBiquadFilter = vi.fn(() => this.node('lowpass'));
   readonly createDelay = vi.fn(() => this.node());
   readonly createConvolver = vi.fn(() => this.node());

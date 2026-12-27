@@ -26,6 +26,7 @@ import type {
   ToneInstrumentLike,
   WavetableOptions,
 } from './sounds/contracts';
+import {BlockSoundBackend, type BlockSoundOptions, type BlockVoice} from './sounds/blocks';
 import {MidiOutBackend} from './sounds/midi-out';
 import {ProcessorSoundBackend, type ProcessorSoundOptions} from './sounds/processor';
 import {resolveProcessorDefinition, type ProcessorDefinition, type ResolvedProcessorDefinition} from '@webmusic/kernel/processor';
@@ -62,6 +63,7 @@ type OrderedTeardownBackend = SoundBackend & {
 
 export {RangeSampler} from './sounds/range-sampler';
 export type {ProcessorSoundOptions} from './sounds/processor';
+export type {BlockNote, BlockSoundOptions, BlockVoice} from './sounds/blocks';
 export type {ToneInstrumentFactory, ToneInstrumentKind, ToneInstruments, ToneSoundOptions} from './sounds/tone';
 export type {
   FmOptions,
@@ -222,6 +224,19 @@ export class Sound implements HeadlessSynth {
     assertToneKind(options?.kind);
     if (!made) assertToneInstrument(instrument, options.kind);
     return new Sound((context) => new ToneSoundBackend(context, instrument, options), options, undefined, made);
+  }
+
+  /**
+   * Build a timbre of Kernel's building blocks. `voice` is called for each note:
+   * it makes and connects the blocks of that note, with `nativeBlocks`,
+   * `toneBlocks(Tone)` or a provider of your own, and returns them all, the one
+   * that is heard last. Every envelope among them is triggered and released with
+   * the note, every source starts with it and stops once the longest envelope
+   * has faded, and then all of them are disposed.
+   */
+  static blocks<S = undefined>(voice: BlockVoice<S>, options: BlockSoundOptions<S> = {}): Sound {
+    if (typeof voice !== 'function') throw new TypeError('Sound.blocks: pass a function that builds the blocks of one note.');
+    return new Sound((context) => new BlockSoundBackend(context, voice, options), options, undefined, true);
   }
 
   /** Use a backend instance or a context-aware backend factory. */

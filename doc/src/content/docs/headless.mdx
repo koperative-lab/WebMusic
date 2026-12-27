@@ -23,6 +23,13 @@ functions. If a finished interface fits your page, look at the Components of [Sc
 | Choose the sound of the notes | [`Sound`](/score/headless/play/sound/) | `@webmusic/score/play/headless/instrument` | Web Audio |
 | Play the notes with a Tone.js instrument | [`Sound.tone()`](/optional-libraries/#tonejs) | `@webmusic/score/play/headless/instrument` | `tone` |
 | Play the notes with a SoundFont | [`Sound.soundfont2()`](/optional-libraries/#soundfonts) | `@webmusic/score/play/headless/instrument` | `spessasynth_lib` |
+| Build an instrument from oscillators, filters and envelopes | [`Sound.blocks()`](/score/headless/play/sound/#sounds-made-of-blocks) | `@webmusic/score/play/headless/instrument` | Web Audio |
+| Make a tone or a noise without a score | [`Oscillator`, `Noise`](/kernel/api/source/) | `@webmusic/kernel/source` | Web Audio |
+| Filter, delay or shape a sound of your own | [`Filter`, `DelayLine`](/kernel/api/filter/) <br /> [`AmplitudeEnvelope`](/kernel/api/modulation/#shape-a-note) | `@webmusic/kernel/filter` <br /> `@webmusic/kernel/modulation` | Web Audio |
+| Calculate with signals | [`AddSignal`, `ScaleSignal` and others](/kernel/api/signal/) | `@webmusic/kernel/signal` | Web Audio |
+| Mix sounds of your own, with sends and a bus | [`Channel`, `Bus`](/kernel/api/channel/) | `@webmusic/kernel/channel` | Web Audio |
+| Compress, limit or gate a sound | [`Compressor`, `Limiter`, `NoiseGate`](/kernel/api/dynamics/) | `@webmusic/kernel/dynamics` | Web Audio |
+| Use Tone.js for oscillators, filters or effects | [`toneBlocks()`](/kernel/api/tone/) | `@webmusic/kernel/tone` | `tone` |
 | Add a delay, a reverb or a filter to a score | [`Effect.delay()`, `Effect.reverb()`, `Effect.filter()`](/score/headless/play/effect/) | `@webmusic/score/play/headless/effect` | Web Audio |
 | Add a delay, a reverb or a filter to a recording | [`delay()`, `reverb()`, `filter()`](/audio/headless/play/effects/) | `@webmusic/audio/play/headless/effect` | Web Audio |
 | Mix several scores or recordings | [`Rack`](/score/headless/play/rack/) <br /> [`AudioMixer`](/audio/headless/play/audio-mixer/) | `@webmusic/score/play/headless/mixer` <br /> `@webmusic/audio/play/headless/mixer` | Web Audio |
@@ -56,6 +63,8 @@ A few choices need one more sentence:
 - **Effects.** Score and Audio use the same effect recipes from
   [Kernel](/kernel/api/effect/), so a delay sounds the same in both. The class
   `Delay` in `@webmusic/kernel/message` is something else: it delays messages.
+- **Your own sound.** [Build a sound](/kernel/blocks/) explains the blocks of the
+  rows above, and how to let Tone.js make them in place of the browser.
 - **LFOs.** `ParamLfoController` moves one parameter, for example one of a
   `Sound`. For a recording, use `ControlLFO` from
   [`@webmusic/kernel/modulation`](/kernel/api/modulation/). To repeat with the

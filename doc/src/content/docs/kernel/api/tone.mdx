@@ -1,0 +1,147 @@
+---
+title: '@webmusic/kernel/tone'
+description: 'Tone.js as a provider of building blocks and effects: toneBlocks(Tone), its Tone.Context, and a way in for every other node of Tone.js.'
+---
+
+This entry makes Tone.js a provider of [building blocks](/kernel/blocks/). A
+provider's functions take the same options as `nativeBlocks` and give blocks
+with the same parameters. The entry does not import Tone.js. You install it and
+hand it over; see [Optional libraries](/optional-libraries/#tonejs) for the
+versions.
+
+## Entry map
+
+One of Kernel's entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+## Blocks of Tone.js
+
+```ts
+import * as Tone from 'tone';
+import {toneBlocks} from '@webmusic/kernel/tone';
+
+declare const context: AudioContext;
+const tone = toneBlocks(Tone);
+
+const oscillator = tone.oscillator(context, {type: 'triangle', frequency: 330});
+const envelope = tone.envelope(context, {attack: 0.02, release: 0.5});
+oscillator.connect(envelope);
+envelope.connect(context.destination);
+oscillator.start();
+envelope.trigger();
+```
+
+To keep your bundle small, hand over only the classes you use. `Context` and
+`connect` are always needed:
+
+```ts
+import {AmplitudeEnvelope, Context, Oscillator, connect} from 'tone';
+import {toneBlocks} from '@webmusic/kernel/tone';
+
+const tone = toneBlocks({Context, connect, Oscillator, AmplitudeEnvelope});
+```
+
+A block whose class is missing throws an error that names the class. These are
+the classes: `Oscillator`, `Noise`, `Signal` for `constant`, `Add`, `Multiply`,
+both for `scale`, `Abs`, `Pow`, `GreaterThan` for `compare`, `Filter`, `Delay`,
+`AmplitudeEnvelope`, `Gain`, `Panner`, `CrossFade`, `Compressor`, `Limiter` and
+`Gate`. The effects need `FeedbackDelay`, `Reverb`, `Chorus` and `Distortion`.
+
+## Any other node
+
+`block()` takes every node of Tone.js that has an input and an output.
+`effect()` does the same for a recipe that a player or an insert chain uses.
+Both call your function with the `Tone.Context` in which the node has to be made.
+
+```ts
+import * as Tone from 'tone';
+import {toneBlocks} from '@webmusic/kernel/tone';
+
+declare const context: AudioContext;
+const tone = toneBlocks(Tone);
+
+const equalizer = tone.block(context, (toneContext) => new Tone.EQ3({context: toneContext, low: -6, high: 3}));
+
+const wah = tone.effect(
+  (toneContext) => new Tone.AutoFilter({context: toneContext, frequency: 2}).start(),
+  {label: 'Auto filter', parameters: {wet: {}, depth: {label: 'Depth', unit: 'ratio', range: {min: 0, max: 1}}}},
+);
+```
+
+`parameters` names the members of the node that become parameters. A list of
+names is enough for `wet`, `feedback`, `delayTime`, `frequency`, `detune`, `Q`,
+`pan`, `gain`, `width` and `fade`. Describe any other. The member has to be a
+`Tone.Param` or a `Tone.Signal`. A plain number, such as the `octaves` of a
+`Phaser`, is refused: set it on the node.
+
+Three things to know:
+
+- Set a parameter through the block or the effect, not through the Tone.js node.
+  Tone.js does not see the values WebMusic writes, so `node.frequency.value` no
+  longer tells the truth.
+- Nodes that run in an audio worklet, such as `Freeverb`, `JCReverb` and
+  `BitCrusher`, are silent until the worklet is there, and `Reverb` until its
+  room is ready.
+- In Firefox, `Tremolo`, `PitchShift` and times in beats, such as `'8n'`, do not
+  work. [Why](/optional-libraries/#use-a-tonejs-effect).
+
+## The Tone.Context
+
+`contextOf(context)` returns the one `Tone.Context` that wraps your
+`AudioContext`. Use it for whatever you make yourself, such as an instrument for
+[`Sound.tone()`](/score/headless/play/sound/#tonejs-instruments). Do not call its
+`dispose()` or `close()`: both close your `AudioContext`.
+
+```ts
+import * as Tone from 'tone';
+import {toneBlocks} from '@webmusic/kernel/tone';
+import {Sound} from '@webmusic/score/play/headless/instrument';
+
+const tone = toneBlocks(Tone);
+const sound = Sound.tone(
+  (context) => new Tone.PolySynth({context: tone.contextOf<Tone.Context>(context), voice: Tone.AMSynth}),
+  {kind: 'polyphonic'},
+);
+```
+
+WebMusic does not use Tone's `Transport`. The player, or its Session, keeps the
+time.
+
+## What differs
+
+The blocks of both providers were measured beside each other in Chromium,
+Firefox and WebKit, with Tone.js 15.1 and 14.9. Where nothing is listed, the
+measured levels, pitches and times agree within 2 %.
+
+| Block | Native | Tone.js |
+| --- | --- | --- |
+| `oscillator`, `noise` | You can plan starts in any order | Plan starts in the order of their times. A start before one that is already planned throws. |
+| `envelope` | The release is a straight line | The decay and the release fall quickly at first and slowly at the end, so a short note is quieter |
+| `noise` | One channel; takes a `seed` | Two different channels, a little quieter; a `seed` is refused |
+| `limiter` | Sets in at the threshold | Sets in over a range around the threshold, so more of a loud sound passes |
+| `effects.chorus` | `depth` is a parameter | `depth` is only an option |
+| `effects.reverb` | A new room for each use, ready at once | Its room is rendered first; the processed sound is silent until then |
+
+A Tone.js filter calls three filters in a row `-48` and four `-96`. The blocks
+of both providers are as steep as `rolloff` says.
+
+## API Reference
+
+Every value and type `@webmusic/kernel/tone` exports, with the first sentence of its documentation.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `toneBlocks` | function | Tone.js as a provider of blocks: `toneBlocks(Tone)`, with Tone.js from `import * as Tone from 'tone'`. |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `ToneBlocks` | type | Tone.js as a provider, with a way in for every other node of it. |
+| `ToneContext` | type | The `Tone.Context` around an AudioContext. |
+| `ToneEffectOptions` | type | Options of `ToneBlocks.effect()`: its label and its parameters. |
+| `ToneModule` | type | What `toneBlocks()` is given: `import * as Tone from 'tone'` fits as it is. |
+| `ToneNode` | type | A node of Tone.js, as far as WebMusic uses one. |
+| `ToneNodeOptions` | type | Options of `ToneBlocks.block()` and `ToneBlocks.effect()`: which members of the node are parameters. |
+| `ToneParameter` | type | What a parameter of a Tone.js node is: its unit, and optionally a label, the sweep of a control and its default. |

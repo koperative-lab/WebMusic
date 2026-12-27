@@ -445,7 +445,9 @@ inventories and the navigation equal. The platform packages, Kernel
 and Bridge, organize theirs by concern (DEC-174): each entry is one contract a
 family or an application imports alone, and an entry that touches the DOM is
 separate from one that does not. Kernel exports `/events`, `/element`,
-`/worker`, `/audio-context`, `/player`, `/drivers`, `/effect`, `/port`,
+`/worker`, `/audio-context`, `/player`, `/drivers`, `/effect`, the building
+blocks of a sound (DEC-234), `/block`, `/source`, `/signal`, `/filter`,
+`/dynamics`, `/channel` and `/tone`, then `/port`,
 `/parameter`, `/modulation`, `/project`, `/module`, which exports those four
 whole beside contexts, handles, racks and voices, `/meter`, `/transport`, `/tick`, `/session`, `/processor`,
 `/processor-worklet`, `/sequence`, `/message` and `/react`; its root

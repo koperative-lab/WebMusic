@@ -4,8 +4,8 @@ description: 'The map of Kernel''s entries: the domain-neutral contracts Score, 
 ---
 
 `@webmusic/kernel` holds the contracts every WebMusic family shares and no
-family owns: events, Element discovery, workers, players, effects, the module
-graph, the Session, transport time, processors, messages and sequences. It
+family owns: events, Element discovery, workers, players, effects, the building
+blocks of a sound, the module graph, the Session, transport time, processors, messages and sequences. It
 knows no `Score`, `Note`, `AudioClip` or `TimeMap`; the families and Bridge
 implement its structural contracts and re-export what their readers need.
 
@@ -30,10 +30,17 @@ explain the classes these entries export.
 | [`@webmusic/kernel/player`](/kernel/api/player/) | `PlayerLike` playback control contract and capability guards |
 | [`@webmusic/kernel/drivers`](/kernel/api/drivers/) | Browser scroll, pointer, orientation and value drivers over a structural `PlaybackTransport` |
 | [`@webmusic/kernel/effect`](/kernel/api/effect/) | `Effect`/`EffectNodes` over `BaseAudioContext`, `InsertChain`, and the eleven effect recipes both families insert |
+| [`@webmusic/kernel/block`](/kernel/api/block/) | The contract of a building block, `connectAudio()`, and the providers that make blocks: `nativeBlocks` or your own; [Build a sound](/kernel/blocks/) explains them |
+| [`@webmusic/kernel/source`](/kernel/api/source/) | `Oscillator`, `Noise` and `SampleSource`, which can be started again |
+| [`@webmusic/kernel/signal`](/kernel/api/signal/) | Arithmetic on the audio thread: a constant, sums, products, scales, shapes and comparisons |
+| [`@webmusic/kernel/filter`](/kernel/api/filter/) | `Filter`, from 12 to 96 dB an octave, and `DelayLine` |
+| [`@webmusic/kernel/dynamics`](/kernel/api/dynamics/) | `Compressor`, `Limiter` and `NoiseGate` |
+| [`@webmusic/kernel/channel`](/kernel/api/channel/) | `Gain`, `Panner`, `CrossFade`, the mixer strip `Channel` with sends, and `Bus` |
+| [`@webmusic/kernel/tone`](/kernel/api/tone/) | `toneBlocks(Tone)`: the same blocks and effects made of Tone.js, which you install and hand over |
 | [`@webmusic/kernel/module`](/kernel/api/module/) | Module contexts and handles, racks, voices, musical time and offline rendering; it also exports the next four entries whole |
 | [`@webmusic/kernel/port`](/kernel/api/port/) | The ports of all six families, the notes and messages that pass through them, and connection leases |
 | [`@webmusic/kernel/parameter`](/kernel/api/parameter/) | `ParamHandle` and `ParamSurface`, presets, published parameters, device mappings, bindings and drawn curves |
-| [`@webmusic/kernel/modulation`](/kernel/api/modulation/) | `ControlLFO`, `ControlEnvelope`, `EnvelopeFollower`, macros, and the depth and matrix of modulations; [which LFO to take](/kernel/api/modulation/#which-lfo) |
+| [`@webmusic/kernel/modulation`](/kernel/api/modulation/) | `ControlLFO`, `ControlEnvelope`, `AmplitudeEnvelope`, `EnvelopeFollower`, macros, and the depth and matrix of modulations; [which LFO to take](/kernel/api/modulation/#which-lfo) |
 | [`@webmusic/kernel/project`](/kernel/api/project/) | A graph as versioned JSON: checking, plugins, the runtime, editing, automation and watchpoints |
 | [`@webmusic/kernel/meter`](/kernel/api/meter/) | Shared analyser meter contract and implementation |
 | [`@webmusic/kernel/transport`](/kernel/api/transport/) | `TransportClock` affine anchor math, `TimelineMapping`, tempo grids, `TempoClock`, tap tempo and time formatting |

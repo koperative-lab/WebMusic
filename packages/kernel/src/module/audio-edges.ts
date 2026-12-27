@@ -35,15 +35,19 @@ function cut(edge: Edge): void {
   source.disconnect(destination);
 }
 
-/** Connect two nodes until the lease is released. Refuses another context, and a cycle through connections made here. */
-export function connectAudioEdge(source: AudioNode, destination: AudioNode): ConnectionLease {
+/**
+ * Connect two nodes until the lease is released. Refuses another context, and
+ * a cycle through connections made here unless `loops` allows one: a graph of
+ * modules has none, while whoever joins single nodes may close one over a delay.
+ */
+export function connectAudioEdge(source: AudioNode, destination: AudioNode, {loops = false} = {}): ConnectionLease {
   if (connecting.has(source)) throw new Error('Audio connections from the same node cannot re-enter');
   if (!destination || source.context !== destination.context) {
     throw new Error('Audio endpoints must use the same context');
   }
-  if (source === destination) throw new Error('An audio output cannot feed itself');
+  if (source === destination && !loops) throw new Error('An audio output cannot feed itself');
   const visited = new Set<AudioNode>();
-  const pending = [destination];
+  const pending = loops ? [] : [destination];
   while (pending.length) {
     const node = pending.pop()!;
     if (node === source) throw new Error('Managed audio connections cannot form a feedback cycle');

@@ -1,0 +1,86 @@
+---
+title: '@webmusic/kernel/block'
+description: 'What a building block of a sound is, how blocks connect, and who makes them: the browser or Tone.js.'
+---
+
+A building block is a small piece of Web Audio with parameters. This entry has
+what all blocks share: the contract `AudioBlock`, the function `connectAudio()`,
+and the providers, which decide who makes the blocks. [Build a
+sound](/kernel/blocks/) explains them with examples.
+
+## Entry map
+
+One of Kernel's entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+## Members of a block
+
+| Member | What it is |
+| --- | --- |
+| `context` | The `AudioContext` you gave it. It stays yours. |
+| `input` | The native node to connect to. A source has none. |
+| `output` | The native node that the sound leaves. |
+| `params` | All parameters as a [`ParamSurface`](/kernel/headless/param-handle/). Each is also a member of the block, such as `filter.frequency`. |
+| `range` | The least and the most of the output, where that is known. |
+| `connect(destination, {depth})` | Connects the output and returns a lease. `release()` takes the connection away. |
+| `dispose()` | Releases the nodes, the parameters and the connections made with `connect()`. You can call it twice. |
+
+## Connect
+
+`connect()` and `connectAudio()` accept a block, an `AudioNode`, an `AudioParam`
+or a `ParamHandle` as the destination. `connectAudio()` also takes an
+`AudioNode` or a control signal, such as a `ControlLFO`, as the source.
+
+- To a **`ParamHandle`**, the signal is added to the parameter's value, times
+  `depth`. The lease is a `ParamMapping`, and `setDepth()` changes the depth. The
+  parameter lists it in `modulations`, so a panel can show it.
+- To an **`AudioParam`**, the signal is added too, but WebMusic does not list it.
+- To a **block or a node**, `depth` puts a gain on the way.
+
+Two equal connections count as one sound, as in Web Audio. The connection ends
+when both leases are released. Nodes of two `AudioContext`s are refused. A loop
+is allowed and needs a `DelayLine` in it.
+
+## Providers
+
+`nativeBlocks` is a `BlockProvider` made of the browser's nodes. [`toneBlocks(Tone)`](/kernel/api/tone/)
+is one made of Tone.js. Each function takes the `AudioContext` and the options
+of the class of the same kind:
+
+| Function | Native class | Function | Native class |
+| --- | --- | --- | --- |
+| `oscillator` | `Oscillator` | `filter` | `Filter` |
+| `noise` | `Noise` | `delay` | `DelayLine` |
+| `constant` | `ConstantSignal` | `envelope` | `AmplitudeEnvelope` |
+| `add` | `AddSignal` | `gain` | `Gain` |
+| `multiply` | `MultiplySignal` | `panner` | `Panner` |
+| `scale` | `ScaleSignal` | `crossFade` | `CrossFade` |
+| `abs` | `AbsSignal` | `compressor` | `Compressor` |
+| `power` | `PowerSignal` | `limiter` | `Limiter` |
+| `compare` | `CompareSignal` | `gate` | `NoiseGate` |
+
+`effects` has `delay`, `reverb`, `chorus` and `distortion`, with the options of
+Kernel's [effect recipes](/kernel/api/effect/). The other seven recipes, and the
+blocks `SampleSource`, `ClampSignal`, `ShapeSignal`, `SmoothSignal`, `Channel`
+and `Bus`, exist in the native form only.
+
+## API Reference
+
+Every value and type `@webmusic/kernel/block` exports, with the first sentence of its documentation.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `connectAudio` | function | Connect a source to a destination until the lease is released. |
+| `nativeBlocks` | constant | The browser's own nodes, with nothing to install. |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `AudioBlock` | type | One building block of a sound: a source, a signal, a filter, an envelope, a level. |
+| `BlockDestination` | type | What a block can feed: another block, a native node or parameter, or a parameter of WebMusic. |
+| `BlockProvider` | type | Who makes the blocks of a sound: `nativeBlocks` from the browser's own nodes, `toneBlocks(Tone)` from Tone.js, or an object of your own. |
+| `BlockSource` | type | What can feed a block: a block, a native node, or a control generator such as `ControlLFO`. |
+| `ConnectOptions` | type | Options of a connection: how much of the signal goes through it. |
+| `EffectProvider` | type | Four effects a provider makes as insert recipes, with one set of options and parameters. |

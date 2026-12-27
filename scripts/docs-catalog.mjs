@@ -261,7 +261,7 @@ function documentationMap(files) {
 // Reading routes through the decision register. Every decision belongs to
 // exactly one topic; a new DEC entry fails the check until it is filed here.
 const DECISION_TOPICS = [
-  ['Foundations', [1, 2, 3, 4, 5, 6, 7, 8, 9, 74, 81, 94, 97, 221]],
+  ['Foundations', [1, 2, 3, 4, 5, 6, 7, 8, 9, 74, 81, 94, 97, 221, 234]],
   ['Playback binding and transport commands', [11, 17, 18, 171, 195, 196, 197, 198, 199, 202]],
   ['Modular composition and Session', [63, 64, 65, 68, 69, 73, 75, 76, 77, 78, 79, 80, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 95, 100, 107, 108, 111, 141, 142, 143, 144, 145, 146, 147, 148, 155, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 220, 231]],
   ['Editing', [53, 55, 57, 58, 60, 61, 96, 205]],

@@ -1,0 +1,57 @@
+---
+title: '@webmusic/kernel/dynamics'
+description: 'What answers to the loudness of a sound: a compressor, a limiter and a noise gate.'
+---
+
+These [building blocks](/kernel/blocks/) change the level of a sound by how loud
+it is.
+
+## Entry map
+
+One of Kernel's entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+## Which one
+
+| Class | Use it to | Options |
+| --- | --- | --- |
+| `Compressor` | Make loud parts quieter, so that the whole can be louder | `threshold` (−24 dB), `knee` (30 dB), `ratio` (12), `attack` (0.003 s), `release` (0.25 s); all are parameters |
+| `Limiter` | Keep a mix from distorting | `threshold` (−3 dB), a parameter |
+| `NoiseGate` | Silence what is quieter than a threshold | `threshold` (−40 dB), `smoothing` (0.02 s); fixed when you make it |
+
+```ts
+import {Limiter} from '@webmusic/kernel/dynamics';
+import {Oscillator} from '@webmusic/kernel/source';
+
+declare const context: AudioContext;
+const source = new Oscillator(context);
+const limiter = new Limiter(context, {threshold: -6});
+source.connect(limiter);
+limiter.connect(context.destination);
+```
+
+`Compressor` and `Limiter` are the browser's `DynamicsCompressorNode`. It delays
+the sound by about 6 ms and raises the level again after compression, by an
+amount that you cannot set. The limiter is fast, but the first milliseconds of a
+sudden peak still pass.
+
+## API Reference
+
+Every value and type `@webmusic/kernel/dynamics` exports, with the first sentence of its documentation.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `Compressor` | class | The browser's own compressor. |
+| `Limiter` | class | The browser's compressor at a ratio of 20 with no knee. |
+| `NoiseGate` | class | Silent while the sound is under its threshold, which takes away the noise between two phrases. |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `CompressorBlock` | type | A compressor: a block that turns down what is louder than its threshold. |
+| `CompressorOptions` | type | Options of a compressor, in decibels, a ratio and seconds. |
+| `LimiterBlock` | type | A limiter: a block that lets little pass its threshold. |
+| `LimiterOptions` | type | Options of a limiter: its threshold. |
+| `NoiseGateOptions` | type | Options of a noise gate: the level it opens at, and how fast it moves. |

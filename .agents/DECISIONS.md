@@ -13645,3 +13645,82 @@ without an error, but their worklet node is not, so they stay silent.
 On 2026-12-26 the signal of ten instruments, of three players and of offline
 renders was measured with 15.1.22 and 14.9.17 in Chromium, Firefox and
 Playwright's WebKit. How it sounds belongs to the manual acceptance (N1–N4).
+
+## DEC-234 — A sound is built of blocks, and each block is the browser's or Tone.js's
+
+**Date / status:** 2026-12-27, implemented on the owner's request for review.
+The owner asked whether Headless is divided by function as Tone.js is, gives the
+low-level control that Tone.js gives, and lets one choose Tone.js or the native
+implementation directly, and then for all that was missing. The names are the
+implementer's and stand until the owner changes them.
+
+**Problem.** DEC-232 gave players, instruments and effects an address by
+function, and DEC-233 let a Tone.js instrument in. Under them was nothing: no
+oscillator, noise, filter, signal arithmetic, channel or bus of its own. A
+Tone.js effect needed hand-written connections, and its parameters reached
+neither panels nor modulation. Which implementation did a job could be chosen
+for an instrument alone.
+
+**Decision.**
+
+1. A **block** (`AudioBlock`) is a Headless class with an `AudioContext`, one
+   native output, an input unless it is a source, and `ParamHandle`s. It needs
+   no module context, Session or project. It borrows the context, and
+   `dispose()` releases its nodes, parameters and connections.
+2. Kernel's entries hold them by function: `/source`, `/signal`, `/filter`,
+   `/dynamics` and `/channel`, with `AmplitudeEnvelope` in `/modulation`. `/block`
+   holds the contract, `connectAudio()` and the providers.
+3. A **provider** (`BlockProvider`) is an object of functions that make blocks.
+   `nativeBlocks` is made of the browser's nodes and `toneBlocks(Tone)`, in
+   `/tone`, of Tone.js. Both take the same options and give the same parameters
+   with the same descriptors. The choice is made for each function by spreading
+   one provider over another; an application's own object is a provider too.
+4. A parameter of a Tone.js block is a `ParamHandle` over the `AudioParam` that
+   Tone.js itself keeps at the public `input` of its `Param` and `Signal`. So
+   panels, presets, automation and modulation work as for every other parameter.
+5. Four effects belong to a provider, with the options of Kernel's recipes:
+   delay, reverb, chorus and distortion. `effect()` and `block()` take every
+   other node of Tone.js, with the members that are its parameters named.
+6. No package imports Tone.js or declares a new peer for it: the application
+   hands its `Tone` over, and Kernel's types are structural.
+7. `Sound.blocks(voice)` plays notes with blocks, one set for each note.
+
+**Alternatives considered.** A global switch between Tone.js and native would
+change every sound on a page and allow no mixture. Wrapping Tone.js alone would
+make it necessary for the simplest oscillator. A new package would add a sixth
+to a set the owner fixed at five. Putting the blocks into Score or Audio would
+give one family what both use; the ledger's rule that Kernel holds only what a
+family already repeats gives way here to the owner's request. Making blocks
+modules would ask a developer for a module context to hear one oscillator.
+DEC-233 rejected an entry for Tone.js because it would have held one function;
+this one holds a provider.
+
+**Consequences.** Seven entries are new; no name or entry is gone.
+
+- `rolloff` means what it says with both providers. Tone.js calls three filters
+  in a row -48, so its block uses four.
+- Firefox's `AudioParam` has no `cancelAndHoldAtTime`. The `Tone.Context` that
+  `toneBlocks` makes gives the parameters made in it a call that does nothing,
+  which is all that Tone.js needs where it calls it; no prototype is changed. An
+  instrument made in `contextOf(context)` has these parameters too.
+- There is no comb filter. Chromium and WebKit add 128 samples to a delay in a
+  loop, and Firefox does not, so one built of native nodes is out of tune.
+- `Tremolo` and `BitCrusher` are in no provider: the first fails in Firefox, the
+  second is a worklet that is silent in Tone.js 14.
+- A block is not placed in a graph and not saved in a project. A module that
+  holds blocks would need ports and saved options; nothing asks for one yet.
+- The envelope of Tone.js falls in a curve and the native one in a line, Tone's
+  noise is stereo and takes no seed, and its limiter has a knee. The reference
+  page lists these differences.
+
+**Owners.** [Build a sound](../doc/src/content/docs/kernel/blocks.mdx) and the
+reference page of each entry, [Kernel ledger](design/KERNEL-LEDGER.md),
+[package policy](../scripts/package-policy.mjs), which keeps Tone.js's adapter
+out of the entries of the native blocks.
+
+**Verification.** Kernel's `block` suite covers the native blocks; Score's
+`sound-blocks` suite drives `toneBlocks` with the classes of Tone.js 15 and
+compares every descriptor with the native block's. On 2026-12-27 each block of
+both providers was rendered or played in Chromium, Firefox and Playwright's
+WebKit, with Tone.js 15.1.22 and 14.9.17, and its level, pitch or timing
+measured. How they sound belongs to the manual acceptance.

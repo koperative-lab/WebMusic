@@ -1,0 +1,71 @@
+---
+title: '@webmusic/kernel/source'
+description: 'Where a sound begins: an oscillator, a noise and a sample source that can be started and stopped any number of times.'
+---
+
+Sources are the [building blocks](/kernel/blocks/) that make sound by themselves.
+Each can be started and stopped any number of times, and its parameters keep
+their values between two starts.
+
+## Entry map
+
+One of Kernel's entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+## Start and stop
+
+```ts
+import {Noise, Oscillator} from '@webmusic/kernel/source';
+
+declare const context: AudioContext;
+const organ = new Oscillator(context, {partials: [1, 0.5, 0, 0.25], frequency: 220});
+const hiss = new Noise(context, {type: 'pink'});
+organ.connect(context.destination);
+hiss.connect(context.destination);
+
+const now = context.currentTime;
+organ.start(now);
+organ.stop(now + 1);
+organ.start(now + 2); // Sounds again.
+hiss.start(now + 2);
+hiss.stop(now + 2.1);
+```
+
+- One start sounds at a time. A new start ends the one before it, and ends where
+  a start that you planned for later begins.
+- `stop()` cuts the sound at once, which can click. Put an
+  [`AmplitudeEnvelope`](/kernel/api/modulation/) behind the source for a fade.
+- `stop()` also takes back a start that is planned for later than its time.
+
+| Class | Options | Parameters |
+| --- | --- | --- |
+| `Oscillator` | `type` (`sine`), or `partials`; `frequency` (440); `detune` (0) | `frequency` in hertz, `detune` in cents |
+| `Noise` | `type` (`white`), `pink` or `brown`; `seed` | None |
+| `SampleSource` | `buffer`; `loop` (false), `loopStart`, `loopEnd`; `playbackRate` (1) | `playbackRate`, read once in 128 samples |
+
+`SampleSource.start(time, offset, duration)` plays a part of the buffer. It has
+no position that you can read or seek. For a recording with a play button use
+[`AudioPlayer`](/audio/headless/play/audio-player/).
+
+## API Reference
+
+Every value and type `@webmusic/kernel/source` exports, with the first sentence of its documentation.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `Noise` | class | A source of noise. |
+| `Oscillator` | class | A native oscillator that can be started again, with its frequency and detune as parameters. |
+| `SampleSource` | class | Plays the samples of an AudioBuffer, any number of times. |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `NoiseOptions` | type | Options of a noise: its colour, and a seed that makes it the same each time. |
+| `NoiseType` | type | A colour of noise: `white` is even over all frequencies, `pink` falls by 3 dB and `brown` by 6 dB an octave. |
+| `OscillatorBlock` | type | An oscillator: a `SourceBlock` with a pitch. |
+| `OscillatorOptions` | type | Options of an oscillator: its waveform or its partials, its frequency and its detune. |
+| `OscillatorShape` | type | A waveform an oscillator makes by itself. |
+| `SampleSourceOptions` | type | Options of `SampleSource`: the samples, their loop and the rate they are read at. |
+| `SourceBlock` | type | A block that sounds between a start and a stop, any number of times. |

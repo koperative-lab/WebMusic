@@ -21,6 +21,9 @@ export {
   type ToneInstrumentKind,
   type ToneInstruments,
   type ToneSoundOptions,
+  type BlockNote,
+  type BlockSoundOptions,
+  type BlockVoice,
 } from '../sound';
 export {
   createOscillatorSynth,

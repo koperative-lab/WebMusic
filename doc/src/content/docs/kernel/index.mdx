@@ -32,6 +32,7 @@ application imports alone, and the root re-exports all of them except
 | --- | --- |
 | Time and playback | [`/transport`](/kernel/api/transport/) — affine clocks, tempo grids and time formatting · [`/session`](/kernel/api/session/) — the Session conductor · [`/tick`](/kernel/api/tick/) — scheduler ticks · [`/player`](/kernel/api/player/) — the `PlayerLike` contract · [`/drivers`](/kernel/api/drivers/) — browser input onto a transport |
 | Sound | [`/audio-context`](/kernel/api/audio-context/) — SSR-safe context construction · [`/effect`](/kernel/api/effect/) — insert chains and the eleven shared recipes · [`/meter`](/kernel/api/meter/) — the analyser meter |
+| Building a sound | [`/block`](/kernel/api/block/) — what a block is, and who makes it · [`/source`](/kernel/api/source/) — oscillator, noise and samples · [`/signal`](/kernel/api/signal/) — arithmetic on signals · [`/filter`](/kernel/api/filter/) — filters and a delay line · [`/dynamics`](/kernel/api/dynamics/) — compressor, limiter and gate · [`/channel`](/kernel/api/channel/) — levels, places, sends and buses · [`/tone`](/kernel/api/tone/) — the same made of Tone.js · [Build a sound](/kernel/blocks/) explains them |
 | Graphs | [`/module`](/kernel/api/module/) — contexts, racks and voices, with the next four entries whole · [`/port`](/kernel/api/port/) — what passes between modules · [`/parameter`](/kernel/api/parameter/) — parameters and what sets them · [`/modulation`](/kernel/api/modulation/) — what moves a parameter over time · [`/project`](/kernel/api/project/) — saved graphs and their runtime · [`/message`](/kernel/api/message/) — message functions and modules · [`/sequence`](/kernel/api/sequence/) — timed events on tracks |
 | Authored DSP | [`/processor`](/kernel/api/processor/) — definitions, preparation, modules and plugins · [`/processor-worklet`](/kernel/api/processor-worklet/) — the audio-thread kit |
 | Pages and platforms | [`/element`](/kernel/api/element/) — the Element base and module-context discovery · [`/events`](/kernel/api/events/) — the typed emitter · [`/worker`](/kernel/api/worker/) — worker plumbing · [`/react`](/kernel/api/react/) — React readings of a Session and a module |
@@ -79,6 +80,6 @@ A WebMusic-compatible player, effect, module or timeline mapping depends on
 player with a [Session](/kernel/headless/session-transport/), insert an
 `Effect` in an [InsertChain](/kernel/headless/insert-chain/), extend
 [GraphModule](/kernel/headless/graph-module/) for a module a graph can place,
-or [write a processor](/kernel/processors/) for your own DSP. Element authors
+[build a sound](/kernel/blocks/) from blocks, or [write a processor](/kernel/processors/) for your own DSP. Element authors
 extend [WebMusicElement](/kernel/headless/web-music-element/) for
 connected-lifetime cleanup with SSR-safe imports.

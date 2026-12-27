@@ -1,0 +1,91 @@
+---
+title: '@webmusic/kernel/channel'
+description: 'Levels and routes: gain, panner, cross fade, a mixer channel with inserts and sends, and a bus.'
+---
+
+These [building blocks](/kernel/blocks/) set how loud a sound is, where it is
+between left and right, and where it goes.
+
+## Entry map
+
+One of Kernel's entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+## Which one
+
+| Class | Use it for | Parameters |
+| --- | --- | --- |
+| `Gain` | One level | `gain`, linear, 1 by default |
+| `Panner` | A place between left (−1) and right (1) | `pan`, 0 by default |
+| `CrossFade` | A blend of two sounds at the same loudness. Connect the first to the block or to `a`, the second to `b`. | `fade`, from 0 to 1, 0.5 by default |
+| `Channel` | One strip of a mixer: inserts, level, mute, place and sends | `gain`, `pan` |
+| `Bus` | The place where several sounds meet: inserts, then a level | `gain` |
+
+## A small mixer
+
+Two channels share one reverb on a bus:
+
+```ts
+import {Bus, Channel} from '@webmusic/kernel/channel';
+import {reverbEffect} from '@webmusic/kernel/effect';
+import {Oscillator} from '@webmusic/kernel/source';
+
+declare const context: AudioContext;
+declare const first: Oscillator;
+declare const second: Oscillator;
+
+const left = new Channel(context, {gain: 0.6, pan: -0.5});
+const right = new Channel(context, {gain: 0.4, pan: 0.5});
+const room = new Bus(context);
+room.inserts.setSlot({id: 'reverb', recipe: reverbEffect({wet: 1, dry: 0})});
+
+first.connect(left);
+second.connect(right);
+for (const channel of [left, right]) channel.connect(context.destination);
+room.connect(context.destination);
+
+const send = left.send(room, {level: 0.3});
+right.send(room, {level: 0.5, tap: 'pre'});
+
+send.level.rampTo(0, 2);  // Less and less of the first in the room.
+right.setMuted(true);     // Its pre-fader send still sounds.
+send.release();
+```
+
+`inserts` is an [`InsertChain`](/kernel/headless/insert-chain/). It is empty at
+first and takes every effect recipe, also those of [Tone.js](/kernel/api/tone/).
+
+A send takes the sound after the channel's gain, mute and pan. With `tap: 'pre'`
+it takes the sound before them, after the inserts.
+
+These blocks play no score and no recording. To mix whole players use
+[`Rack`](/score/headless/play/rack/) or
+[`AudioMixer`](/audio/headless/play/audio-mixer/).
+
+## API Reference
+
+Every value and type `@webmusic/kernel/channel` exports, with the first sentence of its documentation.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `Bus` | class | Where several sounds meet: everything connected to it is added up, goes through its inserts, and leaves at one level. |
+| `Channel` | class | One strip of a mixer: inserts, then a level, a mute and a place, with sends to other blocks. |
+| `CrossFade` | class | Goes from one sound to another at the same loudness: in the middle both are 3 dB down. |
+| `Gain` | class | A level. |
+| `Panner` | class | A place between left and right, at the same loudness everywhere. |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `BusOptions` | type | Options of a bus: its level. |
+| `ChannelSend` | type | A sound sent from a channel to another place as well. |
+| `ChannelSendOptions` | type | Options of a send: how much is sent, and from where. |
+| `ChannelStripOptions` | type | Options of a channel: its level, its place, and whether it is silent. |
+| `CrossFadeBlock` | type | A blend of two sounds: a block with two inputs. |
+| `CrossFadeOptions` | type | Options of a cross fade: how far it is from the first sound to the second. |
+| `GainBlock` | type | A level: a block with a gain. |
+| `GainOptions` | type | Options of a level: its gain. |
+| `PannerBlock` | type | A place between left and right: a block with a pan. |
+| `PannerOptions` | type | Options of a panner: its place. |

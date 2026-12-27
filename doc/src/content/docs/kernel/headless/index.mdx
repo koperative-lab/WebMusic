@@ -43,6 +43,12 @@ These classes have no page of their own; the page of the entry explains them.
 | --- | --- | --- |
 | `NoteOutputPort`, `NoteInputPort`, `MessageOutputPort`, `MessageInputPort`, `AudioOutputPort`, `AudioInputPort`, `SourcePublisher` | [`@webmusic/kernel/port`](/kernel/api/port/) | [Port families](/kernel/api/port/#port-families) |
 | `PresetBank`, `ControlMappings`, `ParameterBindings` | [`@webmusic/kernel/parameter`](/kernel/api/parameter/) | [`/parameter`](/kernel/api/parameter/) |
+| `Oscillator`, `Noise`, `SampleSource` | [`@webmusic/kernel/source`](/kernel/api/source/) | [Build a sound](/kernel/blocks/), [Start and stop](/kernel/api/source/#start-and-stop) |
+| `ConstantSignal`, `AddSignal`, `MultiplySignal`, `ScaleSignal`, `ClampSignal`, `AbsSignal`, `PowerSignal`, `CompareSignal`, `ShapeSignal`, `SmoothSignal` | [`@webmusic/kernel/signal`](/kernel/api/signal/) | [What each one does](/kernel/api/signal/#what-each-one-does) |
+| `Filter`, `DelayLine` | [`@webmusic/kernel/filter`](/kernel/api/filter/) | [`/filter`](/kernel/api/filter/) |
+| `Compressor`, `Limiter`, `NoiseGate` | [`@webmusic/kernel/dynamics`](/kernel/api/dynamics/) | [Which one](/kernel/api/dynamics/#which-one) |
+| `Gain`, `Panner`, `CrossFade`, `Channel`, `Bus` | [`@webmusic/kernel/channel`](/kernel/api/channel/) | [Which one](/kernel/api/channel/#which-one) |
+| `AmplitudeEnvelope` | [`@webmusic/kernel/modulation`](/kernel/api/modulation/) | [Shape a note](/kernel/api/modulation/#shape-a-note) |
 | `ControlLFO`, `ControlEnvelope`, `EnvelopeFollower` | [`@webmusic/kernel/modulation`](/kernel/api/modulation/) | [Which LFO](/kernel/api/modulation/#which-lfo), [Control generators](/kernel/api/module/#control-generators) |
 | `RackModule`, `DeviceSink`, `CaptureSink`, `PolyComponent` | [`@webmusic/kernel/module`](/kernel/api/module/) | [Racks and sinks](/kernel/api/module/#racks-provider-scopes-and-sinks), [Graph modules](/kernel/api/module/#graph-modules-and-restore-registrations) |
 

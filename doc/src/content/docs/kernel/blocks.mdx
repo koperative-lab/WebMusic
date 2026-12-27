@@ -1,0 +1,246 @@
+---
+title: 'Build a sound'
+description: 'Build an instrument or an effect from oscillators, filters, envelopes and channels, connect signals to parameters, and choose for each part whether the browser or Tone.js makes it.'
+sidebar:
+  label: 'Build a sound'
+---
+
+A player with a ready-made [`Sound`](/score/headless/play/sound/) or
+[effect](/kernel/api/effect/) is enough for most pages. Read this page when you
+want to build the sound yourself: choose the oscillator, set the filter, and
+decide what moves what.
+
+You build with **blocks**. A block is a small piece of Web Audio with an output,
+usually an input, and parameters. Blocks connect to each other and to every
+other `AudioNode` on your page.
+
+| You want | Import | Blocks |
+| --- | --- | --- |
+| Something that sounds | [`@webmusic/kernel/source`](/kernel/api/source/) | `Oscillator`, `Noise`, `SampleSource` |
+| To calculate with signals | [`@webmusic/kernel/signal`](/kernel/api/signal/) | `ConstantSignal`, `AddSignal`, `MultiplySignal`, `ScaleSignal`, `ClampSignal` and five more |
+| To change the colour of a sound, or to delay it | [`@webmusic/kernel/filter`](/kernel/api/filter/) | `Filter`, `DelayLine` |
+| To shape a note over time | [`@webmusic/kernel/modulation`](/kernel/api/modulation/) | `AmplitudeEnvelope`, and `ControlLFO`, `ControlEnvelope`, `EnvelopeFollower` for parameters |
+| To control loudness | [`@webmusic/kernel/dynamics`](/kernel/api/dynamics/) | `Compressor`, `Limiter`, `NoiseGate` |
+| Levels, places and routes | [`@webmusic/kernel/channel`](/kernel/api/channel/) | `Gain`, `Panner`, `CrossFade`, `Channel`, `Bus` |
+| To choose who makes the blocks | [`@webmusic/kernel/block`](/kernel/api/block/), [`@webmusic/kernel/tone`](/kernel/api/tone/) | `nativeBlocks`, `toneBlocks()` |
+
+## A first sound
+
+Make the blocks in one `AudioContext`, connect them, and start the source.
+
+```ts
+import {Filter} from '@webmusic/kernel/filter';
+import {AmplitudeEnvelope} from '@webmusic/kernel/modulation';
+import {Oscillator} from '@webmusic/kernel/source';
+
+const context = new AudioContext(); // Make or resume it in a click, so that the browser allows sound.
+
+const oscillator = new Oscillator(context, {type: 'sawtooth', frequency: 220});
+const filter = new Filter(context, {frequency: 900, Q: 4});
+const envelope = new AmplitudeEnvelope(context, {attack: 0.01, decay: 0.2, sustain: 0.5, release: 0.4});
+
+oscillator.connect(filter);
+filter.connect(envelope);
+envelope.connect(context.destination);
+
+const now = context.currentTime;
+oscillator.start(now);
+envelope.trigger(now);
+envelope.release(now + 1);
+oscillator.stop(now + 1.4);
+```
+
+All times are seconds of the `AudioContext`'s clock. A time you leave out means
+now. Unlike a native oscillator, an `Oscillator` can be started again.
+
+## Change a parameter
+
+Each parameter is a [`ParamHandle`](/kernel/headless/param-handle/), the same
+class that players, effects and instruments of WebMusic have. So panels, presets
+and modulation work with it.
+
+```ts
+import {Filter} from '@webmusic/kernel/filter';
+
+declare const context: AudioContext;
+const filter = new Filter(context, {frequency: 900});
+
+filter.frequency.setBaseValue(1200);                                 // now
+filter.frequency.rampTo(300, 2);                                     // in two seconds
+filter.frequency.rampTo(4000, 1, {at: context.currentTime + 3, shape: 'exponential'});
+```
+
+A new ramp replaces the one before it. For a curve of several points use
+[`scheduleAutomation()`](/kernel/api/module/#native-control-signals-and-automation).
+
+## Connect a signal to a parameter
+
+Connect a block to a parameter, and its signal is added to the value of the
+parameter. `depth` multiplies the signal first.
+
+```ts
+import {connectAudio} from '@webmusic/kernel/block';
+import {Filter} from '@webmusic/kernel/filter';
+import {ControlLFO} from '@webmusic/kernel/modulation';
+import {Oscillator} from '@webmusic/kernel/source';
+
+declare const context: AudioContext;
+const carrier = new Oscillator(context, {frequency: 220});
+const filter = new Filter(context, {frequency: 900});
+
+// Frequency modulation: a second oscillator, 300 Hz to each side.
+const modulator = new Oscillator(context, {frequency: 440});
+modulator.connect(carrier.frequency, {depth: 300});
+
+// A sweep of one octave to each side, by an LFO.
+const lfo = new ControlLFO(context, {frequency: 0.5});
+const sweep = connectAudio(lfo, filter.detune, {depth: 1200});
+
+sweep.setDepth(600);
+sweep.release(); // Takes the connection away. `dispose()` of the source block does so too.
+```
+
+## Calculate with signals
+
+The signal blocks calculate for every sample. Here one constant sets the
+cutoff of two filters, and the second stays an octave higher:
+
+```ts
+import {Filter} from '@webmusic/kernel/filter';
+import {ConstantSignal, MultiplySignal} from '@webmusic/kernel/signal';
+
+declare const context: AudioContext;
+const cutoff = new ConstantSignal(context, {value: 800});
+const double = new MultiplySignal(context, {factor: 2});
+const low = new Filter(context, {frequency: 0});
+const high = new Filter(context, {frequency: 0});
+
+cutoff.connect(low.frequency);
+cutoff.connect(double);
+double.connect(high.frequency);
+
+cutoff.value.rampTo(2000, 4); // Moves both.
+```
+
+[`ShapeSignal`](/kernel/api/signal/) takes any function of one number, for a
+calculation that has no block of its own.
+
+## Browser or Tone.js
+
+The classes above are made of the browser's own nodes. To choose, make the
+blocks with a **provider** in place of `new`. There are two, and they have the
+same functions:
+
+- `nativeBlocks` uses the browser's nodes. You install nothing.
+- `toneBlocks(Tone)` uses Tone.js. You install `tone` and hand it over.
+
+```ts
+import * as Tone from 'tone';
+import {nativeBlocks, type BlockProvider} from '@webmusic/kernel/block';
+import {toneBlocks} from '@webmusic/kernel/tone';
+
+declare const context: AudioContext;
+declare const useTone: boolean;
+
+const blocks: BlockProvider = useTone ? toneBlocks(Tone) : nativeBlocks;
+
+// The rest is the same for both.
+const oscillator = blocks.oscillator(context, {type: 'square', frequency: 110});
+const filter = blocks.filter(context, {frequency: 700, rolloff: -24});
+oscillator.connect(filter);
+filter.frequency.rampTo(2000, 1);
+```
+
+You can also choose for each kind of block. Blocks of two providers connect to
+each other:
+
+```ts
+import * as Tone from 'tone';
+import {nativeBlocks, type BlockProvider} from '@webmusic/kernel/block';
+import {toneBlocks} from '@webmusic/kernel/tone';
+
+const tone = toneBlocks(Tone);
+const blocks: BlockProvider = {
+  ...nativeBlocks,
+  name: 'mixed',
+  envelope: tone.envelope,
+  effects: {...nativeBlocks.effects, reverb: tone.effects.reverb},
+};
+```
+
+An object of your own with these functions is a provider too.
+
+The options and parameters are the same. The sound is close but not always
+equal. [What differs](/kernel/api/tone/#what-differs) lists where.
+
+## Play a score with your sound
+
+`Sound.blocks()` makes an instrument of blocks. Your function builds one note
+and returns its blocks, the one that is heard last. The Sound starts the
+sources, triggers and releases the envelopes, and disposes the blocks when the
+note has faded.
+
+```ts
+import {nativeBlocks, type BlockProvider} from '@webmusic/kernel/block';
+import {Sound} from '@webmusic/score/play/headless/instrument';
+import {createScorePlayerFromUrl} from '@webmusic/score/play/headless/player';
+
+const blocks: BlockProvider = nativeBlocks; // or toneBlocks(Tone)
+
+const sound = Sound.blocks(({context, frequency}) => {
+  const oscillator = blocks.oscillator(context, {type: 'sawtooth', frequency});
+  const filter = blocks.filter(context, {frequency: frequency * 4});
+  const envelope = blocks.envelope(context, {attack: 0.005, decay: 0.3, sustain: 0.3, release: 0.3});
+  oscillator.connect(filter);
+  filter.connect(envelope);
+  return [oscillator, filter, envelope];
+}, {gain: 0.2});
+
+const player = await createScorePlayerFromUrl('/midi/Arabesque%20No.1.mid', {
+  synth: sound,
+  synthOwnership: 'owned',
+});
+await player.play(); // Call this from a click.
+```
+
+[`Sound.blocks()`](/score/headless/play/sound/#sounds-made-of-blocks) has the
+rest: what a note tells you, and blocks that all notes share.
+
+## Use an effect of either
+
+The effects of a provider are recipes. A player, an insert chain and a rack
+take them like any other effect, and a panel shows their parameters.
+
+```ts
+import * as Tone from 'tone';
+import {InsertChain} from '@webmusic/kernel/effect';
+import {toneBlocks} from '@webmusic/kernel/tone';
+
+declare const chain: InsertChain;
+const tone = toneBlocks(Tone);
+
+chain.setSlot({id: 'echo', recipe: tone.effects.delay({delaySeconds: 0.3, feedback: 0.4})});
+
+// Any other effect of Tone.js: say which of its members are parameters.
+chain.setSlot({
+  id: 'phaser',
+  recipe: tone.effect((context) => new Tone.Phaser({context, frequency: 0.5}), {label: 'Phaser', parameters: ['wet', 'frequency']}),
+});
+```
+
+## Clean up
+
+Call `dispose()` on each block you made. It stops the block, releases its
+parameters and takes away the connections that it made with `connect()`. The
+`AudioContext`, and the nodes you connected it to, stay yours. `Sound.blocks()`
+disposes the blocks that your function returns.
+
+## Take something else
+
+- To play one of the ready sounds, use [`Sound`](/score/headless/play/sound/).
+- To let the user connect boxes and to save the graph, use
+  [modules](/kernel/headless/graph-module/). A block has no ports and is not
+  saved in a project.
+- To calculate sample by sample with your own code, [write a processor](/kernel/processors/).
+  You need one for a comb filter or a string: in Chrome and Safari a loop of
+  blocks takes 128 samples longer than its delay says, which puts it out of tune.

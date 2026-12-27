@@ -1,0 +1,90 @@
+---
+title: '@webmusic/kernel/signal'
+description: 'Arithmetic on the audio thread: constants, sums, products, scales, shapes and comparisons of signals.'
+---
+
+Signal blocks calculate with signals, for every sample. Use them between a
+modulator and a parameter, or to let one value set several parameters. They are
+[building blocks](/kernel/blocks/), so they connect like all others.
+
+## Entry map
+
+One of Kernel's entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+## What each one does
+
+| Class | Output | Options | Parameter |
+| --- | --- | --- | --- |
+| `ConstantSignal` | `value` | `value` (0) | `value` |
+| `AddSignal` | input + `value` | `value` (0) | `value` |
+| `MultiplySignal` | input × `factor` | `factor` (1) | `factor` |
+| `ScaleSignal` | The input moved from one range to another | `inMin` (0), `inMax` (1), `outMin` (0), `outMax` (1) | None |
+| `ClampSignal` | The input, held between two limits | `min` (0), `max` (1) | None |
+| `AbsSignal` | The input without its sign | `max` (1) | None |
+| `PowerSignal` | The input without its sign, to the power of `exponent` | `exponent` (2), `max` (1) | None |
+| `CompareSignal` | 1 above `threshold`, otherwise 0 | `threshold` (0) | `threshold` |
+| `ShapeSignal` | `map(input)` | `map`, `min` (−1), `max` (1), `points` (4097) | None |
+| `SmoothSignal` | The input with its steps rounded | `seconds` (0.01) | None |
+
+An option without a parameter is fixed when you make the block.
+
+`AbsSignal`, `PowerSignal`, `ClampSignal` and `ShapeSignal` read a curve that is
+drawn once. An input outside their range is read as the nearest end. Set `max`,
+or `min` and `max`, when your signal goes beyond −1 to 1.
+
+## Calculate with two signals
+
+Connect the second signal to the parameter of the first block:
+
+```ts
+import {ScaleSignal, MultiplySignal} from '@webmusic/kernel/signal';
+import {Oscillator} from '@webmusic/kernel/source';
+
+declare const context: AudioContext;
+const carrier = new Oscillator(context, {frequency: 440});
+const other = new Oscillator(context, {frequency: 70});
+
+// The product of two sounds: a ring modulator.
+const ring = new MultiplySignal(context, {factor: 0});
+carrier.connect(ring);
+other.connect(ring.factor);
+ring.connect(context.destination);
+
+// A vibrato of -20 to +20 cents from a signal between 0 and 1.
+const cents = new ScaleSignal(context, {outMin: -20, outMax: 20});
+cents.connect(carrier.detune);
+```
+
+## API Reference
+
+Every value and type `@webmusic/kernel/signal` exports, with the first sentence of its documentation.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `AbsSignal` | class | The input without its sign. |
+| `AddSignal` | class | The input plus `value`. |
+| `ClampSignal` | class | Holds a signal between two limits. |
+| `CompareSignal` | class | 1 while the input is above `threshold`, and 0 while it is not. |
+| `ConstantSignal` | class | A number as a signal. |
+| `MultiplySignal` | class | The input times `factor`. |
+| `PowerSignal` | class | The input without its sign, raised to a power. |
+| `ScaleSignal` | class | Moves a signal from one range to another in a straight line. |
+| `ShapeSignal` | class | Any function of one number as a signal: `map` is drawn as a curve once, and the browser reads the curve for every sample. |
+| `SmoothSignal` | class | Rounds the steps of a signal, so that a value that jumps does not click. |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `AbsSignalOptions` | type | Options of an absolute value and of a power: how large the input may be. |
+| `AddSignalOptions` | type | Options of a sum: the number that is added. |
+| `ClampSignalOptions` | type | Options of a clamp: the least and the most that passes. |
+| `CompareSignalOptions` | type | Options of a comparison: what the input is compared with. |
+| `ConstantSignalOptions` | type | Options of a constant: its value. |
+| `MultiplySignalOptions` | type | Options of a product: the number the input is multiplied by. |
+| `PowerSignalOptions` | type | Options of a power: its exponent, and how large the input may be. |
+| `ScaleSignalOptions` | type | Options of a scale: the range the input has, and the range it is moved to. |
+| `ShapeSignalOptions` | type | Options of a shape: the function, the range of its input, and how finely it is drawn. |
+| `SmoothSignalOptions` | type | Options of a smoothing: how long a step takes. |

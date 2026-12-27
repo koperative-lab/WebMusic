@@ -7,7 +7,8 @@ A modulation moves a parameter over time and leaves its base value as it is.
 This entry has the generators that make the moving signal, `ControlLFO`,
 `ControlEnvelope` and `EnvelopeFollower`, and the bus that adds the signal to
 the parameter. It also has `ParamMacro`, which sets several parameters from one
-value, and the modules that show the depth of a modulation.
+value, and the modules that show the depth of a modulation. `AmplitudeEnvelope`
+shapes the loudness of a sound that goes through it.
 
 Import it to move a parameter of an instrument, an effect or a processor, in
 Score or in Audio. The parameter itself, a `ParamHandle`, is in
@@ -40,6 +41,30 @@ sweep.setDepth(300);
 sweep.release();
 lfo.dispose();
 ```
+
+## Shape a note
+
+`AmplitudeEnvelope` is a [building block](/kernel/blocks/). It is silent until
+`trigger()`, and falls silent after `release()`. Its options are those of
+`ControlEnvelope`: `attack` (0.01 s), `decay` (0.1 s), `sustain` (0.7, a level)
+and `release` (0.2 s).
+
+```ts
+import {AmplitudeEnvelope} from '@webmusic/kernel/modulation';
+import {Noise} from '@webmusic/kernel/source';
+
+declare const context: AudioContext;
+const noise = new Noise(context);
+const hit = new AmplitudeEnvelope(context, {attack: 0.001, decay: 0.08, sustain: 0});
+noise.connect(hit);
+hit.connect(context.destination);
+
+noise.start();
+for (const beat of [0, 0.5, 1, 1.5]) hit.trigger(context.currentTime + beat, 0.8); // 0.8: how loud, from 0 to 1
+```
+
+To move a parameter with an envelope, such as the cutoff of a filter, take
+`ControlEnvelope` and connect its `signal`.
 
 ## Which LFO
 
@@ -94,6 +119,7 @@ Every value and type `@webmusic/kernel/modulation` exports, with the first sente
 
 | Export | Kind | Use it for |
 | --- | --- | --- |
+| `AmplitudeEnvelope` | class | The sound that goes through it, shaped by an attack, a decay, a sustain level and a release, each a straight line. |
 | `ControlEnvelope` | class | Global retriggerable ADSR control generator, independent of instrument voices. |
 | `ControlLFO` | class | Native audio-thread oscillator. |
 | `EnvelopeFollower` | class | Audio-rate absolute-value envelope follower, normalized/clipped to [0, 1]. |
@@ -114,6 +140,7 @@ Every value and type `@webmusic/kernel/modulation` exports, with the first sente
 | `ControlEnvelopeOptions` | type | Options of `ControlEnvelope`: attack, decay and release in seconds, and the sustain level from 0 to 1. |
 | `ControlLFOOptions` | type | Options of `ControlLFO`: its frequency in hertz, 1 by default, and its waveform, a sine by default. |
 | `ControlSignal` | type | A normalized, domain-neutral control output. |
+| `EnvelopeBlock` | type | An envelope on a level: a block that is silent until it is triggered, and falls silent once it is released. |
 | `EnvelopeFollowerOptions` | type | Options of `EnvelopeFollower`: the low-pass corner in hertz that sets how fast it follows. |
 | `ModulationDepthKind` | type | The control that shows a `ModulationDepth`: a dial, a slider or a number. |
 | `ModulationDepthOptions` | type | Options of `ModulationDepth`: the module and parameter whose modulation depth it shows, the modulation, its span, and the control that shows it. |

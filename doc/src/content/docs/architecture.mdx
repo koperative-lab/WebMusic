@@ -158,11 +158,32 @@ Kernel and Bridge have no capabilities. The word after the package names a
 subject, such as `@webmusic/kernel/session` or `@webmusic/bridge/app`. See the
 maps of [Kernel](/kernel/api/#entry-map) and [Bridge](/bridge/api/#entry-map).
 
+### The blocks a sound is made of
+
+Seven of Kernel's words hold what you need to build a sound yourself. If you know
+Tone.js, you will recognize the division:
+
+| Word after `@webmusic/kernel/` | What it holds | In Tone.js |
+| --- | --- | --- |
+| `source` | Oscillator, noise, samples | Source |
+| `signal` | Arithmetic on signals | Signal |
+| `filter` | Filters and a delay line | Component: Filter |
+| `modulation` | Envelopes, LFO, follower | Component: Envelope; `LFO`, `Follower` |
+| `dynamics` | Compressor, limiter, gate | Component: Dynamics |
+| `channel` | Levels, places, sends, buses | Component: Channel |
+| `effect` | Effect recipes and the insert chain | Effect |
+
+`@webmusic/kernel/block` has what they share, and lets you choose who makes them.
+Instruments are in Score, because they play notes. Tone's Transport has no
+counterpart here: the [Session](#time-and-ownership) keeps the time.
+[Build a sound](/kernel/blocks/) shows how the blocks fit together.
+
 ## Choose how large a piece to take
 
 | Piece | What it does for you | Examples |
 | --- | --- | --- |
 | Function | Computes one result | `detectScoreKey`, `renderScoreToWav`, `measureLoudness` |
+| Building block | One step in making a sound: a source, a signal, a filter, an envelope, a level | `Oscillator`, `ScaleSignal`, `Filter`, `Channel` |
 | Part of a sound | One instrument, effect or modulator that you connect | `Sound`, `Effect`, `ControlLFO` |
 | Player or mixer | Connects its parts, and plays, pauses and stops them | `ScorePlayer`, `AudioPlayer`, `Rack`, `AudioMixer` |
 | Module | The same kind of work, with named inputs and outputs called ports, so that you can connect it to other modules | `ScorePlayerModule`, `SoundModule`, `BufferPlayer` |
@@ -200,6 +221,26 @@ and you choose what does the job.
 | An optional library | Install it, then name it or hand it over | A Tone.js instrument with `Sound.tone()`, a SoundFont with `Sound.soundfont2()` |
 | Your own code | Give a function or an object of the described shape | `Sound.custom()`, `Effect.custom()`, a [processor](/kernel/processors/) |
 
+You can also choose for each block of a sound. The same code runs with the
+browser's nodes or with Tone.js; only the provider changes:
+
+```ts
+import * as Tone from 'tone';
+import {nativeBlocks} from '@webmusic/kernel/block';
+import {toneBlocks} from '@webmusic/kernel/tone';
+
+declare const context: AudioContext;
+declare const useTone: boolean;
+const blocks = useTone ? toneBlocks(Tone) : nativeBlocks;
+const filter = blocks.filter(context, {frequency: 800});
+```
+
+| Job | Browser | Tone.js | Your own |
+| --- | --- | --- | --- |
+| Instrument | `Sound.oscillator()` and others | `Sound.tone()` | `Sound.blocks()`, `Sound.custom()` |
+| Source, signal, filter, envelope, level | `nativeBlocks` | `toneBlocks(Tone)` | A `BlockProvider` |
+| Effect | `Effect.delay()`, `delayEffect()` and others | `toneBlocks(Tone).effects`, `.effect()` | `Effect.custom()` |
+
 [Optional libraries](/optional-libraries/) lists each library, what it adds and
 what happens without it.
 
@@ -224,6 +265,7 @@ option such as `synthOwnership: 'owned'`. Each page says who owns what.
 
 - [Quick Start](/quick-start/): a player with notation and a keyboard.
 - [Find by task](/headless/): from what you want to do to the class that does it.
+- [Build a sound](/kernel/blocks/): oscillators, filters, envelopes and channels.
 - [Optional libraries](/optional-libraries/): Tone.js, SoundFonts, decoders and analysis engines.
 - [Score](/score/) and [Audio](/audio/): install, and see what each package can do.
 - [UI Kit](/uikit/): presenters for your own interface.

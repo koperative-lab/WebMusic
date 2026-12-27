@@ -60,6 +60,7 @@ its targets through `setBaseValue` and never disposes them.
 | `audio(context)` | method | Lazily prepares one context's full-value CV bus. |
 | `bindAudioParam(context, param, options?)` | method | Borrow a native target; lazy bindings need no nodes until modulation starts. |
 | `connectModulation(signal, options)` | method | Modulate the parameter by a control signal, mapped through `options`; the returned mapping disconnects it. |
+| `rampTo(value, seconds, {at?, shape?})` | method | Moves the base value to `value` over `seconds`, from now or from `at`, an absolute time of the AudioContext. `shape` is `linear` or `exponential`. Replaces what was scheduled. Throws for a parameter that belongs to no AudioContext yet. |
 | `scheduleAutomation(context, events, referenceTime?)` | method | Replaces base automation using a clock captured before planning the events. referenceTime is absolute AudioContext seconds and defaults to call entry; it must be finite, nonnegative and no later than context.currentTime. Events must be ordered at or after it. Clock advance during submission evaluates elapsed ramps and retains their future endpoints. An empty schedule holds the current modeled base. Native clock crossings receive bounded repair; prolonged stalls can underrun. |
 | `cancelAutomation()` | method | Cancels the future trajectory and holds its current modeled base. |
 | `releaseAudio(context)` | method | Dispose only this context's CV graph, keeping the shared parameter reusable. |

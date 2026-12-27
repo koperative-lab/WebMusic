@@ -91,7 +91,7 @@ const domain = (family: 'score' | 'audio', label: string, entries: readonly stri
 ]);
 
 /** Kernel's entries by concern, as its package map lists them; '' is the root. */
-const KERNEL_ENTRIES = ['', 'events', 'element', 'worker', 'audio-context', 'player', 'drivers', 'effect', 'module', 'port', 'parameter', 'modulation', 'project', 'meter',
+const KERNEL_ENTRIES = ['', 'events', 'element', 'worker', 'audio-context', 'player', 'drivers', 'effect', 'block', 'source', 'signal', 'filter', 'dynamics', 'channel', 'tone', 'module', 'port', 'parameter', 'modulation', 'project', 'meter',
   'transport', 'tick', 'session', 'processor', 'processor-worklet', 'message', 'sequence', 'react'] as const;
 
 /** The Bridge's entries by concern; '' is the root. */
@@ -131,6 +131,7 @@ export const SITE_NAVIGATION: readonly Spec[] = [
   ]),
   group('Kernel', [
     link('Overview', '/kernel/'),
+    link('Build a sound', '/kernel/blocks/'),
     link('Write a processor', '/kernel/processors/'),
     group('Headless', [directory('kernel/headless')]),
     // One reference page per entry, in the order the package map lists them (DEC-174).

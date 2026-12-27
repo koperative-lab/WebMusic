@@ -67,6 +67,16 @@ say what a host upgrading from `0.4.0` has to know.
 
 **Added:**
 
+- Building blocks for a sound of your own, each with parameters that panels and
+  modulation reach: `Oscillator`, `Noise` and `SampleSource` in `/source`; ten
+  signal operations in `/signal`; `Filter` and `DelayLine` in `/filter`;
+  `Compressor`, `Limiter` and `NoiseGate` in `/dynamics`; `Gain`, `Panner`,
+  `CrossFade`, `Channel` and `Bus` in `/channel`; `AmplitudeEnvelope` in
+  `/modulation`; and `connectAudio()` in `/block`.
+- A choice of who makes them: `nativeBlocks` in `/block`, or `toneBlocks(Tone)`
+  in `/tone`, which also turns any effect of Tone.js into a recipe with
+  parameters. No package imports Tone.js.
+- `ParamHandle.rampTo(value, seconds)`.
 - The entries `/port`, `/parameter`, `/modulation` and `/project`, four parts of
   `/module`, which still exports them.
 - The entries `/drivers` (`bindValue`, `bindPointer`, `bindScroll`,
@@ -419,6 +429,7 @@ say what a host upgrading from `0.4.0` has to know.
 - An import address for each function of the Headless classes of Play:
   `/play/headless/player`, `/instrument`, `/effect`, `/mixer`, `/modulation`,
   `/midi` and `/recorder`. `/play/headless` still exports them all.
+- `Sound.blocks(voice)` plays notes with Kernel's building blocks.
 - `Sound.tone(instrument, {kind})` plays a Tone.js instrument, or one that a
   function makes in the player's `AudioContext`. `Sound.from` never fitted the
   monophonic instruments of Tone.js: their notes did not end.

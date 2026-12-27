@@ -119,17 +119,13 @@ is given:
 
 ```ts
 import * as Tone from 'tone';
+import {toneBlocks} from '@webmusic/kernel/tone';
 import {Sound} from '@webmusic/score/play/headless/instrument';
 
-// One Tone.Context for each AudioContext: each keeps a worker running.
-const toneContexts = new WeakMap<BaseAudioContext, Tone.Context>();
-function toneContextOf(context: AudioContext): Tone.Context {
-  if (!toneContexts.has(context)) toneContexts.set(context, new Tone.Context(context));
-  return toneContexts.get(context)!;
-}
+const {contextOf} = toneBlocks(Tone); // One Tone.Context for each AudioContext.
 
 const lead = Sound.tone(
-  (context) => new Tone.PolySynth({context: toneContextOf(context), voice: Tone.FMSynth}),
+  (context) => new Tone.PolySynth({context: contextOf<Tone.Context>(context), voice: Tone.FMSynth}),
   {kind: 'polyphonic'},
 );
 ```
@@ -158,6 +154,57 @@ const lead = Sound.tone(
 [Optional libraries](/optional-libraries/#tonejs) has the complete setup: one
 `Tone.Context` for each `AudioContext`, instruments that load something first,
 Tone.js effects, and who disposes what.
+
+## Sounds made of blocks
+
+`Sound.blocks(voice, {shared?, gain?})` plays notes with the [building
+blocks](/kernel/blocks/) of Kernel. The Sound calls `voice` once for each note.
+Your function makes the blocks, connects them, and returns them all in an array.
+The last one is heard.
+
+```ts
+import {nativeBlocks} from '@webmusic/kernel/block';
+import {Sound} from '@webmusic/score/play/headless/instrument';
+
+const blocks = nativeBlocks; // or toneBlocks(Tone)
+
+const bell = Sound.blocks(({context, frequency, velocity, shared}) => {
+  const carrier = blocks.oscillator(context, {frequency});
+  const modulator = blocks.oscillator(context, {frequency: frequency * 3.5});
+  const envelope = blocks.envelope(context, {attack: 0.002, decay: 1.2, sustain: 0, release: 0.4});
+  modulator.connect(carrier.frequency, {depth: frequency * 2 * velocity});
+  shared.vibrato.connect(carrier.detune, {depth: 8});
+  carrier.connect(envelope);
+  return [carrier, modulator, envelope];
+}, {
+  gain: 0.3,
+  shared: (context: AudioContext) => {
+    const vibrato = blocks.oscillator(context, {frequency: 5});
+    vibrato.start();
+    return {vibrato};
+  },
+});
+```
+
+| The note has | What it is |
+| --- | --- |
+| `context` | The player's `AudioContext` |
+| `midi`, `frequency` | The key, and its pitch in hertz |
+| `velocity` | From 0 to 1 |
+| `time` | When it begins, in seconds of the `AudioContext`'s clock |
+| `shared` | What `shared` returned |
+
+- Every source among the blocks starts with the note. Every envelope is
+  triggered with it and released at its end. The sources stop when the longest
+  release is over, and then all blocks are disposed. Without an envelope the
+  note ends at once, which can click.
+- `shared(context)` runs once for each connection, for what all notes use
+  together: an LFO, or a `ConstantSignal` that sets the cutoff of every note. It
+  is disposed with the connection. In TypeScript, write the type of its `context`
+  as above, or the type of `shared` in the note is not found.
+- Live keys can play it, and it renders offline.
+- The end of a note is sent by the player's timer, so it can come a few
+  milliseconds late in live playback. The beginning is exact.
 
 ## Shared instrument parameters
 
@@ -254,7 +301,7 @@ for units, scheduled base automation, declared rate and unavailable effective re
 
 ### Construction
 
-The constructor is private. All thirteen factories return `Sound`.
+The constructor is private. All fourteen factories return `Sound`.
 
 | Member | Options | Description |
 | --- | --- | --- |
@@ -263,6 +310,7 @@ The constructor is private. All thirteen factories return `Sound`.
 | `Sound.sfz(url, options?)` | `SfzOptions` | Fetch an SFZ definition and resolve its sample regions into a ranged sampler. |
 | `Sound.soundfont2(source, options?)` | URL string or `ArrayBuffer`; `Soundfont2Options` | Prepare an SF2/SF3 worklet instrument. |
 | `Sound.tone(instrumentOrFactory, options)` | Tone.js instrument or `(context: AudioContext) => instrument`; `ToneSoundOptions` | Play a [Tone.js instrument](#tonejs-instruments). |
+| `Sound.blocks(voice, options?)` | `(note: BlockNote) => blocks`; `BlockSoundOptions` | Build each note from [building blocks](#sounds-made-of-blocks). |
 | `Sound.from(instrument, sound?)` | `HeadlessSynth` or `ToneInstrumentLike`; `SoundOptions` | Wrap an existing instrument, including its global cleanup methods. An instrument with `triggerAttack` gets note names; a pitch between two keys plays the nearest key. Use `Sound.tone()` for Tone.js. |
 | `Sound.custom(implementation, sound?)` | `HeadlessSynth` or `(context: AudioContext) => HeadlessSynth`; `SoundOptions` | Supply a backend instance or create one for each connection. |
 | `Sound.layer(...sounds)` | Distinct `Sound` instances | Fan each note into the children. Repeated child identities throw. Global cleanup reaches all children. |
@@ -283,6 +331,8 @@ The constructor is private. All thirteen factories return `Sound`.
 | `Soundfont2Options` | `channel: 0`, `program: 0`, `gain: 1` | MIDI channel 0–15 and program 0–127; optional `workletUrl: string \| URL` or `registerWorklet(context)` callback, and `maxSoundFontBytes` (128 MiB). |
 | `MidiOutOptions` | `channel: 0`, first available output | `output?: MidiOutputLike`; otherwise requests Web MIDI access. Channel is masked to four bits. Inherited bus `gain` does not scale MIDI messages. |
 | `MidiOutputLike` | — | Structural `send(data: number[] \| Uint8Array, timestamp?)` output; the wrapper never closes it. |
+| `BlockSoundOptions` | `gain: 1` | `shared?(context)` makes what the notes of one connection share. |
+| `BlockNote` / `BlockVoice` | — | [What a note tells](#sounds-made-of-blocks), and the function that builds its blocks. |
 | `ToneSoundOptions` | `gain: 1` | `kind: ToneInstrumentKind` is required: `'monophonic'`, `'polyphonic'` or `'sampler'`. `ready?(instrument)` returns a promise of when it can sound. |
 | `ToneInstruments` / `ToneInstrumentFactory` | — | The instrument shape of each kind, and the function that makes one in an `AudioContext`. They name the members that WebMusic uses; Score does not import Tone's types. |
 | `ToneInstrumentLike` | — | What `Sound.from()` takes: optional `triggerAttack(note, time, velocity)`, `triggerRelease(note, time)`, `connect`, `disconnect`, and `dispose` methods. `note` is a name such as `'C4'`; velocity is 0–1. |

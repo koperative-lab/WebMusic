@@ -68,28 +68,20 @@ audio worklet, such as `PluckSynth` and `Freeverb`, do not work in the
 
 Pass a function. The player calls it with its own `AudioContext`, and the
 instrument has to be made in that one. Tone.js wants an `AudioContext` wrapped
-in a `Tone.Context`, so make one wrapper for each and keep it.
+in a `Tone.Context`. `toneBlocks(Tone).contextOf()` makes one wrapper for each
+and keeps it.
 
 ```ts
 import * as Tone from 'tone';
+import {toneBlocks} from '@webmusic/kernel/tone';
 import {Sound} from '@webmusic/score/play/headless/instrument';
 import {createScorePlayerFromUrl} from '@webmusic/score/play/headless/player';
 
-const toneContexts = new WeakMap<BaseAudioContext, Tone.Context>();
-
-/** The one Tone.Context of an AudioContext. */
-function toneContextOf(context: BaseAudioContext): Tone.Context {
-  let wrapped = toneContexts.get(context);
-  if (!wrapped) {
-    wrapped = new Tone.Context(context as AudioContext);
-    toneContexts.set(context, wrapped);
-  }
-  return wrapped;
-}
+const {contextOf} = toneBlocks(Tone);
 
 const player = await createScorePlayerFromUrl('/midi/Arabesque%20No.1.mid', {
   synth: Sound.tone(
-    (context) => new Tone.PolySynth({context: toneContextOf(context), voice: Tone.FMSynth}),
+    (context) => new Tone.PolySynth({context: contextOf<Tone.Context>(context), voice: Tone.FMSynth}),
     {kind: 'polyphonic', gain: 0.5},
   ),
   synthOwnership: 'owned',
@@ -144,9 +136,9 @@ A `Sampler` loads its samples. `Tone.loaded()` waits for them:
 import * as Tone from 'tone';
 import {Sound} from '@webmusic/score/play/headless/instrument';
 
-// samples: your own map of note names to files. toneContextOf: the function above.
+// samples: your own map of note names to files. contextOf: from the example above.
 const piano = Sound.tone(
-  (context) => new Tone.Sampler({context: toneContextOf(context), urls: samples}),
+  (context) => new Tone.Sampler({context: contextOf(context) as Tone.Context, urls: samples}),
   {kind: 'sampler', ready: () => Tone.loaded()},
 );
 ```
@@ -160,57 +152,57 @@ import * as Tone from 'tone';
 import {Sound} from '@webmusic/score/play/headless/instrument';
 
 const pluck = Sound.tone(
-  (context) => new Tone.PluckSynth({context: toneContextOf(context)}),
+  (context) => new Tone.PluckSynth({context: contextOf(context) as Tone.Context}),
   {kind: 'monophonic', ready: (instrument) => (instrument.context as Tone.Context)['workletsAreReady']()},
 );
 ```
 
 An audio worklet needs a secure page: `https:` or `localhost`.
 
-### Use a Tone.js effect
+### Use Tone.js for single blocks
 
-[`Effect.custom()`](/score/headless/play/effect/#recipe-factories) takes a
-function that builds an effect. The effect needs an ordinary Web Audio node at
-each end, because WebMusic cannot connect its own nodes to a Tone.js node. Two
-`GainNode`s do that:
+[`toneBlocks(Tone)`](/kernel/api/tone/) makes oscillators, filters, envelopes
+and the other [building blocks](/kernel/blocks/) with Tone.js. They take the
+same options as `nativeBlocks`, which uses the browser's nodes, so you can
+change from one to the other in one place. Both connect to each other, and
+their parameters work with WebMusic's panels and modulation.
 
 ```ts
 import * as Tone from 'tone';
-import {Effect} from '@webmusic/score/play/headless/effect';
+import {toneBlocks} from '@webmusic/kernel/tone';
 
-// toneContextOf: the function above.
-const pingPong = Effect.custom((context) => {
-  const input = context.createGain();
-  const output = context.createGain();
-  const delay = new Tone.PingPongDelay({
-    context: toneContextOf(context),
-    delayTime: 0.25,
-    feedback: 0.3,
-    wet: 0.4,
-  });
-  Tone.connect(input, delay);
-  delay.connect(output);
-  return {
-    input,
-    output,
-    dispose: () => {
-      input.disconnect();
-      delay.dispose();
-      output.disconnect();
-    },
-  };
-});
+declare const context: AudioContext;
+const blocks = toneBlocks(Tone);
+const filter = blocks.filter(context, {type: 'bandpass', frequency: 1200});
+filter.frequency.rampTo(400, 2);
 ```
 
-Pass it as a player's `effect`. For a recording, give the same function to
-[`customEffect()`](/audio/headless/play/effects/) from
-`@webmusic/audio/play/headless/effect`.
+### Use a Tone.js effect
 
-- Make the Tone.js effect inside the function. WebMusic calls it once for each
-  place that uses the effect, and disposes what it returned.
-- Tone's own values, such as `wet`, are not Web Audio parameters. WebMusic's
-  panels and modulation do not see them. Keep a reference to the effect if you
-  want to change them.
+`toneBlocks(Tone).effects` has `delay`, `reverb`, `chorus` and `distortion` with
+the options of WebMusic's own. `effect()` takes every other effect of Tone.js.
+Both return a recipe for a player's `effect`, an insert chain or a rack:
+
+```ts
+import * as Tone from 'tone';
+import {toneBlocks} from '@webmusic/kernel/tone';
+import {Effect} from '@webmusic/score/play/headless/effect';
+
+const tone = toneBlocks(Tone);
+
+const pingPong = Effect.from(tone.effect(
+  (context) => new Tone.PingPongDelay({context, delayTime: 0.25, feedback: 0.3, wet: 0.4}),
+  {label: 'Ping pong', parameters: ['wet', 'feedback', 'delayTime']},
+));
+```
+
+A player of recordings takes the recipe as it is, without `Effect.from()`.
+
+- Make the Tone.js effect inside the function, with the `context` that it gets.
+  WebMusic calls it once for each place that uses the effect, and disposes what
+  it returned.
+- `parameters` names what panels and modulation can move. [Which names, and how
+  to describe others](/kernel/api/tone/#any-other-node).
 - `Chorus`, `AutoFilter`, `AutoPanner` and `Tremolo` are still until you call
   their `start()`.
 - In Firefox, `Tremolo` and `PitchShift` cannot be made in a player's

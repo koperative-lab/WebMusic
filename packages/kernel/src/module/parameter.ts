@@ -110,6 +110,16 @@ export interface ParamHandleOptions {
   readonly baseValue?: number;
   /** Synchronous backend write. A thrown failure leaves the snapshot unchanged. */
   readonly apply?: (value: number) => void;
+  /** The context its audio belongs to, where that is known before a native parameter is bound; it creates no node. */
+  readonly context?: BaseAudioContext;
+}
+
+/** Options of `ParamHandle.rampTo()`: when the ramp starts, and its shape. */
+export interface ParamRampOptions {
+  /** Absolute seconds on the AudioContext's clock; now when omitted or past. */
+  readonly at?: number;
+  /** `exponential` needs a value above zero at both ends. Default `linear`. */
+  readonly shape?: 'linear' | 'exponential';
 }
 
 const nativeOwners = new WeakMap<AudioParam, ParamHandle>();
@@ -153,6 +163,7 @@ export class ParamHandle {
     const baseValue = descriptor.type === 'trigger' ? 0 : this.settled(options.baseValue ?? descriptor.defaultValue);
     this.validate(baseValue);
     this.apply = options.apply;
+    this.audioContext = options.context;
     this.value = Object.freeze({baseValue, revision: 0, baseRevision: 0, disposed: false, effectiveReadback: unavailable});
   }
 
@@ -291,6 +302,28 @@ export class ParamHandle {
       time = event.time; value = event.value;
     }
     this.audio(context).schedule(events, referenceTime);
+  }
+
+  /**
+   * Move the base value to `value` over `seconds`. Until the ramp starts the
+   * parameter holds the value it has now. A ramp takes the place of any
+   * automation that was scheduled: for a curve of several points use `scheduleAutomation`. The parameter has
+   * to belong to an AudioContext, as those of a block, a synth or an insert do.
+   */
+  rampTo(value: number, seconds: number, options: ParamRampOptions = {}): void {
+    const context = this.audioContext;
+    if (!context) throw new Error(`Parameter ${this.descriptor.id} belongs to no AudioContext yet, so it has no clock to ramp on.`);
+    if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError('A ramp takes zero or more seconds.');
+    const {at, shape = 'linear'} = options;
+    if (at !== undefined && (!Number.isFinite(at) || at < 0)) throw new RangeError('A ramp starts at a time of the AudioContext.');
+    if (shape !== 'linear' && shape !== 'exponential') throw new TypeError('A ramp is linear or exponential.');
+    const now = context.currentTime;
+    const start = Math.max(now, at ?? now);
+    const from = this.snapshot.baseValue;
+    this.scheduleAutomation(context, [
+      ...(start > now ? [{type: 'set' as const, value: from, time: start}] : []),
+      seconds > 0 ? {type: shape, value, time: start + seconds} : {type: 'set', value, time: start},
+    ], now);
   }
 
   /** Cancels the future trajectory and holds its current modeled base. */

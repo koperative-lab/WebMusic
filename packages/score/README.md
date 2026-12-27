@@ -446,6 +446,7 @@ Sound.samples({60: 'c4.m4a', 72: 'c5.m4a'})  // one file per exact MIDI note
 Sound.sfz('piano.sfz')                       // key ranges, velocity layers, round-robin
 Sound.soundfont2('strings.sf2', {workletUrl}) // .sf2/.sf3 via optional spessasynth_lib
 Sound.tone(makeInstrument, {kind: 'polyphonic'}) // a Tone.js instrument, made in the given AudioContext
+Sound.blocks(makeVoice)                 // each note from Kernel's building blocks
 Sound.custom((ctx) => myHeadlessSynth)       // your own WebAudio graph
 
 const player = new ScorePlayer(score, {synth: Sound.sfz('piano.sfz')});

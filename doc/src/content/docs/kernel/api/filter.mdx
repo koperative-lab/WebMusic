@@ -1,0 +1,73 @@
+---
+title: '@webmusic/kernel/filter'
+description: 'Filters from 12 to 96 decibels an octave, and a delay line.'
+---
+
+Two [building blocks](/kernel/blocks/) that change a sound by delaying it: a
+`Filter` changes its colour, a `DelayLine` holds it back.
+
+## Entry map
+
+One of Kernel's entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
+
+## Filter
+
+| Option | Default | Parameter | Meaning |
+| --- | --- | --- | --- |
+| `type` | `lowpass` | No | One of the eight types of a native `BiquadFilterNode` |
+| `rolloff` | −12 | No | How steep it is, in decibels an octave: −12, −24, −48 or −96 |
+| `frequency` | 1000 | Yes | Hertz |
+| `Q` | 1 | Yes | The resonance: decibels for `lowpass` and `highpass`, a ratio for the others |
+| `gain` | 0 | Yes | Decibels, for `lowshelf`, `highshelf` and `peaking` |
+| `detune` | 0 | Yes | Cents added to the frequency; sweeps in octaves belong here |
+
+A steeper filter is two, four or eight filters in a row. Each has the same `Q`
+and `gain`, so a resonance grows with the steepness.
+
+## An echo
+
+`DelayLine` gives the delayed sound alone. Lead it back through a `Gain` for an
+echo that repeats:
+
+```ts
+import {Gain} from '@webmusic/kernel/channel';
+import {DelayLine} from '@webmusic/kernel/filter';
+import {Oscillator} from '@webmusic/kernel/source';
+
+declare const context: AudioContext;
+const source = new Oscillator(context);
+const delay = new DelayLine(context, {time: 0.3, maxTime: 2});
+const feedback = new Gain(context, {gain: 0.5});
+
+source.connect(delay);
+delay.connect(feedback);
+feedback.connect(delay);
+delay.connect(context.destination);
+```
+
+`time` is a parameter, from 0 to `maxTime` seconds. In Chrome and Safari a loop
+takes 128 samples longer than `time`, about 3 ms. You do not hear this in an
+echo, but a comb filter made this way is out of tune. [Write a
+processor](/kernel/processors/) for one. For a ready-made echo take
+[`delayEffect()`](/kernel/api/effect/).
+
+## API Reference
+
+Every value and type `@webmusic/kernel/filter` exports, with the first sentence of its documentation.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `DelayLine` | class | Holds the signal back. |
+| `Filter` | class | The browser's own filter, once or several times in a row. |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `DelayBlock` | type | A delay: a block with the time it holds the signal back. |
+| `DelayLineOptions` | type | Options of a delay: its time, and the longest it can be set to. |
+| `FilterBlock` | type | A filter: a block with a frequency, a resonance, a gain and a detune. |
+| `FilterOptions` | type | Options of a filter: its type, its steepness, and where its parameters begin. |
+| `FilterRolloff` | type | How steep a filter is, in decibels an octave. |

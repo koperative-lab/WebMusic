@@ -30,6 +30,13 @@ export const expectedPublicEntries = Object.freeze({
     "./player",
     "./drivers",
     "./effect",
+    "./block",
+    "./source",
+    "./signal",
+    "./filter",
+    "./dynamics",
+    "./channel",
+    "./tone",
     "./module",
     "./port",
     "./parameter",
@@ -533,8 +540,16 @@ export const forbiddenEntryReachability = Object.freeze({
     "view/api/index.ts": ["view/render/", "view/headless/", "view/element/"],
     "view/headless/index.ts": ["view/render/", "view/element/"],
   },
-  // A port, a parameter and a modulation are used without a saved project.
+  // A building block, a port, a parameter and a modulation are used without a saved project.
+  // A block of the browser's own nodes brings nothing of Tone.js along (DEC-234).
   "@webmusic/kernel": {
+    "block.ts": ["module/project-runtime.ts", "block/tone.ts"],
+    "source.ts": ["module/project-runtime.ts", "block/tone.ts"],
+    "signal.ts": ["module/project-runtime.ts", "block/tone.ts"],
+    "filter.ts": ["module/project-runtime.ts", "block/tone.ts"],
+    "dynamics.ts": ["module/project-runtime.ts", "block/tone.ts"],
+    "channel.ts": ["module/project-runtime.ts", "block/tone.ts"],
+    "tone.ts": ["module/project-runtime.ts"],
     "port.ts": ["module/project-runtime.ts"],
     "parameter.ts": ["module/project-runtime.ts"],
     "modulation.ts": ["module/project-runtime.ts"],

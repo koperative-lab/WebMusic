@@ -86,10 +86,17 @@ its main classes have [Headless pages](../../doc/src/content/docs/kernel/headles
 | `@webmusic/kernel/player` | `PlayerLike` playback control contract, capability tiers + guards |
 | `@webmusic/kernel/drivers` | Browser scroll, pointer, orientation and value drivers over a structural `PlaybackTransport`; Score's and Audio's `/play/drivers` carry them |
 | `@webmusic/kernel/effect` | `Effect`/`EffectNodes`, stable modular InsertChain and effect instances, and the eleven effect recipes with `effectFromAttributes` |
+| `@webmusic/kernel/block` | `AudioBlock`, the contract of a building block, `connectAudio()`, and the providers that make blocks: `nativeBlocks`, or one of your own |
+| `@webmusic/kernel/source` | `Oscillator`, `Noise`, `SampleSource` |
+| `@webmusic/kernel/signal` | Arithmetic on the audio thread: `ConstantSignal`, `AddSignal`, `MultiplySignal`, `ScaleSignal`, `ShapeSignal` and five more |
+| `@webmusic/kernel/filter` | `Filter`, `DelayLine` |
+| `@webmusic/kernel/dynamics` | `Compressor`, `Limiter`, `NoiseGate` |
+| `@webmusic/kernel/channel` | `Gain`, `Panner`, `CrossFade`, `Channel` with inserts and sends, `Bus` |
+| `@webmusic/kernel/tone` | `toneBlocks(Tone)`: the same blocks and four effects made of Tone.js, which the application installs and hands over |
 | `@webmusic/kernel/module` | Module contexts and handles, racks, sinks, voices, musical time, offline graph rendering and the conformance kit; it also exports the next four entries whole |
 | `@webmusic/kernel/port` | The ports of the six families, `NoteEvent`, `Message` and their clocks, and the lease that ends a connection |
 | `@webmusic/kernel/parameter` | `ParamHandle`, `ParamSurface`, presets, published parameters, control mappings and bindings, and the modules behind drawn controls |
-| `@webmusic/kernel/modulation` | `ControlLFO`, `ControlEnvelope`, `EnvelopeFollower`, `ParamAudioBus`, `ParamMacro`, and the depth and matrix of modulations; `SessionLFO` is `/session`'s |
+| `@webmusic/kernel/modulation` | `ControlLFO`, `ControlEnvelope`, `AmplitudeEnvelope`, `EnvelopeFollower`, `ParamAudioBus`, `ParamMacro`, and the depth and matrix of modulations; `SessionLFO` is `/session`'s |
 | `@webmusic/kernel/project` | Versioned project JSON, `ProjectPluginRegistry`, `ModuleProjectRuntime`, the editor binding, automation access and `MessageDebugger` |
 | `@webmusic/kernel/meter` | `AnalyserMeter` tap, RMS/peak with peak hold, `aggregateSpectrumBars` |
 | `@webmusic/kernel/transport` | `TransportClock` affine anchor math, `TimelineMapping`, constant-tempo `TempoGrid` helpers and the read-only `TempoClock` |
