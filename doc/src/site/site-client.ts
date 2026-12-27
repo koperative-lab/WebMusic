@@ -13,22 +13,33 @@ function storage(): Storage | undefined {
   try { return window.sessionStorage; } catch { return undefined; }
 }
 
-/** Every click is a full page load, so the long navigation keeps its offset per tab. */
+/** The width below which site.css puts the navigation over the page. */
+const NARROW = '(max-width: 60rem)';
+
+/** Bring the current page to the middle of the navigation unless it is in view. */
+function revealCurrentPage(nav: HTMLElement, always = false): void {
+  const current = nav.querySelector<HTMLElement>('[aria-current="page"]');
+  if (!current) return;
+  const top = current.offsetTop - nav.scrollTop;
+  if (always || top < 0 || top + current.offsetHeight > nav.clientHeight) {
+    nav.scrollTop = current.offsetTop - nav.clientHeight / 2 + current.offsetHeight / 2;
+  }
+}
+
+/** Every click is a full page load, so the long navigation column keeps its offset per tab. */
 export function keepNavigationScroll(nav: HTMLElement): void {
   const store = storage();
   const saved = Number(store?.getItem(SCROLL_KEY) ?? Number.NaN);
-  const current = nav.querySelector<HTMLElement>('[aria-current="page"]');
-  if (Number.isFinite(saved) && saved > 0) nav.scrollTop = saved;
-  // A first visit has nothing to restore: bring the current page into view instead.
-  else if (current) nav.scrollTop = current.offsetTop - nav.clientHeight / 2 + current.offsetHeight / 2;
-  // An offset from another section can hide the current page; show it then.
-  if (current) {
-    const top = current.offsetTop - nav.scrollTop;
-    if (top < 0 || top + current.offsetHeight > nav.clientHeight) {
-      nav.scrollTop = current.offsetTop - nav.clientHeight / 2 + current.offsetHeight / 2;
-    }
-  }
-  const write = (): void => { try { store?.setItem(SCROLL_KEY, String(nav.scrollTop)); } catch { /* storage is optional */ } };
+  const restored = Number.isFinite(saved) && saved > 0;
+  if (restored) nav.scrollTop = saved;
+  // A first visit has nothing to restore, and an offset from another section
+  // can hide the current page: show it then.
+  revealCurrentPage(nav, !restored);
+  // The narrow navigation is another list, and a hidden one has no offset.
+  const write = (): void => {
+    if (!nav.clientHeight || window.matchMedia(NARROW).matches) return;
+    try { store?.setItem(SCROLL_KEY, String(nav.scrollTop)); } catch { /* storage is optional */ }
+  };
   nav.addEventListener('click', write, {capture: true});
   window.addEventListener('pagehide', write);
 }
@@ -38,18 +49,32 @@ export function mountNavigationToggle(document: Document): void {
   const button = document.querySelector<HTMLButtonElement>('[data-nav-toggle]');
   const nav = document.getElementById('doc-nav');
   if (!button || !nav) return;
+  const page = document.querySelector<HTMLElement>('.doc-page');
+  const isOpen = (): boolean => document.body.hasAttribute('data-nav-open');
   const set = (open: boolean): void => {
     button.setAttribute('aria-expanded', String(open));
     document.body.toggleAttribute('data-nav-open', open);
-    if (open) (nav.querySelector<HTMLElement>('[aria-current="page"]') ?? nav.querySelector<HTMLElement>('a'))?.focus();
+    // What lies under the scrim is out of reach of the keyboard and a screen reader too.
+    page?.toggleAttribute('inert', open);
+    if (!open) return;
+    revealCurrentPage(nav, true);
+    (nav.querySelector<HTMLElement>('[aria-current="page"]') ?? nav.querySelector<HTMLElement>('summary'))?.focus({preventScroll: true});
   };
-  button.addEventListener('click', () => set(button.getAttribute('aria-expanded') !== 'true'));
-  // A pointer on the scrim beside the open navigation closes it.
-  document.addEventListener('click', (event) => {
-    if (document.body.hasAttribute('data-nav-open') && event.target === document.body) set(false);
+  button.addEventListener('click', () => set(!isOpen()));
+  // The scrim listens itself: iOS sends no click up from an element without a listener.
+  document.querySelector('[data-nav-scrim]')?.addEventListener('click', () => { set(false); button.focus(); });
+  // A link may lead to a section of this page, and Back may restore this one as it was left.
+  nav.addEventListener('click', (event) => {
+    if (isOpen() && event.target instanceof Element && event.target.closest('a')) set(false);
   });
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && document.body.hasAttribute('data-nav-open')) { set(false); button.focus(); }
+    if (event.key === 'Escape' && isOpen()) { set(false); button.focus(); }
+  });
+  // The column has no button to open a section that was closed in the narrow navigation.
+  window.matchMedia(NARROW).addEventListener('change', ({matches}) => {
+    if (matches) return;
+    if (isOpen()) set(false);
+    nav.querySelector('[data-current]')?.setAttribute('open', '');
   });
 }
 

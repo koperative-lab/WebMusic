@@ -1,8 +1,9 @@
 ---
 /**
  * The documentation page shell: one-height top bar with section tabs, the
- * section's navigation on the left, the article, its contents on the right on
- * wide screens, and the previous and next pages. Light only, in the visual
+ * section's navigation on the left (on narrow screens the whole site's, opened
+ * from the menu button), the article, its contents on the right on wide
+ * screens, and the previous and next pages. Light only, in the visual
  * design shared with the acceptance runner and the component library.
  */
 import type {MarkdownHeading} from 'astro';
@@ -69,6 +70,7 @@ const pageTitle = title === 'Introduction' && path === '/' ? 'WebMusic' : `${tit
   <body>
     <a class="doc-skip" href="#doc-main">Skip to content</a>
     <header class="doc-bar">
+      <button type="button" class="doc-icon doc-bar__menu" data-nav-toggle aria-controls="doc-nav" aria-expanded="false" aria-label="All pages" title="All pages"><Icon name="menu" /></button>
       <a class="doc-brand" href={href('/')} aria-label="Doc home">Doc</a>
       <nav class="doc-tabs" aria-label="Doc navigation">
         {sections.map((entry) => (
@@ -76,15 +78,19 @@ const pageTitle = title === 'Introduction' && path === '/' ? 'WebMusic' : `${tit
         ))}
       </nav>
       <span class="doc-spacer"></span>
-      {!centred && <button type="button" class="doc-icon doc-bar__menu" data-nav-toggle aria-controls="doc-nav" aria-expanded="false" aria-label="Page navigation" title="Page navigation"><Icon name="menu" /></button>}
       <Search />
     </header>
     <div class:list={['doc-body', {'doc-body--centred': centred}]}>
-      {!centred && (
-        <nav id="doc-nav" class="doc-nav" aria-label={`${section.label} pages`} data-search-ignore>
-          <NavTree entries={section.entries} path={path} />
-        </nav>
-      )}
+      {/* The column shows the current section only; the narrow navigation shows every one. */}
+      <nav id="doc-nav" class="doc-nav" aria-label="Pages" data-search-ignore>
+        {sections.map((entry) => (
+          <details class="doc-nav__section" data-current={entry === section ? '' : undefined} open={entry === section}>
+            <summary class="doc-nav__head"><Icon name="chevron" /><span>{entry.label}</span></summary>
+            <NavTree entries={entry.entries} path={path} />
+          </details>
+        ))}
+      </nav>
+      <div class="doc-scrim" data-nav-scrim></div>
       <div class="doc-page">
         <main id="doc-main" class="doc-main" tabindex="-1">
           <header class="doc-head">

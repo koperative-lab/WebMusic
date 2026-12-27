@@ -152,7 +152,7 @@ webmusic-doc-search { display: flex; }
 .doc-nav__list { list-style: none; margin: 0; padding: 0; }
 .doc-nav__item, .doc-nav__head {
   display: flex; align-items: center; gap: 0.4rem; min-height: var(--ws-size);
-  padding: 0.3rem var(--ws-pad) 0.3rem calc(var(--ws-pad) + var(--depth, 0) * var(--ws-pad));
+  padding: 0.3rem var(--ws-pad) 0.3rem calc(var(--ws-pad) + (var(--nav-indent, 0) + var(--depth, 0)) * var(--ws-pad));
 }
 .doc-nav__item { font-size: 0.85rem; line-height: 1.35; color: var(--ws-text); text-decoration: none; overflow-wrap: anywhere; }
 .doc-nav__item:hover { background: var(--ws-subtle); }
@@ -165,9 +165,15 @@ webmusic-doc-search { display: flex; }
 .doc-nav__head:hover { color: var(--ws-fg); }
 .doc-nav__head .doc-svg { width: 12px; height: 12px; transition: transform 0.12s; }
 .doc-nav__group[open] > .doc-nav__head .doc-svg { transform: rotate(90deg); }
+.doc-nav__section[open] > .doc-nav__head .doc-svg { transform: rotate(90deg); }
 /* Top-level groups of a section are separated by a hairline. */
-.doc-nav > .doc-nav__list > li:has(> .doc-nav__group) { border-top: 1px solid var(--ws-line-strong); }
-.doc-nav > .doc-nav__list > li:has(> .doc-nav__group) + li:not(:has(> .doc-nav__group)) { border-top: 1px solid var(--ws-line-strong); }
+.doc-nav__section > .doc-nav__list > li:has(> .doc-nav__group) { border-top: 1px solid var(--ws-line-strong); }
+.doc-nav__section > .doc-nav__list > li:has(> .doc-nav__group) + li:not(:has(> .doc-nav__group)) { border-top: 1px solid var(--ws-line-strong); }
+/* Beside the article the column is the current section's tree: the tabs name the sections. */
+@media (min-width: 60.01rem) {
+  .doc-nav__section:not([data-current]), .doc-nav__section > .doc-nav__head, .doc-body--centred .doc-nav { display: none; }
+}
+.doc-scrim { display: none; }
 
 /* Start pages: one column, the article centred and its contents to the right. */
 .doc-body--centred { grid-template-columns: minmax(0, 1fr); }
@@ -331,18 +337,29 @@ webmusic-doc-search dialog::backdrop { background: var(--ws-scrim); }
 body[data-webmusic-search-open] { overflow: hidden; }
 
 /* -------------------------------------------------------------- narrow */
-/* Below two columns the navigation opens over the page from the menu button. */
+/* Below two columns every page of the site is in the navigation, which opens
+   over the page from the menu button at the start of the bar. site-client.ts
+   reads the same width. */
 @media (max-width: 60rem) {
-  .doc-bar__menu { display: inline-grid; }
+  .doc-bar > .doc-bar__menu { display: inline-grid; width: 2.75rem; border-left: 0; border-right: 1px solid var(--ws-line-strong); }
+  .doc-bar__menu:not([aria-expanded='true']) { color: var(--ws-fg); }
   .doc-body { grid-template-columns: minmax(0, 1fr); }
   .doc-nav {
     display: none; position: fixed; top: var(--ws-size); left: 0; z-index: 15;
-    width: min(20rem, 100%); height: calc(100dvh - var(--ws-size));
+    /* Some of the page stays beside it, to press and close it. */
+    width: min(20rem, 100% - 3rem); height: calc(100dvh - var(--ws-size));
   }
+  .doc-nav__section > .doc-nav__list { --nav-indent: 1.5; }
+  .doc-nav__section + .doc-nav__section { border-top: 1px solid var(--ws-line-strong); }
+  .doc-nav__section > .doc-nav__head { color: var(--ws-fg); }
   body[data-nav-open] .doc-nav { display: block; }
-  body[data-nav-open]::after { content: ''; position: fixed; inset: var(--ws-size) 0 0; z-index: 14; background: var(--ws-scrim); }
+  body[data-nav-open] .doc-scrim { display: block; position: fixed; inset: var(--ws-size) 0 0; z-index: 14; background: var(--ws-scrim); }
   body[data-nav-open] { overflow: hidden; }
   .doc-main { padding: var(--ws-gap) var(--ws-gap) calc(var(--ws-gap) * 3); }
+}
+/* A finger needs taller rows than a pointer. */
+@media (max-width: 60rem) and (pointer: coarse) {
+  .doc-nav__item, .doc-nav__head { min-height: 2.75rem; }
 }
 @media (max-width: 30rem) {
   .doc-head h1 { font-size: 1.35rem; }
