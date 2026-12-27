@@ -122,7 +122,6 @@ body {
   position: sticky; top: 0; z-index: 20; display: flex; align-items: stretch;
   height: var(--ws-size); border-bottom: 1px solid var(--ws-line-strong); background: var(--ws-bg); white-space: nowrap;
 }
-.doc-bar__menu { display: none; }
 .doc-brand {
   display: inline-flex; align-items: center; padding-inline: var(--ws-pad); flex: none;
   border-right: 1px solid var(--ws-line-strong);
@@ -144,10 +143,11 @@ webmusic-doc-search { display: flex; }
 .doc-body { display: grid; grid-template-columns: var(--ws-nav) minmax(0, 1fr); min-height: calc(100dvh - var(--ws-size)); }
 
 .doc-nav {
-  position: sticky; top: var(--ws-size); height: calc(100dvh - var(--ws-size));
+  top: var(--ws-size); height: calc(100dvh - var(--ws-size));
   overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
-  border-right: 1px solid var(--ws-line-strong); background: var(--ws-bg); padding-bottom: calc(var(--ws-gap) * 2);
+  background: var(--ws-bg); padding-bottom: calc(var(--ws-gap) * 2);
 }
+.doc-nav--column { position: sticky; border-right: 1px solid var(--ws-line-strong); }
 .doc-nav::-webkit-scrollbar { display: none; }
 .doc-nav__list { list-style: none; margin: 0; padding: 0; }
 .doc-nav__item, .doc-nav__head {
@@ -165,15 +165,23 @@ webmusic-doc-search { display: flex; }
 .doc-nav__head:hover { color: var(--ws-fg); }
 .doc-nav__head .doc-svg { width: 12px; height: 12px; transition: transform 0.12s; }
 .doc-nav__group[open] > .doc-nav__head .doc-svg { transform: rotate(90deg); }
-.doc-nav__section[open] > .doc-nav__head .doc-svg { transform: rotate(90deg); }
 /* Top-level groups of a section are separated by a hairline. */
-.doc-nav__section > .doc-nav__list > li:has(> .doc-nav__group) { border-top: 1px solid var(--ws-line-strong); }
-.doc-nav__section > .doc-nav__list > li:has(> .doc-nav__group) + li:not(:has(> .doc-nav__group)) { border-top: 1px solid var(--ws-line-strong); }
-/* Beside the article the column is the current section's tree: the tabs name the sections. */
-@media (min-width: 60.01rem) {
-  .doc-nav__section:not([data-current]), .doc-nav__section > .doc-nav__head, .doc-body--centred .doc-nav { display: none; }
+:is(.doc-nav--column, .doc-pages__section) > .doc-nav__list > li:has(> .doc-nav__group) { border-top: 1px solid var(--ws-line-strong); }
+:is(.doc-nav--column, .doc-pages__section) > .doc-nav__list > li:has(> .doc-nav__group) + li:not(:has(> .doc-nav__group)) { border-top: 1px solid var(--ws-line-strong); }
+
+/* Every page of the site, over the page under the button that opens it. */
+.doc-pages {
+  display: none; position: fixed; right: 0; z-index: 15;
+  /* Some of the page stays beside it, to press and close it. */
+  width: min(20rem, 100% - 3rem); border-left: 1px solid var(--ws-line-strong);
 }
-.doc-scrim { display: none; }
+.doc-pages__section + .doc-pages__section { border-top: 1px solid var(--ws-line-strong); }
+.doc-pages__section > .doc-nav__head { color: var(--ws-fg); }
+.doc-pages__section[open] > .doc-nav__head .doc-svg { transform: rotate(90deg); }
+.doc-pages__section > .doc-nav__list { --nav-indent: 1.5; }
+.doc-scrim { display: none; position: fixed; inset: var(--ws-size) 0 0; z-index: 14; background: var(--ws-scrim); }
+body[data-pages-open] { overflow: hidden; }
+body[data-pages-open] :is(.doc-pages, .doc-scrim) { display: block; }
 
 /* Start pages: one column, the article centred and its contents to the right. */
 .doc-body--centred { grid-template-columns: minmax(0, 1fr); }
@@ -337,28 +345,15 @@ webmusic-doc-search dialog::backdrop { background: var(--ws-scrim); }
 body[data-webmusic-search-open] { overflow: hidden; }
 
 /* -------------------------------------------------------------- narrow */
-/* Below two columns every page of the site is in the navigation, which opens
-   over the page from the menu button at the start of the bar. site-client.ts
-   reads the same width. */
+/* Without room for the section's column, its pages are in the list of all pages. */
 @media (max-width: 60rem) {
-  .doc-bar > .doc-bar__menu { display: inline-grid; width: 2.75rem; border-left: 0; border-right: 1px solid var(--ws-line-strong); }
-  .doc-bar__menu:not([aria-expanded='true']) { color: var(--ws-fg); }
   .doc-body { grid-template-columns: minmax(0, 1fr); }
-  .doc-nav {
-    display: none; position: fixed; top: var(--ws-size); left: 0; z-index: 15;
-    /* Some of the page stays beside it, to press and close it. */
-    width: min(20rem, 100% - 3rem); height: calc(100dvh - var(--ws-size));
-  }
-  .doc-nav__section > .doc-nav__list { --nav-indent: 1.5; }
-  .doc-nav__section + .doc-nav__section { border-top: 1px solid var(--ws-line-strong); }
-  .doc-nav__section > .doc-nav__head { color: var(--ws-fg); }
-  body[data-nav-open] .doc-nav { display: block; }
-  body[data-nav-open] .doc-scrim { display: block; position: fixed; inset: var(--ws-size) 0 0; z-index: 14; background: var(--ws-scrim); }
-  body[data-nav-open] { overflow: hidden; }
+  .doc-nav--column { display: none; }
   .doc-main { padding: var(--ws-gap) var(--ws-gap) calc(var(--ws-gap) * 3); }
 }
-/* A finger needs taller rows than a pointer. */
-@media (max-width: 60rem) and (pointer: coarse) {
+/* A finger needs more room than a pointer. */
+@media (pointer: coarse) {
+  .doc-bar .doc-icon { width: 2.75rem; }
   .doc-nav__item, .doc-nav__head { min-height: 2.75rem; }
 }
 @media (max-width: 30rem) {

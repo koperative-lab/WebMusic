@@ -1,5 +1,5 @@
 /**
- * Page chrome behaviour: the narrow-screen navigation toggle, the navigation's
+ * Page chrome behaviour: the list of all pages, the navigation column's
  * scroll offset across page loads, copy buttons on code blocks and the current
  * heading in the contents column, and the name of every icon button in an
  * ink box on hover. Each part works without the others.
@@ -12,9 +12,6 @@ const SCROLL_KEY = 'webmusic:nav-scroll';
 function storage(): Storage | undefined {
   try { return window.sessionStorage; } catch { return undefined; }
 }
-
-/** The width below which site.css puts the navigation over the page. */
-const NARROW = '(max-width: 60rem)';
 
 /** Bring the current page to the middle of the navigation unless it is in view. */
 function revealCurrentPage(nav: HTMLElement, always = false): void {
@@ -35,46 +32,40 @@ export function keepNavigationScroll(nav: HTMLElement): void {
   // A first visit has nothing to restore, and an offset from another section
   // can hide the current page: show it then.
   revealCurrentPage(nav, !restored);
-  // The narrow navigation is another list, and a hidden one has no offset.
+  // On a narrow screen the column is hidden and has no offset.
   const write = (): void => {
-    if (!nav.clientHeight || window.matchMedia(NARROW).matches) return;
+    if (!nav.clientHeight) return;
     try { store?.setItem(SCROLL_KEY, String(nav.scrollTop)); } catch { /* storage is optional */ }
   };
   nav.addEventListener('click', write, {capture: true});
   window.addEventListener('pagehide', write);
 }
 
-/** Below the two-column width the navigation opens over the page from the menu button. */
-export function mountNavigationToggle(document: Document): void {
-  const button = document.querySelector<HTMLButtonElement>('[data-nav-toggle]');
-  const nav = document.getElementById('doc-nav');
-  if (!button || !nav) return;
-  const page = document.querySelector<HTMLElement>('.doc-page');
-  const isOpen = (): boolean => document.body.hasAttribute('data-nav-open');
+/** The last button of the bar opens the pages of the whole site over the page. */
+export function mountAllPages(document: Document): void {
+  const button = document.querySelector<HTMLButtonElement>('[data-pages-toggle]');
+  const pages = document.getElementById('doc-pages');
+  if (!button || !pages) return;
+  const body = document.querySelector<HTMLElement>('.doc-body');
+  const isOpen = (): boolean => document.body.hasAttribute('data-pages-open');
   const set = (open: boolean): void => {
     button.setAttribute('aria-expanded', String(open));
-    document.body.toggleAttribute('data-nav-open', open);
+    document.body.toggleAttribute('data-pages-open', open);
     // What lies under the scrim is out of reach of the keyboard and a screen reader too.
-    page?.toggleAttribute('inert', open);
+    body?.toggleAttribute('inert', open);
     if (!open) return;
-    revealCurrentPage(nav, true);
-    (nav.querySelector<HTMLElement>('[aria-current="page"]') ?? nav.querySelector<HTMLElement>('summary'))?.focus({preventScroll: true});
+    revealCurrentPage(pages, true);
+    (pages.querySelector<HTMLElement>('[aria-current="page"]') ?? pages.querySelector<HTMLElement>('summary'))?.focus({preventScroll: true});
   };
   button.addEventListener('click', () => set(!isOpen()));
   // The scrim listens itself: iOS sends no click up from an element without a listener.
-  document.querySelector('[data-nav-scrim]')?.addEventListener('click', () => { set(false); button.focus(); });
+  document.querySelector('[data-pages-scrim]')?.addEventListener('click', () => { set(false); button.focus(); });
   // A link may lead to a section of this page, and Back may restore this one as it was left.
-  nav.addEventListener('click', (event) => {
-    if (isOpen() && event.target instanceof Element && event.target.closest('a')) set(false);
+  pages.addEventListener('click', (event) => {
+    if (event.target instanceof Element && event.target.closest('a')) set(false);
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && isOpen()) { set(false); button.focus(); }
-  });
-  // The column has no button to open a section that was closed in the narrow navigation.
-  window.matchMedia(NARROW).addEventListener('change', ({matches}) => {
-    if (matches) return;
-    if (isOpen()) set(false);
-    nav.querySelector('[data-current]')?.setAttribute('open', '');
   });
 }
 
@@ -125,7 +116,7 @@ export function mountSite(document: Document): void {
   revealCurrentTab(document);
   const nav = document.getElementById('doc-nav');
   if (nav) keepNavigationScroll(nav);
-  mountNavigationToggle(document);
+  mountAllPages(document);
   mountCodeCopy(document);
   mountContentsTracking(document);
   // Every icon button on the page, the demos' included, names itself on hover.

@@ -303,8 +303,9 @@ and the acceptance runner's chrome. Light only.
 
 | Part | Behaviour |
 |---|---|
-| Top bar | One control height: the brand, `Doc`, which returns to the introduction, a tab per section (the current one inverted; the tabs scroll sideways on narrow screens), and the search icon. On narrow screens it starts with the button that opens the navigation, on every page. |
-| Navigation | The current section's tree in the left column; the Start pages (Introduction, Quick Start) have none and centre the article. Groups are collapsible; a collapsed group opens when it holds the current page. The column keeps its scroll offset per tab and otherwise centres the current page. Below 60rem, on the Start pages too, it opens over the page from the menu button, with a scrim, and lists every section, the current one open; a link, the scrim, Escape or the button closes it. |
+| Top bar | One control height: the brand, `Doc`, which returns to the introduction, a tab per section (the current one inverted; the tabs scroll sideways on narrow screens), the search icon, and last the button that opens all pages. Both icons are on every page at every width. |
+| Navigation | The current section's tree in the left column; the Start pages (Introduction, Quick Start) have none and centre the article. Groups are collapsible; a collapsed group opens when it holds the current page. The column keeps its scroll offset per tab and otherwise centres the current page. Below 60rem the column is hidden and all pages take its place. |
+| All pages | Every section's tree, the current section open and the current page in view, over the right edge of the page with a scrim. A link, the scrim, Escape or its button closes it. |
 | Article | Breadcrumbs, the title, the content, then the previous and next pages in reading order across all sections. |
 | Contents | Level-two and level-three headings beside the article from 78rem, marking the heading being read. |
 | Search | A modal card over a scrim, opened by the icon, `/` or Ctrl/⌘ K; it reads the built `search-index.json`. |

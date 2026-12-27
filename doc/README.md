@@ -7,8 +7,8 @@ complete online DAW. Website, Library, Studio and the manual acceptance runner
 belong to the separate closed-source `WebMusic-studio` repository (DEC-072).
 
 The local menu has a Doc home link on the left, section navigation in the middle,
-and search on the right. On a narrow screen a button before the home link opens
-the pages of the whole site. The current section stays highlighted on its nested
+and search on the right, followed by a button that opens the pages of the whole
+site. The current section stays highlighted on its nested
 pages. Doc returns to this application's
 introduction; the Website's global menu owns project navigation and GitHub.
 
