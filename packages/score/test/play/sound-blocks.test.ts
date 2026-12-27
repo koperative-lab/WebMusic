@@ -149,6 +149,30 @@ describe('toneBlocks', () => {
     chain.dispose();
   });
 
+  it('gives a control a range to sweep, not all that the audio thread takes', () => {
+    const sweeps = (parameters: Parameters<typeof tone.effect>[1]) => {
+      const chain = new InsertChain(audio.native);
+      chain.setSlot({id: 'one', recipe: tone.effect(context => new Tone.PingPongDelay({context, delayTime: 0.3}), parameters)});
+      const found = Object.fromEntries(chain.instances[0]!.params.handles.map(({descriptor}) => [descriptor.id, descriptor.displayRange]));
+      chain.dispose();
+      return found;
+    };
+    expect(sweeps({parameters: ['wet', 'feedback', 'delayTime']})).toEqual({wet: undefined, feedback: {min: 0, max: 0.95}, delayTime: {min: 0, max: 1}});
+    // A range of the application's own is the sweep, unless it names another.
+    expect(sweeps({parameters: {delayTime: {range: {min: 0, max: 3}}}})).toEqual({delayTime: undefined});
+    expect(sweeps({parameters: {delayTime: {range: {min: 0, max: 3}, displayRange: {min: 0, max: 2}}}})).toEqual({delayTime: {min: 0, max: 2}});
+
+    const phaser = tone.block(audio.native, context => new Tone.Phaser({context, frequency: 0.5}), {parameters: ['frequency', 'wet']});
+    expect(phaser.params.get('frequency')!.descriptor.displayRange).toEqual({min: 0, max: 20});
+    const filter = (own?: object) => tone.block(audio.native, context => new Tone.Filter({context, frequency: 800}), {parameters: {frequency: {...own}, Q: {}, detune: {}, gain: {}}});
+    for (const {descriptor} of filter().params) {
+      const {min, max} = descriptor.displayRange!;
+      expect(max - min, descriptor.id).toBeLessThanOrEqual(2400);
+      expect(min >= descriptor.range.min && max <= descriptor.range.max, descriptor.id).toBe(true);
+    }
+    expect(filter({range: {min: 20, max: 8000}}).params.get('frequency')!.descriptor.displayRange).toBeUndefined();
+  });
+
   it('refuses a name it does not know, a member that is no parameter, another context and what is no node', () => {
     const phaser = (context: InstanceType<typeof Tone.Context>) => new Tone.Phaser({context});
     expect(() => tone.block(audio.native, phaser, {parameters: ['octaves']})).toThrow('Describe it');

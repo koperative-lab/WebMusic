@@ -7,6 +7,7 @@
 // ones. Tone's Transport is not used: times are seconds of the AudioContext.
 
 import type {ControlEnvelopeOptions} from '../module/control';
+import {fitDisplayRange} from '../module/display-range';
 import type {Effect, EffectNodes} from '../effect-chain';
 import type {ParamHandle, ParamDescriptor} from '../module/parameter';
 import {chorusEffect, delayEffect, distortionEffect, reverbEffect} from '../effect-recipes';
@@ -94,22 +95,25 @@ export interface ToneBlocks extends BlockProvider {
   effect(make: (context: any) => ToneNode, options?: ToneEffectOptions): Effect;
 }
 
-/** The members Tone.js has under one name in many of its nodes. */
+/** The members Tone.js has under one name in many of its nodes. The audio thread takes nearly any number for most of them, so each says what a control sweeps. */
 const KNOWN: Readonly<Record<string, ToneParameter>> = {
   wet: {label: 'Wet', unit: 'linear-gain', range: {min: 0, max: 1}, step: 0.01},
   feedback: {label: 'Feedback', unit: 'linear-gain', range: {min: 0, max: 1}, displayRange: {min: 0, max: 0.95}, step: 0.01},
-  delayTime: {label: 'Time', unit: 's', step: 0.001},
-  frequency: {label: 'Frequency', unit: 'Hz'},
-  detune: {label: 'Detune', unit: 'cents'},
-  Q: {label: 'Q', unit: 'ratio'},
+  delayTime: {label: 'Time', unit: 's', displayRange: {min: 0, max: 1}, step: 0.001},
+  // The rate of an effect, which is what most of them mean by it.
+  frequency: {label: 'Frequency', unit: 'Hz', displayRange: {min: 0, max: 20}},
+  detune: {label: 'Detune', unit: 'cents', displayRange: {min: -1200, max: 1200}},
+  Q: {label: 'Q', unit: 'ratio', displayRange: {min: 0.1, max: 20}},
   pan: {label: 'Pan', unit: 'pan', range: {min: -1, max: 1}, step: 0.01},
-  gain: {label: 'Gain', unit: 'linear-gain'},
+  gain: {label: 'Gain', unit: 'linear-gain', displayRange: {min: 0, max: 2}},
   width: {label: 'Width', unit: 'ratio', range: {min: 0, max: 1}, step: 0.01},
   fade: {label: 'Fade', unit: 'ratio', range: {min: 0, max: 1}, step: 0.01},
 };
 
 function described(parameters: ToneNodeOptions['parameters'] = []): Readonly<Record<string, ToneParameter>> {
-  if (!Array.isArray(parameters)) return Object.fromEntries(Object.entries(parameters as Readonly<Record<string, ToneParameter>>).map(([name, own]) => [name, {...KNOWN[name], ...own}]));
+  if (!Array.isArray(parameters)) return Object.fromEntries(Object.entries(parameters as Readonly<Record<string, ToneParameter>>).map(([name, own]) =>
+    // Whoever states a range means a control to sweep it.
+    [name, {...KNOWN[name], ...(own.range ? {displayRange: undefined} : {}), ...own}]));
   return Object.fromEntries(parameters.map((name: string) => {
     if (!KNOWN[name]) throw new TypeError(`WebMusic does not know what a Tone.js node means by "${name}". Describe it: {parameters: {${name}: {unit: 'ratio'}}}.`);
     return [name, KNOWN[name]!];
@@ -450,7 +454,7 @@ export function toneBlocks(tone: ToneModule): ToneBlocks {
       const parameters = described(options.parameters), node = checked(build_(contextOf(context)), context);
       return withParameters(context, node, () => Object.fromEntries(Object.entries(parameters).map(([name, own]) => {
         const target = nativeParam(node, name);
-        return [name, blockParameter(context, name, target.value, {unit: 'native', range: rangeOf(target), ...own}, target)];
+        return [name, blockParameter(context, name, target.value, fitDisplayRange({id: name, unit: 'native', range: rangeOf(target), defaultValue: target.value, ...own}), target)];
       })));
     },
     effect(build_, options = {}) {

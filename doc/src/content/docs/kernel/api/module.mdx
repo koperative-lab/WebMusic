@@ -466,7 +466,7 @@ share handles; disposing a view must not dispose borrowed handles.
 | `audio(context)` | Prepare and return one `ParamAudioBus`. Another context rejects until `releaseAudio` releases the current one. |
 | `bindAudioParam(context, param, {lazy?})` | Borrow an AudioParam and return a precise `ConnectionLease`. With `lazy: true`, keep an ordinary intrinsic base until the first native bus is needed. |
 | `connectModulation(signal, {depth, polarity?})` | Return an additive `ParamMapping`. Depth uses the parameter's native unit; polarity defaults to `bipolar`. |
-| `rampTo(value, seconds, {at?, shape?})` | One ramp from the value the parameter has, in place of what was scheduled. The parameter has to belong to an AudioContext. |
+| `rampTo(value, seconds, {at?, shape?})` | One ramp from the value the parameter has, in place of what was scheduled. The parameter has to belong to an AudioContext. Subscribers hear of the ramp when it is set, not while it runs, so a panel keeps the old value until it is painted again; `snapshot.baseValue` is the value now. |
 | `scheduleAutomation(context, events, referenceTime?)` | Replace the future base trajectory with `ParamAutomationEvent[]` on absolute context seconds. Optional planning reference defaults to call-entry context time. Requires scheduled/native capability. |
 | `cancelAutomation()` | Cancel pending trajectory and hold its modeled current base. |
 | `releaseAudio(context)` | Release this context's bus and voice bindings, retaining reusable metadata/base state. A different context is ignored. |

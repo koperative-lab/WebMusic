@@ -7,6 +7,7 @@
 // keep ownership of their internal DSP and optional cleanup.
 // ============================================================================
 
+import {fitDisplayRange} from './module/display-range';
 import {nativeRate} from './module/native-rate';
 import {ParamHandle, ParamSurface, type ParamDescriptor} from './module/parameter';
 import {effectGenerationGuards} from './effect-generation-guard';
@@ -428,20 +429,6 @@ function sameDescriptors(left: Effect['parameterDescriptors'], right: Effect['pa
 
 function sameEdge(left: Edge, right: Edge): boolean {
   return left.source === right.source && left.destination === right.destination;
-}
-
-function fitDisplayRange(descriptor: ParamDescriptor): ParamDescriptor {
-  const display = descriptor.displayRange;
-  if (!display) return descriptor;
-  if (!Number.isFinite(display.min) || !Number.isFinite(display.max) || display.min > display.max) {
-    throw new RangeError('A suggested parameter displayRange must be finite and ordered.');
-  }
-  // A recipe's UI sweep may exceed this context's native limits, notably a
-  // filter frequency in a low-sample-rate offline context. Legal writes remain
-  // unchanged; an incompatible suggestion is omitted rather than inverted.
-  const min = Math.max(descriptor.range.min, display.min);
-  const max = Math.min(descriptor.range.max, display.max);
-  return {...descriptor, displayRange: min <= max ? {min, max} : undefined};
 }
 
 function touches(nodes: EffectNodes, node: AudioNode): boolean {

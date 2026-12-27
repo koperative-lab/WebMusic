@@ -13680,7 +13680,9 @@ for an instrument alone.
    panels, presets, automation and modulation work as for every other parameter.
 5. Four effects belong to a provider, with the options of Kernel's recipes:
    delay, reverb, chorus and distortion. `effect()` and `block()` take every
-   other node of Tone.js, with the members that are its parameters named.
+   other node of Tone.js, with the members that are its parameters named. A
+   member known by name has a range for a dial, as the audio thread takes nearly
+   any number for it.
 6. No package imports Tone.js or declares a new peer for it: the application
    hands its `Tone` over, and Kernel's types are structural.
 7. `Sound.blocks(voice)` plays notes with blocks, one set for each note.

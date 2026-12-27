@@ -73,6 +73,12 @@ names is enough for `wet`, `feedback`, `delayTime`, `frequency`, `detune`, `Q`,
 `Tone.Param` or a `Tone.Signal`. A plain number, such as the `octaves` of a
 `Phaser`, is refused: set it on the node.
 
+A dial sweeps `delayTime` from 0 to 1 second and `frequency` from 0 to 20 Hz,
+because `frequency` is the rate of most effects. Say so where it is something
+else, such as the cutoff of a filter:
+`{frequency: {range: {min: 20, max: 12000}}}`. A `displayRange` limits the dial
+alone.
+
 Three things to know:
 
 - Set a parameter through the block or the effect, not through the Tone.js node.
