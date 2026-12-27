@@ -78,7 +78,7 @@ function recorder() {
 }
 
 interface Painted {
-  texts: {text: string; x: number; y: number; width: number; size: number; align: string}[];
+  texts: {text: string; x: number; y: number; width: number; size: number; align: string; alphabetic: boolean}[];
   rects: {x: number; y: number; width: number; height: number; fill: string}[];
   strokes: {line: [number, number, number, number]; width: number; dash: number[]}[];
 }
@@ -95,7 +95,7 @@ function surveyor(width = 480, height = 200): {frame: ReturnType<typeof recorder
     measureText: (text: string) => ({width: measure(text)}),
     fillText: (text: string, x: number, y: number) => {
       const size = sizeNow(), wide = measure(text), align = String(style.textAlign);
-      painted.texts.push({text: text.replace(/\u266F/g, '#').replace(/\u266D/g, 'b'), x: align === 'center' ? x - wide / 2 : align === 'right' ? x - wide : x, y, width: wide, size, align});
+      painted.texts.push({text: text.replace(/\u266F/g, '#').replace(/\u266D/g, 'b'), x: align === 'center' ? x - wide / 2 : align === 'right' ? x - wide : x, y, width: wide, size, align, alphabetic: style.textBaseline === 'alphabetic'});
     },
     fillRect: (x: number, y: number, wide: number, tall: number) => { painted.rects.push({x, y, width: wide, height: tall, fill: String(style.fillStyle)}); },
     beginPath: () => { path = []; },
@@ -441,6 +441,40 @@ describe('what each display paints', () => {
       // The grid behind it is dots, never a solid rule from top to bottom.
       expect(painted.strokes.filter((stroke) => stroke.dash.length === 0 && Math.abs(stroke.line[3] - stroke.line[1]) > 150)).toEqual([]);
     }
+  });
+
+  describe('in a frame lower than its type asks for', () => {
+    const score = cadence();
+    const pitches = new PitchTimeline(timedPitches(score));
+    const intervals = new IntervalTimeline(analyzeIntervals(score, {fromQuarters: 0, toQuarters: 8}).intervals);
+    const rhythm = new RhythmTimeline(inspectScoreRhythm(score, {beatUnit: 'meter', subdivision: 2}));
+    const key = {tonic: 'C', mode: 'major'} as const;
+    const displays = [
+      ...(['name', 'track', 'wheel', 'tonnetz'] as const).map((type) => createChordDisplay(type, chordSource(score, {key}))),
+      ...(['clock', 'ladder', 'contour'] as const).map((type) => createIntervalDisplay(type, {timeline: () => intervals, kind: 'both'})),
+      ...(['chroma', 'necklace', 'keyscape'] as const).map((type) => createScaleDisplay(type, {timeline: () => pitches, reference: () => scaleReference('C', 'major')})),
+      ...(['necklace', 'grid', 'radar'] as const).map((type) => createRhythmDisplay(type, {timeline: () => rhythm})),
+    ];
+    // The stage of a tag 48 to 220 pixels high, inside its border and padding.
+    it.each(displays.map((display) => [display.label, display] as const))('%s: every word is whole and stands clear of the others', (_label, display) => {
+      for (const width of [320, 480, 900]) for (const height of [30, 38, 46, 54, 62, 78, 102, 126, 160, 200]) for (const quarters of [0.5, 2.5, 5.2, 6.5]) {
+        const {frame, painted} = surveyor(width, height);
+        display.paint(frame, state(score, quarters));
+        const boxes = painted.texts.map((text) => ({...text, top: text.y - text.size * (text.alphabetic ? 0.7 : 0.4), bottom: text.y + text.size * (text.alphabetic ? 0 : 0.4)}));
+        const where = `${width} × ${height} at ${quarters}`;
+        for (const box of boxes) {
+          expect(box.top, `${box.text} in ${where}`).toBeGreaterThanOrEqual(-1);
+          expect(box.bottom, `${box.text} in ${where}`).toBeLessThanOrEqual(height + 1);
+          for (const other of boxes) {
+            if (other === box) break;
+            const apart = box.x >= other.x + other.width - 1 || other.x >= box.x + box.width - 1 || box.top >= other.bottom - 1 || other.top >= box.bottom - 1;
+            expect(apart, `${other.text} and ${box.text} in ${where}`).toBe(true);
+          }
+        }
+        // The reading itself never gives way.
+        if (display.describe(state(score, quarters))) expect(painted.texts.length, where).toBeGreaterThan(0);
+      }
+    });
   });
 
   it('necklace: the bar and beat under the playhead and its meter', () => {

@@ -71,6 +71,7 @@ export function createScaleDisplay(type: ScaleDisplayType, source: ScaleSource):
  * spectrum. Each band is a faint column with a line at how long its pitch
  * class sounded over the last bar, filled while it sounds; a hairline holds
  * its share of the whole piece. Squares under the bands mark the scale, the tonic's doubled.
+ * A low frame leaves out the degrees, then the squares, and keeps the bands and their names.
  */
 function chromaDisplay(source: ScaleSource): AnalysisDisplay {
   let piece: {timeline: PitchTimeline; weights: number[]} | undefined;
@@ -96,8 +97,9 @@ function chromaDisplay(source: ScaleSource): AnalysisDisplay {
       const recentMax = Math.max(1e-9, ...recent);
       const pieceMax = Math.max(1e-9, ...(timeline ? piece!.weights : [0]));
       const labelSize = Math.max(8, Math.min(12, height * 0.075));
-      const footer = labelSize * (reference ? 4.2 : 2.6);
       const top = 4;
+      const lines = (reference ? [4.2, 3.2, 1.8] : [2.6, 1.8]).find((count) => height - labelSize * count - top >= 24) ?? 1.8;
+      const footer = labelSize * lines;
       const bottom = height - footer;
       const gap = Math.max(2, width * 0.006);
       const band = (width - gap * 11) / 12;
@@ -119,12 +121,12 @@ function chromaDisplay(source: ScaleSource): AnalysisDisplay {
         }
         const cx = x + band / 2;
         label(context, nameOf(pc, reference), cx, bottom + labelSize * 1.1, sounding.has(pc) ? palette.foreground : palette.muted, labelSize, palette, {maxWidth: band});
-        if (reference) {
+        if (reference && lines > 3) {
           const mark = Math.min(band * 0.5, labelSize * 0.9);
           const y = bottom + labelSize * 2.5;
           square(context, cx, y, mark, member ? palette.foreground : palette.line, Boolean(member));
           if (member?.degree === 1) square(context, cx, y, mark + 4, palette.foreground, false);
-          label(context, member ? String(member.degree) : '', cx, bottom + labelSize * 3.6, palette.muted, labelSize * 0.85, palette, {maxWidth: band});
+          if (lines > 4) label(context, member ? String(member.degree) : '', cx, bottom + labelSize * 3.6, palette.muted, labelSize * 0.85, palette, {maxWidth: band});
         }
       });
     },
@@ -148,7 +150,8 @@ export function spelledDegree(name: string, reference: ScaleReference): string {
  * the top, and the scale as the shape its beads make, as a pitch-class clock
  * draws a set. Each bead grows a line with how long its class sounded over
  * the last bar and lights while it sounds; a note outside the scale lights
- * outside the shape, its degree named beside the circle.
+ * outside the shape, its degree named beside the circle. Beads too small for a
+ * name have none.
  */
 function necklaceDisplay(source: ScaleSource): AnalysisDisplay {
   /** The notes sounding now, one per pitch class, with their spellings. */
@@ -197,7 +200,10 @@ function necklaceDisplay(source: ScaleSource): AnalysisDisplay {
         context.lineWidth = 1;
         context.stroke();
       }
-      const bead = Math.max(16, Math.min(30, outer * 0.2));
+      // A bead never reaches the ones beside it, half a radius away at the top.
+      const bead = Math.max(3, Math.min(Math.max(16, Math.min(30, outer * 0.2)), radius * 0.5 - 2));
+      const named = bead >= 14;
+      const numbered = radius - bead * 1.05 >= 16;
       for (let pc = 0; pc < 12; pc += 1) {
         const member = reference?.members.find((item) => item.pc === pc);
         // The line outward: how long it sounded over the last bar.
@@ -212,9 +218,9 @@ function necklaceDisplay(source: ScaleSource): AnalysisDisplay {
         const fill: RGB = on ? toneColor(pc, palette, palette.active) : member ? palette.background : palette.background;
         square(context, x, y, bead, fill, true);
         square(context, x, y, bead, on || member ? palette.foreground : palette.line, false);
-        if (member?.degree === 1) square(context, x, y, bead + 4, palette.foreground, false);
-        label(context, nameOf(pc, reference), x, y, on ? palette.background : member ? palette.foreground : palette.muted, bead * 0.46, palette, {maxWidth: bead - 2});
-        if (member) {
+        if (member?.degree === 1) square(context, x, y, bead + Math.min(4, Math.max(2, bead * 0.25)), palette.foreground, false);
+        if (named) label(context, nameOf(pc, reference), x, y, on ? palette.background : member ? palette.foreground : palette.muted, bead * 0.46, palette, {maxWidth: bead - 2});
+        if (member && numbered) {
           const [dx, dy] = polar(cx, cy, radius - bead * 1.05, turn(pc));
           label(context, String(member.degree), dx, dy, palette.muted, bead * 0.4, palette);
         }

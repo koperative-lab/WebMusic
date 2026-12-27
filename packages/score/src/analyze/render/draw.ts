@@ -142,11 +142,15 @@ export function drawReading(context: Context, palette: AnalysisPalette, box: Box
       else label(context, reading.primary, box.x, top, color, size, palette, {family: 'font', weight: 600, align: 'left', maxWidth: box.width});
     }
     let y = top + size * 0.95;
-    if (reading.secondary) {
-      label(context, reading.secondary, box.x, y, palette.foreground, Math.max(10, size * 0.34), palette, {align: 'left', maxWidth: box.width});
+    // A line that would be cut by the foot of a low frame is left out.
+    const fits = (type: number) => y + type / 2 <= box.y + box.height;
+    const detail = Math.max(10, size * 0.34);
+    if (reading.secondary && fits(detail)) {
+      label(context, reading.secondary, box.x, y, palette.foreground, detail, palette, {align: 'left', maxWidth: box.width});
       y += Math.max(14, size * 0.5);
     }
-    if (reading.caption) caption(context, reading.caption, box.x, y, palette, 'left', Math.max(MIN_TYPE, Math.min(10, size * 0.26)));
+    const small = Math.max(MIN_TYPE, Math.min(10, size * 0.26));
+    if (reading.caption && fits(small)) caption(context, reading.caption, box.x, y, palette, 'left', small);
     return;
   }
   const size = Math.max(11, Math.min(16, box.height * 0.7));

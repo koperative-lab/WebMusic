@@ -132,7 +132,7 @@ The component renders in an open shadow root, in the UI Kit's display frame, the
 
 The canvas reads its colours from a hidden probe (`::part(score-interval-palette)`): `--wm-score-interval-foreground` (labels and marks, `--wm-foreground`), `--wm-score-interval-active` (what sounds now, `--wm-accent`), `--wm-score-interval-muted` (`--wm-foreground-muted`), `--wm-score-interval-line` (`--wm-border`), `--wm-score-interval-raised` (`--wm-surface-muted`) and `--wm-score-interval-playhead` (`--wm-playhead`). The probe also reads `--wm-score-interval-warning` (`--wm-warning`) and `--wm-score-interval-danger` (`--wm-danger`), the eight roles every Analyze component's frame reads; no Score display paints with those two. They are read as computed colours, so `light-dark()` and inherited themes apply. `theme="color"` adds a hue per pitch class on top of these roles.
 
-Every type adapts to its frame: a reading stands beside its figure while there is room and moves to a strip along the top when there is not, a timeline shows about one quarter per 44px, and text that would need less than 8px is left out rather than squeezed. Accidentals are set as `♯` and `♭`, and chord symbols as a lead sheet sets them, the quality smaller and raised.
+Every type adapts to its frame: a reading stands beside its figure while there is room and moves to a strip along the top when there is not, a timeline shows about one quarter per 44px, and text that would need less than 8px is left out rather than squeezed. In a frame lower than its type asks for, the secondary marks give way first and the reading stays. Accidentals are set as `♯` and `♭`, and chord symbols as a lead sheet sets them, the quality smaller and raised.
 
 </details>
 

@@ -168,7 +168,9 @@ function necklaceDisplay(source: RhythmSource): AnalysisDisplay {
       const outer = figure.width / 2 - 1;
       const cx = figure.x + figure.width / 2;
       const cy = figure.y + figure.height / 2;
-      const radius = outer - 14;
+      // The rim holds the beats' marks and the hand's square.
+      const rim = Math.min(14, Math.max(5, outer * 0.25)), marks = rim / 14;
+      const radius = Math.max(0, outer - rim);
       const parts = timeline?.parts.length ? timeline.parts.slice(0, 4) : ['-'];
       const ringOf = (partId: string) => {
         const at = Math.max(0, parts.indexOf(partId));
@@ -187,8 +189,8 @@ function necklaceDisplay(source: RhythmSource): AnalysisDisplay {
       // Divisions and beats round the outer rim; the downbeat longest.
       for (const at of bar.divisions) {
         const beat = bar.beats.find((item) => Math.abs(item.atQuarters - at) < 1e-9);
-        const [x1, y1] = polar(cx, cy, radius + 2, turn(at, bar));
-        const [x2, y2] = polar(cx, cy, radius + (beat ? (beat.metricAccent ? 12 : 8) : 4), turn(at, bar));
+        const [x1, y1] = polar(cx, cy, radius + 2 * marks, turn(at, bar));
+        const [x2, y2] = polar(cx, cy, radius + (beat ? (beat.metricAccent ? 12 : 8) : 4) * marks, turn(at, bar));
         line(context, x1, y1, x2, y2, beat ? palette.foreground : palette.muted, 1, beat?.metricAccent ? 2 : 1);
       }
       // Each part's shape: the previous bar faintly, then this bar's.
@@ -199,7 +201,7 @@ function necklaceDisplay(source: RhythmSource): AnalysisDisplay {
         polygon(context, shape(bar, partId), palette.muted, shade(palette));
       }
       // Beads: struck filled, to come outlined; offbeat accents squared larger.
-      const bead = Math.max(5, outer * 0.06);
+      const bead = Math.max(3, Math.min(Math.max(5, outer * 0.06), radius * 0.2));
       for (const onset of bar.onsets) {
         if (!parts.includes(onset.partId)) continue;
         const [x, y] = polar(cx, cy, ringOf(onset.partId), turn(onset.atQuarters, bar));
@@ -210,7 +212,7 @@ function necklaceDisplay(source: RhythmSource): AnalysisDisplay {
         square(context, x, y, size, struck ? palette.foreground : palette.muted, false);
       }
       // The hand.
-      const [hx, hy] = polar(cx, cy, radius + 4, (state.quarters - bar.start) / length);
+      const [hx, hy] = polar(cx, cy, radius + 4 * marks, (state.quarters - bar.start) / length);
       line(context, cx, cy, hx, hy, palette.playhead);
       head(context, hx, hy, palette.playhead);
       // Bar and beat beside it, or above it in a narrow frame.
@@ -401,12 +403,13 @@ function radarDisplay(source: RhythmSource): AnalysisDisplay {
         const clamped = Math.max(RADAR_MIN, Math.min(RADAR_MAX, ioi));
         return radius * (Math.log(clamped / RADAR_MIN) / Math.log(RADAR_MAX / RADAR_MIN));
       };
-      // Ring names along the diagonal, every other one where they would crowd.
+      // Ring names along the diagonal: every other one where they would crowd, the outermost alone in a small plot, none in a smaller.
       const spacing = radius / (RADAR_RINGS.length - 0.5);
+      const named = (index: number) => spacing >= 14 || (radius >= 32 ? index % 2 === 0 : radius >= 20 && index === RADAR_RINGS.length - 1);
       RADAR_RINGS.forEach((value, index) => {
         // One beat, the pulse itself, darker than the rest.
         ring(context, cx, cy, distance(value), value === 1 ? palette.muted : palette.line);
-        if (spacing >= 14 || index % 2 === 0) {
+        if (named(index)) {
           const [x, y] = polar(cx, cy, distance(value), 1 / 8);
           label(context, beatsText(value), x + 3, y - 5, palette.muted, 9, palette, {align: 'left'});
         }

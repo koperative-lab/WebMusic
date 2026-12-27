@@ -185,6 +185,7 @@ const MELODIC_TRAIL = 2;
  * move is a chord across the dial from an outlined square to a filled one at
  * the new note, the last few fading behind it; notes that sound together are joined by plain chords. The
  * chord's length is the interval's size, so a fifth always spans the same arc.
+ * A dial too small for twelve names has none, and the reading beside it names the notes.
  */
 function clockDisplay(source: IntervalSource): AnalysisDisplay {
   const moment = (state: DisplayState) => {
@@ -210,7 +211,8 @@ function clockDisplay(source: IntervalSource): AnalysisDisplay {
       const cx = figure.x + figure.width / 2;
       const cy = figure.y + figure.height / 2;
       const labelSize = Math.max(MIN_TYPE + 1, Math.min(13, outer * 0.11));
-      const radius = outer - labelSize * 1.6;
+      const named = outer - labelSize * 1.6 >= labelSize * 2.2;
+      const radius = named ? outer - labelSize * 1.6 : Math.max(0, outer - 4);
       ring(context, cx, cy, radius, palette.line);
       const lit = new Set<number>();
       // A melodic move arrives: its new note is filled, the one it left outlined.
@@ -219,7 +221,7 @@ function clockDisplay(source: IntervalSource): AnalysisDisplay {
       for (const interval of harmonic) { arrived.add(pcOf(interval, 0)); arrived.add(pcOf(interval, 1)); }
       const newestMove = melodic[melodic.length - 1];
       if (newestMove) arrived.add(pcOf(newestMove, 1));
-      for (let pc = 0; pc < 12; pc += 1) {
+      if (named) for (let pc = 0; pc < 12; pc += 1) {
         const [lx, ly] = polar(cx, cy, radius + labelSize * 1.15, pc / 12);
         label(context, NOTE_NAMES[pc]!, lx, ly, lit.has(pc) ? palette.foreground : palette.muted, labelSize, palette);
       }
@@ -243,7 +245,7 @@ function clockDisplay(source: IntervalSource): AnalysisDisplay {
       for (let pc = 0; pc < 12; pc += 1) {
         const [x, y] = polar(cx, cy, radius, pc / 12);
         const color = toneColor(pc, palette, palette.active);
-        const size = Math.max(5, labelSize * 0.6);
+        const size = named ? Math.max(5, labelSize * 0.6) : Math.min(5, Math.max(3, radius * 0.4));
         square(context, x, y, size, arrived.has(pc) ? color : palette.background, true);
         square(context, x, y, size, lit.has(pc) ? color : palette.line, false);
       }
@@ -302,14 +304,19 @@ function ladderDisplay(source: IntervalSource): AnalysisDisplay {
       const rail = Math.round(labelWidth + (area - labelWidth) * (source.kind === 'harmonic' ? 0.04 : 0.5));
       const reach = source.kind === 'harmonic' ? area - rail - 4 : Math.min(rail - labelWidth, area - rail) - 4;
       const rung = (height - strip) / 13;
-      // Every rung named while the names fit, else the landmarks: unison, the thirds, fourth, fifth and octave.
-      const named = (size: number) => rung >= 11 || [0, 3, 4, 5, 7, 12].includes(size);
+      const nameSize = Math.min(Math.max(rung * 0.7, 9), 11);
       const total = timeline?.total();
       const recent = timeline?.counts(Math.max(0, state.quarters - LADDER_RECENT), state.quarters + 1e-9);
       const scale = (counts: IntervalCounts | undefined) => Math.max(1, ...(counts ? [...counts.up, ...counts.down, ...counts.together] : [1]));
       const pieceMax = scale(total);
       const recentMax = scale(recent);
       const currentSize = current ? sizeClass(current.semitones) : -1;
+      // Every rung named while the names fit, else the interval now and the landmarks: octave, unison, fifth, the thirds and fourth.
+      const names = new Map<number, number>();
+      for (const size of [...(current ? [currentSize] : []), 12, 0, 7, 3, 5, 4, ...(rung >= 11 ? RUNG_NAMES.keys() : [])]) {
+        const y = Math.max(strip + nameSize / 2, Math.min(height - nameSize / 2, strip + (12.5 - size) * rung));
+        if (![...names.values()].some((other) => Math.abs(other - y) < nameSize)) names.set(size, y);
+      }
       for (let size = 0; size <= 12; size += 1) {
         const y = strip + (12 - size) * rung;
         const lit = size === currentSize;
@@ -317,7 +324,7 @@ function ladderDisplay(source: IntervalSource): AnalysisDisplay {
           context.fillStyle = rgba(palette.raised);
           context.fillRect(0, y, area, rung);
         }
-        if (named(size) || lit) label(context, RUNG_NAMES[size]!, labelWidth / 2, y + rung / 2, lit ? palette.foreground : palette.muted, Math.min(Math.max(rung * 0.7, 9), 11), palette, {maxWidth: labelWidth - 2});
+        if (names.has(size)) label(context, RUNG_NAMES[size]!, labelWidth / 2, names.get(size)!, lit ? palette.foreground : palette.muted, nameSize, palette, {maxWidth: labelWidth - 2});
         const lengthOf = (count: number, max: number) => (count / max) * reach;
         // The whole piece: a faint bar with a line at its end.
         const whole = (count: number, direction: 1 | -1) => {
@@ -351,8 +358,8 @@ function ladderDisplay(source: IntervalSource): AnalysisDisplay {
         }
       }
       if (source.kind !== 'harmonic') {
-        caption(context, '↓', rail - 10, strip + rung / 2, palette, 'center');
-        caption(context, '↑', rail + 10, strip + rung / 2, palette, 'center');
+        caption(context, '↓', rail - 10, strip + Math.max(5, rung / 2), palette, 'center');
+        caption(context, '↑', rail + 10, strip + Math.max(5, rung / 2), palette, 'center');
       }
       line(context, Math.round(rail) + 0.5, strip, Math.round(rail) + 0.5, height, palette.line);
       drawReading(context, palette, side ? {x: area + 12, y: 0, width: panel - 14, height} : {x: 2, y: 0, width: width - 4, height: strip}, intervalReading(current), side);

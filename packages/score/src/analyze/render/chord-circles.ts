@@ -200,7 +200,7 @@ export function tonnetzDisplay(source: ChordSource): AnalysisDisplay {
       const area = width - panel;
       const areaHeight = height - strip;
       const rows = areaHeight >= 150 ? 2 : 1;
-      const step = Math.max(14, Math.min(areaHeight / (rows * 2 * 0.866 + 1.1), area / 5.5));
+      const step = Math.max(8, Math.min(areaHeight / (rows * 2 * 0.866 + 1.1), area / 5.5));
       const columns = Math.max(2, Math.min(7, Math.floor((area / step - 1.1 - rows) / 2)));
       const ox = area / 2;
       const oy = strip + areaHeight / 2;

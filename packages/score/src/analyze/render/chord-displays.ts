@@ -34,6 +34,8 @@ export function createChordDisplay(type: ChordDisplayType, source: ChordSource):
  * as a lead sheet sets it, its degree beneath and its pitches along the foot;
  * the chords either side stand muted at the edges while there is room for
  * them, and a line with a square at its end grows as the chord's span passes.
+ * A low frame leaves the pitches out, and a lower one sets the degree beside
+ * the symbol.
  */
 function nameDisplay(source: ChordSource): AnalysisDisplay {
   const history = new HeldHistory();
@@ -55,19 +57,24 @@ function nameDisplay(source: ChordSource): AnalysisDisplay {
       const cx = width / 2;
       // One block — symbol, degree, progress — centred in the room above the pitches.
       const foot = Math.max(16, Math.min(26, height * 0.17));
-      const above = height - foot - 8;
       const big = Math.max(18, Math.min(height * 0.36, room * 0.2, 88));
       const subSize = Math.max(10, big * 0.28);
+      const least = big * 1.05 + subSize * 1.25;
+      const footed = height - foot - 4 >= least;
+      const above = footed ? height - foot - 8 : height;
+      const beside = above + 4 < least;
       const block = big + subSize * 1.3 + 12;
-      const middle = Math.max(big * 0.5, (above - block) / 2 + big * 0.5);
+      const middle = beside ? height / 2 : Math.max(big * 0.5, (above - block) / 2 + big * 0.5);
       const tone = toneColor(current?.root, palette, palette.active);
-      if (chord) chordSymbol(context, chord.symbol, cx, middle, tone, big, palette, {maxWidth: room - 8});
+      let symbolWidth = 0;
+      if (chord) symbolWidth = chordSymbol(context, chord.symbol, cx, middle, tone, big, palette, {maxWidth: room - 8});
       else if (current) label(context, setNames(current), cx, middle, palette.muted, big * 0.5, palette, {maxWidth: room - 8});
       else label(context, '—', cx, middle, palette.muted, big * 0.6, palette);
       // Degree and bass beneath, the bass only where the symbol does not already name it.
       const sub = [chord?.roman, chord && chord.inversion && !chord.symbol.includes('/') ? `/${chord.bass}` : ''].filter(Boolean).join('  ');
       const subY = middle + big * 0.55 + subSize * 0.75;
-      if (sub) label(context, sub, cx, subY, palette.foreground, subSize, palette, {maxWidth: room - 8});
+      if (sub && beside) label(context, sub, cx + symbolWidth / 2 + 8, middle, palette.foreground, subSize, palette, {align: 'left', maxWidth: (room - symbolWidth) / 2 - 12});
+      else if (sub) label(context, sub, cx, subY, palette.foreground, subSize, palette, {maxWidth: room - 8});
       if (side) {
         const sideSize = Math.max(12, Math.min(big * 0.4, 26));
         const before = moment.previous[moment.previous.length - 1];
@@ -78,8 +85,8 @@ function nameDisplay(source: ChordSource): AnalysisDisplay {
       const rule = Math.round(subY + subSize * 0.75 + 6) + 0.5;
       const ruleFrom = cx - Math.min(room, 360) / 2;
       const ruleTo = cx + Math.min(room, 360) / 2;
-      // Left out where it would touch the pitches below.
-      if (rule <= above) {
+      // Left out where it would touch the pitches below, or the foot of the frame.
+      if (rule <= (footed ? above : height - 3)) {
         line(context, ruleFrom, rule, ruleTo, rule, palette.line);
         if (moment.progress !== undefined) {
           context.fillStyle = rgba(palette.foreground);
@@ -95,7 +102,7 @@ function nameDisplay(source: ChordSource): AnalysisDisplay {
       const pitches = current?.pitches ?? [];
       const cell = Math.max(foot, 24);
       const fit = Math.max(0, Math.floor((width - 8) / (cell + 4)));
-      const shown = pitches.length > fit ? pitches.slice(pitches.length - fit) : pitches;
+      const shown = !footed ? [] : pitches.length > fit ? pitches.slice(pitches.length - fit) : pitches;
       const y = height - foot / 2 - 2;
       const start = cx - (shown.length * (cell + 4) - 4) / 2;
       shown.forEach((pitch, index) => {
@@ -122,7 +129,8 @@ export function fifthsFrom(tonic: number, pc: number): number {
  * blocks a line steps with each root's place on the
  * circle of fifths from the key's tonic (or the first chord's root), so a
  * cadence falls and a move to the dominant rises. A pointer or the arrow
- * keys move the playhead.
+ * keys move the playhead. A low frame leaves out the degrees, then that line,
+ * then the bar numbers, and keeps the chords.
  */
 function trackDisplay(source: ChordSource): AnalysisDisplay {
   return {
@@ -143,17 +151,21 @@ function trackDisplay(source: ChordSource): AnalysisDisplay {
       const timeline = source.timeline(state);
       const {from, to, span} = trackWindow(state.quarters, width);
       const xOf = (quarters: number) => ((quarters - from) / span) * width;
-      const ruler = 14;
-      const laneTop = ruler + 4;
-      const rootHeight = Math.max(18, Math.min(40, (height - laneTop) * 0.3));
-      const laneHeight = height - laneTop - rootHeight - 8;
+      const ruler = height >= 36 ? 14 : 0;
+      // Without its numbers the lane stands under the playhead's square.
+      const laneTop = ruler ? ruler + 4 : 7;
+      const roots = height >= 60;
+      const rootHeight = roots ? Math.max(18, Math.min(40, (height - laneTop) * 0.3)) : 0;
+      const laneHeight = Math.max(0, height - laneTop - (roots ? rootHeight + 8 : 1));
+      // Two lines of type need this much of a block.
+      const degrees = laneHeight >= 30;
       const rootTop = height - rootHeight;
       const key = source.key;
       const tonic = key ? pcOfName(key.tonic) : timeline?.readings.find((item) => item.root !== undefined)?.root;
       const axis = rootTop + rootHeight / 2;
       const bars = barlines(state.score, from, to);
-      grid(context, [...bars.map((bar) => [xOf(bar.at), 2, xOf(bar.at), height] as const), [0, axis, width, axis]], palette);
-      for (const bar of bars) caption(context, String(bar.number), xOf(bar.at) + 5, ruler / 2 + 1, palette, 'left', 9);
+      grid(context, [...bars.map((bar) => [xOf(bar.at), 2, xOf(bar.at), height] as const), ...(roots ? [[0, axis, width, axis] as const] : [])], palette);
+      if (ruler) for (const bar of bars) caption(context, String(bar.number), xOf(bar.at) + 5, ruler / 2 + 1, palette, 'left', 9);
       if (timeline) {
         const first = Math.max(0, timeline.at(from).index);
         let previousY: number | undefined;
@@ -180,12 +192,12 @@ function trackDisplay(source: ChordSource): AnalysisDisplay {
           const room = x2 - x1 - 8;
           const symbolSize = Math.max(11, Math.min(laneHeight * 0.4, 22));
           const centre = (x1 + x2) / 2;
-          const symbolY = laneTop + laneHeight * (chord?.roman ? 0.4 : 0.5);
+          const symbolY = laneTop + laneHeight * (chord?.roman && degrees ? 0.4 : 0.5);
           const drawn = chord ? chordSymbol(context, chord.symbol, centre, symbolY, textColor, symbolSize, palette, {maxWidth: room})
             : label(context, setNames(reading), centre, symbolY, textColor, symbolSize * 0.62, palette, {maxWidth: room});
-          if (drawn && chord?.roman) label(context, chord.roman, centre, laneTop + laneHeight * 0.76, current ? palette.background : palette.muted, Math.min(laneHeight * 0.22, 12), palette, {maxWidth: room});
+          if (drawn && degrees && chord?.roman) label(context, chord.roman, centre, laneTop + laneHeight * 0.76, current ? palette.background : palette.muted, Math.min(laneHeight * 0.22, 12), palette, {maxWidth: room});
           // The root's place round the circle of fifths.
-          if (reading.root !== undefined && tonic !== undefined) {
+          if (roots && reading.root !== undefined && tonic !== undefined) {
             const steps = fifthsFrom(tonic, reading.root);
             const y = Math.round(rootTop + rootHeight / 2 - (steps / 6) * (rootHeight / 2 - 2)) + 0.5;
             if (previousY !== undefined) line(context, x1 - 1, previousY, x1 - 1, y, palette.muted, 0.8);
