@@ -130,7 +130,7 @@ export interface MountComponentOptions extends Omit<ComponentPluginOptions, 'sur
  */
 export interface ComponentHandle {
   readonly runtime: ModuleProjectRuntime;
-  /** Settles when the project is restored; rejects with the restore failure. */
+  /** Settles when the project is restored, and when the component is destroyed before that; rejects with the restore failure. */
   readonly ready: Promise<void>;
   /**
    * The parameters the component publishes (DEC-100): the handle of each

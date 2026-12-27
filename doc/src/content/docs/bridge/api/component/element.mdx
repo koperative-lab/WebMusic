@@ -117,7 +117,9 @@ trust](/bridge/components/#mount-only-projects-you-trust).
 mounts the project in its shadow root while connected (its `component`
 property is the handle, and its `params` the handle's published parameters)
 and returns the class; a defined tag is left as it is. Wait for
-`component.ready` before reading `params`:
+`component.ready` before reading `params`. It settles too when the component is
+destroyed before its project is restored; its runtime takes no command then, so
+code that waits checks whether the component is still wanted:
 
 ```ts
 import type {ComponentHandle} from '@webmusic/bridge/component/element';

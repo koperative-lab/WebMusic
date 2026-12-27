@@ -502,7 +502,7 @@ its low end: about five kicks a second. A register the sample rate cannot hold
 
 ## Key
 
-`detectAudioKey` estimates the musical key: it builds a 12-bin chromagram from the spectral peaks of every frame and correlates that histogram against 24 profiles, one for each major and minor key (the Krumhansl–Schmuckler method). The two building blocks are exported too — `computeChromagram` (channels → 12-bin `Float64Array`) and `keyFromChroma` (chroma → ranked result).
+`detectAudioKey` estimates the musical key of the whole recording, which a long part in another key can decide (Arabesque No. 1, in E major with its middle part in A major, reads as A major with a confidence of 0.15): it builds a 12-bin chromagram from the spectral peaks of every frame and correlates that histogram against 24 profiles, one for each major and minor key (the Krumhansl–Schmuckler method). The two building blocks are exported too — `computeChromagram` (channels → 12-bin `Float64Array`) and `keyFromChroma` (chroma → ranked result).
 
 A partial is a local maximum of the magnitude spectrum. Its frequency is refined by a parabola through the peak and its two neighbours, and its magnitude goes to the one pitch class that frequency belongs to. Folding every bin onto its class instead puts a partial into each class its main lobe covers — three of them below about 250 Hz — which is enough to read a piano piece in E major as A major.
 

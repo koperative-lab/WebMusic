@@ -311,7 +311,7 @@ export interface AppLoadResult { readonly status: 'committed' | 'superseded' }
 export interface AppHandle {
   /** The app's project, mounted. */
   readonly component: ComponentHandle;
-  /** Settles when the project is restored and the page is wired to it. */
+  /** Settles when the project is restored and the page is wired to it, and when the app is destroyed before that. */
   readonly ready: Promise<void>;
   /** The page as read. */
   readonly page: AppPage;

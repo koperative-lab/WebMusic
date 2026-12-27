@@ -128,7 +128,7 @@ console.table(
 
 ## Detect key
 
-`detectScoreKey` estimates the tonal center and mode from pitch-class duration weights. They are correlated with a profile of each of the 24 keys, the method of Krumhansl and Schmuckler with the profiles that [Albrecht and Shanahan](https://doi.org/10.1525/mp.2013.31.1.59) counted in a large body of tonal music. The result includes the best key, a confidence value, and the ranked candidate scores.
+`detectScoreKey` estimates the tonal center and mode from pitch-class duration weights. They are correlated with a profile of each of the 24 keys, the method of Krumhansl and Schmuckler with the profiles that [Albrecht and Shanahan](https://doi.org/10.1525/mp.2013.31.1.59) counted in a large body of tonal music. The result includes the best key, a confidence value, and the ranked candidate scores. The estimate weighs how long each pitch class sounds and knows no beginning or end, so a piece with a long part in a neighbouring key may be named after that part: Arabesque No. 1 is in E major, its middle part is in A major, and the whole piece reads as A major with E major second. Where the key is known, pass it to the tools that take one.
 
 ```ts
 import { detectScoreKey } from '@webmusic/score/analyze';
