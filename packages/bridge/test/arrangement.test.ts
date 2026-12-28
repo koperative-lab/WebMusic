@@ -4,6 +4,7 @@
 // recording a region plays.
 import {describe, expect, it} from 'vitest';
 import {ManualMessageClock, MUSICAL_TIME, ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, createMusicalTimeSource, type MusicalTimeSource} from '@webmusic/kernel/module';
+import {CLIP_TRACK, addTrack, clipRegionValue, removeTrack, type Sequence} from '@webmusic/kernel/sequence';
 import {createMusicalTempo} from '@webmusic/kernel/transport';
 import {SessionTransport} from '@webmusic/kernel/session';
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
@@ -235,5 +236,143 @@ describe('an arrangement (DEC-145, APPS-A12)', () => {
     expect(split.tracks.map(track => track.id)).toEqual(['track1', 'track2', 'track3']);
     split.dispose();
     void audio;
+  });
+
+  /** An arrangement of `outputs` outputs whose tracks each play a recording named as they are, for as long as the test runs. */
+  /** `early` is by how much its clock calls before the time it is asked for, as one of an audio context does. */
+  function voices(outputs: number, names: readonly string[], early = 0) {
+    const it = setup(), clock = {now: () => it.clock.now(), schedule: (time: number, callback: (time: number) => void) => it.clock.schedule(time - early, callback), lookahead: early}, store = sharedBuffersFor(it.audio.native), buffers = new Map<unknown, string>();
+    const init = (name: string) => {
+      const buffer = fakeAudioBuffer(1, 48_000 * 60, 48_000) as unknown as AudioBuffer;
+      buffers.set(buffer, name);
+      store.set(name, buffer);
+      return {id: name, kind: CLIP_TRACK, events: [{id: 'r', time: 0, duration: 60, value: clipRegionValue({source: {buffer: name}, offset: 0, gain: 1, fadeIn: 0, fadeOut: 0})}]};
+    };
+    const open = (sequence?: unknown) => new Arrangement({context: it.context, clock, outputs, ...(sequence ? {sequence} : {})});
+    const first = open(), empty = first.sequence;
+    first.dispose();
+    const sequenceOf = (list: readonly string[]): Sequence => list.reduce((sequence, name) => addTrack(sequence, init(name)), removeTrack(empty, 'track1'));
+    /** Which recordings reach each output now: those that were started, are not stopped and have a way there that is not on its way to silence. */
+    const heard = (arrangement: Arrangement) => {
+      const ports = Array.from({length: outputs}, (_, index) => arrangement.getPort(`track${index + 1}`)!.node as unknown);
+      const found = ports.map((): string[] => []);
+      const walk = (node: FakeAudioNode, name: string): void => {
+        const port = ports.indexOf(node);
+        if (port >= 0) { found[port]!.push(name); return; }
+        if (node.gain.value > 0) for (const next of node.connections) walk(next as FakeAudioNode, name);
+      };
+      for (const source of it.sources()) if (!source.stop.mock.calls.length) for (const next of source.connections) walk(next as FakeAudioNode, buffers.get(source.buffer)!);
+      return found;
+    };
+    return {...it, init, heard, arrangement: open(sequenceOf(names)), anew(sequence: Sequence) {
+      const other = open(JSON.parse(JSON.stringify(sequence))), result = heard(other);
+      other.dispose();
+      return result;
+    }};
+  }
+  const reordered = (sequence: Sequence, names: readonly string[]): Sequence => ({...sequence, tracks: names.map(name => sequence.tracks.find(track => track.id === name)!)});
+
+  it('plays each track from the output of its place after a removal, an insertion, a move and their undoing, and starts none again', () => {
+    const {arrangement, play, clock, init, heard, anew, sources} = voices(3, ['a', 'b', 'c', 'd']);
+    play(0);
+    clock.advance(1);
+    expect(heard(arrangement)).toEqual([['a'], ['b'], ['c', 'd']]);
+    const began = new Map(sources().map(source => [source.buffer, source.start.mock.calls.length]));
+    const edits: [what: string, edit: () => unknown, outputs: string[][]][] = [
+      ['removed', () => arrangement.document.commit(sequence => removeTrack(sequence, 'b')), [['a'], ['c'], ['d']]],
+      ['inserted', () => arrangement.document.commit(sequence => addTrack(sequence, init('e'), 0)), [['e'], ['a'], ['c', 'd']]],
+      ['moved', () => arrangement.document.commit(sequence => reordered(sequence, ['d', 'c', 'a', 'e'])), [['d'], ['c'], ['a', 'e']]],
+      ['move undone', () => arrangement.undo(), [['e'], ['a'], ['c', 'd']]],
+      ['insertion undone', () => arrangement.undo(), [['a'], ['c'], ['d']]],
+      ['removal undone', () => arrangement.undo(), [['a'], ['b'], ['c', 'd']]],
+      // Two at once: the second comes before the first is carried over.
+      ['redone at once', () => { arrangement.redo(); arrangement.redo(); }, [['e'], ['a'], ['c', 'd']]],
+    ];
+    for (const [what, edit, outputs] of edits) {
+      edit();
+      clock.advance(clock.now() + 0.05);
+      const now = heard(arrangement).map(names => names.sort());
+      expect(now, what).toEqual(outputs);
+      const fresh = anew(arrangement.sequence).map(names => names.sort());
+      expect(now, `${what}, opened anew`).toEqual(fresh);
+    }
+    // Those that stayed throughout sound on as they began: none was stopped or started again.
+    const kept = sources().filter(source => began.has(source.buffer) && !source.stop.mock.calls.length).map(source => source.start.mock.calls[0]);
+    expect(kept).toHaveLength(3);
+    expect(kept.every(call => call![0] === 0)).toBe(true);
+    arrangement.dispose();
+    expect(heard(arrangement).flat()).toEqual([]);
+  });
+
+  it('carries a track over to its new output and fades a removed one out before it is let go of', () => {
+    const {audio, arrangement, play, clock} = voices(2, ['a', 'b']);
+    play(0);
+    clock.advance(1);
+    const [a, b] = audio.createBufferSource.mock.results.map(result => result.value as FakeAudioNode);
+    const next = (node: FakeAudioNode) => [...node.connections] as FakeAudioNode[];
+    /** What a source plays through: its own gain, its track's, and that one's ways out. */
+    const path = (source: FakeAudioNode) => { const [input] = next(next(source)[0]!); return {input: input!, sends: next(input!)}; };
+    const gone = path(a!), moved = path(b!), [from] = moved.sends;
+    arrangement.document.commit(sequence => removeTrack(sequence, 'a'));
+    const ramps = (node: FakeAudioNode) => node.gain.linearRampToValueAtTime.mock.calls.map(call => (call as unknown[]).map(value => Math.round(Number(value) * 1000) / 1000));
+    // The removed one still sounds, on its way to silence; the other goes from one output as it comes to the next.
+    expect([a!.stop.mock.calls.length, ramps(gone.sends[0]!)]).toEqual([0, [[1, 1.02], [0, 1.03]]]);
+    const sends = next(moved.input), to = sends.find(node => node !== from)!;
+    expect([sends.length, ramps(from!), ramps(to)]).toEqual([2, [[1, 1.02], [0, 1.03]], [[1, 1.03]]]);
+    expect([next(from!), next(to)]).toEqual([[arrangement.getPort('track2')!.node], [arrangement.getPort('track1')!.node]]);
+    clock.advance(1.05);
+    expect([a!.stop.mock.calls.length, next(gone.input), next(gone.sends[0]!)]).toEqual([1, [], []]);
+    expect([b!.stop.mock.calls.length, next(moved.input), next(from!)]).toEqual([0, [to], []]);
+    // One that comes back part-way through its region comes in the same way.
+    arrangement.document.undo();
+    const back = audio.createBufferSource.mock.results.at(-1)!.value as FakeAudioNode;
+    expect([back.start.mock.calls[0]!.slice(0, 2), ramps(path(back).sends[0]!)]).toEqual([[1.05, 1.05], [[1, 1.08]]]);
+    // With nothing playing there is nothing to fade: it is let go of at once.
+    arrangement.document.commit(sequence => sequence);
+    arrangement.dispose();
+    const still = voices(1, ['a', 'b']);
+    still.play(0);
+    still.clock.advance(1);
+    const {input} = path(still.sources()[0]!);
+    still.stop();
+    still.arrangement.document.commit(sequence => removeTrack(sequence, 'a'));
+    expect(next(input)).toEqual([]);
+    still.arrangement.dispose();
+    expect([...audio.nodes, ...still.audio.nodes].filter(node => node.connections.size && node.start.mock.calls.length)).toEqual([]);
+  });
+
+  it('lets go of a track that leaves an output no sooner than it is silent there, on a clock that calls early', () => {
+    const {arrangement, play, clock, sources} = voices(2, ['a', 'b'], 0.05);
+    play(0);
+    clock.advance(1);
+    const [a, b] = sources(), ways = (source: FakeAudioNode) => ([...source.connections] as FakeAudioNode[]).flatMap(gain => [...gain.connections] as FakeAudioNode[]).flatMap(input => [...input.connections]).length;
+    arrangement.document.commit(sequence => removeTrack(sequence, 'a'));
+    clock.advance(1.029);
+    expect([a!.stop.mock.calls.length, ways(a!), ways(b!)]).toEqual([0, 1, 2]);
+    clock.advance(1.031);
+    expect([a!.stop.mock.calls.length, ways(a!), ways(b!)]).toEqual([1, 0, 1]);
+    arrangement.dispose();
+  });
+
+  it('starts again only the regions an edit changed, and stops those it took or muted', () => {
+    const {clock, context, play, sources} = setup();
+    const arrangement = new Arrangement({context, clock});
+    const first = arrangement.place('track1', {source: {buffer: 'take'}, start: 0, duration: 4}), other = arrangement.addTrack();
+    const second = arrangement.place(other, {source: {buffer: 'take'}, start: 0, duration: 4});
+    play(0);
+    clock.advance(1);
+    const state = () => sources().map(source => [source.start.mock.calls[0]![0], source.stop.mock.calls.length]);
+    expect(state()).toEqual([[0, 0], [0, 0]]);
+    arrangement.addTrack();
+    expect(state()).toEqual([[0, 0], [0, 0]]);
+    arrangement.trim(other, second, 0, 3);
+    expect(state()).toEqual([[0, 0], [0, 1], [1, 0]]);
+    arrangement.muteTrack('track1', true);
+    expect(state()).toEqual([[0, 1], [0, 1], [1, 0]]);
+    arrangement.muteTrack('track1', false);
+    expect(state()).toEqual([[0, 1], [0, 1], [1, 0], [1, 0]]);
+    arrangement.remove('track1', first);
+    expect([state(), arrangement.sounding]).toEqual([[[0, 1], [0, 1], [1, 0], [1, 1]], 1]);
+    arrangement.dispose();
   });
 });

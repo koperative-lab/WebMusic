@@ -13,6 +13,7 @@ import {loadScoreFromUrl} from '@webmusic/score/io';
 import type {ScorePlayerModule} from '@webmusic/score/play/headless';
 import type {ScoreEditor} from '@webmusic/score/view/headless';
 import {createWebMusicProjectPlugins, type WebMusicProjectPluginOptions} from '../project';
+import {embeddedData} from './style-assets';
 import type {ComponentSurfaces} from './surfaces';
 
 /**
@@ -126,7 +127,7 @@ export async function resolveComponentAsset(
 ): Promise<unknown> {
   signal.throwIfAborted();
   // An asset carried with the component (DEC-095) is read from its data: URI; the project keeps its own URI.
-  const carried = embedded?.[asset.uri];
+  const carried = embeddedData(embedded, asset.uri);
   const url = carried ?? new URL(asset.uri, base ?? globalThis.location?.href ?? 'http://localhost/').href;
   const inline = url.startsWith('data:');
   // Carried bytes have no file name; their media type says what they are.

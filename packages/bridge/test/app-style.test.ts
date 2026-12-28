@@ -434,7 +434,9 @@ describe('text that would end what it is written in', () => {
     holder.innerHTML = markup;
     expect(holder.content.querySelectorAll('script, style')).toHaveLength(0);
     expect([...holder.content.querySelectorAll('[data-node]')].map(element => element.getAttribute('data-node'))).toEqual(['page', 'title', 'picture', 'part']);
-    expect(holder.content.querySelector('img')!.getAttributeNames()).toEqual(['alt', 'data-node']);
+    // An asset's ID may hold any character, as in the project that declares it.
+    expect(holder.content.querySelector('img')!.getAttributeNames()).toEqual(['alt', 'data-asset', 'data-node']);
+    expect(holder.content.querySelector('img')!.getAttribute('data-asset')).toBe('a"b');
     expect(holder.content.querySelector('h1')!.textContent).toBe(hostile);
     expect(holder.content.querySelector('[data-node="part"]')!.getAttribute('data-wm-component')).toBe(hostile);
     const source = appPageSource(project(layout), {title: hostile, moduleUrl: `https://x.test/app.js?${hostile}`, assetBase: hostile});

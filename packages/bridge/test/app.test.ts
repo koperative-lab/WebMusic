@@ -316,6 +316,17 @@ describe('an app page, live (DEC-142, APPS-A4)', () => {
     }
   });
 
+  it('writes each field of a text into its own place, whatever another one says', async () => {
+    const event = {module: 'session', port: 'beat'};
+    const {host, handle} = await mount(app({id: 'page', type: 'box', version: 2, children: [
+      {id: 'line', type: 'text', as: 'p', text: '{said} by {who}, {said}{none}{{who}', fields: [
+        {key: 'said', from: {event}, format: {as: 'word'}}, {key: 'who', from: {event: {...event, index: 0}}, format: {as: 'word'}}, {key: 'who', from: {session: 'tempo'}},
+      ]},
+    ]}));
+    beatOutlet(handle).send(parseMessage('{who} $&'));
+    expect(host.querySelector('[data-node="line"]')!.textContent).toBe('{who} $& by $&, {who} $&{none}{$&');
+  });
+
   it('reads individual event atoms while whole-message text and first-number filters keep their meaning', async () => {
     const event = {module: 'session', port: 'beat'};
     const at = (index: number) => ({event: {...event, index}});
@@ -727,6 +738,23 @@ describe('scenes, layout and motion (DEC-142, APPS-A6)', () => {
     expect(picture.style.scale).toBe('1.5');
     // The markup an export writes names the asset, and gives it no address of its own.
     expect(appPageMarkup(parseAppPage(layout))).toContain('<img alt="Pulse" data-asset="pic" data-node="pulse"');
+  });
+
+  it('names an asset, a parameter, a port and a scene by any name a project or a box may have', async () => {
+    const id = '7 cover.art 封面', long = `p${'x'.repeat(255)}`, name = `The ${'long '.repeat(14)}one`;
+    const layout = {id: 'page', type: 'box', version: 2, scenes: true, children: [
+      {id: 'cover', type: 'box', name, children: [{id: 'picture', type: 'image', src: '', alt: 'Cover', asset: id},
+        {id: 'there', type: 'text', as: 'p', text: 'There', shownWhile: {from: {scene: true}, is: name}}]},
+    ], interactions: [{id: 'show', on: {event: {module: 'score', port: long}}, do: [{scene: name}, {set: {module: 'score', param: long}, to: 1}]}]};
+    const page = parseAppPage(layout);
+    expect(page.children[0]).toMatchObject({name, children: [{asset: id}, {shownWhile: {is: name}}]});
+    expect(page.interactions).toEqual(layout.interactions);
+    const project = parseModuleProject({...app(layout), assets: [{id, uri: 'pictures/cover.png', mediaType: 'image/png'}]});
+    const {host} = await mount(project, {component: {resolveAsset: async () => 'data:image/png;base64,iVBORw0KGgo='}});
+    await settled();
+    expect(host.querySelector('[data-node="picture"]')!.getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=');
+    // One that no project could declare is still left out.
+    for (const asset of ['', 'x'.repeat(257), 7]) expect(parseAppPage({id: 'page', type: 'box', children: [{id: 'i', type: 'image', src: '', alt: '', asset}]}).children[0]).not.toHaveProperty('asset');
   });
 
   it('puts a node a value moved back where it was when the value comes back to its start', async () => {

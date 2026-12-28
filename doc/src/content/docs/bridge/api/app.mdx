@@ -36,8 +36,8 @@ console without one. It is told once the page stands, so `onError` may end
 the app, or open another document in it, there and then. `app.destroy()`
 ends the app and gives the element back what stood in it.
 
-An image may name one of the project's image assets by `asset` in place of a
-`src`: `mountApp` resolves it as a style's pictures are resolved — by the
+An image may name one of the project's image assets by `asset`, whatever
+characters its ID holds, in place of a `src`: `mountApp` resolves it as a style's pictures are resolved — by the
 component options' `resolveAsset`, else against `base` and `embedded` — and
 revokes any object URL it made when the app is destroyed; the markup
 `appPageMarkup` writes gives such an image a `data-asset` and no address.
@@ -350,7 +350,9 @@ The page's `document` actions are the app's own unless the host passes
 `document`: `save` keeps `app.document()` in `store` under `name` (the
 project's ID by default), `open` mounts the one the store gives, `new`
 mounts the project as `mountApp` was given it, and `export-audio` offers
-`exportAudio()`'s bytes as `<name>.wav`. What stands after one in a list of
+`exportAudio()`'s bytes as `<name>.wav`. A file keeps the letters of its name
+in every script; what file systems refuse in one is written as a hyphen, and
+one of which nothing is left is called `document`. What stands after one in a list of
 actions is done once it has come about, after `open` and `new` to the document
 they mounted, and not at all when it fails or its choice is cancelled: a
 button that does `save` and then `new` starts anew only once the work is

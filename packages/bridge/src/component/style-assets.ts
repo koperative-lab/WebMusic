@@ -50,6 +50,10 @@ export function styleAssetKind(asset: Pick<ProjectAssetReference, 'uri' | 'media
   return extension ? KIND_OF_TYPE.get(STYLE_ASSET_MEDIA_TYPES[extension] ?? '') : undefined;
 }
 
+/** The `data:` URI that `embedded` carries for `uri`; a name every object has is none. */
+export const embeddedData = (embedded: Readonly<Record<string, string>> | undefined, uri: string): string | undefined =>
+  embedded && Object.prototype.hasOwnProperty.call(embedded, uri) ? embedded[uri] : undefined;
+
 /**
  * Where a style asset is read from without asking a host: the `data:` URI of
  * its bytes when `embedded` carries one for its URI (DEC-095), else its URI
@@ -60,7 +64,7 @@ export function styleAssetKind(asset: Pick<ProjectAssetReference, 'uri' | 'media
 export function styleAssetAddress(asset: ProjectAssetReference, base?: string | URL, embedded?: Readonly<Record<string, string>>): string | undefined {
   const kind = styleAssetKind(asset);
   if (!kind) return undefined;
-  const carried = embedded && Object.prototype.hasOwnProperty.call(embedded, asset.uri) ? embedded[asset.uri] : undefined;
+  const carried = embeddedData(embedded, asset.uri);
   if (carried !== undefined) return typeof carried === 'string' && KIND_OF_TYPE.get(typeOfData(carried) ?? '') === kind ? carried : undefined;
   if (asset.uri.startsWith('data:')) return asset.uri;
   try { return new URL(asset.uri, base ?? globalThis.location?.href ?? 'http://localhost/').href; } catch { return undefined; }

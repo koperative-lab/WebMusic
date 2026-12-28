@@ -17,14 +17,14 @@
 // when it disconnects.
 
 import {defineOnce, notifyModuleChange, observeModuleContext, WebMusicElement} from '@webmusic/kernel/element';
-import {PROJECT_AUTOMATION, createProviderScope, type ModuleContext, type ProjectAutomationAccess, type ProjectAutomationRecord, type ProviderScope} from '@webmusic/kernel/module';
+import {PROJECT_AUTOMATION, createProviderScope, type ModuleContext, type ProjectAutomationAccess, type ProjectAutomationPoint, type ProviderScope} from '@webmusic/kernel/module';
 import {parseSequence, sequenceEnd, type Sequence, type SequenceTrack} from '@webmusic/kernel/sequence';
 import {TempoMap, type TempoChange} from '@webmusic/kernel/transport';
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
 import type {Score} from '@webmusic/score';
 import type {AudioClip} from '@webmusic/audio';
 import type {StyleContract} from '@webmusic/ui';
-import {mountCurve, mountTimeline, type ControlHandle, type CurvePointState, type TimelineHandle, type TimelineTick} from '@webmusic/ui';
+import {focusedIn, mountCurve, mountTimeline, type ControlHandle, type CurvePointState, type TimelineHandle, type TimelineTick} from '@webmusic/ui';
 import {Arrangement} from '../arrangement';
 
 let sequence = 0;
@@ -34,6 +34,8 @@ const TEMPO = '\u0000tempo';
 const BASE = 'base';
 /** The tempos a change is set to, from the card. */
 const TEMPOS = Object.freeze([60, 72, 80, 90, 96, 100, 108, 112, 120, 126, 132, 140, 152, 160, 176, 200]);
+/** What ends a press, heard on the window. */
+const LIFTS = ['pointerup', 'pointercancel', 'blur'] as const;
 
 /** The events `<arrangement-view>` sends: the sequence after each edit, and what failed. */
 export interface ArrangementViewEventMap {
@@ -139,6 +141,45 @@ function sourceLabel(value: unknown): string {
   return source?.buffer ?? source?.asset ?? source?.score ?? '';
 }
 
+/** A point of an automation lane, from 0 to 1 each way, and the one of the record it shows: an end that only carries the line to the lane's edge has none. */
+interface LanePoint { readonly x: number; readonly y: number; readonly point?: ProjectAutomationPoint }
+/** An automation lane as it is drawn: its points, how many seconds long it is, and the values at its bottom and top. */
+interface Lane { readonly points: readonly LanePoint[]; readonly length: number; readonly min: number; readonly max: number }
+
+/**
+ * The points of a record whose lane was `drawn`, once an edit left it at
+ * `next`; undefined when it changed none. One the edit did not touch is the
+ * point it was, wherever the lane could show it. The one it touched keeps its
+ * time or its value where it was moved in the other alone.
+ */
+function editedPoints({points: drawn, length, min, max}: Lane, next: readonly CurvePointState[]): ProjectAutomationPoint[] | undefined {
+  const same = (a: CurvePointState, b: CurvePointState) => a.x === b.x && a.y === b.y;
+  const shared = Math.min(drawn.length, next.length);
+  let before = 0, after = 0;
+  while (before < shared && same(drawn[before]!, next[before]!)) before++;
+  while (after < shared - before && same(drawn[drawn.length - 1 - after]!, next[next.length - 1 - after]!)) after++;
+  const from = drawn.slice(before, drawn.length - after), to = next.slice(before, next.length - after);
+  if (!from.length && !to.length) return undefined;
+  const recorded = (points: readonly LanePoint[]) => points.flatMap(({point}) => point ? [point] : []);
+  const head = recorded(drawn.slice(0, before)), tail = recorded(drawn.slice(drawn.length - after));
+  const points = [...head];
+  to.forEach(({x, y}, index) => {
+    // As many as there were: the one it was before.
+    const was = from.length === to.length ? from[index] : undefined, point = was?.point;
+    const type = point?.type ?? (points.length ? 'linear' : 'set');
+    const time = point && was!.x === x ? point.timeSeconds : Math.round(x * length * 1000) / 1000;
+    // An exponential ramp starts and ends above zero.
+    const least = max > 0 && (type === 'exponential' || tail[0]?.type === 'exponential') ? max / 1000 : -Infinity;
+    const value = point && was!.y === y ? point.value : Math.max(least, y <= 0 ? min : y >= 1 ? max : min * (1 - y) + max * y);
+    points.push({type, timeSeconds: Math.min(tail[0]?.timeSeconds ?? Infinity, Math.max(points[points.length - 1]?.timeSeconds ?? 0, time)), value});
+  });
+  const following = tail[0], previous = points[points.length - 1];
+  // With the point before it taken out, the next one starts the line, or is reached from another value.
+  if (following && !previous) tail[0] = {...following, type: 'set'};
+  else if (following?.type === 'exponential' && previous!.value <= 0) tail[0] = {...following, type: 'linear'};
+  return [...points, ...tail];
+}
+
 /** `<arrangement-view>` (DEC-145): clip tracks along a Session, with a tempo lane and the project's automation lanes, editing its `Arrangement`. */
 export class ArrangementViewElement extends WebMusicElement {
   static readonly styleContract = ARRANGEMENT_VIEW_STYLE_CONTRACT;
@@ -167,6 +208,9 @@ export class ArrangementViewElement extends WebMusicElement {
   #curves = new Map<string, {row: HTMLElement; curve: ControlHandle; remove: HTMLButtonElement}>();
   #notifies = new Set<() => void>();
   #card?: () => void;
+  /** The lanes' length while a pointer is down on one of the automation, and what ends that. */
+  #stillLength?: number;
+  #still?: () => void;
   #raf = 0;
   #releases: (() => void)[] = [];
 
@@ -273,9 +317,26 @@ export class ArrangementViewElement extends WebMusicElement {
     frame.append(toolbar, tempo.row, tracks, automation, status);
     root.replaceChildren(style, frame);
     frame.addEventListener('keydown', event => {
+      const within = (...parts: string[]) => (event.target as Element).closest(parts.map(name => `[part~="arrangement-${name}"]`).join()) !== null;
+      // A key a control has taken is that control's; so are those of a lane's points and of an open card, taken or not.
+      if (event.defaultPrevented || within('automation', 'card')) return;
       if ((event.key === 'Delete' || event.key === 'Backspace') && this.#selected?.region) { event.preventDefault(); this.#guard(() => this.#removeSelected()); }
-      else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); this.#guard(() => event.shiftKey ? this.#arrangement?.redo() : this.#arrangement?.undo()); }
+      // What the tempo lane changes is the project's, and not in this history.
+      else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !within('tempo')) { event.preventDefault(); this.#guard(() => event.shiftKey ? this.#arrangement?.redo() : this.#arrangement?.undo()); }
     });
+    // The lanes keep their length under a pointer that drags a point of one, which would run ahead of it.
+    automation.addEventListener('pointerdown', () => {
+      const arrangement = this.#arrangement, view = document.defaultView;
+      this.#still?.();
+      if (!arrangement || !view) return;
+      this.#stillLength = this.#length(arrangement, this.#map(arrangement));
+      const release = this.#still = () => {
+        this.#still = this.#stillLength = undefined;
+        for (const type of LIFTS) view.removeEventListener(type, release);
+        this.#paint();
+      };
+      for (const type of LIFTS) view.addEventListener(type, release);
+    }, true);
     this.own(observeModuleContext(this, (context, state) => {
       // A scope that has nothing to lend yet is waited for: it is shown empty, and makes no Session of its own meanwhile.
       this.#pending = state === 'pending';
@@ -287,6 +348,7 @@ export class ArrangementViewElement extends WebMusicElement {
 
   protected override onUnmount(): void {
     this.#card?.();
+    this.#still?.();
     this.#teardown();
     this.#owned?.dispose();
     this.#owned = undefined;
@@ -370,9 +432,13 @@ export class ArrangementViewElement extends WebMusicElement {
     return button;
   }
 
-  /** How long the lanes are: past the last region and the playhead, to the next bar. */
+  /** How long the lanes are: past the last region, tempo change and point of the automation and the playhead, to the next bar. */
   #length(arrangement: Arrangement, map: TempoMap): number {
-    const reach = Math.max(16, sequenceEnd(arrangement.sequence) + 4, arrangement.musicalTime.position() + 4);
+    if (this.#stillLength !== undefined) return this.#stillLength;
+    const points = (this.#automation()?.records() ?? []).map(record => record.points[record.points.length - 1]?.timeSeconds ?? 0);
+    const reach = Math.max(16, sequenceEnd(arrangement.sequence) + 4, arrangement.musicalTime.position() + 4, ...(map.toJSON().changes ?? []).map(change => change.at + 4),
+      // A point at the end of its lane could not be moved along it.
+      ...points.map(at => at + 0.5));
     try { return map.nextLine(reach, 'bar'); } catch { return reach; }
   }
 
@@ -614,26 +680,25 @@ export class ArrangementViewElement extends WebMusicElement {
       const {min, max} = target.displayRange ?? target;
       return {access: access!, record, length: this.#length(arrangement, this.#map(arrangement)), min, max};
     };
+    /** The lane as it was drawn last, which is what an edit starts from. */
+    let drawn: Lane = {points: [], length: 16, min: 0, max: 1};
     const curve = mountCurve(host, {
       snapshot: () => {
         const at = frame();
         if (!at) return {points: [{x: 0, y: 0}, {x: 1, y: 0}], disabled: true};
         const y = (value: number) => at.max === at.min ? 0 : Math.min(1, Math.max(0, (value - at.min) / (at.max - at.min)));
-        const points: CurvePointState[] = at.record.points.map(point => ({x: Math.min(1, point.timeSeconds / at.length), y: y(point.value)}));
+        const points: LanePoint[] = at.record.points.map(point => ({x: Math.min(1, point.timeSeconds / at.length), y: y(point.value), point}));
         if (!points.length) points.push({x: 0, y: 0});
         if (points[0]!.x > 0) points.unshift({x: 0, y: points[0]!.y});
         const last = points[points.length - 1]!;
-        if (last.x < 1) points.push({x: 1, y: last.y});
+        // The last point keeps the end beside it when it is dragged there: with another number of points the curve begins anew.
+        if (last.x < 1 || (this.#still && points.length < drawn.points.length)) points.push({x: 1, y: last.y});
+        drawn = {points, length: at.length, min: at.min, max: at.max};
         return {points};
       },
-      setPoints: points => this.#guard(() => {
-        const at = frame();
-        if (!at) return;
-        const sorted = [...points].sort((a, b) => a.x - b.x);
-        const next: ProjectAutomationRecord = {...at.record, enabled: true, points: sorted.map((point, index) => ({
-          type: index === 0 ? 'set' as const : 'linear' as const, timeSeconds: index === 0 ? 0 : Math.round(point.x * at.length * 1000) / 1000,
-          value: point.y <= 0 ? at.min : point.y >= 1 ? at.max : at.min * (1 - point.y) + at.max * point.y}))};
-        at.access.update(at.access.records().map(record => record.id === id ? next : record));
+      setPoints: next => this.#guard(() => {
+        const at = frame(), points = at && editedPoints(drawn, next);
+        if (points) at.access.update(at.access.records().map(record => record.id === id ? {...at.record, enabled: true, points} : record));
       }),
       phase: () => {
         const arrangement = this.#arrangement;
@@ -733,7 +798,7 @@ export class ArrangementViewElement extends WebMusicElement {
       if (event.key !== 'Tab') return;
       event.preventDefault();
       const focusables = [close, ...choices];
-      const at = focusables.indexOf(this.shadowRoot!.activeElement as HTMLButtonElement);
+      const at = focusables.indexOf(focusedIn(card) as HTMLButtonElement);
       focusables[(at + (event.shiftKey ? -1 : 1) + focusables.length) % focusables.length]!.focus();
     });
     close.addEventListener('click', finish);

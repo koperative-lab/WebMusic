@@ -238,6 +238,21 @@ describe('a document kept as a file (DEC-146)', () => {
     input.dispatchEvent(new Event('change'));
   };
 
+  it.each([
+    ['练习 第一首', '练习 第一首'], ['Étude № 1 (été)', 'Étude № 1 (été)'], ['Упражнение', 'Упражнение'], ['my-tune.v2', 'my-tune.v2'], ['🎹', '🎹'],
+    ['a/b\\c:d*e?"f"<g>|h\n\u0000i', 'a-b-c-d-e-f-g-h-i'], ['..\\..\\etc', '-..-etc'], ['.hidden', 'hidden'], ['  spaced out. . ', 'spaced out'],
+    ['CON', 'CON-'], ['nul.tune', 'nul-.tune'], ['com1 .x', 'com1- .x'], ['COM10', 'COM10'], ['console', 'console'], ['half \ud83c', 'half -'],
+    ['', 'document'], ['...', 'document'], ['???', 'document'], [' / ', 'document'],
+  ])('saves %j as a file named for it, without what a file system refuses', async (name, file) => {
+    const offered: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { offered.push(this.download); });
+    vi.stubGlobal('URL', Object.assign(URL, {createObjectURL: () => 'blob:document', revokeObjectURL() {}}));
+    try {
+      await fileDocumentStore().save(parseAppDocument({schema: 'webmusic.app-document', version: 1, project: app()}), name);
+      expect(offered).toEqual([`${file}.webmusic.json`]);
+    } finally { click.mockRestore(); }
+  });
+
   it('opens the file chosen, and refuses one that is not a document with its name and the reason', async () => {
     const store = fileDocumentStore();
     const saved = parseAppDocument({schema: 'webmusic.app-document', version: 1, project: app()});

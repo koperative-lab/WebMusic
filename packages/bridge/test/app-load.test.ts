@@ -541,11 +541,11 @@ describe('an export and the app it plays', () => {
     vi.stubGlobal('URL', Object.assign(URL, {createObjectURL: () => 'blob:recording', revokeObjectURL() {}}));
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { offered.push(this.download); });
     try {
-      const {handle, title} = await mount(app('Study'), {component: {audio: new ModuleAudioEnvironment({context: context.native})}});
+      const {handle, title} = await mount(app('Étude 1/2'), {component: {audio: new ModuleAudioEnvironment({context: context.native})}});
       handle.act({document: 'export-audio'});
       await vi.waitFor(() => expect(handle.component.runtime.session!.snapshot.paused).toBe(false));
       await handle.load(app('Next'));
-      await vi.waitFor(() => expect(offered).toEqual(['Study.wav']));
+      await vi.waitFor(() => expect(offered).toEqual(['Étude 1-2.wav']));
       expect(title()).toBe('Next 0');
     } finally { click.mockRestore(); vi.unstubAllGlobals(); }
   });

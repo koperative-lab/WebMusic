@@ -39,7 +39,7 @@ import {
   type AppAction, type AppCondition, type AppFormat, type AppGrid, type AppInteraction, type AppMotion, type AppPage, type AppSessionCommand, type AppSource, type BoxNode, type ImageNode, type PageNode,
 } from './page';
 import {strayRule} from './css';
-import {APP_DOCUMENT_SCHEMA, APP_DOCUMENT_VERSION, AppDocumentError, base64ToBytes, bytesToBase64, downloadFile, fromJson, parseAppDocument, reasonOf, type AppDocument, type AppDocumentStore} from './document';
+import {APP_DOCUMENT_SCHEMA, APP_DOCUMENT_VERSION, AppDocumentError, base64ToBytes, bytesToBase64, downloadFile, fileName, fromJson, parseAppDocument, reasonOf, type AppDocument, type AppDocumentStore} from './document';
 
 /** What holds a page in its app's root (DEC-155): its layout and its paint, and the names of its anchors. */
 const HOLDS = Object.entries({contain: 'layout paint style', 'anchor-scope': 'all'});
@@ -579,10 +579,14 @@ function mountPage(host: HTMLElement, input: unknown, options: PageOptions, oute
   const drawn = new Map<string, string>();
   const drawTexts = () => {
     for (const node of texts) {
-      let value = node.text;
-      // Without an index, an event written as a word is the whole message.
-      for (const field of node.fields ?? []) value = value.split(`{${field.key}}`).join('event' in field.from && wholeEvent(field.from.event) && field.format?.as === 'word'
-        ? eventText(lastEvents.get(eventKey(field.from.event.module, field.from.event.port))) : formatAppValue(read(field.from), field.format, timeline()));
+      // At once, so that a message that reads like another field's place is left as it came.
+      const value = node.text.replace(/\{([A-Za-z][\w-]*)\}/g, (place, key: string) => {
+        const field = node.fields!.find(item => item.key === key);
+        if (!field) return place;
+        // Without an index, an event written as a word is the whole message.
+        return 'event' in field.from && wholeEvent(field.from.event) && field.format?.as === 'word'
+          ? eventText(lastEvents.get(eventKey(field.from.event.module, field.from.event.port))) : formatAppValue(read(field.from), field.format, timeline());
+      });
       if (drawn.get(node.id) === value) continue;
       drawn.set(node.id, value);
       writeText(elements.get(node.id)!, value);
@@ -1112,7 +1116,7 @@ export function mountApp(host: HTMLElement, project: unknown, options: MountAppO
       // Named for the app it plays, which another document may have replaced by the time it ends.
       let name!: string;
       const played = await exportAudio({}, app => { name = nameOf(app.project); });
-      if (!destroyed) downloadFile(played, `${name}.wav`, 'audio/wav', host.ownerDocument);
+      if (!destroyed) downloadFile(played, `${fileName(name)}.wav`, 'audio/wav', host.ownerDocument);
       return true;
     }
     if (!options.store) throw new Error(`The page asks to ${action} a document, and the app was given no store.`);

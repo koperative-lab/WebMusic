@@ -136,6 +136,22 @@ export function browserDocumentStore(key: string, storage: Pick<Storage, 'getIte
   };
 }
 
+/** What a file system refuses in a name: separators, what Windows and its shares keep for themselves, controls, line separators and halves of a character. */
+const REFUSED = /[\\/:*?"<>|\p{Cc}\p{Zl}\p{Zp}\p{Cs}]+/gu;
+/** The names Windows gives its devices, whatever extension follows. */
+const DEVICE = /^(?:con|prn|aux|nul|(?:com|lpt)[0-9\u00b9\u00b2\u00b3])(?=\s*(?:\.|$))/i;
+
+/**
+ * `name` as a file may be called: in its own script, with what a file system
+ * refuses replaced by a hyphen. It neither starts with a dot, which hides a
+ * file, nor ends with a dot or a space, which Windows drops; one of which
+ * nothing is left is `document`.
+ */
+export function fileName(name: string): string {
+  const kept = name.replace(REFUSED, '-').replace(/^[\s.]+|[\s.]+$/g, '').replace(DEVICE, '$&-');
+  return /[^-\s.]/.test(kept) ? kept : 'document';
+}
+
 /** Offer `bytes` to the person as a file named `name`. */
 export function downloadFile(bytes: BlobPart, name: string, type: string, document: Document = globalThis.document): void {
   const view = document.defaultView ?? globalThis;
@@ -164,7 +180,7 @@ export function fileDocumentStore(options: {readonly document?: Document} = {}):
   let dismiss = () => {};
   return {
     async save(saved, name) {
-      downloadFile(JSON.stringify(saved), `${name.replace(/[^\w.-]+/g, '-') || 'document'}.webmusic.json`, 'application/json', document);
+      downloadFile(JSON.stringify(saved), `${fileName(name)}.webmusic.json`, 'application/json', document);
     },
     async open() {
       dismiss();

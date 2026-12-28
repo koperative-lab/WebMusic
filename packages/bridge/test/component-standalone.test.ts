@@ -117,12 +117,24 @@ describe('embedded resources (DEC-095)', () => {
     expect(componentAssetMediaType('a/b.MXL?v=2')).toBe('application/vnd.recordare.musicxml');
     expect(componentAssetMediaType('wav/x.wav')).toBe('audio/wav');
     expect(componentAssetMediaType('notes.txt')).toBeUndefined();
+    // Nor is there one for a name that every object has.
+    expect(componentAssetMediaType('notes.constructor')).toBeUndefined();
+    expect(componentAssetDataUri('notes.constructor', new Uint8Array([1]))).toBe('data:application/octet-stream;base64,AQ==');
     const bytes = new Uint8Array(70000).map((_, index) => index % 251);
     const uri = componentAssetDataUri('x.wav', bytes);
     expect(uri.startsWith('data:audio/wav;base64,')).toBe(true);
     expect(Uint8Array.from(atob(uri.split(',')[1]!), character => character.charCodeAt(0))).toEqual(bytes);
     expect(componentAssetDataUri('x.bin', new Uint8Array([1]), 'audio/flac')).toBe('data:audio/flac;base64,AQ==');
     expect(componentAssetDataUri('x.bin', new Uint8Array([1]))).toBe('data:application/octet-stream;base64,AQ==');
+  });
+
+  it('carries nothing for an asset whose address is a name that every object has', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: unknown) => new Response(`from ${String(url)}`)));
+    try {
+      for (const uri of ['constructor', 'toString']) {
+        expect(await resolveComponentAsset({id: 'worklet', uri, mediaType: 'text/javascript'}, new AbortController().signal, 'https://example.test/', {}), uri).toBe(`from https://example.test/${uri}`);
+      }
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it('loads an embedded score by its media type and says which type it cannot read', async () => {

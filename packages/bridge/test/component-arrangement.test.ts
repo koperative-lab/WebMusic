@@ -144,6 +144,123 @@ describe('the arrange component (DEC-145, APPS-A12)', () => {
     expect(handle.runtime.snapshot().unresolved).toEqual([]);
   });
 
+  /** A gain effect whose level, from 0 to 2, follows `points`, in the arrangement's lane. */
+  async function automated(points: readonly {type: 'set' | 'linear' | 'exponential'; value: number; timeSeconds: number}[]) {
+    const it = await mount({sequence: saved()}, [{id: 'fx', contextId: 'root', plugin: {id: 'webmusic.effect', version: '1.0.0'}, config: {type: 'gain', options: {gain: 0.5}}}]);
+    it.handle.runtime.updateAutomation([{id: 'level', target: {moduleId: 'fx', param: 'gain'}, points}]);
+    const failures: unknown[] = [];
+    it.view.addEventListener('webmusic:error', event => failures.push((event as CustomEvent).detail));
+    const root = it.view.shadowRoot!, dots = () => [...root.querySelectorAll<HTMLElement>('[part~="curve-point"]')];
+    return {...it, root, dots, failures, left: (index: number) => Number.parseFloat(dots()[index]!.style.left),
+      points: () => it.handle.runtime.exportProject().automation[0]!.points,
+      key: (index: number, key: string, init: KeyboardEventInit = {}) => { const event = new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true, composed: true, ...init}); dots()[index]!.focus(); dots()[index]!.dispatchEvent(event); return event; }};
+  }
+
+  it('changes the one point of a lane that is moved, and writes the others back as they were', async () => {
+    const held = [{type: 'set', value: 0.2, timeSeconds: 0}, {type: 'exponential', value: 1, timeSeconds: 10.0004}, {type: 'set', value: 0.5, timeSeconds: 30},
+      // Past what a dial sweeps, and past the regions.
+      {type: 'linear', value: 3, timeSeconds: 60}] as const;
+    const it = await automated(held);
+    // Every point has a place of its own, and the last one has room to be moved.
+    expect([0, 1, 2, 3, 4].map(index => Math.round(it.left(index) * 100) / 100)).toEqual([0, 16.13, 48.39, 96.77, 100]);
+    it.key(1, 'ArrowUp');
+    expect(it.points()).toEqual([held[0], {type: 'exponential', value: 1.02, timeSeconds: 10.0004}, held[2], held[3]]);
+    // Along, it keeps the value a lane cannot show, and may come no nearer than the ones beside it.
+    it.key(3, 'ArrowLeft', {shiftKey: true});
+    expect(it.points()[3]).toEqual({type: 'linear', value: 3, timeSeconds: 53.8});
+    for (let press = 0; press < 12; press++) it.key(3, 'ArrowLeft', {shiftKey: true});
+    expect(it.points()[3]).toEqual({type: 'linear', value: 3, timeSeconds: 30});
+    expect(it.points()[2]).toEqual(held[2]);
+    // The dot that bends a segment has nothing to change in a record.
+    const before = it.handle.runtime.exportProject().automation;
+    it.root.querySelector<HTMLElement>('[part~="curve-bend"]')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowUp', bubbles: true}));
+    expect(it.handle.runtime.exportProject().automation).toEqual(before);
+    expect(it.failures).toEqual([]);
+  });
+
+  it('keeps every point of a lane that has more than a hand could draw', async () => {
+    const many = Array.from({length: 90}, (_, index) => ({type: index ? 'linear' as const : 'set' as const, value: (index % 7) / 3, timeSeconds: index * 1.37}));
+    const it = await automated(many);
+    it.key(40, 'ArrowDown');
+    it.key(40, 'Delete');
+    expect(it.points()).toEqual(many.filter((_, index) => index !== 40));
+  });
+
+  it('starts its line anew, and ramps straight, where the point before is taken out', async () => {
+    const it = await automated([{type: 'set', value: 0, timeSeconds: 2}, {type: 'linear', value: 0.5, timeSeconds: 4}, {type: 'exponential', value: 1, timeSeconds: 6}, {type: 'linear', value: 2, timeSeconds: 8}]);
+    // Down to the bottom it stays above zero, from where the exponential after it starts.
+    for (let press = 0; press < 9; press++) it.key(2, 'ArrowDown', {shiftKey: true});
+    expect(it.points().map(point => [point.type, point.value])).toEqual([['set', 0], ['linear', 0.002], ['exponential', 1], ['linear', 2]]);
+    it.key(2, 'Delete');
+    expect(it.points().map(point => [point.type, point.value])).toEqual([['set', 0], ['linear', 1], ['linear', 2]]);
+    it.key(1, 'Delete');
+    expect(it.points()).toEqual([{type: 'set', value: 1, timeSeconds: 6}, {type: 'linear', value: 2, timeSeconds: 8}]);
+    expect([it.handle.runtime.snapshot().unresolved, it.failures]).toEqual([[], []]);
+  });
+
+  it('keeps its length under a pointer that drags its last point, and is longer when that is let go', async () => {
+    const it = await automated([{type: 'set', value: 1, timeSeconds: 0}, {type: 'linear', value: 1, timeSeconds: 12}]);
+    const area = it.root.querySelector<HTMLElement>('[part~="curve-area"]')!;
+    area.getBoundingClientRect = () => new DOMRect(0, 0, 160, 100);
+    const pointer = (type: string, clientX: number, clientY = 50) => it.dots()[1]!.dispatchEvent(Object.assign(new MouseEvent(type, {clientX, clientY, bubbles: true, cancelable: true, composed: true}), {pointerId: 1, pointerType: 'mouse'}));
+    pointer('pointerdown', 120);
+    const dot = it.dots()[1]!;
+    for (const x of [140, 160, 160, 170, 160]) pointer('pointermove', x);
+    // To the edge it was drawn with, and there it stays.
+    expect([it.points()[1]!.timeSeconds, it.dots()[1] === dot]).toEqual([16, true]);
+    pointer('pointermove', 80);
+    expect([it.points()[1]!.timeSeconds, it.left(1)]).toEqual([8, 50]);
+    pointer('pointermove', 400);
+    pointer('pointerup', 400);
+    // The next bar is there now: the point can be moved on, or back, or out.
+    expect(it.left(1)).toBeCloseTo(100 * 16 / 18);
+    it.key(1, 'ArrowLeft');
+    expect(it.points()[1]!.timeSeconds).toBeCloseTo(15.82);
+    // The end of the line, moved, is a point there, and has the focus still.
+    it.key(2, 'ArrowDown');
+    expect(it.points().map(point => point.timeSeconds)).toEqual([0, 15.82, 18]);
+    expect([it.dots().length, it.root.activeElement === it.dots()[2]]).toEqual([4, true]);
+    pointer('pointerdown', 120);
+    it.view.remove();
+    expect(it.failures).toEqual([]);
+  });
+
+  it('leaves the keys of a lane\'s point and of an open card to them, and the selected region where it is', async () => {
+    const it = await automated([{type: 'set', value: 1, timeSeconds: 0}, {type: 'linear', value: 0.5, timeSeconds: 4}]);
+    const regions = () => it.view.arrangement!.sequence.tracks[0]!.events.length;
+    const added = it.view.arrangement!.place('track1', {source: {buffer: 'take'}, start: 6});
+    await new Promise(resolve => setTimeout(resolve, 50));
+    it.root.querySelector<HTMLElement>(`[data-region-id="${added}"]`)!.click();
+    expect(it.view.arrangement && (it.view as unknown as {selected: unknown}).selected).toEqual({track: 'track1', region: added});
+    expect(it.key(1, 'Delete').defaultPrevented).toBe(true);
+    expect([it.points().length, regions()]).toEqual([1, 2]);
+    // An end that cannot be taken out, a bend, and what the lane does not undo.
+    for (const [name, init] of [['Delete'], ['Backspace'], ['z', {ctrlKey: true}], ['z', {metaKey: true, shiftKey: true}]] as [string, KeyboardEventInit?][]) expect(it.key(0, name, init).defaultPrevented, name).toBe(false);
+    expect(regions()).toBe(2);
+    it.root.querySelector<HTMLButtonElement>('[aria-label="Place a recording or a score"]')!.click();
+    const press = (target: Element, key: string, init: KeyboardEventInit = {}) => target.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true, ...init}));
+    press(it.root.querySelector('[role="option"]')!, 'Backspace');
+    press(it.root.querySelector('[role="option"]')!, 'z', {ctrlKey: true});
+    expect([regions(), it.root.querySelector('[role="dialog"]') !== null]).toEqual([2, true]);
+    press(it.root.querySelector('[role="option"]')!, 'Escape');
+    // The tempo is the project's as well: its lane undoes nothing of the tracks.
+    press(it.root.querySelector('[part~="arrangement-tempo"] button')!, 'z', {ctrlKey: true});
+    expect(regions()).toBe(2);
+    // From a track or the toolbar they act on the regions, as ever.
+    const track = it.root.querySelector('[part~="arrangement-track"] [part~="arrangement-button"]')!;
+    press(track, 'Delete');
+    expect(regions()).toBe(1);
+    press(track, 'z', {ctrlKey: true});
+    expect(regions()).toBe(2);
+  });
+
+  it('draws a tempo change that lies past the regions', async () => {
+    const {handle, view} = await mount({sequence: saved()});
+    handle.runtime.updateTempo({bpm: 120, changes: [{at: 40, bpm: 90}]});
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect([...view.shadowRoot!.querySelectorAll('[part~="arrangement-tempo"] [part~="timeline-region"]')].map(item => item.textContent)).toEqual(['120', '90']);
+  });
+
   it('keeps old full-float lane values out of playback, including the saved parameter at the playhead', async () => {
     const {handle} = await mount({}, [{id: 'fx', contextId: 'root', plugin: {id: 'webmusic.effect', version: '1.0.0'},
       config: {type: 'gain', options: {gain: 0.5}}}]);

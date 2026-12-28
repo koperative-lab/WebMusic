@@ -274,8 +274,9 @@ regions, and plays each at the clock time of its place — Audio's
 `playScoreRegion` for a score — scheduled a second ahead through the passes
 of the Session's loop, so the next pass starts at the loop's start without a
 gap and a region crossing the loop's end is cut there. A play, pause, seek,
-another rate or loop, and every edit, let go of what was scheduled and
-schedule again; edits never touch a recording or a score. When a project
+another rate or loop let go of what was scheduled and schedule again. An edit
+does so for the regions it changes, and the others sound on; edits never
+touch a recording or a score. When a project
 declares a named buffer anew, the regions that play it go on with the new
 samples from where they are. A recording into the buffer is heard the next time
 a region of it starts.
@@ -286,7 +287,10 @@ historyLimit?, lookahead?, onError?, clock?})` takes a borrowed
 region names. With `outputs` 0 (the default) it plays one mix through its
 `output` port on the context's default route; with 1–16 each clip track
 plays from `track<N>`, which reaches only what it is cabled to, the last
-taking the tracks past the count. Members: `document`, `sequence`, `tracks`,
+taking the tracks past the count. `N` is a track's place in the sequence, so
+a track that is moved, or has one added or removed before it, plays from the
+output of its new place at once, as it does when the sequence is opened
+again. Members: `document`, `sequence`, `tracks`,
 `musicalTime`, `sounding`, `getPort(name)`, `subscribe(listener)`,
 `addTrack(label?)`, `muteTrack(id, muted)`, `place(track, {source, start,
 duration?, offset?, gain?, fadeIn?, fadeOut?})` — a buffer's or clip's
@@ -303,7 +307,8 @@ redo are the regions', not the tempo's); and, in a project, a lane of the projec
 automation for each parameter chosen from its card. Its `module` is its
 `Arrangement`; `sequence` starts it from a saved one; `score`, `scores` and
 `clips` give what regions name; it sends `webmusic:arrangementchange` after
-each edit. Inside a module scope it plays in that scope's Session, and is empty
+each edit and `webmusic:error`, with the error as its detail, for a region or
+a tempo change that cannot be placed, played or edited. Inside a module scope it plays in that scope's Session, and is empty
 while the scope has none to lend yet; alone, in one of its own. In a graph it is
 [`arrange`](/bridge/api/component/#components-in-a-graph) (`outputs` its
 argument), which saves its sequence with its box and offers the recordings and

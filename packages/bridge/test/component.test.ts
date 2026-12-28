@@ -1624,6 +1624,23 @@ describe('editing a score from a view in a graph (DEC-086)', () => {
       expect(back.id).toBe(music.id);
     });
 
+    it('gives nothing for a score whose text a project has no room for, at any size', async () => {
+      const titled = (bytes: number) => {
+        let seed = 1;
+        // Text that does not compress.
+        const text = Array.from({length: bytes}, () => String.fromCharCode(33 + (seed = seed * 48271 % 2147483647) % 90)).join('');
+        const builder = new ScoreBuilder().setMetadata({title: text});
+        const part = builder.newPartId();
+        builder.addPart({id: part, name: 'Piano'});
+        builder.addNote(part, {id: builder.newNoteId(), pitch: Pitch.parse('C4'), onsetQuarters: new Rational(0), duration: Duration.whole(), voice: VoiceId('v')});
+        return builder.build();
+      };
+      expect(await encodeScore(titled(100_000))).toBeDefined();
+      // Too long once it is written in base64, and too long before that.
+      expect(await encodeScore(titled(1_050_000))).toBeUndefined();
+      expect(await encodeScore(titled(1_400_000))).toBeUndefined();
+    });
+
     it('refuses a saved score that is not one, without inflating it', async () => {
       const saved = await encodeScore(tune()) as {format: string; encoding: string; data: string[]};
       await expect(decodeScore('text')).rejects.toThrow(/must be an object/);

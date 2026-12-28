@@ -382,8 +382,10 @@ function readClasses(value: unknown): string | undefined {
 const ID = /^[A-Za-z][\w-]{0,63}$/;
 const KEY = /^[A-Za-z][\w-]{0,31}$/;
 const NAME = (value: unknown, most = 128): value is string => typeof value === 'string' && value.length > 0 && value.length <= most;
-/** The longest ID a project gives a module. */
-const MODULE_LENGTH = 256;
+/** The longest ID or name a project gives a module, an asset, a parameter or a port, which may hold any character. */
+const PROJECT_LENGTH = 256;
+/** The longest name a box keeps, which is a scene's name too. */
+const BOX_NAME_LENGTH = 80;
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const SESSION_READINGS: readonly AppSessionReading[] = ['position', 'bar', 'beat', 'beat-phase', 'bar-phase', 'tempo', 'playing'];
@@ -398,12 +400,12 @@ const cleanStyle = (style: unknown): NodeStyle | undefined => {
 
 /** Read a value reference, or throw. */
 function valueRef(value: unknown, at: string): AppValueRef {
-  if (!isObject(value) || !NAME(value.module, MODULE_LENGTH) || !NAME(value.param)) throw new TypeError(`${at} names a module and a parameter.`);
+  if (!isObject(value) || !NAME(value.module, PROJECT_LENGTH) || !NAME(value.param, PROJECT_LENGTH)) throw new TypeError(`${at} names a module and a parameter.`);
   return {module: value.module, param: value.param};
 }
 /** Read an event reference, or throw. */
 function eventRef(value: unknown, at: string): AppEventRef {
-  if (!isObject(value) || !NAME(value.module, MODULE_LENGTH) || !NAME(value.port)) throw new TypeError(`${at} names a module and a port.`);
+  if (!isObject(value) || !NAME(value.module, PROJECT_LENGTH) || !NAME(value.port, PROJECT_LENGTH)) throw new TypeError(`${at} names a module and a port.`);
   return {module: value.module, port: value.port};
 }
 const pair = (item: unknown): readonly [number, number] | undefined => Array.isArray(item) && item.length === 2 && item.every(finite) ? [item[0] as number, item[1] as number] : undefined;
@@ -445,7 +447,7 @@ function readFormat(value: unknown): AppFormat | undefined {
 function readCondition(value: unknown): AppCondition {
   if (!isObject(value)) throw new TypeError('A condition is an object.');
   const from = readSource(value.from, 'A condition');
-  const is = finite(value.is) || (typeof value.is === 'string' && value.is.length <= 64) ? value.is : undefined;
+  const is = finite(value.is) || (typeof value.is === 'string' && value.is.length <= BOX_NAME_LENGTH) ? value.is : undefined;
   return {from, ...(is !== undefined ? {is} : {}), ...(finite(value.above) ? {above: value.above} : {}), ...(finite(value.below) ? {below: value.below} : {})};
 }
 function readMotion(value: unknown): AppMotion {
@@ -476,7 +478,7 @@ function readAction(value: unknown): AppAction {
     const at = gridOf(value.at);
     return {session: value.session as AppSessionCommand, ...(at ? {at} : {})};
   }
-  if (value.scene !== undefined) { if (!NAME(value.scene, 64)) throw new TypeError('A scene is named.'); return {scene: value.scene}; }
+  if (value.scene !== undefined) { if (!NAME(value.scene, BOX_NAME_LENGTH)) throw new TypeError('A scene is named.'); return {scene: value.scene}; }
   if (value.document !== undefined) {
     if (!['save', 'open', 'new', 'export-audio'].includes(value.document as string)) throw new TypeError('A document action is save, open, new or export-audio.');
     return {document: value.document as 'save' | 'open' | 'new' | 'export-audio'};
@@ -525,7 +527,7 @@ function readNode(value: unknown, seen: Set<string>, depth: number): PageNode {
     const pin = node.pin === 'top' || node.pin === 'bottom' ? node.pin : undefined;
     const stage = isObject(node.stage) && finite(node.stage.width) && finite(node.stage.height) && node.stage.width > 0 && node.stage.height > 0
       && node.stage.width <= 16384 && node.stage.height <= 16384 ? {width: node.stage.width, height: node.stage.height} : undefined;
-    return {...base, type: 'box', ...(typeof node.name === 'string' && node.name.trim() ? {name: node.name.trim().slice(0, 80)} : {}),
+    return {...base, type: 'box', ...(typeof node.name === 'string' && node.name.trim() ? {name: node.name.trim().slice(0, BOX_NAME_LENGTH)} : {}),
       ...(layout ? {layout} : {}), ...(columns ? {columns} : {}), ...(pin ? {pin} : {}), ...(stage ? {stage} : {}), children};
   }
   if (node.type === 'text') {
@@ -539,8 +541,8 @@ function readNode(value: unknown, seen: Set<string>, depth: number): PageNode {
       text: typeof node.text === 'string' ? node.text.replace(/\r\n?/g, '\n').slice(0, 20000) : '', ...(fields?.length ? {fields} : {})};
   }
   if (node.type === 'image') return {...base, type: 'image', src: isImageSource(node.src) ? node.src : '', alt: typeof node.alt === 'string' ? node.alt.slice(0, 500) : '',
-    ...(typeof node.asset === 'string' && ID.test(node.asset) ? {asset: node.asset} : {})};
-  if (node.type === 'component' && typeof node.module === 'string' && node.module.length <= MODULE_LENGTH) return {...base, type: 'component', module: node.module, ...(node.fit === 'fill' ? {fit: 'fill' as const} : {})};
+    ...(NAME(node.asset, PROJECT_LENGTH) ? {asset: node.asset} : {})};
+  if (node.type === 'component' && typeof node.module === 'string' && node.module.length <= PROJECT_LENGTH) return {...base, type: 'component', module: node.module, ...(node.fit === 'fill' ? {fit: 'fill' as const} : {})};
   throw new TypeError(`A page node cannot be of the type ${String(node.type)}.`);
 }
 

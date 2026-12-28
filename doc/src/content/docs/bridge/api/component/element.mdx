@@ -219,8 +219,13 @@ Session's audio clock. Adding a lane starts it at the parameter's current
 base value, bounded by its control range. The vertical axis spans the
 parameter's `displayRange` when available and its legal range otherwise.
 For example, the gain insert runs from 0 to 2 with unity halfway up.
-Edits write linear segments in parameter units at positions in seconds. A
+The lanes reach past the last point, so that it can be moved on.
+An edit changes the point it is made on, in parameter units and at a position
+in seconds, and leaves the others as they are saved, also where a value lies
+beyond the axis. A new point is reached by a linear segment. A
 track whose values its parameter cannot take is reported and does not run.
+Delete, the arrow keys and the rest of a curve's keys act on its points; undo
+and redo are the regions' and do not reach the lanes.
 
 ## API Reference
 

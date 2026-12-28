@@ -7,16 +7,20 @@
 //
 // Regions are scheduled a little ahead of the Session, through its loop's
 // passes: each pass plays them from the loop's start, and cuts them at its
-// end. A seek, a play, a pause, another rate or loop and every edit let go of
-// what was scheduled and schedule again from where the Session is. Edits
-// change the sequence only: a region's buffer, asset or score is never touched.
+// end. A seek, a play, a pause and another rate or loop let go of what was
+// scheduled and schedule again from where the Session is; an edit does so with
+// the regions it changed, and the others sound on. Edits change the sequence
+// only: a region's buffer, asset or score is never touched.
 // A buffer a project declares anew is played on from there too; one recorded
 // into is heard the next time a region of it starts.
 //
 // It is a module in a graph (`webmusic.arrangement`): its `output` plays the
 // mix through its context's destination; with `outputs` set, each clip track
 // plays from `track<N>` instead, which reaches only what it is cabled to (a
-// desk's strip), and the last output takes the tracks past the count.
+// desk's strip), and the last output takes the tracks past the count. A track
+// plays from the output of its place among them: when that changes, by a track
+// removed, inserted or moved, it is carried over to the other output, and a
+// removed track is faded out before what it played through is let go.
 //
 // Ownership: the arrangement owns its document, its gains, its synths and
 // the sounds it started; the context, its Session, its buffers and the
@@ -28,7 +32,7 @@ import {
 } from '@webmusic/kernel/module';
 import {
   CLIP_TRACK, SequenceDocument, addTrack, clipRegionValue, createSequence, insertEvents, moveRegion, regionsBetween, removeRegion,
-  splitRegion, trimRegion, updateTrack, type ClipRegion, type Sequence, type SequenceTrack,
+  splitRegion, trimRegion, updateTrack, type ClipRegion, type Sequence, type SequenceTrack, type SoundingRegion,
 } from '@webmusic/kernel/sequence';
 import {createMusicalTempo} from '@webmusic/kernel/transport';
 import {playBufferRegion, sharedBuffersFor} from '@webmusic/audio/play/headless';
@@ -74,6 +78,32 @@ export interface ArrangementPlacement {
 const DEFAULT_TEMPO = createMusicalTempo();
 /** How often the window ahead is filled, in seconds. */
 const PUMP = 0.25;
+/** How long a track takes to leave one output and to come in at another, in seconds. */
+const FADE = 0.01;
+/** How long before that begins: the sound of the next few milliseconds is made already. */
+const FADE_AHEAD = 0.02;
+
+/** What a track plays through: its sounds and its synth into `input`, and that through `send` into the output of its place. */
+interface TrackChannel {
+  readonly input: GainNode;
+  send: GainNode;
+  output: AudioNode;
+  /** Clock time its send began to come in. */
+  since: number;
+  synth?: OscillatorSynth;
+}
+/** A region that is scheduled or sounds: what it was made of, when it ends and what stops it. */
+interface Sounding {
+  readonly track: string;
+  /** Its track and event, and its place and value as text: an edit that left both leaves it alone. */
+  readonly region: string;
+  readonly made: string;
+  readonly end: number;
+  readonly stop: () => void;
+  readonly source: ClipRegion['source'];
+}
+const regionKey = ({track, event}: SoundingRegion): string => `${track.id}\u0000${event.id}`;
+const madeOf = ({start, end, region}: SoundingRegion): string => JSON.stringify([start, end, region]);
 
 /**
  * Clip tracks along the Session (DEC-145). Read and edit `document`, or use
@@ -91,9 +121,10 @@ export class Arrangement implements ModuleHandle {
   readonly #options: ArrangementOptions;
   readonly #mix: GainNode;
   readonly #ports = new Map<string, AudioOutputPort>();
-  readonly #gains = new Map<string, GainNode>();
-  readonly #synths = new Map<string, OscillatorSynth>();
-  readonly #sounding = new Map<string, {readonly end: number; readonly stop: () => void; readonly source: ClipRegion['source']}>();
+  readonly #channels = new Map<string, TrackChannel>();
+  /** What lets go of the nodes that are fading out. */
+  readonly #leaving = new Set<() => void>();
+  readonly #sounding = new Map<string, Sounding>();
   /** The named buffers its regions have played: it hears when they are declared anew. */
   readonly #heard = new Set<string>();
   readonly #listeners = new Set<() => void>();
@@ -134,7 +165,7 @@ export class Arrangement implements ModuleHandle {
         this.#ports.set(`track${index}`, new AudioOutputPort(gain, {id: `track${index}`}));
       }
     }
-    this.#releases.push(this.document.subscribe(() => { this.#restart(); this.#notify(); }));
+    this.#releases.push(this.document.subscribe(() => { this.#follow(); this.#notify(); }));
     // With a Session, its scheduling says when the timeline broke (a play, a pause, a seek, a loop set), and that a
     // command is about to break it. Another tempo moves nothing here: the sequence is in seconds.
     const scheduling = context.session?.scheduling;
@@ -212,8 +243,9 @@ export class Arrangement implements ModuleHandle {
     for (const release of this.#releases.splice(0)) release();
     this.#route?.release();
     for (const port of this.#ports.values()) port.dispose();
-    for (const synth of this.#synths.values()) synth.dispose?.();
-    for (const gain of this.#gains.values()) gain.disconnect();
+    for (const letGo of [...this.#leaving]) letGo();
+    for (const {input, send, synth} of this.#channels.values()) { synth?.dispose?.(); input.disconnect(); send.disconnect(); }
+    this.#channels.clear();
     this.#mix.disconnect();
     this.#listeners.clear();
     this.document.dispose();
@@ -225,26 +257,98 @@ export class Arrangement implements ModuleHandle {
     return buffer ? buffer.duration - offset : undefined;
   }
 
-  /** The node a track plays into: its gain, into its output. */
-  #trackNode(track: SequenceTrack): AudioNode {
-    let gain = this.#gains.get(track.id);
-    if (gain) return gain;
-    gain = this.#audio.createGain();
-    const index = this.tracks.findIndex(item => item.id === track.id);
-    const output = this.#outputs === 0 ? undefined : this.#ports.get(`track${Math.min(this.#outputs, index + 1)}`);
-    gain.connect(output?.node ?? this.#mix);
-    this.#gains.set(track.id, gain);
-    return gain;
+  /** Where a track plays: the mix, or the output of its place among the tracks. None for a track that is not there. */
+  #outputOf(trackId: string): AudioNode | undefined {
+    const index = this.tracks.findIndex(track => track.id === trackId);
+    if (index < 0) return undefined;
+    return this.#outputs === 0 ? this.#mix : this.#ports.get(`track${Math.min(this.#outputs, index + 1)}`)!.node;
+  }
+
+  #channel(track: SequenceTrack): TrackChannel {
+    let channel = this.#channels.get(track.id);
+    if (!channel) {
+      const input = this.#audio.createGain(), send = this.#audio.createGain(), output = this.#outputOf(track.id)!;
+      input.connect(send).connect(output);
+      this.#channels.set(track.id, channel = {input, send, output, since: -Infinity});
+    }
+    return channel;
   }
 
   #synthFor(track: SequenceTrack): OscillatorSynth {
-    let synth = this.#synths.get(track.id);
-    if (!synth) {
-      synth = createOscillatorSynth(this.#audio as AudioContext);
-      synth.connect(this.#trackNode(track));
-      this.#synths.set(track.id, synth);
+    const channel = this.#channel(track);
+    if (!channel.synth) {
+      channel.synth = createOscillatorSynth(this.#audio as AudioContext);
+      channel.synth.connect(channel.input);
     }
-    return synth;
+    return channel.synth;
+  }
+
+  /** Fade a channel's new send in. */
+  #enter(channel: TrackChannel, at: number): void {
+    const {gain} = channel.send;
+    gain.value = 0;
+    gain.setValueAtTime(0, at);
+    gain.linearRampToValueAtTime(1, at + FADE);
+    channel.since = at;
+  }
+
+  /** Fade a channel's send out and let go of it, with `also`; at once while nothing plays. */
+  #leave(channel: TrackChannel, at: number, also?: () => void): void {
+    const {input, send, since} = channel;
+    let cancel: (() => void) | undefined;
+    const letGo = (): void => {
+      this.#leaving.delete(letGo);
+      cancel?.();
+      also?.();
+      input.disconnect(send);
+      send.disconnect();
+    };
+    if (!this.#musical.playing()) { letGo(); return; }
+    // It may still be coming in: from as far as it will have got.
+    send.gain.cancelScheduledValues(at);
+    send.gain.linearRampToValueAtTime(Math.max(0, Math.min(1, (at - since) / FADE)), at);
+    send.gain.linearRampToValueAtTime(0, at + FADE);
+    this.#leaving.add(letGo);
+    // The clock may call as early as its lookahead: not while this still sounds.
+    cancel = this.#clock.schedule(at + FADE + (this.#clock.lookahead ?? 0), letGo);
+  }
+
+  /**
+   * After an edit: the regions it left as they were sound on, those it changed
+   * are let go of and scheduled again, and each track plays from the output of
+   * its place, as it would had the sequence been opened so.
+   */
+  #follow(): void {
+    if (this.#disposed) return;
+    const at = this.#clock.now() + FADE_AHEAD, playing = this.#musical.playing();
+    const now = new Map(regionsBetween(this.sequence, 0, Infinity).map(found => [regionKey(found), madeOf(found)]));
+    const gone = new Map<string, (() => void)[]>();
+    for (const [key, {track, region, made, stop}] of this.#sounding) {
+      if (now.get(region) === made) continue;
+      this.#sounding.delete(key);
+      if (this.#outputOf(track)) this.#stop(stop);
+      else gone.set(track, [...gone.get(track) ?? [], stop]);
+    }
+    for (const [id, channel] of this.#channels) {
+      const output = this.#outputOf(id), {synth} = channel;
+      if (output === channel.output) continue;
+      if (!output) {
+        // A track that comes back, by an undo, has a channel of its own.
+        this.#channels.delete(id);
+        this.#leave(channel, at, () => { for (const stop of gone.get(id) ?? []) this.#stop(stop); synth?.dispose?.(); });
+        continue;
+      }
+      this.#leave(channel, at);
+      const send = this.#audio.createGain();
+      channel.input.connect(send).connect(output);
+      Object.assign(channel, {send, output, since: -Infinity});
+      if (playing) this.#enter(channel, at);
+    }
+    // One that comes, or comes back, may be part-way through a region.
+    if (playing) for (const track of this.tracks) if (!this.#channels.has(track.id)) this.#enter(this.#channel(track), at);
+    this.#cancelPump?.();
+    this.#cancelPump = undefined;
+    if (playing) this.#pump();
   }
 
   /** Schedule again from where the Session is: all of it, or the regions of the buffer `name`. */
@@ -272,7 +376,7 @@ export class Arrangement implements ModuleHandle {
       const {positionStart, positionEnd, rate} = pass;
       for (const found of regionsBetween(this.sequence, positionStart, Math.min(positionEnd, positionStart + (until - pass.referenceStart) * rate))) {
         // A pass of a loop is its own: the region sounds again on the next one. It is cut where the loop ends.
-        const key = `${found.track.id}\u0000${found.event.id}\u0000${pass.iteration}`;
+        const region = regionKey(found), key = `${region}\u0000${pass.iteration}`;
         if (this.#sounding.has(key)) continue;
         const begin = Math.max(found.start, positionStart), end = Math.min(found.end, positionEnd);
         // Less than a sample of it lies in this pass.
@@ -280,7 +384,7 @@ export class Arrangement implements ModuleHandle {
         const when = passTimeAt(pass, begin);
         try {
           const stop = this.#start(found.track, found.region, {when, from: begin - found.start, duration: end - found.start, rate});
-          if (stop) this.#sounding.set(key, {end: when + (end - begin) / rate, stop, source: found.region.source});
+          if (stop) this.#sounding.set(key, {track: found.track.id, region, made: madeOf(found), end: when + (end - begin) / rate, stop, source: found.region.source});
         } catch (error) { this.#report(error); }
       }
     }
@@ -294,7 +398,7 @@ export class Arrangement implements ModuleHandle {
       return score ? playScoreRegion(this.#synthFor(track), score, {...at, offset: region.offset, gain: region.gain}) : undefined;
     }
     const buffer = 'buffer' in source ? this.#named(source.buffer) : this.#options.clips?.(source.asset);
-    return buffer ? playBufferRegion(this.#audio, this.#trackNode(track), buffer, {...at, offset: region.offset, gain: region.gain, fadeIn: region.fadeIn, fadeOut: region.fadeOut}) : undefined;
+    return buffer ? playBufferRegion(this.#audio, this.#channel(track).input, buffer, {...at, offset: region.offset, gain: region.gain, fadeIn: region.fadeIn, fadeOut: region.fadeOut}) : undefined;
   }
 
   /** The samples of a named buffer. A project that is opened already playing takes its names once it plays: what has started with others starts again. */
@@ -311,8 +415,12 @@ export class Arrangement implements ModuleHandle {
     for (const [key, {stop, source}] of this.#sounding) {
       if (name !== undefined && !('buffer' in source && source.buffer === name)) continue;
       this.#sounding.delete(key);
-      try { stop(); } catch (error) { this.#report(error); }
+      this.#stop(stop);
     }
+  }
+
+  #stop(stop: () => void): void {
+    try { stop(); } catch (error) { this.#report(error); }
   }
 
   #notify(): void {

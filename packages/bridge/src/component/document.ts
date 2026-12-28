@@ -85,8 +85,12 @@ export async function encodeScore(score: Score): Promise<ProjectJsonObject | und
   if (!Compression || !canSaveScores()) return undefined;
   const json = new TextEncoder().encode(JSON.stringify(score.toJSON()));
   if (json.length > MAX_INFLATED) return undefined;
-  const text = toBase64(await through(json, new Compression('gzip') as never, MAX_ENCODED));
-  if (text.length > MAX_ENCODED) return undefined;
+  const packed = await through(json, new Compression('gzip') as never, MAX_ENCODED).catch((error: unknown) => {
+    if (error instanceof RangeError) return undefined;
+    throw error;
+  });
+  const text = packed && toBase64(packed);
+  if (!text || text.length > MAX_ENCODED) return undefined;
   const data: string[] = [];
   for (let at = 0; at < text.length; at += CHUNK) data.push(text.slice(at, at + CHUNK));
   return Object.freeze({format: SAVED_SCORE_FORMAT, encoding: SAVED_SCORE_ENCODING, data: Object.freeze(data)});

@@ -224,7 +224,7 @@ const MEDIA_TYPES: Readonly<Record<string, string>> = Object.freeze({
  */
 export function componentAssetMediaType(uri: string): string | undefined {
   const extension = /\.([a-z0-9]+)(?:[?#].*)?$/i.exec(uri)?.[1]?.toLowerCase();
-  return extension ? MEDIA_TYPES[extension] : undefined;
+  return extension && Object.prototype.hasOwnProperty.call(MEDIA_TYPES, extension) ? MEDIA_TYPES[extension] : undefined;
 }
 
 /**
