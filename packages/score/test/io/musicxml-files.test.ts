@@ -162,7 +162,7 @@ describe('what MusicXML programs write', () => {
     const {score, diagnostics} = parseMusicXMLDetailed(file([bar(attributes(clef) + words + note('C4', 2, `<staff>${staff}</staff>`) + note('D4', 2, '<staff>2</staff>'), 3)]));
     const [part] = score.parts;
     expect([part.notes.map(each => each.staff), part.staves]).toEqual([[undefined, 2], 2]);
-    expect([part.directions.map(each => each.staff), part.clefChanges.map(each => each.staff)]).toEqual([[undefined], [1]]);
+    expect([part.directions?.map(each => each.staff), part.clefChanges?.map(each => each.staff)]).toEqual([[undefined], [1]]);
     expect(diagnostics).toEqual([expect.objectContaining({code: 'musicxml-staff-ignored', location: {partId: 'P1', measureNumber: 3}, message: expect.stringContaining('3 occurrences')})]);
     expect(JSON.stringify(scoreFromJSON(JSON.parse(JSON.stringify(score))))).toBe(JSON.stringify(score));
   });

@@ -425,7 +425,7 @@ describe("mountEq", () => {
     // Its gain is another field: the frequency stays what it is, a fraction too.
     binding.setBand(0, {frequency: 440.5, gain: 0});
     const {frequency, gain} = press("gain", 1);
-    expect([frequency, gain > 0]).toEqual([440.5, true]);
+    expect([frequency, gain! > 0]).toEqual([440.5, true]);
   });
 
   it("ends a drag when its band is taken away, and goes on when another is", () => {

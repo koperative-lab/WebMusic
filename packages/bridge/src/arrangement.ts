@@ -295,10 +295,10 @@ export class Arrangement implements ModuleHandle {
   /** Fade a channel's send out and let go of it, with `also`; at once while nothing plays. */
   #leave(channel: TrackChannel, at: number, also?: () => void): void {
     const {input, send, since} = channel;
-    let cancel: (() => void) | undefined;
+    let cancel = (): void => {};
     const letGo = (): void => {
       this.#leaving.delete(letGo);
-      cancel?.();
+      cancel();
       also?.();
       input.disconnect(send);
       send.disconnect();

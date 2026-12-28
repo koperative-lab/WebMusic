@@ -243,7 +243,7 @@ describe('toneBlocks', () => {
 
   it('pans a sound of two channels as one of two', () => {
     tone.panner(audio.native);
-    expect(audio.made.StereoPanner!.map(({channelCount, channelCountMode}: never) => [channelCount, channelCountMode])).toEqual([[2, 'clamped-max']]);
+    expect(audio.made.StereoPanner!.map((node) => { const {channelCount, channelCountMode} = node as unknown as AudioNode; return [channelCount, channelCountMode]; })).toEqual([[2, 'clamped-max']]);
   });
 
   it('takes a Q in decibels below 0, and a value at an end of its range that 32 bits cannot hold', () => {
