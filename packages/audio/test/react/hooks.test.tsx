@@ -27,7 +27,7 @@ function deferred<T>(): Deferred<T> {
 }
 
 const mocks = vi.hoisted(() => ({
-  loadRequests: [] as Array<{src: string; signal?: AbortSignal; request: Deferred<unknown>}>,
+  loadRequests: [] as Array<{src: string; signal?: AbortSignal; context?: BaseAudioContext; request: Deferred<unknown>}>,
   players: [] as Array<any>,
   recorders: [] as Array<any>,
   analysisRequests: [] as Array<{clip: unknown; options: unknown; request: Deferred<unknown>}>,
@@ -41,9 +41,9 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../../src/io', () => ({
-  loadClipFromUrl: vi.fn((src: string, options?: {signal?: AbortSignal}) => {
+  loadClipFromUrl: vi.fn((src: string, options?: {signal?: AbortSignal; context?: BaseAudioContext}) => {
     const request = deferred<unknown>();
-    mocks.loadRequests.push({src, signal: options?.signal, request});
+    mocks.loadRequests.push({src, signal: options?.signal, context: options?.context, request});
     return request.promise;
   }),
 }));
@@ -198,6 +198,20 @@ describe('useClipFromUrl', () => {
 
     rerender({src: null});
     expect(result.current).toEqual({clip: null, loading: false, error: null});
+  });
+});
+
+describe('useClipFromUrl in a browser', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('decodes with the browser unless it is given a context', async () => {
+    const decoded = {} as AudioBuffer, decodeAudioData = vi.fn(async () => decoded);
+    vi.stubGlobal('OfflineAudioContext', class { decodeAudioData = decodeAudioData; });
+    const given = {decodeAudioData: vi.fn()} as unknown as BaseAudioContext;
+    renderHook(() => useClipFromUrl('/mp3/Arabesque%20No.1.mp3', {format: 'mp3'}));
+    renderHook(() => useClipFromUrl('/mp3/Arabesque%20No.1.mp3', {context: given}));
+    expect(await mocks.loadRequests[0].context?.decodeAudioData(new ArrayBuffer(8))).toBe(decoded);
+    expect(mocks.loadRequests[1].context).toBe(given);
   });
 });
 

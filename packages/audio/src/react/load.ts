@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import type {AudioClip} from '../core';
 import {loadClipFromUrl, type LoadClipFromUrlOptions} from '../io';
+import {browserDecodeContext} from '../io/decode-context';
 
 /** What `useClipFromUrl` returns: the clip once it has loaded, or the error. */
 export interface UseClipFromUrlResult {
@@ -11,8 +12,10 @@ export interface UseClipFromUrlResult {
 
 /**
  * Load (and decode) a clip from a URL, as `loadClipFromUrl` does, cancelling
- * a superseded request (DEC-173). `options` are read when a load starts, so an
- * inline object does not reload; change `src` to load again.
+ * a superseded request (DEC-173). Without a `context` it decodes with the
+ * browser's own decoder, which needs no press and opens no output. `options`
+ * are read when a load starts, so an inline object does not reload; change
+ * `src` to load again.
  */
 export function useClipFromUrl(
   src: string | null,
@@ -36,7 +39,8 @@ export function useClipFromUrl(
     setClip(null);
     setLoading(true);
     setError(null);
-    loadClipFromUrl(src, {...optionsRef.current, signal: controller.signal})
+    const given = optionsRef.current;
+    loadClipFromUrl(src, {...given, context: given?.context ?? browserDecodeContext(), signal: controller.signal})
       .then((loaded) => {
         if (cancelled) return;
         setClip(loaded);

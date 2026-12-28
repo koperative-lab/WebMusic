@@ -13,7 +13,7 @@ import {
   type AudioClipFeature, type AudioClipHandle, type AudioClipOptions, type AudioClipSettings, type AudioClipSnap, type AudioClipTool,
 } from '../render/audio-clip';
 import {HTMLElementBase, boolAttr, cssSizeAttr, defineOnce, numAttr, upgradeProperties} from './internal/base';
-import {viewDecodeContext} from './internal/decode-context';
+import {browserDecodeContext} from '../../io/decode-context';
 import {AUDIO_VIEW_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /** Every clip editing feature, for applications building a `tools` list. */
@@ -257,7 +257,7 @@ export class AudioClipElement extends HTMLElementBase {
     try {
       const io = await import('../../io');
       const format = this.getAttribute('format')?.trim();
-      const context = viewDecodeContext();
+      const context = browserDecodeContext();
       const clip = await io.loadClipFromUrl(src, {...(format ? {format: format as never} : {}), ...(context ? {context} : {}), signal: controller.signal});
       if (token !== this.loadToken || !this.isConnected) return;
       this.sourceClip = clip;
