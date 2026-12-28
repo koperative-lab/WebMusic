@@ -9,7 +9,7 @@
 //   4. live demo integration — every rendered demo uses LiveDemoCanvas
 //   5. plan rules — both family form inventories exist and carry no demos,
 //      UI Kit labels mirror the catalog, root API entry coverage
-//   6. supported internal-link and anchor forms resolve
+//   6. supported internal-link and anchor forms resolve, and so does every redirect
 //   7. page groups — one list groups the pages, the inventories and Play's addresses
 //
 // Runs on source, not on `dist/`, so it is cheap enough for `npm run check`.
@@ -25,6 +25,7 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 import {headlessDocProblems} from './headless-docs-policy.mjs';
 import {apiPageProblems, pageGroupProblems, playAddressProblems} from './page-groups-policy.mjs';
 import {elementDocProblems, headlessShapeProblems} from './element-docs-policy.mjs';
+import {redirectProblems} from './redirects-policy.mjs';
 import {capabilityAliases, packageDirectories, requiredFeatureLayers} from './package-policy.mjs';
 import {declaredAgentContextPaths} from '../doc/scripts/agent-context.mjs';
 import {audioBridgeContext} from '../doc/scripts/agent-context-audio-bridge.mjs';
@@ -1044,9 +1045,11 @@ checkRetiredNames();
 // Use the same Audio/Bridge additions as the docs integration. Built-output
 // verification checks emitted files; this source gate checks declared routes.
 const generatedAssets = await declaredAgentContextPaths({root: ROOT, extension: audioBridgeContext});
-checkLinks(files, pages, astroRedirects(), new Set([...publicAssets(), ...generatedAssets]));
+const redirects = astroRedirects();
+checkLinks(files, pages, redirects, new Set([...publicAssets(), ...generatedAssets]));
+for (const message of redirectProblems({redirects, pages})) fail('redirect', message);
 
-notes.push(`${files.length} pages · ${Object.keys(paramsCatalog).length} elements · ${pages.size} routes`);
+notes.push(`${files.length} pages · ${Object.keys(paramsCatalog).length} elements · ${pages.size} routes · ${redirects.size} redirects`);
 
 if (failures.length) {
   const byCheck = {};

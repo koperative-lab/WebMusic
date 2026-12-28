@@ -356,15 +356,17 @@ anything outside the article (navigation, contents, pager) is never indexed.
 ### Redirects and anchors
 
 Preserve renamed URLs in `astro.config.mjs` with a reason, updating previous
-redirect targets to avoid chains. A URL retaining a different valid purpose
-cannot simultaneously redirect to its former content: update inbound links to
-the new owning page. `/` is the Introduction. The legacy `/introduction/` page
-renders that same content through `src/pages/introduction.astro`, excluded from
-search indexing. Navigation continues to link to `/`. Do not redirect this alias
-back to `/`: older checkouts permanently redirected `/` to `/introduction`,
-and cached responses can otherwise create a browser-only redirect loop.
-The alias highlights Introduction in the navigation and retains Quick Start as
-its next page, including when the site is hosted under a base path.
+redirect targets to avoid chains. When a feature is removed, its redirect leads
+to what a reader uses in its place, not to the page it used to stand on. A URL
+retaining a different valid purpose cannot simultaneously redirect to its former
+content: update inbound links to the new owning page. `/` is the Introduction.
+The legacy `/introduction/` page renders that same content through
+`src/pages/introduction.astro`, excluded from search indexing. Navigation
+continues to link to `/`. Do not redirect this alias back to `/`: older
+checkouts permanently redirected `/` to `/introduction`, and cached responses
+can otherwise create a browser-only redirect loop. The alias highlights
+Introduction in the navigation and retains Quick Start as its next page,
+including when the site is hosted under a base path.
 
 Heading changes require checking generated IDs and inbound fragments. Exact
 check coverage and blind spots are documented in Conventions; a passing gate

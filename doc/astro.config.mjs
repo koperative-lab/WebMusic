@@ -196,8 +196,10 @@ export default defineConfig({
     '/score/headless-component/play': withDocsBase('/score/headless'),
     '/score/headless-component/analyze': withDocsBase('/score/headless'),
     '/score/headless-component/view': withDocsBase('/score/headless'),
+    // TonePlayer went with the single composition model (DEC-068): a Sound plays
+    // the Tone.js instrument, and the player or its Session keeps the time.
+    '/score/headless/play/tone-player': withDocsBase('/score/headless/play/sound/#tonejs-instruments'),
     // Helper/integration references share their primary Headless workflow or API owner.
-    '/score/headless/play/tone-player': withDocsBase('/score/headless/play/score-player/#toneplayer'),
     '/score/headless/play/synth-backends': withDocsBase('/score/headless/play/sound/#synth-backends'),
     '/score/headless/play/transport-drivers': withDocsBase('/score/headless/play/interactive-player/#clock-input'),
     '/score/headless/play/web-midi': withDocsBase('/score/headless/play/interactive-player/#web-midi-input'),
@@ -219,11 +221,13 @@ export default defineConfig({
     '/score/element/view/keyboard-view': withDocsBase('/score/element/view/score-pitch#keyboard'),
     '/score/element/view/staff-view': withDocsBase('/score/element/view/score-pitch#staff'),
     '/score/element/view/fretboard-view': withDocsBase('/score/element/view/score-pitch#fretboard'),
-    '/score/element/view/score-map': withDocsBase('/score/element/view/score-view#map'),
-    '/score/element/view/score-thumbnail': withDocsBase('/score/element/view/score-view#thumbnail'),
     '/score/element/view/piano-roll': withDocsBase('/score/element/view/score-view'),
     '/score/element/view/staff': withDocsBase('/score/element/view/score-view'),
     '/score/element/view/waterfall': withDocsBase('/score/element/view/score-view'),
+    // `<score-view>` no longer draws a map or a thumbnail (DEC-056). What an
+    // application composes in their place is the map model and the renderer.
+    '/score/element/view/score-map': withDocsBase('/score/headless/view/score-map-view/'),
+    '/score/element/view/score-thumbnail': withDocsBase('/score/api/view/#static-thumbnail'),
   },
   vite: {
     resolve: {alias: [browserSandboxAlias]},

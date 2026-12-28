@@ -72,7 +72,8 @@ covers `.md` and `.mdx` under `doc/src/content/docs/`.
 | `css-variable` | Backticked non-`--wm-*` variables in site pages have a recognizable read, write, or declaration somewhere in Score/Audio/UI source | Whether the variable affects this particular component or demo |
 | Style tokens (`doc/test/style-tokens.test.ts`, part of `npm test`) | Every `--wm-*` token, and every family written `--wm-trace-*`, that a site page or a package README names is a shared role, a token of a UI Kit or Element style contract, or a React component's frame, read from the built packages | A name with a placeholder, a tail written alone (`-grid`), or what the page says the token does |
 | `vocabulary` | No tracked page, README, current guidance file or source comment uses the two retired names for a package's tag and for the Headless form that [Product](../PRODUCT.md#objects-components-and-apps) lists, across a line break or in bold; dated records, the packages' historical notes, AGENTS.md and PRODUCT.md are exempt | The third retired name, a graph of objects called a patch, which shares its word with patching a value or a cord; whether the rest of the wording follows the layers |
-| `link` | Markdown `](/...)` links resolve to a page or a public file directly; `](#...)` resolves against the current page, with fragments checked against collected anchors. A link that resolves only through a parsed redirect FAILS, naming the destination, because the redirect is for a bookmark and drops the fragment | Relative links, HTML hrefs, dynamic links, external URLs, redirects declared outside the parsed `redirects:` block, or whether a redirect target is itself sensible |
+| `link` | Markdown `](/...)` links resolve to a page or a public file directly; `](#...)` resolves against the current page, with fragments checked against collected anchors. A link that resolves only through a parsed redirect FAILS, naming the destination, because the redirect is for a bookmark and drops the fragment | Relative links, HTML hrefs, dynamic links, or external URLs |
+| `redirect` | Each entry of the `redirects:` block in `astro.config.mjs` leads in one step to a page, and to a heading that page has when the target names one; no entry stands at the address of a page (`scripts/redirects-policy.mjs`) | Redirects written in another form than `'/old': withDocsBase('/new')`, or whether the target explains what the old page did |
 
 `scripts/package-readme.test.mjs` runs first: each package's README lists
 every entry of its export map in a table row and none it does not have, and
@@ -124,7 +125,9 @@ replacement page rather than at the section that absorbed the content. The `link
 check therefore treats a redirect as a bookmark courtesy rather than a link
 target: a repository link that resolves only through one fails, and the message
 names the destination to repoint it at. Redirect entries still keep old
-bookmarks working, and the checker parses them for exactly that reason.
+bookmarks working. No link leads through them, so the `redirect` check reads
+their targets: renaming or removing a heading fails until each redirect to it
+names what took its place.
 
 ## `check:architecture`: documentation-related architecture rules
 
