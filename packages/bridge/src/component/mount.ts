@@ -126,7 +126,7 @@ export interface MountComponentOptions extends Omit<ComponentPluginOptions, 'sur
 
 /**
  * A mounted component: its runtime, `ready`, the parameters it publishes, and the
- * commands that save, restyle, play, pause and destroy it.
+ * commands that save, restyle, play, pause, stop and destroy it.
  */
 export interface ComponentHandle {
   readonly runtime: ModuleProjectRuntime;
@@ -167,9 +167,12 @@ export interface ComponentHandle {
    * its text in one, as an app's does, writes what this gives.
    */
   withFonts(css: string): string;
-  /** Start the component's Session; call it from a user gesture so audio may start. */
+  /** Start the component's Session; call it from a user gesture so audio may start. Asked for before `ready`, it starts once the project is restored. */
   play(): Promise<void>;
+  /** Pause the Session where it is, and give up a start that still waits for the project. */
   pause(): Promise<void>;
+  /** Stop the Session and go back to the beginning, and give up a start that still waits for the project. */
+  stop(): Promise<void>;
   destroy(): void;
 }
 
@@ -752,7 +755,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   // A component starts at the beginning unless its host keeps the saved position (DEC-094).
   const ready = runtime.restore(options.keepPosition ? project : {...project, session: {...project.session, positionSeconds: 0}}).then(() => { refresh(); if (!destroyed) spreadRules(); });
   ready.catch(report);
-  /** Counts the plays asked for: a pause calls off one that still waits for the project. */
+  /** Counts the plays asked for: a pause or a stop calls off one that still waits for the project. */
   let plays = 0;
   const handle: ComponentHandle = {
     runtime, ready,
@@ -791,6 +794,12 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       await Promise.all([runtime.session?.play(), running]);
     },
     async pause() { ++plays; await runtime.session?.pause(); },
+    async stop() {
+      ++plays;
+      // A project may open where it was saved: it is taken back to the beginning once it is restored.
+      if (!runtime.session) await ready;
+      await runtime.session?.stop();
+    },
     destroy: release,
   };
   keyPresses.set(handle, () => { resume(); if (!pressed && isActing()) openMicrophone(); });

@@ -159,6 +159,18 @@ describe('an app page, live (DEC-142, APPS-A4)', () => {
     expect(runtime.session!.snapshot.paused).toBe(true);
   });
 
+  it.each([['pause', 8], ['stop', 0]] as const)('gives up a start for a %s that comes before the project is there', async (command, position) => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const handle = mountApp(host, {...app({id: 'page', type: 'box', version: 2, children: []}), session: {positionSeconds: 8, rate: 1}}, {component: {audio: environment(), keepPosition: true}});
+    handles.push(handle);
+    handle.act({session: 'play'});
+    handle.act({session: command});
+    await handle.ready;
+    await settled();
+    const session = handle.component.runtime.session!;
+    expect([session.snapshot.paused, session.position]).toEqual([true, position]);
+  });
+
   it('ends components that follow each other without end, says so once and lets the next message begin', async () => {
     const box = (id: string) => ({id, contextId: 'root', plugin: {id: MessageBox.type, version: '1.0.0'}, config: {text: '1'}});
     for (const [limit, ...links] of [['depth', 'ab', 'ba'], ['deliveries', 'ab', 'ac', 'ba', 'ca']]) {

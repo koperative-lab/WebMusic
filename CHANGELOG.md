@@ -195,6 +195,9 @@ say what a host upgrading from `0.4.0` has to know.
 
 **Changed:**
 
+- `ControlEnvelope.trigger()` and `release()` take a time that has passed as now,
+  as an `AudioParam` does. They threw, also for a time read from the clock a moment
+  before, and a note that came late was lost.
 - One word a script sends alone is the message of that name: `outlet(0, 'play')`
   sends `play`, not `symbol play`. A text with a space, a comma or a semicolon
   in it, or a digit at its start, stays a `symbol`.
@@ -881,6 +884,8 @@ say what a host upgrading from `0.4.0` has to know.
 
 **Added:**
 
+- `ComponentHandle.stop()`, back to the beginning. Like `pause()` it gives up a
+  start that still waits for the project, and an app's action `stop` does so too.
 - The entry `/app`: `mountApp` runs a page of boxes, text, images and components
   over one project, with interactions, conditions, scenes, motion, a layout for
   narrow pages and a style sheet of its own. A key the page names is a press in the

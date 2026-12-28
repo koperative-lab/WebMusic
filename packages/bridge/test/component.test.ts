@@ -210,6 +210,38 @@ describe('where a component starts (DEC-094)', () => {
   });
 });
 
+describe('a component asked to play while its project is restored', () => {
+  /** The place, and whether it plays, once the project is there and everything asked of the handle has come about. */
+  const after = async (ask: (handle: ComponentHandle) => Promise<unknown>[]) => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const handle = mountComponent(host, {...project(), session: {positionSeconds: 212, rate: 1}},
+      {keepPosition: true, audio: new ModuleAudioEnvironment({context: new Context() as unknown as BaseAudioContext}), onError: () => {}});
+    handles.push(handle);
+    expect(handle.runtime.session).toBeUndefined();
+    const asked = ask(handle);
+    await handle.ready;
+    await Promise.all(asked);
+    const {session} = handle.runtime;
+    return [session!.snapshot.paused, session!.position];
+  };
+  it('plays once it is there', async () => {
+    expect(await after(handle => [handle.play()])).toEqual([false, 212]);
+  });
+  it('gives the start up for a pause, and stands where it was saved', async () => {
+    expect(await after(handle => [handle.play(), handle.pause()])).toEqual([true, 212]);
+  });
+  it('gives the start up for a stop, and stands at the beginning', async () => {
+    expect(await after(handle => [handle.play(), handle.stop()])).toEqual([true, 0]);
+  });
+  it('plays from the beginning where a play follows the stop', async () => {
+    expect(await after(handle => [handle.play(), handle.stop(), handle.play()])).toEqual([false, 0]);
+  });
+  it('stops as well once it is there', async () => {
+    const [paused, position] = await after(handle => [handle.play().then(() => handle.stop())]);
+    expect([paused, position]).toEqual([true, 0]);
+  });
+});
+
 describe('mountComponent', () => {
   it('runs the project and shows its presentation with UI Kit controls', async () => {
     const printed: string[] = [];

@@ -708,7 +708,7 @@ function mountPage(host: HTMLElement, input: unknown, options: PageOptions, oute
       early = play;
       draw();
       // Why an app never stands, `ready` has told already.
-      void (play ? component.play() : component.pause()).catch(error => component.ready.then(() => report(error), () => {}));
+      void (play ? component.play() : command === 'stop' ? component.stop() : component.pause()).catch(error => component.ready.then(() => report(error), () => {}));
       return;
     }
     const session = runtime.session;

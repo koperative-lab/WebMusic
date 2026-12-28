@@ -49,10 +49,10 @@ const source = componentModuleSource(project, {tag: 'arabesque-roll'});
 
 `@webmusic/bridge/component/element` runs the project. `mountComponent(host,
 project, options)` shows it in a host the page owns and returns a handle with
-`ready`, its published `params`, `save()`, `play()`, `pause()` and
-`destroy()`. Call `play()` in the user's press, also before the component is
+`ready`, its published `params`, `save()`, `play()`, `pause()`,
+`stop()` and `destroy()`. Call `play()` in the user's press, also before the component is
 `ready`: it asks for sound there and starts when everything is loaded, and
-`pause()` gives such a start up; `defineComponentElement(tag, project, options)` makes it a
+`pause()` or `stop()` gives such a start up; `defineComponentElement(tag, project, options)` makes it a
 custom element that mounts while connected. The first component on a page
 registers the Element of every official component, whatever its project holds
 ([which tags](/bridge/api/component/element/#entry-map)). Both resolve the project's assets through
