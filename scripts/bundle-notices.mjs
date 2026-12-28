@@ -3,6 +3,7 @@ import {readFile, readdir, stat, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
+import {readSiteSupplement} from './site-notices.mjs';
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const marker = 'WEBMUSIC BUNDLED LICENSES';
@@ -72,6 +73,20 @@ async function licenseRecord(owner) {
   };
 }
 
+/**
+ * What a dependency carries that has a license of its own, such as the font
+ * VexFlow converted to JavaScript: due in a bundle that holds one of the
+ * reviewed files, and in no other.
+ */
+async function assetRecords(owner, sources) {
+  const records = await readSiteSupplement(owner);
+  if (!records.length) return [];
+  const held = sources.map((source) => path.relative(owner.directory, source).split(path.sep).join('/'));
+  const due = records.filter(({files}) => files.some((file) => held.includes(file)));
+  for (const {key, text} of due) if (text.includes('*/')) throw new Error(`Cannot embed the license safely: ${key}`);
+  return due;
+}
+
 function noticeText(records) {
   return 'WebMusic bundled dependency notices\n\n'
     + 'These packages are included in the generated JavaScript. Their original\n'
@@ -101,17 +116,24 @@ export async function processBundleNotices({packageDirectory = path.join(reposit
     const sourceMap = JSON.parse(await readFile(filename, 'utf8'));
     if (!Array.isArray(sourceMap.sources) || sourceMap.sections) throw new Error(`Unsupported source map: ${filename}`);
     const records = new Map();
+    const owners = new Map();
     for (const source of sourceMap.sources) {
       const fullPath = path.resolve(path.dirname(filename), sourceMap.sourceRoot ?? '', source);
       const owner = await packageOwner(fullPath);
       if (path.resolve(owner.directory) === path.resolve(packageDirectory)) continue;
+      const held = owners.get(owner.directory) ?? {owner, sources: []};
+      held.sources.push(fullPath);
+      owners.set(owner.directory, held);
+    }
+    for (const {owner, sources} of owners.values()) {
       if (!ownerCache.has(owner.directory)) ownerCache.set(owner.directory, await licenseRecord(owner));
-      const record = ownerCache.get(owner.directory);
-      if (allRecords.has(record.key) && allRecords.get(record.key).text !== record.text) {
-        throw new Error(`Conflicting license texts for ${record.key}.`);
+      for (const record of [ownerCache.get(owner.directory), ...await assetRecords(owner, sources)]) {
+        if (allRecords.has(record.key) && allRecords.get(record.key).text !== record.text) {
+          throw new Error(`Conflicting license texts for ${record.key}.`);
+        }
+        records.set(record.key, record);
+        allRecords.set(record.key, record);
       }
-      records.set(record.key, record);
-      allRecords.set(record.key, record);
     }
     if (records.size) {
       const javascript = filename.slice(0, -4);

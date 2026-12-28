@@ -55,6 +55,24 @@ test('discovers bundled transitive licenses, preserves mappings and rejects stri
   await assert.rejects(processBundleNotices({packageDirectory}), /need a license identifier and license text/);
 });
 
+test('a bundle that holds the music font of VexFlow carries the licenses of the font, and no other does', async (t) => {
+  const {packageDirectory, javascript, original} = await bundleFixture(t);
+  const vexflow = path.join(path.dirname(cli), '../node_modules/vexflow/build/esm/src'), dist = path.dirname(javascript);
+  const map = (...files) => JSON.stringify({version: 3, sources: files.map((file) => path.relative(dist, path.join(vexflow, file))), mappings: 'AAAA'});
+  await writeFile(`${javascript}.map`, map('font.js', 'fonts/bravura_glyphs.js'));
+  await writeFile(path.join(dist, 'plain.js'), original);
+  await writeFile(path.join(dist, 'plain.js.map'), map('font.js'));
+  await processBundleNotices({packageDirectory});
+  const [font, plain, all] = await Promise.all(['index.js', 'plain.js', 'THIRD_PARTY_NOTICES.txt'].map((file) => readFile(path.join(dist, file), 'utf8')));
+  for (const text of [font, all]) {
+    assert.match(text, /Steinberg Media Technologies GmbH/);
+    assert.match(text, /SIL OPEN FONT LICENSE/);
+  }
+  assert.match(plain, /vexflow@4/);
+  assert.doesNotMatch(plain, /OPEN FONT LICENSE/);
+  await processBundleNotices({packageDirectory, check: true});
+});
+
 for (const reviewed of [
   {name: 'fft.js', version: '4.0.4', license: 'MIT', repository: {url: 'git+ssh://git@github.com/indutny/fft.js.git'}},
   {name: '@nodable/entities', version: '3.0.0', license: 'MIT', repository: {url: 'git+https://github.com/nodable/val-parsers.git'}},

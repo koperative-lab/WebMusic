@@ -48,6 +48,8 @@ say what a host upgrading from `0.4.0` has to know.
 
 **Fixed:**
 
+- The script-tag bundles that hold the music font, Bridge's `component.global.js`
+  and Score's `/view/auto`, carry its license, the SIL Open Font License.
 - The CommonJS source maps of Kernel, UI Kit, Score and Audio no longer name
   directories of the machine that built them.
 - What is chosen while a start still waits goes into that start: a seek, a rate or

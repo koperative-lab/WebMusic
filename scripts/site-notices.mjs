@@ -118,6 +118,7 @@ export async function readSiteSupplement(owner, {directory = snapshotDirectory} 
   }));
   return [{
     key: `${manifest.name}@${manifest.version} bundled assets`,
+    files: (supplement.artifacts ?? []).map(({file}) => file),
     license: 'See individual notices below',
     text: `${manifest.name}@${manifest.version}: bundled asset licenses\n\n${documents.join('\n\n' + '='.repeat(72) + '\n\n')}`,
   }];

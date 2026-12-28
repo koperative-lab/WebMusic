@@ -227,7 +227,7 @@ Nothing here is accepted for the build that joins it all.
 | K | K1–K16, K18–K30 | The UI Kit's objects, the transports, recorders, desks, playlist, note input and panels built from them, and the shared way of drawing; the outline of the focus on every object and on the views of Score and Audio, in both schemes, in Safari and Firefox too; and in Safari a piano roll and a tab lower than their drawing moved sideways by trackpad, alone and in a mounted component |
 | L | L1–L2 | Notes drawn as they are played |
 | M | M1–M3 | Audio Analyze of a recording and of a mix of the owner's |
-| N | N1–N4 | Tone.js beside the packages, versions 15 and 14: an instrument on a score and on live keys, an effect in a Score and an Audio player, and a rendered score |
+| N | N1–N11 | Tone.js beside the packages, versions 15 and 14: an instrument on a score and on live keys, an effect in a Score and an Audio player, a rendered score, and the building blocks with a switch between the native ones and those of Tone.js |
 | O | O6–O10 | Official components: the layouts of the note input, notes on a staff, the microphone, the metronome and Audio's panel |
 | P | P1–P17 | An app and its components: choices, the page, keys, the bench, judging, measurements, the arrangement, documents, drawings and expressive playback |
 | R | R1–R3 | Audio View: a recording, a live signal, and a player's clip through its source port |

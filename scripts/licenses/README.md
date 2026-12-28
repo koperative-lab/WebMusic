@@ -26,6 +26,8 @@ from the repository root. `--check` rejects missing or stale notices, and
 `npm run check:packages` checks both packages.
 
 The documentation site's additional font and prebundled-code boundaries are
-recorded in [site/README.md](site/README.md). Those additional boundaries belong
-to the website distribution. The FFT license snapshot is shared with the Audio
-npm browser bundles.
+recorded in [site/README.md](site/README.md). An npm bundle that holds one of the
+files recorded there carries the same texts: Score's `/view/auto` and Bridge's
+`component.global.js` hold the outlines of Bravura that VexFlow converted, and
+so its Open Font License. The FFT license snapshot is shared with the Audio npm
+browser bundles.

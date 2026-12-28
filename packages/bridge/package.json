@@ -86,7 +86,7 @@
     "url": "git+https://github.com/koperative-lab/WebMusic.git",
     "directory": "packages/bridge"
   },
-  "homepage": "https://github.com/koperative-lab/WebMusic",
+  "homepage": "https://github.com/koperative-lab/WebMusic/tree/main/packages/bridge#readme",
   "bugs": {
     "url": "https://github.com/koperative-lab/WebMusic/issues"
   },

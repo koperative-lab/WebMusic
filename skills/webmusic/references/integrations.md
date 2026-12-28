@@ -17,7 +17,7 @@ not register View or Analyze elements.
 For one piece with notation and a keyboard readout, follow the Quick Start's
 `score-player`, `score-view` and `score-pitch-view` composition; from `0.5.0` the
 last is `score-pitch`. Views can use their
-documented `player` binding to follow the owner; do not assign duplicate `src`
+documented `input` binding to follow the owner; do not assign duplicate `src`
 URLs to each view. A keyboard readout is not a playable input: use
 [score-note-input](https://koperative-lab.github.io/WebMusic/score/element/play/score-note-input/)
 when the task needs input interaction.
@@ -79,10 +79,10 @@ value and type of its entry. Objects work with structural ports over
 application-owned state; they need no Score or Kernel model when the
 application already supplies that state.
 
-For example, a transport is two objects from `@webmusic/ui/controls`: a
-toggle with `glyph: 'play'` whose binding's `setOn` plays or pauses the
-existing owner, and a slider with `commit: 'release'` whose `setValue` seeks
-it ([Values](https://koperative-lab.github.io/WebMusic/uikit/values/)). Each
+For example, from `0.5.0` a transport is two objects from
+`@webmusic/ui/controls`: a toggle with `glyph: 'play'` whose binding's `setOn`
+plays or pauses the existing owner, and a slider with `commit: 'release'` whose
+`setValue` seeks it ([Values](https://koperative-lab.github.io/WebMusic/uikit/values/)). Each
 pulls a snapshot and re-reads it when its subscription says the state
 changed. Do not replace an application store with a second player just to
 satisfy a binding.

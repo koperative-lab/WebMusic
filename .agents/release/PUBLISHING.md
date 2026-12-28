@@ -217,7 +217,17 @@ or deploy the documentation site.
 
 ## After the publication
 
-In commits of their own, once the registry and the tag are verified:
+Once the registry and the tag are verified, on the owner's instruction, bring
+the release commit to `main` through a pull request, without squashing or
+rebasing it, so that the tagged commit is part of `main`. The README and the
+`homepage` that npm shows for a package link to files on `main`, and the
+[workflow](../../.github/workflows/ci.yml) deploys the documentation from
+`main` alone: until both are done, a link can miss its file, and the site
+describes the release before. Deploy with a manual run of the workflow on
+`main` with `deploy_pages` selected, after the public asset inventory is
+reviewed ([release policy](RELEASING.md)).
+
+Then, in commits of their own:
 
 1. Record the commit, the date and the registry's answers in the release notes.
 2. In [STATUS](../STATUS.md) name the published release and close its release row;
@@ -236,7 +246,7 @@ commit of its own after the tag, not in the release commit:
    read in step 1.
 3. Set `release` in [_context.mjs](../../skills/webmusic/scripts/_context.mjs)
    and the version in the skill, its references and evals, the Agent Toolkit
-   pages and their tests. `git grep -l "<last version>" -- skills doc` lists the files;
+   pages and their tests. `git grep -l "<last version>" -- skills doc CONTRIBUTING.md` lists the files;
    a page that tells how something behaved in an earlier release keeps that
    release's number. Check the names the skill uses against the release: for
    `0.5.0`, `score-pitch-view` becomes `score-pitch`, and Bridge also runs apps.
