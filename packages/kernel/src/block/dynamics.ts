@@ -118,8 +118,12 @@ export class NoiseGate extends Block {
     const input = context.createGain(), gate = context.createGain();
     gate.gain.value = 0;
     const follower = new EnvelopeFollower(context, {smoothingHz: 1 / (2 * Math.PI * smoothing)});
-    const open = new CompareSignal(context, {threshold: 10 ** (threshold / 20)}), smooth = new SmoothSignal(context, {seconds: Math.max(0.001, smoothing / 5)});
-    const cut = wire([input, gate], [input, follower.input], [follower.signal.output, open.input!], [open.output, smooth.input!], [smooth.output, gate.gain]);
-    super(context, {input, output: gate, release: () => runAll([cut, () => follower.dispose(), () => open.dispose(), () => smooth.dispose()])});
+    const open = new CompareSignal(context, {threshold: 10 ** (threshold / 20)}), any = new CompareSignal(context);
+    // Each channel is compared for itself, and one that is loud enough opens the gate for all of them.
+    any.input!.channelCount = 1;
+    any.input!.channelCountMode = 'explicit';
+    const smooth = new SmoothSignal(context, {seconds: Math.max(0.001, smoothing / 5)});
+    const cut = wire([input, gate], [input, follower.input], [follower.signal.output, open.input!], [open.output, any.input!], [any.output, smooth.input!], [smooth.output, gate.gain]);
+    super(context, {input, output: gate, release: () => runAll([cut, () => follower.dispose(), () => open.dispose(), () => any.dispose(), () => smooth.dispose()])});
   }
 }

@@ -243,7 +243,7 @@ regions; Audio and Score play them.
 | `clipRegionValue(region)` | The value a sequence keeps, leaving out what is at its default |
 | `regionsBetween(sequence, from, to)` | The regions of unmuted clip tracks that sound anywhere in `[from, to)`, in time order, each `{track, event, region, start, end}` |
 | `moveRegion(sequence, track, event, start)` | Moves a region, not before 0 |
-| `trimRegion(sequence, track, event, start, end)` | Trims it to `[start, end)`; moving its start moves its offset with it, so what is heard stays in place, never before its source's start |
+| `trimRegion(sequence, track, event, start, end)` | Trims it to `[start, end)`; moving its start moves its offset with it, so what is heard stays in place, never before its source's start. A start behind the end leaves its last moment |
 | `splitRegion(sequence, track, event, at)` | Cuts it in two at `at`, the second part's offset moved on; nothing when `at` is not inside it |
 | `removeRegion(sequence, track, event)` | The sequence without it |
 

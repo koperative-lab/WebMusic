@@ -8,8 +8,11 @@
 
 import type {ControlEnvelopeOptions} from '../module/control';
 import {fitDisplayRange} from '../module/display-range';
+import type {ConnectionLease} from '../module/lease';
+import {heldValue} from '../module/native-rate';
 import type {Effect, EffectNodes} from '../effect-chain';
 import type {ParamHandle, ParamDescriptor} from '../module/parameter';
+import {LONGEST_DELAY, LONGEST_TAIL} from '../effect-limits';
 import {chorusEffect, delayEffect, distortionEffect, reverbEffect} from '../effect-recipes';
 import {Block, LARGEST, blockParameter, option, runAll, type AudioBlock, type BlockParameter} from './block';
 import {fadeParameter, gainParameter, panParameter, type CrossFadeBlock, type GainBlock, type PannerBlock} from './channel';
@@ -18,7 +21,7 @@ import {envelopeStages, type EnvelopeBlock} from './envelope';
 import {delayValues, filterParameters, filterValues, type DelayBlock, type FilterBlock} from './filter';
 import type {BlockProvider, EffectProvider} from './provider';
 import {scaleLine} from './signal';
-import {checkNoise, checkWave, type OscillatorBlock, type SourceBlock} from './source';
+import {RestartedSource, checkNoise, checkWave, type OscillatorBlock, type PlayedOnce} from './source';
 
 /** A node of Tone.js, as far as WebMusic uses one. */
 export interface ToneNode {
@@ -172,6 +175,26 @@ function giveHold(made: ToneContext): void {
   }
 }
 
+/**
+ * A Tone.Context around an AudioContext. Tone.js puts its own handler in the
+ * place of the page's `onstatechange`: the page gets its own back, and Tone.js
+ * listens beside it. The clock of a Tone.Context is a Worker that Tone.js ends
+ * only together with the AudioContext it would close, so it is ended here, once
+ * the AudioContext is closed or an offline one has rendered.
+ */
+function contextAround(tone: ToneModule, context: BaseAudioContext): ToneContext {
+  const own = context.onstatechange, made = new tone.Context(context) as ToneContext & {clockSource?: string};
+  const theirs = context.onstatechange;
+  if (theirs && theirs !== own) {
+    context.onstatechange = own;
+    context.addEventListener('statechange', theirs);
+  }
+  const end = (): void => { made.clockSource = 'offline'; };
+  context.addEventListener('statechange', () => { if (context.state === 'closed') end(); });
+  context.addEventListener('complete', end);
+  return made;
+}
+
 /** Several nodes one after the other, as one that begins at `first`. */
 interface ToneRow extends ToneNode { readonly first?: ToneNode }
 
@@ -197,28 +220,42 @@ class ToneBlock extends Block {
   }
 }
 
-type Scheduled = ToneNode & {start(time: number): unknown; stop(time: number): unknown};
+type Scheduled = ToneNode & {start(time: number): unknown; stop(time: number): unknown; onstop: (source: unknown) => void};
 
-class ToneSource extends ToneBlock implements SourceBlock {
-  readonly #node: Scheduled;
+/**
+ * One Tone.js node for each start, as a native source has. A single one takes
+ * its starts only in the order of their times, and takes back only the last.
+ */
+class ToneSource extends RestartedSource {
+  readonly #make: () => {readonly node: Scheduled; readonly bindings: readonly ConnectionLease[]};
 
-  constructor(context: BaseAudioContext, wrapped: Wrapped, node: Scheduled, params: readonly ParamHandle[] = []) {
-    super(context, wrapped, params, false, {min: -1, max: 1});
-    this.#node = node;
+  constructor(context: BaseAudioContext, make: () => {node: Scheduled; bindings: readonly ConnectionLease[]}, params: readonly ParamHandle[] = []) {
+    super(context, {params});
+    this.#make = make;
   }
 
-  start(time?: number): void { this.assertLive(); this.#node.start(this.#at(time)); }
-  stop(time?: number): void { this.assertLive(); this.#node.stop(this.#at(time)); }
-
-  /** Tone.js takes no time as a tenth of a second from now. */
-  #at(time: number | undefined): number {
-    const now = this.context.currentTime;
-    if (time !== undefined && (!Number.isFinite(time) || time < 0)) throw new RangeError('A source starts and stops at a time of the AudioContext, in seconds.');
-    return Math.max(now, time ?? now);
+  protected make(): {node: PlayedOnce; bindings: readonly ConnectionLease[]} {
+    const {node, bindings} = this.#make(), level = this.context.createGain();
+    node.connect(level);
+    return {bindings, node: {
+      connect: output => level.connect(output),
+      disconnect: () => runAll([() => level.disconnect(), () => { node.dispose(); }]),
+      start: time => node.start(time),
+      stop: (time = this.context.currentTime) => {
+        // The noise of Tone.js hears only the first of several stops.
+        level.gain.cancelScheduledValues(time);
+        level.gain.setValueAtTime(0, time);
+        node.stop(time);
+      },
+      set onended(ended: ((event: Event) => unknown) | null) { node.onstop = () => { ended?.(new Event('ended')); }; },
+    }};
   }
 }
 
-type Struck = ToneNode & {triggerAttack(time: number, velocity: number): unknown; triggerRelease(time: number): unknown};
+type Struck = ToneNode & {
+  triggerAttack(time: number, velocity: number): unknown; triggerRelease(time: number): unknown;
+  getValueAtTime(time: number): number; cancel(after: number): unknown;
+};
 
 class ToneEnvelope extends ToneBlock implements EnvelopeBlock {
   readonly stages: Readonly<Required<ControlEnvelopeOptions>>;
@@ -238,7 +275,9 @@ class ToneEnvelope extends ToneBlock implements EnvelopeBlock {
 
   release(time?: number): void {
     this.assertLive();
-    this.#node.triggerRelease(this.#at(time));
+    const at = this.#at(time);
+    // Tone.js releases what sounds at that time. Where nothing does, what is planned for later is taken back.
+    if (this.#node.getValueAtTime(at) > 0) this.#node.triggerRelease(at); else this.#node.cancel(at);
   }
 
   #at(time: number | undefined): number {
@@ -285,20 +324,23 @@ export function toneBlocks(tone: ToneModule): ToneBlocks {
     throw new TypeError("toneBlocks() is given Tone.js: import * as Tone from 'tone', then toneBlocks(Tone).");
   }
   const contexts = new WeakMap<BaseAudioContext, ToneContext>();
+  /** A class of Tone.js, which an application that keeps its bundle small may not have given. */
+  const classOf = (name: Exclude<keyof ToneModule, 'Context' | 'connect'>): Made<ToneNode> => {
+    const constructor = tone[name];
+    if (typeof constructor !== 'function') throw new TypeError(`toneBlocks() was not given Tone.${name}, which this block is made of.`);
+    return constructor;
+  };
   const contextOf = <C extends ToneContext>(context: BaseAudioContext): C => {
     let made = contexts.get(context);
     if (!made) {
-      made = new tone.Context(context);
+      made = contextAround(tone, context);
       giveHold(made);
       contexts.set(context, made);
     }
     return made as C;
   };
-  const make = <T extends ToneNode>(name: Exclude<keyof ToneModule, 'Context' | 'connect'>, context: BaseAudioContext, options: object): T => {
-    const constructor = tone[name];
-    if (typeof constructor !== 'function') throw new TypeError(`toneBlocks() was not given Tone.${name}, which this block is made of.`);
-    return new constructor({context: contextOf(context), ...options}) as T;
-  };
+  const make = <T extends ToneNode>(name: Exclude<keyof ToneModule, 'Context' | 'connect'>, context: BaseAudioContext, options: object): T =>
+    new (classOf(name))({context: contextOf(context), ...options}) as T;
   /** Wrap a node with its parameters; what was made is taken down again where one of them fails. */
   const build = <B extends AudioBlock>(context: BaseAudioContext, node: ToneNode, finish: (wrapped: Wrapped) => B, hasInput = true): B => {
     const wrapped = wrap(tone, context, node, hasInput);
@@ -318,20 +360,22 @@ export function toneBlocks(tone: ToneModule): ToneBlocks {
     oscillator(context, options = {}) {
       checkWave(options.type, options.partials);
       const top = context.sampleRate / 2, frequency = option('frequency', options.frequency, 440, 0, top), detune = option('detune', options.detune, 0, -153_600, 153_600);
-      const node = make<Scheduled>('Oscillator', context, {frequency, detune, ...(options.partials ? {type: 'custom', partials: [...options.partials]} : {type: options.type ?? 'sine'})});
-      return build(context, node, (wrapped): OscillatorBlock => {
-        const parameters = {
-          frequency: blockParameter(context, 'frequency', frequency, {label: 'Frequency', unit: 'Hz', range: {min: 0, max: top}, displayRange: {min: 0, max: Math.min(12_000, top)}}, nativeParam(node, 'frequency')),
-          detune: blockParameter(context, 'detune', detune, {label: 'Detune', unit: 'cents', range: {min: -153_600, max: 153_600}, displayRange: {min: -1200, max: 1200}}, nativeParam(node, 'detune')),
-        };
-        return Object.assign(new ToneSource(context, wrapped, node, Object.values(parameters)), parameters);
-      }, false);
+      const wave = options.partials ? {type: 'custom', partials: [...options.partials]} : {type: options.type ?? 'sine'};
+      classOf('Oscillator');
+      const parameters = {
+        frequency: blockParameter(context, 'frequency', frequency, {label: 'Frequency', unit: 'Hz', range: {min: 0, max: top}, displayRange: {min: 0, max: Math.min(12_000, top)}}),
+        detune: blockParameter(context, 'detune', detune, {label: 'Detune', unit: 'cents', range: {min: -153_600, max: 153_600}, displayRange: {min: -1200, max: 1200}}),
+      };
+      return Object.assign(new ToneSource(context, () => {
+        const node = make<Scheduled>('Oscillator', context, wave);
+        return {node, bindings: Object.entries(parameters).map(([name, handle]) => handle.bindAudioParam(context, nativeParam(node, name), {lazy: true}))};
+      }, Object.values(parameters)), parameters) satisfies OscillatorBlock;
     },
     noise(context, options = {}) {
       checkNoise(options.type);
       if (options.seed !== undefined) throw new TypeError('The noise of Tone.js takes no seed. Use nativeBlocks.noise() for one that repeats.');
-      const node = make<Scheduled>('Noise', context, {type: options.type ?? 'white'});
-      return build(context, node, wrapped => new ToneSource(context, wrapped, node), false);
+      classOf('Noise');
+      return new ToneSource(context, () => ({node: make<Scheduled>('Noise', context, {type: options.type ?? 'white'}), bindings: []}));
     },
     constant(context, options = {}) {
       const value = option('value', options.value, 0), node = make('Signal', context, {value});
@@ -369,7 +413,8 @@ export function toneBlocks(tone: ToneModule): ToneBlocks {
       const values = filterValues(context, options), {type, frequency, Q, gain, detune, stages} = values;
       // Tone.js calls three filters in a row -48 and four -96; each is 12 dB an octave steep.
       const rolloff = ({1: -12, 2: -24, 4: -96} as const)[Math.min(4, stages) as 1 | 2 | 4];
-      const one = () => make('Filter', context, {type, frequency, Q, gain, detune, rolloff});
+      // It refuses a Q below 0, which for a lowpass is one in decibels. The parameter writes the real one.
+      const one = () => make('Filter', context, {type, frequency, Q: Math.max(0, Q), gain, detune, rolloff});
       const {node, parts} = inRow(...Array.from({length: Math.max(1, stages / 4)}, () => one));
       const targets = (name: string) => parts.map(part => nativeParam(part, name));
       return withParameters(context, node, () => filterParameters(context, values, {
@@ -381,7 +426,9 @@ export function toneBlocks(tone: ToneModule): ToneBlocks {
       return withParameters(context, node, () => ({time: blockParameter(context, 'time', time, {label: 'Time', unit: 's', range: {min: 0, max: maxTime}}, nativeParam(node, 'delayTime'))}));
     },
     envelope(context, options = {}) {
-      const stages = envelopeStages(options), node = make<Struck>('AmplitudeEnvelope', context, {...stages});
+      // Tone.js leaves out a stage of no length: without a decay it would stay at the top, and without a release go on with what is planned.
+      const stages = envelopeStages(options), least = 1 / context.sampleRate;
+      const node = make<Struck>('AmplitudeEnvelope', context, {...stages, decay: Math.max(least, stages.decay), release: Math.max(least, stages.release)});
       return build(context, node, wrapped => new ToneEnvelope(context, wrapped, node, stages));
     },
     gain(context, options = {}): GainBlock {
@@ -389,7 +436,10 @@ export function toneBlocks(tone: ToneModule): ToneBlocks {
       return withParameters(context, node, () => ({gain: gainParameter(context, gain, nativeParam(node, 'gain'))}));
     },
     panner(context, options = {}): PannerBlock {
-      const pan = option('pan', options.pan, 0, -1, 1), node = make('Panner', context, {pan});
+      const pan = option('pan', options.pan, 0, -1, 1), node = make<ToneNode & {channelCount: number; channelCountMode: string}>('Panner', context, {pan});
+      // It mixes its input to one channel, which a sound of two does not come back from.
+      node.channelCount = 2;
+      node.channelCountMode = 'clamped-max';
       return withParameters(context, node, () => ({pan: panParameter(context, pan, nativeParam(node, 'pan'))}));
     },
     crossFade(context, options = {}): CrossFadeBlock {
@@ -419,15 +469,18 @@ export function toneBlocks(tone: ToneModule): ToneBlocks {
     },
     effects: Object.freeze<EffectProvider>({
       delay(options = {}) {
-        const seconds = option('delaySeconds', options.delaySeconds, 0.25, 0, 179);
-        const feedback = option('feedback', options.feedback, 0.3, 0, 1), {wet = 0.3, dry = 1} = options, maxDelay = Math.min(179, Math.max(1, seconds + 1));
+        const seconds = Math.min(LONGEST_DELAY, Math.max(0, option('delaySeconds', options.delaySeconds, 0.25))), maxDelay = Math.min(LONGEST_DELAY, Math.max(1, seconds + 1));
+        const feedback = option('feedback', options.feedback, 0.3), {wet = 0.3, dry = 1} = options;
         return {label: 'Delay', parameterDescriptors: like(delayEffect(options), 'time', 'feedback', 'wet', 'dry'), createAudioNodes: (context) => {
-          const node = make('FeedbackDelay', context, {delayTime: seconds, maxDelay, feedback, wet: 1});
-          return blended(context, tone, node, {wet, dry}, {time: nativeParam(node, 'delayTime'), feedback: nativeParam(node, 'feedback')});
+          const node = make('FeedbackDelay', context, {delayTime: seconds, maxDelay, wet: 1});
+          const params = {time: nativeParam(node, 'delayTime'), feedback: nativeParam(node, 'feedback')};
+          // Tone.js refuses a feedback that turns the sound over or grows, which its nodes play as the native ones do.
+          params.feedback.value = feedback;
+          return blended(context, tone, node, {wet, dry}, params);
         }};
       },
       reverb(options = {}) {
-        const seconds = option('seconds', options.seconds, 1.8, 0.1, 60), {wet = 0.28, dry = 0.82} = options;
+        const seconds = Math.min(LONGEST_TAIL, Math.max(0.1, option('seconds', options.seconds, 1.8))), {wet = 0.28, dry = 0.82} = options;
         return {label: 'Reverb', parameterDescriptors: like(reverbEffect(options), 'wet', 'dry'), createAudioNodes: context =>
           blended(context, tone, make('Reverb', context, {decay: seconds, preDelay: 0, wet: 1}), {wet, dry})};
       },
@@ -453,8 +506,8 @@ export function toneBlocks(tone: ToneModule): ToneBlocks {
     block(context, build_, options = {}) {
       const parameters = described(options.parameters), node = checked(build_(contextOf(context)), context);
       return withParameters(context, node, () => Object.fromEntries(Object.entries(parameters).map(([name, own]) => {
-        const target = nativeParam(node, name);
-        return [name, blockParameter(context, name, target.value, fitDisplayRange({id: name, unit: 'native', range: rangeOf(target), defaultValue: target.value, ...own}), target)];
+        const target = nativeParam(node, name), range = own.range ?? rangeOf(target), value = heldValue(target, range);
+        return [name, blockParameter(context, name, value, fitDisplayRange({id: name, unit: 'native', defaultValue: value, ...own, range}), target)];
       })));
     },
     effect(build_, options = {}) {

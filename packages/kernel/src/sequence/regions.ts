@@ -82,14 +82,15 @@ export function moveRegion(sequence: Sequence, trackId: string, eventId: string,
 /**
  * The sequence with a region trimmed to [start, end): moving its start moves
  * its offset with it, so what is heard stays where it was. A region is never
- * trimmed before its source's start or to nothing.
+ * trimmed before its source's start or to nothing: a start behind the end
+ * leaves its last moment.
  */
 export function trimRegion(sequence: Sequence, trackId: string, eventId: string, start: number, end: number): Sequence {
   const event = sequence.tracks.find(track => track.id === trackId)?.events.find(item => item.id === eventId);
   const region = event ? clipRegion(event.value) : undefined;
   if (!event || !region) return sequence;
   const earliest = event.time - region.offset;
-  const from = Math.max(earliest, Math.max(0, start));
+  const from = Math.max(earliest, 0, Math.min(start, end - 1e-3));
   const to = Math.max(from + 1e-3, end);
   return updateEvents(sequence, trackId, [eventId], () => ({time: from, duration: to - from, value: clipRegionValue({...region, offset: region.offset + (from - event.time)})}));
 }

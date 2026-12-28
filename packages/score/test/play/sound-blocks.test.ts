@@ -139,6 +139,16 @@ describe('toneBlocks', () => {
     }
   });
 
+  it('takes the lengths a browser has no room for as the longest there are, and any feedback, as the native recipes do', () => {
+    const values = (provider: BlockProvider, context: BaseAudioContext) => {
+      const chain = new InsertChain(context);
+      chain.setSlot({id: 'delay', recipe: provider.effects.delay({delaySeconds: 200, feedback: -1.2})});
+      chain.setSlot({id: 'reverb', recipe: provider.effects.reverb({seconds: 0.05})});
+      return chain.instances[0]!.params.handles.map(handle => [handle.descriptor.id, handle.snapshot.baseValue]);
+    };
+    expect(values(tone, audio.native)).toEqual(values(nativeBlocks, new FakeAudioContext().native));
+  });
+
   it('takes any other node, as a block or as an effect, with the values it was made with', () => {
     const block = tone.block(audio.native, context => new Tone.PanVol({context, pan: -0.5, volume: -6}), {parameters: ['pan']});
     expect(block.params.handles.map(handle => [handle.descriptor.id, handle.snapshot.baseValue])).toEqual([['pan', -0.5]]);
@@ -179,6 +189,97 @@ describe('toneBlocks', () => {
     expect(() => tone.block(audio.native, phaser, {parameters: {octaves: {unit: 'octaves'}}})).toThrow('Set it on the node itself');
     expect(() => tone.block(audio.native, () => phaser(new Tone.Context(new ToneAudioContext().native)))).toThrow('another AudioContext');
     expect(() => tone.block(audio.native, () => ({}) as never)).toThrow('return a node');
+  });
+
+  it('starts a node for each start, in any order and twice at one time, and takes back every start behind a stop', () => {
+    // The noise of Tone.js cannot fill its buffer in a stand-in graph; another of its sources takes its place.
+    class Noise extends Tone.Oscillator { constructor({context}: {context: InstanceType<typeof Tone.Context>}) { super({context}); } }
+    const provider = toneBlocks({...Tone, Noise});
+    for (const source of [provider.oscillator(audio.native, {frequency: 300}), provider.noise(audio.native, {type: 'white'})]) {
+      audio.made.Gain = [];
+      const output = source.output as unknown as FakeAudioNode;
+      for (const time of [0.5, 0.1, 0.1]) source.start(time);
+      const levels = audio.made.Gain!.filter(node => node.connections.has(output));
+      expect(levels).toHaveLength(3);
+      source.stop(0.05);
+      // Each is silent from the earliest of its ends on.
+      for (const level of levels) expect(level.gain.setValueAtTime).toHaveBeenLastCalledWith(0, 0.05);
+      source.dispose();
+      expect(levels.some(level => level.connections.size)).toBe(false);
+    }
+  });
+
+  it('gives every start the parameters of the block, also those set before it', () => {
+    const source = tone.oscillator(audio.native, {frequency: 300});
+    source.frequency.setBaseValue(654);
+    source.start(0);
+    source.start(1);
+    expect(holding(654)).toHaveLength(2);
+    source.frequency.setBaseValue(321);
+    expect(holding(321)).toHaveLength(2);
+  });
+
+  it('takes back a strike planned for later when it is released before it', () => {
+    const envelope = tone.envelope(audio.native, {sustain: 0.5});
+    const cancel = vi.spyOn(Tone.AmplitudeEnvelope.prototype, 'cancel'), release = vi.spyOn(Tone.AmplitudeEnvelope.prototype, 'triggerRelease');
+    envelope.trigger(1);
+    envelope.release(0.5);
+    expect(cancel).toHaveBeenLastCalledWith(0.5);
+    expect(release).not.toHaveBeenCalled();
+    envelope.trigger(1);
+    envelope.release(2);
+    expect(release).toHaveBeenCalledWith(2);
+    vi.restoreAllMocks();
+    vi.spyOn(Tone.Reverb.prototype, 'generate').mockImplementation(async function (this: InstanceType<typeof Tone.Reverb>) { return this; });
+  });
+
+  it('goes to the sustain level where the decay takes no time, and keeps the stages it was given', () => {
+    const given: unknown[] = [];
+    class Told extends Tone.AmplitudeEnvelope { constructor(options: object) { super(options); given.push(options); } }
+    const envelope = toneBlocks({...Tone, AmplitudeEnvelope: Told}).envelope(audio.native, {decay: 0, sustain: 0.3, release: 0});
+    expect(given).toMatchObject([{decay: 1 / 48_000, release: 1 / 48_000, sustain: 0.3}]);
+    expect(envelope.stages).toMatchObject({decay: 0, release: 0});
+  });
+
+  it('pans a sound of two channels as one of two', () => {
+    tone.panner(audio.native);
+    expect(audio.made.StereoPanner!.map(({channelCount, channelCountMode}: never) => [channelCount, channelCountMode])).toEqual([[2, 'clamped-max']]);
+  });
+
+  it('takes a Q in decibels below 0, and a value at an end of its range that 32 bits cannot hold', () => {
+    expect(tone.filter(audio.native, {Q: -3}).Q.snapshot.baseValue).toBe(-3);
+    expect(holding(-3)).toHaveLength(1);
+    const wet = tone.block(audio.native, (context) => {
+      const node = new Tone.PingPongDelay({context, wet: 0.1});
+      (node.wet as unknown as {input: FakeAudioParam}).input.value = Math.fround(0.1);
+      return node;
+    }, {parameters: {wet: {range: {min: 0, max: 0.1}}}});
+    expect(wet.params.get('wet')!.snapshot.baseValue).toBe(0.1);
+  });
+
+  it('gives an effect the defaults it was made with', () => {
+    const chain = new InsertChain(audio.native);
+    chain.setSlot({id: 'one', recipe: tone.effect(context => new Tone.Filter({context, frequency: 800}), {parameters: {frequency: {range: {min: 20, max: 12_000}}}})});
+    expect(chain.instances[0]!.params.get('frequency')!.descriptor.defaultValue).toBe(800);
+  });
+
+  it("leaves the page its own state handler, and ends Tone's clock with the AudioContext", () => {
+    const own = vi.fn();
+    Object.assign(audio, {onstatechange: own});
+    const made = tone.contextOf<InstanceType<typeof Tone.Context>>(audio.native), heard = vi.fn();
+    made.on('statechange', heard);
+    expect((audio as unknown as AudioContext).onstatechange).toBe(own);
+    expect(made.clockSource).not.toBe('offline');
+    audio.dispatchEvent(new Event('statechange'));
+    expect(heard).toHaveBeenCalledOnce();
+    expect(made.clockSource).not.toBe('offline');
+    audio.state = 'closed';
+    audio.dispatchEvent(new Event('statechange'));
+    expect(made.clockSource).toBe('offline');
+
+    const offline = new ToneOfflineContext(), rendered = tone.contextOf<InstanceType<typeof Tone.Context>>(offline.native);
+    offline.dispatchEvent(new Event('complete'));
+    expect(rendered.clockSource).toBe('offline');
   });
 
   it('connects to native blocks both ways', () => {

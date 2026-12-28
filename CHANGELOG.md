@@ -244,6 +244,9 @@ say what a host upgrading from `0.4.0` has to know.
   hidden page.
 - An offline render plays timed messages at their time; a `Metro` in
   `renderModuleGraph` ticked once.
+- The default of an effect's parameter that its recipe does not state is the
+  value the recipe made it with. It was that of the browser's node, such as 350
+  for the frequency of a filter made at 800.
 - `createSpectralFrame` with a `hop` of half its size gives the sound back at
   its level.
 - A modulation and an automation of a multichannel module (`mc.*`) reach every

@@ -14,3 +14,12 @@ export function nativeRate(param: AudioParam): 'a-rate' | 'k-rate' | undefined {
   const {minValue, maxValue, defaultValue} = param;
   return ONCE_A_BLOCK.some(([min, max, value]) => minValue === min && maxValue === max && defaultValue === Math.fround(value)) ? 'k-rate' : 'a-rate';
 }
+
+/**
+ * What a native parameter holds. It keeps 32 bits, so an end of `range` that
+ * was written to it reads as a number beside the range: that end is meant.
+ */
+export function heldValue(param: Pick<AudioParam, 'value'>, range: Readonly<{min: number; max: number}>): number {
+  const {value} = param;
+  return [range.min, range.max].find(end => value === Math.fround(end)) ?? value;
+}

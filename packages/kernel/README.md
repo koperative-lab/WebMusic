@@ -92,7 +92,7 @@ its main classes have [Headless pages](../../doc/src/content/docs/kernel/headles
 | `@webmusic/kernel/filter` | `Filter`, `DelayLine` |
 | `@webmusic/kernel/dynamics` | `Compressor`, `Limiter`, `NoiseGate` |
 | `@webmusic/kernel/channel` | `Gain`, `Panner`, `CrossFade`, `Channel` with inserts and sends, `Bus` |
-| `@webmusic/kernel/tone` | `toneBlocks(Tone)`: the same blocks and four effects made of Tone.js, which the application installs and hands over |
+| `@webmusic/kernel/tone` | `toneBlocks(Tone)`: the same blocks and four effects made of Tone.js, which the application installs and hands over; `block()` and `effect()` take any other node of it |
 | `@webmusic/kernel/module` | Module contexts and handles, racks, sinks, voices, musical time, offline graph rendering and the conformance kit; it also exports the next four entries whole |
 | `@webmusic/kernel/port` | The ports of the six families, `NoteEvent`, `Message` and their clocks, and the lease that ends a connection |
 | `@webmusic/kernel/parameter` | `ParamHandle`, `ParamSurface`, presets, published parameters, control mappings and bindings, and the modules behind drawn controls |

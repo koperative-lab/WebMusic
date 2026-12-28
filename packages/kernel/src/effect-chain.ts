@@ -8,7 +8,7 @@
 // ============================================================================
 
 import {fitDisplayRange} from './module/display-range';
-import {nativeRate} from './module/native-rate';
+import {heldValue, nativeRate} from './module/native-rate';
 import {ParamHandle, ParamSurface, type ParamDescriptor} from './module/parameter';
 import {effectGenerationGuards} from './effect-generation-guard';
 
@@ -335,7 +335,7 @@ export class InsertChain {
         const descriptor = this.parameterDescriptor(parameter, id, slot);
         const native = descriptor.modulation === 'audio-rate' || descriptor.modulation === 'control-rate';
         const handle = new ParamHandle(descriptor, {
-          baseValue: parameter.value,
+          baseValue: heldValue(parameter, descriptor.range),
           ...(!native && {apply: (value: number) => { parameter.value = value; }}),
         });
         handles.push(handle);
@@ -355,13 +355,15 @@ export class InsertChain {
   private parameterDescriptor(parameter: AudioParam, id: string, slot: InsertSlot): ParamDescriptor {
     const min = Number.isFinite(parameter.minValue) ? parameter.minValue : -Number.MAX_VALUE;
     const max = Number.isFinite(parameter.maxValue) ? parameter.maxValue : Number.MAX_VALUE;
-    const rate = nativeRate(parameter);
+    const rate = nativeRate(parameter), stated = {...slot.recipe.parameterDescriptors?.[id], ...slot.parameterDescriptors?.[id]};
+    const range = stated.range ?? {min, max};
     const descriptor: ParamDescriptor = {
-      id, unit: 'native', range: {min, max},
-      defaultValue: Number.isFinite(parameter.defaultValue) ? parameter.defaultValue : parameter.value,
+      id, unit: 'native',
+      // What the recipe made it with, unless it says another: the default of the browser's node, such as 1 for a gain, need not even be in the range.
+      defaultValue: heldValue(parameter, range),
       updateTiming: rate ? 'scheduled' : 'synchronous',
       modulation: rate === 'a-rate' ? 'audio-rate' : rate === 'k-rate' ? 'control-rate' : 'none',
-      ...slot.recipe.parameterDescriptors?.[id], ...slot.parameterDescriptors?.[id],
+      ...stated, range,
     };
     return fitDisplayRange(descriptor);
   }

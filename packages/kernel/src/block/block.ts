@@ -5,7 +5,7 @@
 // and the connections it made are released by `dispose()`, which is repeatable.
 
 import type {ControlSignal, ParamMapping} from '../module/param-audio';
-import {connectAudioEdge} from '../module/audio-edges';
+import {connectAudioEdge, cutNative} from '../module/audio-edges';
 import {createConnectionLease, type ConnectionLease} from '../module/lease';
 import {nativeRate} from '../module/native-rate';
 import {ParamHandle, ParamSurface, type ParamDescriptor} from '../module/parameter';
@@ -55,7 +55,7 @@ function connectNativeParam(source: AudioNode, param: AudioParam): ConnectionLea
   return createConnectionLease(() => {
     if (--edge.leases) return;
     outgoing.delete(param);
-    source.disconnect(param);
+    cutNative(() => source.disconnect(param));
   });
 }
 

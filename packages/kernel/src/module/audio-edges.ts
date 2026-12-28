@@ -29,10 +29,15 @@ function make(edge: Edge): void {
   edge.made = true;
 }
 
+/** @internal Take a connection from the browser. One that is cut already was let go by whoever owns its node. */
+export function cutNative(disconnect: () => void): void {
+  try { disconnect(); } catch (error) { if ((error as Partial<Error> | undefined)?.name !== 'InvalidAccessError') throw error; }
+}
+
 function cut(edge: Edge): void {
   const {source, destination} = edge;
   edge.made = false;
-  source.disconnect(destination);
+  cutNative(() => source.disconnect(destination));
 }
 
 /**
@@ -83,8 +88,7 @@ function settle(changes: Iterable<Edge>, onError: (error: unknown) => void): voi
   calls.push(...[...former.values()].flat());
   for (const edge of calls) {
     if (!edge.made) { make(edge); continue; }
-    // One that is cut already was let go by whoever owns its node.
-    try { cut(edge); } catch (error) { if ((error as Partial<Error> | undefined)?.name !== 'InvalidAccessError') onError(error); }
+    try { cut(edge); } catch (error) { onError(error); }
   }
 }
 

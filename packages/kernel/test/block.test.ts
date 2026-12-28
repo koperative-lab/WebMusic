@@ -65,6 +65,19 @@ describe('a building block (DEC-234)', () => {
   });
 });
 
+describe('NoiseGate', () => {
+  it('compares each channel for itself and opens for all of them, so that a sound on one side passes whole', () => {
+    const context = new FakeAudioContext(), gate = new NoiseGate(context.native);
+    // On the way to the level of the gate the channels become one, behind the comparison of each.
+    const before = (node: unknown): FakeAudioNode[] => context.nodes.filter(other => other.connections.has(node));
+    const mixed = context.nodes.filter(node => (node as unknown as AudioNode).channelCountMode === 'explicit' && (node as unknown as AudioNode).channelCount === 1);
+    expect(mixed).toHaveLength(1);
+    expect(before(mixed[0]).every(node => node.curve !== null)).toBe(true);
+    gate.dispose();
+    expect(context.nodes.filter(node => node.connections.size)).toEqual([]);
+  });
+});
+
 describe('connectAudio', () => {
   it('counts equal connections and cuts at the last lease, to a node and to a native parameter', () => {
     const context = new FakeAudioContext(), a = new Gain(context.native), b = new Gain(context.native), target = context.native.createGain();
@@ -76,6 +89,25 @@ describe('connectAudio', () => {
       expect(feeds(a.output, native)).toBe(true);
       second.release();
       expect(feeds(a.output, native)).toBe(false);
+    }
+  });
+
+  it.each(all)('lets go of what %s fed once it is disposed, though the browser has cut it already', (_name, make) => {
+    const context = new FakeAudioContext(), target = context.native.createGain();
+    for (const destination of [target, target.gain]) {
+      const source = make(context.native), lease = connectAudio(source, destination);
+      source.dispose();
+      fake(source.output).disconnect();
+      expect(() => lease.release()).not.toThrow();
+    }
+  });
+
+  it('still tells of a cut the browser refuses for another reason', () => {
+    const context = new FakeAudioContext(), source = new Gain(context.native);
+    for (const destination of [context.native.createGain(), context.native.createGain().gain]) {
+      const lease = connectAudio(source, destination);
+      vi.spyOn(fake(source.output), 'disconnect').mockImplementationOnce(() => { throw new Error('refused'); });
+      expect(() => lease.release()).toThrow('refused');
     }
   });
 

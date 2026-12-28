@@ -57,7 +57,8 @@ export class FakeAudioNode {
   connect<T>(destination: T): T { this.connections.add(destination); return destination; }
   disconnect(destination?: unknown): void {
     if (destination === undefined) this.connections.clear();
-    else this.connections.delete(destination);
+    // As a browser does, which knows no cut that has nothing to cut.
+    else if (!this.connections.delete(destination)) throw new DOMException('the given destination is not connected.', 'InvalidAccessError');
   }
   getFloatTimeDomainData(values: Float32Array): void { values.fill(0); }
   getByteTimeDomainData(values: Uint8Array): void { values.fill(128); }

@@ -27,6 +27,9 @@ describe('clip tracks (DEC-145, APPS-A12)', () => {
     expect([trimmed.tracks[0]!.events[0]!.time, trimmed.tracks[0]!.events[0]!.duration, clipRegion(trimmed.tracks[0]!.events[0]!.value)!.offset]).toEqual([3, 2.5, 2]);
     // Never before the source's start.
     expect(trimRegion(song(), 'audio', id, 0, 6).tracks[0]!.events[0]!.time).toBe(1);
+    // A start behind the end leaves the last moment, where it was.
+    const last = trimRegion(song(), 'audio', id, 9, 6).tracks[0]!.events[0]!;
+    expect([last.time, last.duration, clipRegion(last.value)!.offset].map(value => Math.round(value! * 1000) / 1000)).toEqual([5.999, 0.001, 4.999]);
     const split = splitRegion(song(), 'audio', id, 4);
     const [left, right] = split.tracks[0]!.events;
     expect([left!.time, left!.duration, right!.time, right!.duration]).toEqual([2, 2, 4, 2]);

@@ -11,6 +11,7 @@
 // stops its oscillators, and leaves any branch a host added to its nodes.
 // ============================================================================
 
+import {LONGEST_DELAY, LONGEST_TAIL} from './effect-limits';
 import type {ParamDescriptor} from './module/parameter';
 import type {Effect, EffectNodes} from './effect-chain';
 
@@ -143,11 +144,6 @@ export interface BitcrusherEffectOptions {
   /** Linear level of the untouched signal, default 0. */
   dry?: number;
 }
-
-/** A delay line of Web Audio is shorter than three minutes; here is room for a second more than the delay. */
-const LONGEST_DELAY = 179;
-/** A browser computes a convolution of this many seconds in less than one, and holds it in some 250 MB. */
-const LONGEST_TAIL = 60;
 
 type Descriptor = Partial<Omit<ParamDescriptor, 'id'>>;
 type Descriptors = Readonly<Record<string, Descriptor>>;

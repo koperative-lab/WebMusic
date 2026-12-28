@@ -34,16 +34,25 @@ export interface OscillatorOptions {
   readonly detune?: number;
 }
 
-interface Sounding { readonly node: AudioScheduledSourceNode; readonly bindings: readonly ConnectionLease[]; readonly from: number }
+/** @internal What sounds from one start to its end: a native source node, or a source of Tone.js in the place of one. */
+export interface PlayedOnce {
+  connect(output: AudioNode): unknown;
+  disconnect(output: AudioNode): unknown;
+  start(at: number): unknown;
+  stop(at?: number): unknown;
+  onended: ((event: Event) => unknown) | null;
+}
 
-/** @internal A native source node plays once: each start makes one, bound to the parameters of the block. */
-abstract class NativeSource extends Block implements SourceBlock {
-  readonly #sounding: Set<Sounding>;
-  readonly #stops = new WeakMap<Sounding, number>();
+interface Sounding<N extends PlayedOnce = PlayedOnce> { readonly node: N; readonly bindings: readonly ConnectionLease[]; readonly from: number }
+
+/** @internal A source node plays once: each start makes one, bound to the parameters of the block. */
+export abstract class RestartedSource<N extends PlayedOnce = PlayedOnce> extends Block implements SourceBlock {
+  readonly #sounding: Set<Sounding<N>>;
+  readonly #stops = new WeakMap<Sounding<N>, number>();
   readonly #out: AudioNode;
 
   protected constructor(context: BaseAudioContext, parts: Omit<BlockParts, 'output' | 'release' | 'range'>) {
-    const output = context.createGain(), sounding = new Set<Sounding>();
+    const output = context.createGain(), sounding = new Set<Sounding<N>>();
     super(context, {...parts, output, range: {min: -1, max: 1}, release: () => {
       runAll([...sounding].map(entry => () => end(entry, sounding, output)));
     }});
@@ -52,14 +61,14 @@ abstract class NativeSource extends Block implements SourceBlock {
   }
 
   /** The node of one start, and the bindings of its parameters. */
-  protected abstract make(): Omit<Sounding, 'from'>;
+  protected abstract make(): Omit<Sounding<N>, 'from'>;
 
   start(time?: number): void { this.begin(time, (node, at) => node.start(at)); }
 
-  protected begin(time: number | undefined, play: (node: AudioScheduledSourceNode, at: number) => void): void {
+  protected begin(time: number | undefined, play: (node: N, at: number) => void): void {
     this.assertLive();
     const at = this.#at(time);
-    const entry: Sounding = {...this.make(), from: at};
+    const entry: Sounding<N> = {...this.make(), from: at};
     this.#sounding.add(entry);
     try {
       entry.node.connect(this.#out);
@@ -83,7 +92,7 @@ abstract class NativeSource extends Block implements SourceBlock {
   }
 
   /** The earliest of several ends counts. */
-  #end(entry: Sounding, at: number): void {
+  #end(entry: Sounding<N>, at: number): void {
     if (this.#stops.get(entry)! <= at) return;
     this.#stops.set(entry, at);
     entry.node.stop(at);
@@ -107,7 +116,7 @@ function end(entry: Sounding, sounding: Set<Sounding>, output: AudioNode): void 
 }
 
 /** A native oscillator that can be started again, with its frequency and detune as parameters. */
-export class Oscillator extends NativeSource implements OscillatorBlock {
+export class Oscillator extends RestartedSource<OscillatorNode> implements OscillatorBlock {
   readonly frequency: ParamHandle;
   readonly detune: ParamHandle;
   readonly #wave: {type?: OscillatorShape; custom?: PeriodicWave};
@@ -198,7 +207,7 @@ function noiseSamples(length: number, type: NoiseType, random: () => number): Fl
 const noises = new WeakMap<BaseAudioContext, Map<NoiseType, AudioBuffer>>();
 
 /** A source of noise. Without a seed every noise of one colour in an AudioContext shares its samples, and each start begins at another place in them. */
-export class Noise extends NativeSource {
+export class Noise extends RestartedSource<AudioBufferSourceNode> {
   readonly type: NoiseType;
   readonly #buffer: AudioBuffer;
   readonly #seeded: boolean;
@@ -222,7 +231,7 @@ export class Noise extends NativeSource {
   }
 
   override start(time?: number): void {
-    this.begin(time, (node, at) => (node as AudioBufferSourceNode).start(at, this.#seeded ? 0 : Math.random() * (NOISE_SECONDS - 1)));
+    this.begin(time, (node, at) => node.start(at, this.#seeded ? 0 : Math.random() * (NOISE_SECONDS - 1)));
   }
 
   protected make() {
@@ -247,7 +256,7 @@ export interface SampleSourceOptions {
 }
 
 /** Plays the samples of an AudioBuffer, any number of times. To play a recording with a position, take Audio's players. */
-export class SampleSource extends NativeSource {
+export class SampleSource extends RestartedSource<AudioBufferSourceNode> {
   /** How fast the samples are read. The browser reads this parameter once in a block of 128 samples. */
   readonly playbackRate: ParamHandle;
   readonly #options: SampleSourceOptions;
@@ -269,8 +278,8 @@ export class SampleSource extends NativeSource {
     option('offset', offset, 0, 0, this.#options.buffer.duration);
     if (duration !== undefined) option('duration', duration, 0, 0);
     this.begin(time, (node, at) => {
-      if (duration === undefined) (node as AudioBufferSourceNode).start(at, offset);
-      else (node as AudioBufferSourceNode).start(at, offset, duration);
+      if (duration === undefined) node.start(at, offset);
+      else node.start(at, offset, duration);
     });
   }
 

@@ -47,6 +47,28 @@ function connected(source: AudioNode, destination: AudioNode): boolean {
   return (source as unknown as Node).connections.has(destination as unknown as Node);
 }
 
+describe('the default of a parameter in an InsertChain', () => {
+  /** A chain over one parameter that the browser gives 1 and the recipe another value. */
+  const only = (value: number, stated: NonNullable<Effect['parameterDescriptors']>[string]) => {
+    const {context, makeEffect} = fixture(), {effect, input} = makeEffect(), chain = new InsertChain(context);
+    input.gain.value = Math.fround(value);
+    Object.assign(input.gain, {minValue: -100, maxValue: 100_000});
+    chain.setSlot({id: 'one', recipe: {...effect, parameterDescriptors: {gain: stated}}});
+    const {descriptor, snapshot} = chain.instances[0]!.params.get('gain')!;
+    return [snapshot.baseValue, descriptor.defaultValue];
+  };
+
+  it('is what the recipe made it with, also where the default of the browser is outside its range', () => {
+    expect(only(800, {range: {min: 20, max: 12_000}})).toEqual([800, 800]);
+    expect(only(800, {range: {min: 20, max: 12_000}, defaultValue: 440})).toEqual([800, 440]);
+  });
+
+  it('takes the end of a range that 32 bits cannot hold for that end', () => {
+    expect(only(0.1, {range: {min: 0, max: 0.1}})).toEqual([0.1, 0.1]);
+    expect(only(0.7, {range: {min: 0.7, max: 1}})).toEqual([0.7, 0.7]);
+  });
+});
+
 describe('InsertChain transactional ownership', () => {
   it('retains stable live/offline-compatible boundaries, slots and parameter identities', () => {
     const {context, makeEffect} = fixture();

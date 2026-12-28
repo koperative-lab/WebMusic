@@ -120,10 +120,11 @@ measured levels, pitches and times agree within 2 %.
 
 | Block | Native | Tone.js |
 | --- | --- | --- |
-| `oscillator`, `noise` | You can plan starts in any order | Plan starts in the order of their times. A start before one that is already planned throws. |
 | `envelope` | The release is a straight line | The decay and the release fall quickly at first and slowly at the end, so a short note is quieter |
+| `envelope`, triggered while it sounds | Takes its whole attack | Takes the part of its attack that is left up to full level. A soft note sets in at once after a loud one |
 | `noise` | One channel; takes a `seed` | Two different channels, a little quieter; a `seed` is refused |
 | `limiter` | Sets in at the threshold | Sets in over a range around the threshold, so more of a loud sound passes |
+| `gate` | A sound on one side only passes whole | It passes at half its level |
 | `effects.chorus` | `depth` is a parameter | `depth` is only an option |
 | `effects.reverb` | A new room for each use, ready at once | Its room is rendered first; the processed sound is silent until then |
 

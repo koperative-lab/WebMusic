@@ -16,7 +16,7 @@ One of Kernel's entries; the [package map](/kernel/api/#entry-map) lists them al
 | --- | --- | --- |
 | `Compressor` | Make loud parts quieter, so that the whole can be louder | `threshold` (−24 dB), `knee` (30 dB), `ratio` (12), `attack` (0.003 s), `release` (0.25 s); all are parameters |
 | `Limiter` | Keep a mix from distorting | `threshold` (−3 dB), a parameter |
-| `NoiseGate` | Silence what is quieter than a threshold | `threshold` (−40 dB), `smoothing` (0.02 s); fixed when you make it |
+| `NoiseGate` | Silence what is quieter than a threshold; the loudest channel opens it for all of them | `threshold` (−40 dB), `smoothing` (0.02 s); fixed when you make it |
 
 ```ts
 import {Limiter} from '@webmusic/kernel/dynamics';
