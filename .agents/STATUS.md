@@ -231,7 +231,7 @@ Nothing here is accepted for the build that joins it all.
 | N | N1–N11 | Tone.js beside the packages, versions 15 and 14: an instrument on a score and on live keys, an effect in a Score and an Audio player, a rendered score, and the building blocks with a switch between the native ones and those of Tone.js |
 | O | O6–O10 | Official components: the layouts of the note input, notes on a staff, the microphone, the metronome and Audio's panel |
 | P | P1–P17 | An app and its components: choices, the page, keys, the bench, judging, measurements, the arrangement, documents, drawings and expressive playback |
-| Q | Q1–Q13 | The modules of a graph one by one, from messages and timers to MIDI, a gamepad, USB and OSC |
+| Q | Q1–Q15 | The modules of a graph one by one, from messages and timers to MIDI, a gamepad, USB and OSC, voices and a recording |
 | R | R1–R3 | Audio View: a recording, a live signal, and a player's clip through its source port |
 | S | S1–S5 | The entries Score and Audio share: the three bundles of each on one page, displays and meters with no Element, shared drivers |
 | T, V | T1–T7, V1–V8 | Parameters, and parameters past ordinary use |

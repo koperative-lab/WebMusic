@@ -938,6 +938,11 @@ describe('a shared stylesheet (DEC-094)', () => {
 });
 
 describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
+  it('marks no text in a plot, where a double-click adds a point: a press inside marked text gives a point no focus in Chrome', () => {
+    const {element} = mountCurve(host(), {snapshot: () => ({points: [{x: 0, y: 0}, {x: 1, y: 1}]}), setPoints: () => {}});
+    expect(getComputedStyle(element.querySelector('.wui-control__plot')!).getPropertyValue('user-select')).toBe('none');
+  });
+
   /** A plot 200 by 100 px at the page's corner, as a browser would lay one out. */
   const box = (element: Element, width = 200, height = 100) => {
     element.getBoundingClientRect = () => ({left: 0, top: 0, right: width, bottom: height, width, height, x: 0, y: 0, toJSON: () => ({})}) as DOMRect;

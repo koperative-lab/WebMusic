@@ -399,6 +399,8 @@ say what a host upgrading from `0.4.0` has to know.
   `onPixelRatioChange` in `/stage` tells a canvas of your own.
 - A region of a timeline has the focus after a click in Safari too, so the keys that
   act on it reach it.
+- A point that a double-click added to a drawn curve, or to an automation lane, has
+  the focus when it is pressed, so Delete takes it out.
 - The chips of a chip strip are of one size.
 - The tails of letters such as g are no longer cut off in a menu.
 - A raised key that fades no longer shows the keys under it.

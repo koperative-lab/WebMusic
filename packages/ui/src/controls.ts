@@ -244,7 +244,8 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__link) { stroke: ${INK}; stroke-width: 1; vector-effect: non-scaling-stroke; }
 :where(.wui-control__cursor line) { stroke: ${LINE}; stroke-width: 1; stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; }
 :where(.wui-control--curve, .wui-control--pad, .wui-control--wavetable) { width: 100%; }
-:where(.wui-control__plot) { position: relative; width: 100%; min-width: 8rem; height: calc(${SIZE} * 3); border: ${HAIR} solid ${LINE}; background: ${FACE}; touch-action: none; }
+/* No text is marked in a plot: Chrome gives no focus to a handle that is pressed inside what a double-click marked. */
+:where(.wui-control__plot) { position: relative; width: 100%; min-width: 8rem; height: calc(${SIZE} * 3); border: ${HAIR} solid ${LINE}; background: ${FACE}; touch-action: none; -webkit-user-select: none; user-select: none; }
 :where(.wui-control__plot[data-drag="any"]) { cursor: crosshair; }
 :where(.wui-control__plot[data-drag="up"]) { cursor: ns-resize; }
 :where(.wui-control__plot[aria-disabled="true"]) { opacity: .3; cursor: default; }
