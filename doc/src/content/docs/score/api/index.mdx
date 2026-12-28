@@ -434,7 +434,8 @@ The conversion is MIDI-based, so spelling prefers sharps; the `diatonic` hint is
 `expandRepeats(score)` unrolls flat matched repeat spans and their in-span volta
 endings into a new `Score` in performance order: sequential measure numbers,
 recomputed onsets and derived IDs (`<id>@2`, …; `~N` resolves collisions with
-existing IDs). `repeat.times` is a nonnegative safe integer, defaults to 2, and
+existing IDs); each time a tuplet is played it has a `tupletId` of its own in the
+same way. `repeat.times` is a nonnegative safe integer, defaults to 2, and
 retains at least one pass when set to 0. An unchanged playback order returns the
 original Score; an empty order returns a valid empty Score.
 

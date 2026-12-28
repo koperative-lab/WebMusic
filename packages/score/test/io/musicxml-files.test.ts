@@ -156,6 +156,17 @@ describe('what MusicXML programs write', () => {
     expect([...serializeMusicXML(scoreFromJSON(data)).matchAll(/<fifths>(\d)/g)].map(([, fifths]) => fifths)).toEqual(['1', '3']);
   });
 
+  it.each(['0', '-1', '1.5', 'left'])('leaves out a staff numbered "%s" and says so, in a score that JSON can carry', (staff) => {
+    const words = `<direction><direction-type><words>dolce</words></direction-type><staff>${staff}</staff></direction>`;
+    const clef = `<clef number="${staff}"><sign>F</sign><line>4</line></clef>`;
+    const {score, diagnostics} = parseMusicXMLDetailed(file([bar(attributes(clef) + words + note('C4', 2, `<staff>${staff}</staff>`) + note('D4', 2, '<staff>2</staff>'), 3)]));
+    const [part] = score.parts;
+    expect([part.notes.map(each => each.staff), part.staves]).toEqual([[undefined, 2], 2]);
+    expect([part.directions.map(each => each.staff), part.clefChanges.map(each => each.staff)]).toEqual([[undefined], [1]]);
+    expect(diagnostics).toEqual([expect.objectContaining({code: 'musicxml-staff-ignored', location: {partId: 'P1', measureNumber: 3}, message: expect.stringContaining('3 occurrences')})]);
+    expect(JSON.stringify(scoreFromJSON(JSON.parse(JSON.stringify(score))))).toBe(JSON.stringify(score));
+  });
+
   it('carries slurs of any number through JSON', () => {
     const slur = (type: string) => `<notations><slur type="${type}" number="9"/></notations>`;
     const score = parseMusicXML(file([bar(attributes() + note('C4', 2, slur('start')) + note('D4', 2, slur('stop')))]));

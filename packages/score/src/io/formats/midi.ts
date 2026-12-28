@@ -481,16 +481,17 @@ export function parseMIDIDetailed(buffer: ArrayBuffer, options: MIDIParseOptions
       for (const note of notes) {
         const key = keyed[lastAt(keyed, note.ticks)]?.key;
         const onsetSec = ticksToSeconds(note.ticks);
-        const length = note.end! - note.ticks;
+        // A note that ends on the tick of its begin, as those of a drum may, has a tick to be heard in.
+        const length = Math.max(1, note.end! - note.ticks);
         builder.addNote(partId, {
           id: builder.newNoteId(),
           // On the drum channel a key number names a drum, not a degree of the key.
           pitch: key && channel !== 9 ? spellInKey(note.key, key) : midiToPitch(note.key),
           onsetQuarters: ticksToQuarters(note.ticks, ppq),
-          duration: new Duration({base: ticksToQuarters(Math.max(1, length), ppq)}),
+          duration: new Duration({base: ticksToQuarters(length, ppq)}),
           voice,
           ...(note.lyric === undefined ? {} : {lyric: note.lyric}),
-          performed: {onsetSec, durationSec: ticksToSeconds(note.end!) - onsetSec, velocity: note.velocity},
+          performed: {onsetSec, durationSec: ticksToSeconds(note.ticks + length) - onsetSec, velocity: note.velocity},
         });
       }
     }

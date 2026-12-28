@@ -38,6 +38,12 @@ describe('the sounds of a MIDI file', () => {
     expect(listed(rewrite(score))).toEqual(listed(score));
   });
 
+  it('gives a note that ends on the tick of its begin that tick to be heard in, as it is written', () => {
+    const score = parseMIDI(midi(480, [...note(480, 480, 36, 9), ...note(960, 1440, 38, 9)]));
+    expect(listed(score)[0][3]).toEqual(['1 1/480 36', '2 1 38']);
+    expect(score.notes.map(one => one.performed!.durationSec)).toEqual([expect.closeTo(0.5 / 480, 9), expect.closeTo(0.5, 9)]);
+  });
+
   it('keeps two equal notes apart that overlap across bars, also through the ties of MusicXML', () => {
     const score = parseMIDI(midi(480, [...note(0, 2400, 60), ...note(960, 5760, 60), ...note(1200, 1440, 60)]));
     const joined = (one: Score) => mergedTiedNotes(one.parts[0]).map(({onsetQuarters, durationQuarters}) => `${onsetQuarters} ${durationQuarters}`).sort();

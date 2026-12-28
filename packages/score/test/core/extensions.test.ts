@@ -21,6 +21,7 @@ import {
   type Clef,
   type NoteData,
 } from '../../src/core';
+import {serializeMusicXML} from '../../src/io';
 
 function builderWithMeasures(count: number, extras: Array<Partial<Parameters<ScoreBuilder['addMeasure']>[0]>> = []) {
   const b = new ScoreBuilder();
@@ -374,6 +375,22 @@ describe('expandRepeats', () => {
     expect(repeated.performed?.velocity).toBe(90);
     expect(repeated.velocityOverride).toBe(45);
     expect(repeated.velocity).toBe(45);
+  });
+
+  it('makes a tuplet a group of its own each time it is played, also over a barline, and writes each with its ends', () => {
+    const b = builderWithMeasures(3, [{repeat: {start: true}}, {repeat: {end: true}}]);
+    const partId = b.addPart({id: b.newPartId(), name: 'P'}), voice = b.newVoiceId();
+    const triplet = (tupletId: string, from: Rational) => {
+      for (let index = 0; index < 3; index++) b.addNote(partId, {id: b.newNoteId(), voice, tupletId, pitch: Pitch.parse('C4'),
+        onsetQuarters: from.add(new Rational(2 * index, 3)), duration: new Duration({base: Rational.ONE, tuplet: [3, 2]})});
+    };
+    triplet('t', new Rational(10, 3));
+    // An id that the second time of the first would take.
+    triplet('t@2', new Rational(8));
+    const expanded = expandRepeats(b.build());
+    expect(expanded.notes.map((note) => note.tupletId)).toEqual(['t', 't', 't', 't@2~1', 't@2~1', 't@2~1', 't@2', 't@2', 't@2']);
+    const written = [...serializeMusicXML(expanded).matchAll(/<tuplet [^>]*type="(\w+)"/g)].map(([, type]) => type);
+    expect(written).toEqual(['start', 'stop', 'start', 'stop', 'start', 'stop']);
   });
 
   it('plays every ending of a repeat with more than two, each after the repeated bars', () => {

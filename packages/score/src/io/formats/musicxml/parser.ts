@@ -268,9 +268,8 @@ function parseMasterTimeline(
           // compatibility Measure field represents only boundary declarations.
           continue;
         }
-        const staff = Number(attrsOf(clefNode).number ?? 1);
         if (!measureClefs) measureClefs = new Map();
-        measureClefs.set(Number.isFinite(staff) ? staff : 1, clef);
+        measureClefs.set(staffNumber(attrsOf(clefNode).number) ?? 1, clef);
       }
     });
 
@@ -340,13 +339,19 @@ function parsePartNotes(
     const masterMeasure = masterGrid[measureIndex];
     const measureStartQuarters = masterMeasure?.onsetQuarters ?? unmatchedMeasureStart;
     guitar.measure(measureStartQuarters);
+    const staffOf = (text: unknown): number | undefined => {
+      const staff = staffNumber(text);
+      if (text != null && staff === undefined) diagnostics.warn('musicxml-staff-ignored',
+        `Part ${partId} names a staff that is no whole number from 1; it is left out`, {partId: String(partId), measureNumber});
+      return staff;
+    };
     const measureQuarters = walkMusicXmlMeasure(measure, state, (event) => {
       if (event.kind === 'attributes') {
         for (const node of childList(event.node, 'clef')) {
           const clef = parseClef(node);
           if (clef) builder.addClefChange(partId, {
             onsetQuarters: measureStartQuarters.add(event.atQuarters),
-            staff: requireNumber(attrsOf(node).number ?? 1, '<clef number>'), clef,
+            staff: staffOf(attrsOf(node).number) ?? 1, clef,
           });
         }
         return;
@@ -367,12 +372,11 @@ function parsePartNotes(
           levels.mark(onset, childrenOf(marks).map(tagOf));
         }
         const guitarDashes = guitar.direction(event.node, onset);
-        for (const direction of parseDirections(event.node, onset, () =>
+        for (const direction of parseDirections(event.node, onset, staffOf(childText(event.node, 'staff')), () =>
           diagnostics.warnUnsupportedDirection(String(partId), measureNumber), guitarDashes)) builder.addDirection(partId, direction);
         return;
       }
       if (event.kind !== 'note' || String(attrsOf(event.node).id ?? '').startsWith(SILENCE_ID)) return;
-      const staffText = childText(event.node, 'staff');
       const tupletMarks = parseTupletMarks(event.node);
       const common = {
         id: builder.newNoteId(),
@@ -380,7 +384,7 @@ function parsePartNotes(
         duration: noteDuration(event, childList(event.node, 'dot').length, () =>
           diagnostics.warnDurationMismatch(String(partId), measureNumber)),
         voice: VoiceId(`${partId}-${event.voiceLabel}`),
-        staff: staffText == null ? undefined : requireNumber(staffText, '<staff>'),
+        staff: staffOf(childText(event.node, 'staff')),
         tupletId: tupletGroups.noteGroup(event, tupletMarks),
         tupletMarks,
         beams: parseBeams(event.node),
@@ -838,10 +842,9 @@ function parseTiePlacement(node: OrderedXmlNode): 'above' | 'below' | undefined 
   return attrs?.orientation === 'over' ? 'above' : attrs?.orientation === 'under' ? 'below' : undefined;
 }
 
-function parseDirections(node: OrderedXmlNode, onsetQuarters: Rational, unsupported: () => void, guitarDashes = false): PartDirection[] {
+function parseDirections(node: OrderedXmlNode, onsetQuarters: Rational, staff: number | undefined, unsupported: () => void, guitarDashes = false): PartDirection[] {
   const result: PartDirection[] = [];
   const parent = attrsOf(node);
-  const staff = childText(node, 'staff');
   for (const directionType of childList(node, 'direction-type')) for (const child of childrenOf(directionType)) {
     const kind = tagOf(child);
     if (!kind) continue;
@@ -850,7 +853,7 @@ function parseDirections(node: OrderedXmlNode, onsetQuarters: Rational, unsuppor
     const attrs = {...parent, ...attrsOf(child)};
     const common = {
       onsetQuarters,
-      ...(staff != null ? {staff: requireNumber(staff, '<direction><staff>')} : {}),
+      ...(staff !== undefined ? {staff} : {}),
       ...(attrs.placement ? {placement: attrs.placement as 'above' | 'below'} : {}),
       ...(attrs['print-object'] != null ? {printObject: attrs['print-object'] !== 'no'} : {}),
       ...Object.fromEntries(['default-x', 'default-y', 'relative-x', 'relative-y'].flatMap((key) =>
@@ -925,8 +928,7 @@ class MusicXmlGuitarState {
 
   /** Read a direction's P.M. or let ring; true when its dashes belong to one. */
   direction(node: OrderedXmlNode, onset: Rational): boolean {
-    const staffText = childText(node, 'staff');
-    const staff = staffText == null ? undefined : Number(staffText);
+    const staff = staffNumber(childText(node, 'staff'));
     const kinds: ('palmMute' | 'letRing')[] = [];
     const dashes: {type?: string; number: number}[] = [];
     for (const directionType of childList(node, 'direction-type')) for (const child of childrenOf(directionType)) {
@@ -1101,16 +1103,20 @@ function detectPartTranspose(part: OrderedXmlNode, changed?: () => void): Transp
   return first.chromatic === 0 && first.octaveChange === undefined ? undefined : first;
 }
 
+/** The number of a staff, which counts from 1, or none where the file writes another thing. */
+function staffNumber(text: unknown): number | undefined {
+  const staff = Number(text ?? NaN);
+  return Number.isSafeInteger(staff) && staff >= 1 ? staff : undefined;
+}
+
 function detectPartStaves(part: OrderedXmlNode): number | undefined {
   let maximumStaff = 0;
   for (const measure of childList(part, 'measure')) {
     for (const attributes of childList(measure, 'attributes')) {
-      const declared = Number(childText(attributes, 'staves') ?? 0);
-      if (Number.isFinite(declared)) maximumStaff = Math.max(maximumStaff, declared);
+      maximumStaff = Math.max(maximumStaff, staffNumber(childText(attributes, 'staves')) ?? 0);
     }
     for (const note of childList(measure, 'note')) {
-      const staff = Number(childText(note, 'staff') ?? 0);
-      if (Number.isFinite(staff)) maximumStaff = Math.max(maximumStaff, staff);
+      maximumStaff = Math.max(maximumStaff, staffNumber(childText(note, 'staff')) ?? 0);
     }
   }
   return maximumStaff > 1 ? maximumStaff : undefined;

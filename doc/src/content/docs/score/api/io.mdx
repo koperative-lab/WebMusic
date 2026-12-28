@@ -128,6 +128,8 @@ Tuplet IDs represent group membership, not stable MusicXML identifiers.
 Per-part clefs and supported directions use the [timed notation model](/score/api/#timed-directions-and-barlines).
 The importer applies signed `<direction><offset>` values on the current document
 cursor and retains source staff, placement and numeric engraving offsets.
+A staff number that is no whole number from 1 is left out of its note, direction
+or clef and reported as `musicxml-staff-ignored`; such a clef stands on staff 1.
 Unsupported direction families (for example octave shifts, dashes and metric
 modulations) report `musicxml-direction-unsupported`; arbitrary XML child
 structures and typography are not a lossless schema round-trip. A metronome

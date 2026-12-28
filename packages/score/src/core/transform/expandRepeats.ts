@@ -247,7 +247,8 @@ function expandedNotation(part: Part, measures: readonly Measure[], occurrences:
  * - Notes are assigned to the measure containing their onset and cloned with
  *   shifted onsets. Repeated occurrences get derived IDs (`<id>@2`, `<id>@3`,
  *   …, with a collision suffix when needed) so Score's by-id lookup stays unambiguous; first occurrences keep
- *   their original IDs. Notes outside any measure are dropped.
+ *   their original IDs. `tupletId` is derived likewise. Notes outside any
+ *   measure are dropped.
  * - Tempo / meter entries inside each measure are replayed for every played
  *   occurrence, so mid-measure changes survive expansion.
  * - `performed` note times are shifted to the expanded absolute timeline
@@ -268,8 +269,18 @@ export function expandRepeats(score: Score): Score {
   // --- Clone measures in playback order with new numbers / onsets. ---
   const occCount = new Map<number, number>();
   const measureIds = new Set<string>(src.map((measure) => measure.id));
-  const noteIds = new Set<string>();
-  for (const note of score.allNotes()) noteIds.add(note.id);
+  const noteIds = new Set<string>(), tupletIds = new Set<string>();
+  for (const note of score.allNotes()) {
+    noteIds.add(note.id);
+    if (note.tupletId !== undefined) tupletIds.add(note.tupletId);
+  }
+  // Every time a tuplet is played it is a group of its own.
+  const tuplets = new Map<string, string>();
+  const tupletOccurrence = (id: string, occ: number): string => {
+    const key = `${occ} ${id}`, derived = tuplets.get(key) ?? occurrenceId(id, occ, tupletIds);
+    tuplets.set(key, derived);
+    return derived;
+  };
   const occurrences: MeasureOccurrence[] = [];
   const measures: Measure[] = [];
   let cursor = Rational.ZERO;
@@ -316,6 +327,7 @@ export function expandRepeats(score: Score): Score {
           n.with({
             id: NoteId(occurrenceId(n.id, mv.occ, noteIds)),
             onsetQuarters,
+            ...(n.tupletId === undefined ? {} : {tupletId: tupletOccurrence(n.tupletId, mv.occ)}),
             ...(performed ? {performed} : {}),
           }),
         );
