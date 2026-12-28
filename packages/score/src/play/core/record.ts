@@ -98,7 +98,7 @@ export function notesToScore(notes: ReadonlyArray<RecordedNote>, options: Record
         pitch: Pitch.fromMidi(note.midi),
         onsetQuarters: toRational(toQuarters(note.onsetSec)),
         duration: new Duration({base: toRational(durQuarters)}),
-        performed: {onsetSec: note.onsetSec, durationSec: note.durationSec, velocity: note.velocity},
+        performed: {onsetSec: note.onsetSec, durationSec: note.durationSec, velocity: Math.max(1, Math.min(127, Math.round(note.velocity)))},
         voice: voiceId,
       });
     }

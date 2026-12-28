@@ -16,7 +16,7 @@ import type {
   InteractivePlayerOptions,
   NoteInput,
 } from './interactive/contracts';
-import {InteractivePerformanceRecorder} from './interactive/performance-recorder';
+import {HELD_SECONDS, InteractivePerformanceRecorder} from './interactive/performance-recorder';
 import {emitPlaybackEvent, emitPlaybackOperationError} from './playback-events';
 import {
   createInteractiveSource,
@@ -72,9 +72,8 @@ export class InteractivePlayer {
           error,
         );
       },
-      onCapture: (voice, midi, velocity, time, duration) => {
-        this.recorder.capture(voice, midi, velocity, time, duration);
-      },
+      onCapture: (voice, midi, velocity, time, duration) =>
+        this.recorder.capture(voice, midi, velocity, time, duration),
     });
   }
 
@@ -292,7 +291,7 @@ export class InteractivePlayer {
           this.resolveVoice(note) ??
           this.options.defaultVoice ??
           this.mixer.firstVoiceId;
-        this.mixer.fire(voice, note.midi, note.velocity, base, 3600);
+        this.mixer.fire(voice, note.midi, note.velocity, base, HELD_SECONDS);
       }
     }
     source.cursor = (beat + 1) % source.totalBeats;
@@ -369,7 +368,7 @@ export class InteractivePlayer {
   }
 
   stopRecording(options: RecordToScoreOptions = {}): Score {
-    return this.recorder.stop(options);
+    return this.recorder.stop(options, this.mixer.now);
   }
 
   on<TName extends keyof InteractivePlayerEvents>(

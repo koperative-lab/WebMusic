@@ -10,6 +10,7 @@ import type {
   InteractivePlayerEvents,
   InteractivePlayerOptions,
 } from './contracts';
+import type {CapturedNoteEnd} from './performance-recorder';
 
 interface InteractiveVoice {
   id: string;
@@ -40,19 +41,23 @@ interface ActiveInteractiveNote {
   onsetTime: number;
   /** Take back the release that is armed for its end. */
   disarm?: () => void;
+  /** Tells the recording of this note that it is over. */
+  captured?: CapturedNoteEnd;
+  over?: {endTime?: number};
 }
 
 export interface InteractiveVoiceMixerCallbacks {
   onNoteOn(event: InteractivePlayerEvents['noteOn']): void;
   onNoteOff(event: InteractivePlayerEvents['noteOff']): void;
   onOperationError?(operation: string, error: unknown): void;
+  /** May return what is told when the note is over. */
   onCapture(
     voice: string,
     midi: number,
     velocity: number,
     time: number,
     durationSeconds: number,
-  ): void;
+  ): CapturedNoteEnd | undefined;
 }
 
 /** Lazy audio graph, voice registry, mixer and exact note-release scheduler. */
@@ -80,6 +85,11 @@ export class InteractiveVoiceMixer {
   /** Lazily create the graph, throwing when Web Audio is unavailable. */
   get context(): AudioContext {
     return this.ensureAudio().context;
+  }
+
+  /** The audio clock, where there is one already. */
+  get now(): number | undefined {
+    return this.currentAudio()?.context.currentTime;
   }
 
   get firstVoiceId(): string | undefined {
@@ -322,7 +332,9 @@ export class InteractiveVoiceMixer {
     // outside the mixer lifecycle and must not be able to strand this voice.
     this.armRelease(note, when + durationSeconds);
     this.callbacks.onNoteOn({voice: voiceId, midi, velocity, time: when});
-    this.callbacks.onCapture(voiceId, midi, velocity, when, durationSeconds);
+    note.captured = this.callbacks.onCapture(voiceId, midi, velocity, when, durationSeconds);
+    // A listener of the note may have released it.
+    if (note.over) note.captured?.(note.over.endTime);
   }
 
   noteOff(voiceId: string, midi: number): void {
@@ -584,6 +596,7 @@ export class InteractiveVoiceMixer {
         (active) => active.id !== note.id && active.voice === voice && active.midi === note.midi,
       );
       let released = ended;
+      let withdrawn = false;
       let releaseAttempted = false;
       if (
         !released &&
@@ -593,7 +606,7 @@ export class InteractiveVoiceMixer {
         voice.synth.cancelScheduledNote
       ) {
         releaseAttempted = true;
-        released = this.tryBackendCall('cancelScheduledNote', () => {
+        released = withdrawn = this.tryBackendCall('cancelScheduledNote', () => {
           voice.synth.cancelScheduledNote!(note.handle, synthTime);
         });
       }
@@ -625,6 +638,8 @@ export class InteractiveVoiceMixer {
       if (!released || note.attackInFlight) return false;
 
       this.activeNotes.delete(note.id);
+      note.over = {endTime: withdrawn ? undefined : eventTime};
+      note.captured?.(note.over.endTime);
       if (emitEvent) {
         this.callbacks.onNoteOff({voice: note.voiceId, midi: note.midi, time: eventTime});
       }

@@ -339,8 +339,8 @@ Turn captured notes into a score. The classes are in [Headless › Recorder](/sc
 
 `notesToScore(notes, options?)` accepts `RecordedNote` values with `midi`,
 `velocity`, `voice`, `onsetSec` and `durationSec`. It creates one part per voice,
-preserves performed seconds and velocity, and derives notated quarters at
-`bpm` (default 120). `ppq` is a positive safe integer tick resolution (default
+preserves performed seconds, rounds and limits velocity to MIDI's 1–127, and
+derives notated quarters at `bpm` (default 120). `ppq` is a positive safe integer tick resolution (default
 480); `title` defaults to `Recording`. A finite positive `quantizeGrid` snaps
 onsets and durations to that many quarters; zero, negative or omitted values
 disable snapping. Notated durations are at least one tick, including a captured

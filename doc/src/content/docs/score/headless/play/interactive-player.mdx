@@ -126,7 +126,7 @@ Removing the selected source selects the first remaining registration, if any.
 | `noteOn(voice, midi, velocity = 100, durationSeconds = 0.3)` | `this`; one directly triggered note. |
 | `noteOff(voice, midi)` · `allNotesOff()` | `this`; release a voice/pitch or every active note. |
 | `record()` | `this`; starts a new take of notes this engine fires. |
-| `stopRecording(options?)` | `Score`; ends that take. Options are `bpm` (120), `ppq` (480), `quantizeGrid` (fraction of a quarter; absent means unsnapped), and `title` (`'Recording'`). |
+| `stopRecording(options?)` | `Score`; ends that take. Each note is as long as it was played, and one that still sounds has its length until then. Velocities become whole numbers from 1 to 127. A conversion that fails throws and keeps the take, so you can ask again. Options are `bpm` (120), `ppq` (480), `quantizeGrid` (fraction of a quarter; absent means unsnapped), and `title` (`'Recording'`). |
 
 `NoteInput` requires `midi`; optional `velocity` defaults to `100`,
 `durationSeconds` to `0.3`, `timeOffsetSeconds` to `0`, and `voice` to the
