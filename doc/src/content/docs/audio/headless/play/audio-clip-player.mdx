@@ -169,7 +169,9 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   The first 2 ms of each separated attack bypass the formant filter in
   source time. The residual fades back into the filter over the next 3 ms.
   The extra filter work grows with the track and channel counts. Higher
-  sample rates also leave less time for each render block. For dense mixes,
+  sample rates also leave less time for each render block: on an Apple M2 Max,
+  eight stereo tracks at 96 kHz with formants kept take more time than they last,
+  so they cannot play live there, while four do, and eight at 48 kHz. For dense mixes,
   render fixed pitch and formant changes offline and reserve live processing
   for tracks that need to change during playback. See
   [formant processing and limits](/audio/api/play/#formant-preservation-and-adjustment).
