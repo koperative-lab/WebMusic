@@ -468,6 +468,8 @@ declare const canvas: HTMLCanvasElement;
 
 const controller = createAudioMeterController({analyser});
 const display = createAudioMeterDisplay({type: 'history', windowSeconds: 6});
+if (display.wantsStereo) controller.attachStereo(); // two channels, as the Element draws them
+if (display.wantsLongWindow) controller.attachLongWindow(); // the tuner's low notes
 const painter = createAudioMeterPainter();
 const palette = defaultAudioMeterPalette('color');
 const context = canvas.getContext('2d')!;

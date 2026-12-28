@@ -224,16 +224,16 @@ Nothing here is accepted for the build that joins it all.
 | F | F1–F8 | The corrections made in preparing `0.5.0` |
 | G | G1–G5 | Guitar: written values, the hand on the fretboard, the tab and its signs |
 | H | H1–H3 | Music other than the demo piece, from `test/music`: scores and recordings of every format heard, read and analysed |
-| J | J1–J13 | What a page builds with code: Score, Audio and Kernel in React, files written and read, Workers, a score as a recording and back, every kind of instrument, players a page drives, and views it draws itself |
+| J | J1–J13 | What a page builds with code: React, files, Workers, every kind of instrument, players it drives and views it draws itself |
 | K | K1–K16, K18–K30 | The UI Kit's objects, the transports, recorders, desks, playlist, note input and panels built from them, and the shared way of drawing; the outline of the focus on every object and on the views of Score and Audio, in both schemes, in Safari and Firefox too; and in Safari a piano roll and a tab lower than their drawing moved sideways by trackpad, alone and in a mounted component |
 | L | L1–L2 | Notes drawn as they are played |
 | M | M1–M3 | Audio Analyze of a recording and of a mix of the owner's |
 | N | N1–N11 | Tone.js beside the packages, versions 15 and 14: an instrument on a score and on live keys, an effect in a Score and an Audio player, a rendered score, and the building blocks with a switch between the native ones and those of Tone.js |
 | O | O6–O10 | Official components: the layouts of the note input, notes on a staff, the microphone, the metronome and Audio's panel |
 | P | P1–P17 | An app and its components: choices, the page, keys, the bench, judging, measurements, the arrangement, documents, drawings and expressive playback |
-| Q | Q1–Q13 | The modules of a graph one by one: messages, timers, signals, lists, presets, buffers, several channels, a rack, latency, and MIDI, a gamepad, USB and OSC |
+| Q | Q1–Q13 | The modules of a graph one by one, from messages and timers to MIDI, a gamepad, USB and OSC |
 | R | R1–R3 | Audio View: a recording, a live signal, and a player's clip through its source port |
-| S | S1–S3 | The entries Score and Audio share: three bundles on one page, displays with no Element, shared drivers |
+| S | S1–S5 | The entries Score and Audio share: the three bundles of each on one page, displays and meters with no Element, shared drivers |
 | T, V | T1–T7, V1–V8 | Parameters, and parameters past ordinary use |
 | U, W, X | U1–U4, W1–W5, X1–X4 | Rules and skins, a design with media of one's own, and a component fitted to a design |
 | Y | Y1–Y6 | Modulation shown on a control, the envelope, drawn shapes, the matrix, and sliders of a range and of two sides |
@@ -241,8 +241,14 @@ Nothing here is accepted for the build that joins it all.
 
 Run D1, D2, B7–B13, B16, B17, P8 and P9 again, also where an earlier build passed
 them: tempo analysis, live tempo and the stretch engine have changed. For what
-groups C, H and N list nobody has listened to the sound yet, or used Safari itself, a
-phone, a real microphone, a MIDI device or a screen reader.
+groups C, H, J, N, Q and S list nobody has listened to the sound yet, or used
+Safari itself, a phone, a real microphone, a MIDI device or a screen reader.
+
+The runner's `src/features.ts` names the checks of every documentation page,
+package entry and module type, or why only automated tests cover it. Those are
+the transcription engines, the parts of `/io` and `/play/headless` that share
+their code with the whole entry, the `/auto` entries and the Worker's side of an
+entry.
 
 Three acceptances were given to earlier builds: T1–T7 and V1–V8 on
 2026-12-02, today's U and W on 2026-12-03 and K1–K4 on the same day. They tell
