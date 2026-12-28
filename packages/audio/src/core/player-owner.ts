@@ -8,6 +8,6 @@ export interface AudioPlayerOwner {
 /**
  * Lent by an `<audio-player>` scope (DEC-068): nested companions — playlist
  * queue, recorder audition, views — find the enclosing player through the
- * module context instead of a tag lookup or a `player=` selector.
+ * module context instead of a tag lookup or an `input=` selector.
  */
 export const AUDIO_PLAYER_OWNER = /* @__PURE__ */ createCapabilityKey<AudioPlayerOwner>('audio.player-owner', {shared: true});

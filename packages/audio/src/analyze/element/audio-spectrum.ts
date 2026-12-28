@@ -104,7 +104,7 @@ export class AudioSpectrumAnalyzerElement extends AudioAnalyzeDisplayElement<Spe
     }
   }
 
-  /** Direct borrowed graph input; takes precedence over `player`. */
+  /** Direct borrowed graph input; takes precedence over `inputModule` and `input`. */
   set analyser(value: AnalyserNode | undefined) {
     if (value === this.#explicitAnalyser) return;
     this.#explicitAnalyser = value;

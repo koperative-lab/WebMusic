@@ -1223,7 +1223,7 @@ export class AudioViewElement extends WebMusicElement {
     const current = (): boolean => this.isConnected && generation === this.playerTargetGeneration &&
       this.getAttribute('input') === selector && this.getAttribute('port') === portName;
     let initial = true;
-    // `.inputModule`, then `input` (an alias of `player`); with neither, the enclosing player scope is
+    // `.inputModule`, then the `input` selector; with neither, the enclosing player scope is
     // followed. A `port` follows that module's named source port for the clip (DEC-169).
     const cleanup = observeCompanionSource(this, (target, state, source) => {
       if (!current()) return;

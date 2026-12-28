@@ -237,7 +237,7 @@ export class AudioMeterElement extends WebMusicElement {
     this.presenter?.redraw();
   }
 
-  /** Borrow a player directly; this takes precedence over the `player` selector. */
+  /** Borrow a player directly; this takes precedence over `inputModule` and the `input` selector. */
   set player(player: AudioMeterPlayer | undefined) {
     this.explicitPlayer = player;
     if (player) {

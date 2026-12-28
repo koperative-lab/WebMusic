@@ -340,7 +340,7 @@ export class AudioClipElement extends HTMLElementBase {
   private bindPlayer(): void {
     const generation = ++this.playerGeneration;
     this.unbindPlayer();
-    // `.inputModule`, then `input` (an alias of `player`); with neither, the enclosing player scope is
+    // `.inputModule`, then the `input` selector; with neither, the enclosing player scope is
     // followed. A `port` follows that module's named source port for the clip (DEC-169).
     const cleanup = observeCompanionSource(this, (target, state, source) => {
       if (generation !== this.playerGeneration || !this.isConnected) return;

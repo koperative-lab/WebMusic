@@ -208,7 +208,7 @@ coexist without creating additional commit authorities.
 |---|---|
 | Score `view` → `core`, `io` | Editors and semantic commands reuse the domain model; `loadScoreEditor` imports the I/O loader on demand. |
 | Audio `view/headless` → `core` | Asset readers and processing services are injected through nonvisual ports. |
-| Audio `view/headless` → `play` | `loadAudioClipEditor` loads a URL with Play's `loadClipFromUrl` over the existing View-to-Play edge. |
+| Audio `view/headless` → `io` | `loadAudioClipEditor` loads a URL with `loadClipFromUrl` of `io/load`. |
 | Play → Core document ports | Play prepares content for sound without importing View or a concrete editor. |
 
 The default `loadAudioClipEditor` loader fixes `streaming: false`, forwards

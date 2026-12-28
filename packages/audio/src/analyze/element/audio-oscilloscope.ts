@@ -155,7 +155,7 @@ export class AudioOscilloscopeElement extends AudioAnalyzeDisplayElement<Oscillo
     }
   }
 
-  /** Direct caller-owned graph input; takes precedence over `player`. */
+  /** Direct caller-owned graph input; takes precedence over `inputModule` and `input`. */
   set analyser(value: AnalyserNode | undefined) {
     if (value === this.#explicitAnalyser) return;
     this.#explicitAnalyser = value;

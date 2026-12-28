@@ -581,7 +581,7 @@ playback cache, history, jobs and export are measured separately. Structural
 edits/undo must not read whole PCM; playback adoption must not render full output.
 
 `loadAudioClipEditor` in `view/headless/load-audio-clip-editor.ts` imports
-`loadClipFromUrl` from `play/api/load.ts` over the existing View-to-Play edge.
+`loadClipFromUrl` from Audio's I/O (`io/load`), over the View-to-I/O edge.
 Its default loader sets `streaming: false`, forwards AbortSignal and resource
 limits, and creates no implicit AudioContext. Native decoding, when needed, uses
 a caller-injected loader closure with its borrowed context. Default codec
