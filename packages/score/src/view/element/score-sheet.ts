@@ -28,7 +28,7 @@ const SETTING_ATTRIBUTES = new Set(['tools', 'layout', 'zoom', 'follow-cursor'])
  * default) or as a continuous column filling the element (`layout="flow"`).
  *
  * ```html
- * <score-sheet player="#player" editable tools="pitch input duration tie accidental delete history zoom"></score-sheet>
+ * <score-sheet input="#player" editable tools="pitch input duration tie accidental delete history zoom"></score-sheet>
  * ```
  *
  * Data comes from `.score`, `src`, the selected player's score, or a

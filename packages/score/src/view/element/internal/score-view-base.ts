@@ -331,7 +331,7 @@ export abstract class ScoreViewElementBase extends HTMLElementBase {
     }
   }
 
-  // ---- Playback sync (player="#id") ----
+  // ---- Playback sync (input="#id") ----
 
   protected bindPlayer(): void {
     this.unbindPlayer();

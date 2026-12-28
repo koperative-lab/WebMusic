@@ -1504,7 +1504,7 @@ export class ScorePlayerElement extends WebMusicElement {
 
   /**
    * Dispatch a bubbling DOM event describing the note that just turned on/off,
-   * so a sibling view element bound via `player="#id"` can highlight it.
+   * so a sibling view element bound via `input="#id"` can highlight it.
    */
   private emitNote(type: 'webscore:noteon' | 'webscore:noteoff', note: Note, score: Score): void {
     const detail: ScorePlayerNoteEventDetail = {

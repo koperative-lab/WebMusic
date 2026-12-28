@@ -357,13 +357,14 @@ defineAllScoreViewElements();
 - **`<score-grid>`** draws the score on a piano-roll grid as a DAW does. With a
   borrowed `.editor` and `editable` its notes are drawn, moved, resized and deleted.
 - **`<score-pitch>`** selects `keyboard` (default), current-pitch `staff` or
-  `fretboard`. It borrows held notes through `player` (or legacy `source`), owns
-  no Score, and sends no note or transport commands. Type changes retain activity.
+  `fretboard`. It borrows held notes from the player around it or the one its
+  `input` names, owns no Score, and sends no note or transport commands. Type
+  changes retain activity.
 - **`<score-sheet>`** engraves the score in justified systems on pages
   (`layout="page"`) or in a continuous column (`layout="flow"`) with the
   package's own VexFlow engraver. With a borrowed `.editor` and `editable` it
   edits like a notation program: select, move pitches, note input mode and
-  duration changes. It follows `player` like the other View Elements.
+  duration changes. It follows a player like the other View Elements.
 - **`<score-live>`** draws the notes played in the last `window-seconds` as a
   `piano-roll` (default) or a `waterfall` that scrolls in real time: a note
   appears when it begins, grows while held and slides away once released. It
@@ -371,7 +372,7 @@ defineAllScoreViewElements();
   `<score-note-input>`, and owns no clock.
 
 Each instance renders one surface. Configuration belongs to attributes or
-application-owned controls; documentation demos put it in external Parameters.
+application-owned controls.
 
 
 ## Playback (`@webmusic/score/play`)
@@ -736,8 +737,7 @@ The four tags inspect chord structure (score or live mode), spelled intervals,
 notes against an explicit tonic/scale, and written placement within grouped
 meter. They do not guess a key or judge harmonic function. The
 [Analyze overview](../../doc/src/content/docs/score/element/index.mdx#analyze)
-selects and documents them. Each live demo contains its player and the current
-tag, with external Parameters.
+selects and documents them.
 
 Specialist Roman/voice-leading views and retained chord updates remain
 application-owned compositions using the API and

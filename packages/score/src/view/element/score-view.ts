@@ -112,7 +112,7 @@ const SCROLL_TYPES: Record<string, number> = {page: 0, note: 1, bar: 2};
  * All numeric attributes are NaN-safe: absent, empty or non-numeric values
  * fall back to the renderer default instead of poisoning the layout.
  *
- * Set `player="#id"` to bind the view to a `<score-player>`: the view
+ * Set `input="#id"` to bind the view to a `<score-player>`: the view
  * follows its initial and subsequent nominal position, including paused seeks
  * and rate changes. Event-only note sources retain their note-on/off behavior.
  * The structural binding never imports the Play implementation.

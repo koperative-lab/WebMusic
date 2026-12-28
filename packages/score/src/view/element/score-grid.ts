@@ -29,7 +29,7 @@ const SETTING_ATTRIBUTES = new Set(['tools', 'tool', 'snap', 'velocity-lane', 'p
  * optional velocity lane, and follows a bound player.
  *
  * ```html
- * <score-grid player="#player" editable tools="move resize draw delete velocity snap zoom history"
+ * <score-grid input="#player" editable tools="move resize draw delete velocity snap zoom history"
  *   snap="1/16" velocity-lane></score-grid>
  * ```
  *
