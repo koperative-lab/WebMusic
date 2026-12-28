@@ -80,10 +80,10 @@ export class ControlEnvelope {
     try { this.source.start(); } catch (error) { this.source.disconnect(); throw error; }
   }
 
+  /** Retrigger at `time`, in seconds of the context's clock, or now. A time that has passed is now, as on an `AudioParam`. */
   trigger(time?: number, velocity = 1): void {
     const now = this.context.currentTime;
-    time = time === undefined ? now : time;
-    this.validateTime(time, now);
+    time = this.timeFrom(time, now);
     if (!Number.isFinite(velocity) || velocity < 0 || velocity > 1) throw new RangeError('Envelope velocity must be in [0, 1].');
     const held = this.valueAt(time);
     const peak = time + this.options.attack;
@@ -95,10 +95,10 @@ export class ControlEnvelope {
     ], now);
   }
 
+  /** Fall to silence from `time` on, or from now. A time that has passed is now. */
   release(time?: number): void {
     const now = this.context.currentTime;
-    time = time === undefined ? now : time;
-    this.validateTime(time, now);
+    time = this.timeFrom(time, now);
     this.replace(time, [
       {time, value: this.valueAt(time), linear: false},
       {time: time + this.options.release, value: 0, linear: this.options.release > 0},
@@ -146,7 +146,7 @@ export class ControlEnvelope {
       else this.source.offset.setValueAtTime(point.value, point.time);
     }
     const timeline = [...prefix, ...replacement];
-    // Past commands are rejected, so only the last completed point can affect
+    // No command acts before now, so only the last completed point can affect
     // another gate. Keep its original time as the next ramp's left anchor,
     // together with every future event, including earlier queued gates.
     let first = 0;
@@ -154,9 +154,16 @@ export class ControlEnvelope {
     this.points = first > 0 ? timeline.slice(first) : timeline;
   }
 
-  private validateTime(time: number, now: number): void {
+  /**
+   * When a command acts. The clock goes on while a caller works out its time,
+   * in Chromium between two lines of one task too, so a time read from it a
+   * moment ago is late and not wrong.
+   */
+  private timeFrom(time: number | undefined, now: number): number {
     if (this.disposed) throw new Error('Envelope is disposed.');
-    if (!Number.isFinite(time) || time < now) throw new RangeError('Envelope time must be a finite current or future context time.');
+    if (time === undefined) return now;
+    if (!Number.isFinite(time) || time < 0) throw new RangeError('Envelope time must be a finite context time.');
+    return Math.max(time, now);
   }
 }
 

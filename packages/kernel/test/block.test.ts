@@ -297,6 +297,13 @@ describe('an amplitude envelope', () => {
     expect(offset.linearRampToValueAtTime).toHaveBeenLastCalledWith(0, 4);
     expect(() => envelope.trigger(3, 2)).toThrow('velocity');
   });
+
+  it('plays a late note while the clock goes on between two lines of one task, as Chromium\'s does', () => {
+    const context = new FakeAudioContext({currentTime: 2}), envelope = new AmplitudeEnvelope(context.native, {attack: 0});
+    let reads = 0;
+    Object.defineProperty(context, 'currentTime', {get: () => 2 + reads++ * 128 / 48000});
+    expect(() => { envelope.trigger(1.9); envelope.release(1.95); }).not.toThrow();
+  });
 });
 
 describe('ParamHandle.rampTo', () => {

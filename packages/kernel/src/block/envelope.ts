@@ -37,16 +37,11 @@ export class AmplitudeEnvelope extends Block implements EnvelopeBlock {
 
   trigger(time?: number, velocity = 1): void {
     this.assertLive();
-    this.#envelope.trigger(this.#at(time), velocity);
+    this.#envelope.trigger(time, velocity);
   }
 
   release(time?: number): void {
     this.assertLive();
-    this.#envelope.release(this.#at(time));
-  }
-
-  /** A time that has just passed is now: whoever counted it was a moment late. */
-  #at(time: number | undefined): number | undefined {
-    return time === undefined ? undefined : Math.max(time, this.context.currentTime);
+    this.#envelope.release(time);
   }
 }

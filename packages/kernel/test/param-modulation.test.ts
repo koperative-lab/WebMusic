@@ -470,15 +470,28 @@ describe('native control sources and shared-handle macros', () => {
     envelope.dispose();
   });
 
+  it.each(['trigger', 'release'] as const)('takes a time that passes while it is worked out as now: %s', method => {
+    const context = new Context();
+    const envelope = new ControlEnvelope(context.native);
+    envelope.trigger(0);
+    // Chromium's clock may go on between two lines of one task.
+    let quantum = 0;
+    Object.defineProperty(context, 'currentTime', {get: () => 1 + quantum++ * 128 / context.sampleRate});
+    const events = context.nodes[0].offset.events, previous = events.length, time = Math.max(0.5, context.native.currentTime);
+    expect(() => envelope[method](time)).not.toThrow();
+    expect(events[previous]).toEqual(['cancel', 1 + 128 / context.sampleRate]);
+    envelope.dispose();
+  });
+
   it('rejects invalid explicit envelope times without changing its accepted trajectory', () => {
     const context = new Context();
     const envelope = new ControlEnvelope(context.native);
     envelope.trigger(2);
     context.currentTime = 1;
     const before = [...context.nodes[0].offset.events];
-    for (const time of [0, -1, NaN, Infinity, -Infinity]) {
-      expect(() => envelope.trigger(time)).toThrow('current or future');
-      expect(() => envelope.release(time)).toThrow('current or future');
+    for (const time of [-1, NaN, Infinity, -Infinity]) {
+      expect(() => envelope.trigger(time)).toThrow('finite context time');
+      expect(() => envelope.release(time)).toThrow('finite context time');
     }
     expect(() => envelope.trigger(1, NaN)).toThrow('velocity');
     expect(context.nodes[0].offset.events).toEqual(before);

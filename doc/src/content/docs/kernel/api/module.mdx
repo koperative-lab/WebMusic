@@ -566,8 +566,8 @@ creates DSP. Their lifetime belongs to the graph owner, not a display panel.
 | `ControlLFO.waveform` / `setWaveform(value)` | Read/change oscillator waveform. No transport phase/seek contract is implied. |
 | `new ControlEnvelope(context, options?)` | Global a-rate ADSR generator with `ControlEnvelopeOptions.attack: 0.01`, `decay: 0.1`, `sustain: 0.7`, `release: 0.2`. Times are nonnegative seconds; sustain is 0…1. |
 | `ControlEnvelope.context` / `signal` | Borrowed context and unipolar 0…1 control output. |
-| `ControlEnvelope.trigger(time?, velocity?)` | Retrigger from its modeled current level; time defaults to current context seconds, velocity to `1` in 0…1. |
-| `ControlEnvelope.release(time?)` | Release from its modeled level at the current/future absolute context time. |
+| `ControlEnvelope.trigger(time?, velocity?)` | Retrigger from its modeled current level; time defaults to current context seconds and one that has passed is now, velocity to `1` in 0…1. |
+| `ControlEnvelope.release(time?)` | Release from its modeled level at an absolute context time, by default now; one that has passed is now. A time that is negative or not finite throws a `RangeError`. |
 | `new EnvelopeFollower(context, options?)` | Audio-rate absolute-value envelope follower with native one-pole IIR smoothing and unity DC gain. `EnvelopeFollowerOptions.smoothingHz` defaults to `20`, positive and below Nyquist. |
 | `EnvelopeFollower.input` / `signal` | Audio input and smoothed unipolar 0…1 control output. Input magnitude beyond the waveshaper range clips; this is not a calibrated level meter. |
 | `dispose()` | Each generator idempotently releases its own nodes. Release outgoing mappings first; it never closes the context or disposes a target. |
