@@ -307,11 +307,11 @@
     "prepack": "node ../../scripts/package-artifacts.mjs"
   },
   "devDependencies": {
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "react": "^19.3.1",
     "tsup": "^8.5.0",
     "typescript": "^5.4.0",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   },
   "peerDependencies": {
     "react": ">=18"
