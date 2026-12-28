@@ -107,4 +107,40 @@ describe('ClipEditSession', () => {
     expect(out.beatGrid?.beats).toEqual([0, 2, 4, 6, 8, 10]);
     expect(out.beatGrid?.downbeats).toEqual([2, 6, 10]);
   });
+
+  it('changes no sample outside the clip, and keeps regions and beats with the samples', () => {
+    const samples = Float32Array.from({length: 30}, (_, index) => index + 1);
+    const clip = new AudioClip({
+      sampleRate: 10,
+      channelData: [samples],
+      regions: [createRegion({label: 'end', startSeconds: 2, endSeconds: 3})],
+      beatGrid: new BeatGrid({bpm: 60, beats: [0, 1, 2]}),
+    });
+    const edited = (edit: (session: ReturnType<typeof createClipEditSession>) => unknown) => {
+      const session = createClipEditSession(clip);
+      edit(session);
+      const out = session.apply();
+      return [Array.from(out.channelData(0)!), out.regions.map(({startSeconds, endSeconds}) => [startSeconds, endSeconds]), out.beatGrid?.beats];
+    };
+    const same = [Array.from(samples), [[2, 3]], [0, 1, 2]];
+    for (const [start, end] of [[5, 6], [4, 4], [3, 9], [-1, -0.5], [-3, 0]]) {
+      expect(edited((session) => session.cut(start!, end!))).toEqual(same);
+      expect(edited((session) => session.gain(0, start, end))).toEqual(same);
+    }
+    // Over an end, only what is inside goes.
+    expect(edited((session) => session.cut(-1, 1))).toEqual([Array.from(samples.slice(10)), [[1, 2]], [0, 1]]);
+    expect(edited((session) => session.cut(2.5, 9))).toEqual([Array.from(samples.slice(0, 25)), [[2, 2.5]], [0, 1, 2]]);
+    expect(edited((session) => session.insertSilence(9, 0.2))).toEqual([[...samples, 0, 0], [[2, 3]], [0, 1, 2]]);
+  });
+
+  it('ends at the last frame where the clip does, whatever its seconds round to', () => {
+    // 15 / 44100 * 44100 is a rounding error under 15.
+    const samples = Float32Array.from({length: 15}, (_, index) => index + 1);
+    const clip = new AudioClip({sampleRate: 44100, channelData: [samples]}), session = () => createClipEditSession(clip);
+    expect(session().cut(0, clip.duration).apply().length).toBe(0);
+    expect(session().gain(0, 0, clip.duration).apply().channelData(0)).toEqual(new Float32Array(15));
+    expect(session().fadeOut(clip.duration).apply().channelData(0)![0]).toBe(1);
+    expect(session().fadeOut(clip.duration).apply().channelData(0)![1]).toBeCloseTo(2 * 14 / 15);
+    expect(session().insertSilence(clip.duration, clip.duration).apply().channelData(0)).toEqual(Float32Array.of(...samples, ...new Float32Array(15)));
+  });
 });

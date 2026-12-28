@@ -127,6 +127,15 @@ describe("handleAnalyzeRequest (pure)", () => {
     if (res.type === "analyzed") expect(res.id).toBe(2);
   });
 
+  it("changes nothing for an edit outside the clip", async () => {
+    const state = createAnalysisWorkerState();
+    const clip = makeClip(0.1);
+    await handleAnalyzeRequest(state, { type: "register", clipId: clip.id, clip: clip.toJSON(), channels: clip.channels()! });
+    await handleAnalyzeRequest(state, { type: "analyze", id: 1, clipId: clip.id, tasks: ["peaks"] });
+    await handleAnalyzeRequest(state, { type: "update", id: 2, clipId: clip.id, edits: [{ op: "cut", startSeconds: 5, endSeconds: 6 }] });
+    expect(state.clips.get(clip.id)!.clip.channelData(0)).toEqual(clip.channelData(0));
+  });
+
   it("serializes concurrent updates so each edit applies to the prior result", async () => {
     const state = createAnalysisWorkerState(createAudioAnalysisSession);
     const clip = createAudioClip({

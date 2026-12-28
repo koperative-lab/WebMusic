@@ -30,3 +30,11 @@ export function samplesToSeconds(samples: number, sampleRate: number): number {
 export function secondsToSamples(seconds: number, sampleRate: number): number {
   return Math.round(seconds * sampleRate);
 }
+
+/**
+ * @internal The frame that `seconds` falls in, where a slice or an edit begins or ends.
+ * `frame / sampleRate * sampleRate` can come out a rounding error short of `frame`, which is that frame all the same.
+ */
+export function frameAt(seconds: number, sampleRate: number): number {
+  return Math.floor(seconds * sampleRate + 1e-6);
+}

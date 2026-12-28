@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 import {AudioClip} from '../../src/core/model/AudioClip';
 import {createRegion} from '../../src/core/model/Region';
 import {clipFromJSON} from '../../src/core/serialize/fromJSON';
@@ -42,6 +42,19 @@ describe('AudioClip', () => {
     const part = clip.slice(0.25, 0.75);
     expect(part.length).toBe(Math.floor(0.75 * 44100) - Math.floor(0.25 * 44100));
     expect(part.channelData(0)![0]).toBeCloseTo(ch[Math.floor(0.25 * 44100)]);
+  });
+
+  it('slice from any frame to any other holds what lies between, up to the last frame', () => {
+    for (const sampleRate of [22_050, 44_100, 48_000]) {
+      const clip = new AudioClip({sampleRate, channelData: [Float32Array.from({length: 2000}, (_, frame) => frame)]});
+      const wrong: number[] = [];
+      for (let frame = 0; frame <= clip.length; frame++) {
+        if (clip.slice(0, frame / sampleRate).length !== frame || clip.slice(frame / sampleRate, clip.duration).length !== clip.length - frame) wrong.push(frame);
+      }
+      expect(wrong).toEqual([]);
+    }
+    // Between two frames it still begins with the one that has begun.
+    expect(new AudioClip({sampleRate: 10, channelData: [new Float32Array(10)]}).slice(0, 0.99).length).toBe(9);
   });
 
   it('slice intersects spans and excludes markers outside the selected range', () => {
@@ -132,5 +145,11 @@ describe('AudioClip', () => {
     expect(tagged).not.toBe(clip);
     expect(tagged.metadata.title).toBe('New');
     expect(clip.metadata.title).toBeUndefined();
+  });
+
+  it('says that an empty clip has nothing for an AudioBuffer', () => {
+    const createBuffer = vi.fn(() => { throw new DOMException('The number of frames provided (0) is less than or equal to the minimum bound (0).', 'NotSupportedError'); });
+    const clip = new AudioClip({sampleRate: 44100, channelData: [new Float32Array(0)]});
+    expect(() => clip.toAudioBuffer({createBuffer} as unknown as BaseAudioContext)).toThrow('Cannot build an AudioBuffer from an empty clip');
   });
 });

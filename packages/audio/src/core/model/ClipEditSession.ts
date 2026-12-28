@@ -1,5 +1,6 @@
 import {invariant} from '../utils/invariants';
 import {BeatGrid} from '../time/BeatGrid';
+import {frameAt} from '../types/audio';
 import {AudioClip, createAudioClipFromOwnedChannels} from './AudioClip';
 import {Region} from './Region';
 
@@ -186,6 +187,11 @@ function finiteNonNegative(label: string, value: number): void {
   invariant(Number.isFinite(value) && value >= 0, `${label} must be finite and non-negative`);
 }
 
+/** The frame of `seconds`, or the nearer end of the clip for a place outside it, where there are no samples to change. */
+function frameWithin(seconds: number, sampleRate: number, length: number): number {
+  return Math.max(0, Math.min(length, frameAt(seconds, sampleRate)));
+}
+
 interface TimelineState {
   readonly duration: number;
   readonly regions: readonly Region[];
@@ -201,10 +207,8 @@ function applyTimelineOp(
 ): TimelineState {
   const duration = afterLength / sampleRate;
   if (op.op === 'cut') {
-    const startFrame = Math.max(0, Math.min(beforeLength, Math.floor(op.startSeconds * sampleRate)));
-    const endFrame = Math.max(startFrame, Math.min(beforeLength, Math.floor(op.endSeconds * sampleRate)));
-    const start = startFrame / sampleRate;
-    const end = endFrame / sampleRate;
+    const start = frameWithin(op.startSeconds, sampleRate, beforeLength) / sampleRate;
+    const end = frameWithin(op.endSeconds, sampleRate, beforeLength) / sampleRate;
     const removed = end - start;
     const map = (seconds: number): number | null => {
       if (seconds < start) return seconds;
@@ -219,8 +223,7 @@ function applyTimelineOp(
   }
 
   if (op.op === 'insertSilence') {
-    const atFrame = Math.max(0, Math.min(beforeLength, Math.floor(op.atSeconds * sampleRate)));
-    const at = atFrame / sampleRate;
+    const at = frameWithin(op.atSeconds, sampleRate, beforeLength) / sampleRate;
     const inserted = (afterLength - beforeLength) / sampleRate;
     const map = (seconds: number): number => seconds >= at ? seconds + inserted : seconds;
     return {
@@ -328,8 +331,8 @@ function mapBeatGrid(
 }
 
 function cut(channels: Float32Array[], sr: number, start: number, end: number): Float32Array[] {
-  const a = Math.max(0, Math.floor(start * sr));
-  const b = Math.min(channels[0].length, Math.floor(end * sr));
+  const a = frameWithin(start, sr, channels[0].length);
+  const b = frameWithin(end, sr, channels[0].length);
   return channels.map((ch) => {
     const out = new Float32Array(ch.length - (b - a));
     out.set(ch.subarray(0, a), 0);
@@ -339,8 +342,8 @@ function cut(channels: Float32Array[], sr: number, start: number, end: number): 
 }
 
 function gain(channels: Float32Array[], sr: number, factor: number, start?: number, end?: number): Float32Array[] {
-  const a = start === undefined ? 0 : Math.max(0, Math.floor(start * sr));
-  const b = end === undefined ? channels[0].length : Math.min(channels[0].length, Math.floor(end * sr));
+  const a = start === undefined ? 0 : frameWithin(start, sr, channels[0].length);
+  const b = end === undefined ? channels[0].length : frameWithin(end, sr, channels[0].length);
   return channels.map((ch) => {
     const out = Float32Array.from(ch);
     for (let i = a; i < b; i++) out[i] *= factor;
@@ -355,7 +358,7 @@ function fade(
   seconds: number,
   curve: 'linear' | 'exp',
 ): Float32Array[] {
-  const n = Math.min(channels[0].length, Math.floor(seconds * sr));
+  const n = frameWithin(seconds, sr, channels[0].length);
   const total = channels[0].length;
   return channels.map((ch) => {
     const out = Float32Array.from(ch);
@@ -383,8 +386,8 @@ function normalize(channels: Float32Array[], targetPeak: number): Float32Array[]
 }
 
 function insertSilence(channels: Float32Array[], sr: number, at: number, seconds: number): Float32Array[] {
-  const pos = Math.max(0, Math.min(channels[0].length, Math.floor(at * sr)));
-  const pad = Math.max(0, Math.floor(seconds * sr));
+  const pos = frameWithin(at, sr, channels[0].length);
+  const pad = frameAt(seconds, sr);
   return channels.map((ch) => {
     const out = new Float32Array(ch.length + pad);
     out.set(ch.subarray(0, pos), 0);

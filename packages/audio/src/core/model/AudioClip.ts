@@ -1,6 +1,6 @@
 import {BeatGrid, type BeatGridData} from '../time/BeatGrid';
 import {AudioClipId, type RegionId} from '../types/ids';
-import type {AudioClipMetadata} from '../types/audio';
+import {frameAt, type AudioClipMetadata} from '../types/audio';
 import {makeId} from '../utils/id';
 import {invariant} from '../utils/invariants';
 import {Region, type RegionData} from './Region';
@@ -188,6 +188,7 @@ export class AudioClip {
    */
   toAudioBuffer(context: BaseAudioContext): AudioBuffer {
     invariant(this._channels !== null, 'Cannot build an AudioBuffer from a streaming clip with no samples');
+    invariant(this.length > 0, 'Cannot build an AudioBuffer from an empty clip');
     const cached = audioBufferCache.get(this);
     if (cached && cached.context === context) return cached.buffer;
     const buffer = context.createBuffer(this.numberOfChannels, this.length, this.sampleRate);
@@ -204,8 +205,8 @@ export class AudioClip {
   slice(startSeconds: number, endSeconds: number): AudioClip {
     invariant(Number.isFinite(startSeconds), 'slice start must be finite');
     invariant(Number.isFinite(endSeconds), 'slice end must be finite');
-    const start = Math.max(0, Math.floor(startSeconds * this.sampleRate));
-    const end = Math.min(this.length, Math.floor(endSeconds * this.sampleRate));
+    const start = Math.max(0, frameAt(startSeconds, this.sampleRate));
+    const end = Math.min(this.length, frameAt(endSeconds, this.sampleRate));
     invariant(end >= start, 'slice end must be >= start');
 
     const sliceStart = start / this.sampleRate;

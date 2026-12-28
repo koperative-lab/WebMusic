@@ -119,7 +119,7 @@ const ctx = new AudioContext();
 const buffer = clip.toAudioBuffer(ctx);
 ```
 
-`toAudioBuffer` throws on a streaming clip (no samples) and caches the realized buffer in a module-level `WeakMap`. Consecutive calls for the same clip and context reuse it; using another context replaces that clip's cached buffer.
+`toAudioBuffer` throws on a streaming clip (no samples) and on an empty one, and caches the realized buffer in a module-level `WeakMap`. Consecutive calls for the same clip and context reuse it; using another context replaces that clip's cached buffer.
 
 ### Functional updates
 
@@ -316,7 +316,7 @@ The pure per-op transform `applyOp(channels, sampleRate, descriptor)` is exporte
 
 | Member | Description |
 | --- | --- |
-| `cut(start, end)` | Delete a time range. |
+| `cut(start, end)` | Delete a time range. Here and in the other edits, a place outside the clip is its nearer end. |
 | `gain(factor, start?, end?)` | Scale amplitude over a range (whole clip if omitted). |
 | `fadeIn(seconds, curve?)` / `fadeOut(seconds, curve?)` | Linear or `'exp'` fade at the head / tail. |
 | `normalize(targetPeak?)` | Scale so the absolute peak reaches `targetPeak` (default `1`). |
