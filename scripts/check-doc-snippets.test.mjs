@@ -162,6 +162,8 @@ test('the names a reader can meet are what the entries export and the members of
   write('example/dist/index.d.ts', 'export { S as ScorePlayer, P as PlayerOptions } from "./chunk";');
   write('example/dist/view.d.ts', 'export declare const mountView: 1;');
   write('example/dist/unused.d.ts', 'export declare const playerStyle: 1;');
+  // A file manager leaves its own files beside the packages.
+  write('.DS_Store', '');
   const names = packageNames(packages), page = (...given) => given.map((name) => `\`${name}\``).join('\n');
   assert.deepEqual(unreachableNames(page('ScorePlayer', 'PlayerOptions', 'mountView', 'startSeconds', 'seekTo(4)', 'playheadAt', 'stoppedNow', 'createElement'), 'reached.mdx', names), []);
   assert.deepEqual(unreachableNames(page('PlayerState', 'playerStyle', 'mountPlayer'), 'page.mdx', names),

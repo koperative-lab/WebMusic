@@ -188,8 +188,7 @@ export function packageNames(packages = PACKAGES) {
   const known = new Set();
   const internal = new Set();
   const entries = [];
-  for (const name of readdirSync(packages)) {
-    const directory = join(packages, name);
+  for (const directory of packageDirectories(packages)) {
     for (const target of Object.values(JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')).exports)) {
       const types = target.import?.types ?? target.types;
       if (types) entries.push(join(directory, types));
@@ -216,6 +215,10 @@ export function packageNames(packages = PACKAGES) {
     visit(file);
   }
   return {known, internal};
+}
+
+function packageDirectories(packages) {
+  return readdirSync(packages, {withFileTypes: true}).filter((entry) => entry.isDirectory()).map((entry) => join(packages, entry.name));
 }
 
 function walk(directory, pattern) {
@@ -286,7 +289,7 @@ function main() {
   const read = (file, from) => [readFileSync(file, 'utf8'), relative(from, file)];
   const pages = walk(DOCS, /\.mdx?$/).map((file) => read(file, DOCS));
   // A README also describes its package from within, so only its examples are read.
-  const readmes = readdirSync(PACKAGES).map((name) => read(join(PACKAGES, name, 'README.md'), ROOT));
+  const readmes = packageDirectories(PACKAGES).map((directory) => read(join(directory, 'README.md'), ROOT));
   const snippets = [...pages, ...readmes].flatMap(([source, page]) => collectSnippets(source, page));
   if (!snippets.length) throw new Error('No supported documentation examples import @webmusic/*; check extraction and source paths.');
   const names = packageNames();
