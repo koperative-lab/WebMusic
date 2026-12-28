@@ -429,6 +429,16 @@ say what a host upgrading from `0.4.0` has to know.
 - In Safari, Tab and Shift+Tab leave a control in a component that was pressed
   with the pointer. The focus stayed there for good. `letTabLeave` in `/stage`
   gives this to a drawing of your own.
+- A slider and a dial whose step does not divide their range stay within it and
+  reach its end. A number box and a multislider of whole numbers stay within
+  ends that are not whole.
+- Inside a shadow root, Tab and the arrow keys go through the card of a menu, and
+  a slider that turns by itself and a mapping overlay keep the focus.
+- The keyboard moves the frequency of an EQ band from every place, also below
+  60 Hz, and its gain leaves the frequency as it was.
+- A multislider that was empty is reached with Tab once it has values.
+- A press on the inner ring of a wheel gives the segment of that ring, also where
+  the outer one has a segment of the same ID.
 
 ### Score
 
@@ -623,6 +633,19 @@ say what a host upgrading from `0.4.0` has to know.
   notes and lyrics. A tune came as one voice in C, with several tunes in one row,
   and a metre such as `C` threw.
 - A repeat with three or more endings plays each of them after the repeated bars.
+- Every short note is played and reported. One that began and ended between two
+  looks ahead, or before a timer that came late, was left out.
+- `ScorePlayerModule.notes` keeps the notes of two producers apart that give them
+  the same labels, and tells `onError` of a live note that its sound refuses.
+- `stopRecording()` of an `InteractivePlayer` gives each note the length it was
+  played, in the order they began, and keeps the take when it cannot be written as
+  a score. `notesToScore` keeps velocities between 1 and 127.
+- A MIDI file keeps a note that ends on the tick it begins on, as drums often do: it
+  lasts one tick.
+- MusicXML with a staff number that is no whole number from 1 loads, and reports
+  `musicxml-staff-ignored`.
+- `expandRepeats` gives a tuplet an ID of its own each time it is played.
+- Tab goes through the cards of `<score-grid>` inside a shadow root.
 
 ### Audio
 
@@ -884,6 +907,24 @@ say what a host upgrading from `0.4.0` has to know.
   place.
 - `<audio-clip>` is hidden by `hidden`, and shows the page's outline while the
   keyboard is in it.
+- An edit of a `ClipEditSession` outside the clip changes nothing there. A cut
+  behind the end made the clip longer.
+- `AudioClip.slice` and the edits keep the last frame of what they are given, which
+  a rounding could take away.
+- An `AudioRecorder` whose microphone is unplugged sends one `error` and ends the
+  recording, and `stop()` returns what came before; `<audio-recorder>` gives it as
+  `webaudio:recorded`. It recorded silence without end. A `MicrophoneInput` closes and
+  tells `onError`, and `connect()` asks for a microphone anew.
+- With `engine: 'auto'`, a decoded clip of more than ten minutes that has a
+  `sourceUrl` plays from its samples where the host gave no
+  `mediaAdapterFactory`. It did not play.
+- `stop()` of a `BufferPlayer` also ends what a start at a later time had left
+  sounding.
+- An `AudioMixer` sends `end` when the last member that still played is removed.
+- `decodeAudioChunked` refuses a `chunkFrames` that is no positive integer with a
+  `RangeError`.
+- `AudioClip.toAudioBuffer` says so when the clip is empty.
+- Tab goes through the cards of `<audio-clip>` inside a shadow root.
 
 ### Bridge
 
@@ -984,6 +1025,10 @@ say what a host upgrading from `0.4.0` has to know.
 - `mountComponent` leaves nothing in its host, and releases what it held, when a
   component cannot be placed.
 - An address given to `componentPageSource` cannot end its script.
+- `encodeScore` answers `undefined` for a score that is too large, as its reference
+  says. It rejected.
+- `componentAssetMediaType` and `componentAssetDataUri`, and the assets a component
+  carries, no longer take a name such as `constructor` for one they know.
 
 ## 0.4.0 (2026-12-01)
 

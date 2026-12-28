@@ -224,12 +224,14 @@ Nothing here is accepted for the build that joins it all.
 | F | F1–F8 | The corrections made in preparing `0.5.0` |
 | G | G1–G5 | Guitar: written values, the hand on the fretboard, the tab and its signs |
 | H | H1–H3 | Music other than the demo piece, from `test/music`: scores and recordings of every format heard, read and analysed |
+| J | J1–J13 | What a page builds with code: Score, Audio and Kernel in React, files written and read, Workers, a score as a recording and back, every kind of instrument, players a page drives, and views it draws itself |
 | K | K1–K16, K18–K30 | The UI Kit's objects, the transports, recorders, desks, playlist, note input and panels built from them, and the shared way of drawing; the outline of the focus on every object and on the views of Score and Audio, in both schemes, in Safari and Firefox too; and in Safari a piano roll and a tab lower than their drawing moved sideways by trackpad, alone and in a mounted component |
 | L | L1–L2 | Notes drawn as they are played |
 | M | M1–M3 | Audio Analyze of a recording and of a mix of the owner's |
 | N | N1–N11 | Tone.js beside the packages, versions 15 and 14: an instrument on a score and on live keys, an effect in a Score and an Audio player, a rendered score, and the building blocks with a switch between the native ones and those of Tone.js |
 | O | O6–O10 | Official components: the layouts of the note input, notes on a staff, the microphone, the metronome and Audio's panel |
 | P | P1–P17 | An app and its components: choices, the page, keys, the bench, judging, measurements, the arrangement, documents, drawings and expressive playback |
+| Q | Q1–Q13 | The modules of a graph one by one: messages, timers, signals, lists, presets, buffers, several channels, a rack, latency, and MIDI, a gamepad, USB and OSC |
 | R | R1–R3 | Audio View: a recording, a live signal, and a player's clip through its source port |
 | S | S1–S3 | The entries Score and Audio share: three bundles on one page, displays with no Element, shared drivers |
 | T, V | T1–T7, V1–V8 | Parameters, and parameters past ordinary use |
