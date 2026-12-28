@@ -1,6 +1,7 @@
 import {describe, expect, it, vi} from 'vitest';
-import {clipToWav, decodeAudio, detectAudioFormat, loadClip, parseAiff, parseWav, serializeWav} from '../../src/io';
+import {clipToWav, decodeAudio, decodeAudioChunked, detectAudioFormat, loadClip, parseAiff, parseWav, serializeWav} from '../../src/io';
 import {createAudioClip} from '../../src/core';
+import {wholeOggPages} from '../../src/io/ogg';
 
 const text = (value: string): number[] => Array.from(value, (letter) => letter.charCodeAt(0));
 const be16 = (value: number): number[] => [value >> 8 & 255, value & 255];
@@ -210,6 +211,39 @@ describe('the optional decoders', () => {
   it('refuse an Ogg file without a whole page', async () => {
     await expect(decodeAudio(base64(SURROUND_OPUS).subarray(0, 60))).rejects.toThrow('found no audio in the file');
     await expect(decodeAudio(buffer(text('OggS'), [0]))).rejects.toThrow('found no audio in the file');
+  });
+
+  it('keep every whole page of a damaged Ogg file, and give up on one made of beginnings of pages', () => {
+    const file = base64(SURROUND_OPUS), second = [...file.keys()].filter((at) => at && String.fromCharCode(...file.subarray(at, at + 4)) === 'OggS')[0];
+    const starts = (count: number, version = 0) => Array(count).fill([...text('OggS'), version, ...Array(22).fill(255)]).flat() as number[];
+    const whole = (...parts: number[][]) => [...wholeOggPages(new Uint8Array(buffer(...parts)))];
+    const damaged = [...file];
+    damaged[second - 1] ^= 1;
+    expect(whole(damaged)).toEqual([...file.subarray(second)]);
+    expect(whole(starts(5), [...file], starts(5), [...file])).toEqual([...file, ...file]);
+    // Another version of the format is none that a decoder knows.
+    expect(whole(starts(5000, 1), [...file])).toEqual([...file]);
+    // Each of these claims 64 KB. Read all of them, and 10 MB would take minutes.
+    expect(whole(starts(5000), [...file])).toEqual([]);
+  });
+});
+
+describe('decodeAudioChunked', () => {
+  const wav = clipToWav(createAudioClip({sampleRate: 8, channelData: [new Float32Array(20)]}));
+  const sizes = async (chunkFrames?: number) => {
+    const out: number[] = [];
+    for await (const {channelData} of decodeAudioChunked(wav, {chunkFrames})) out.push(channelData[0].length);
+    return out;
+  };
+
+  it('gives chunks of a second or of the frames asked for', async () => {
+    expect(await sizes()).toEqual([8, 8, 4]);
+    expect(await sizes(15)).toEqual([15, 5]);
+  });
+
+  it.each([NaN, 0, -1, 1.5, Infinity])('refuses chunks of %s frames before it decodes', async (chunkFrames) => {
+    await expect(sizes(chunkFrames)).rejects.toThrow(RangeError);
+    await expect(decodeAudioChunked(new Uint8Array(0), {chunkFrames}).next()).rejects.toThrow('chunkFrames must be a positive integer');
   });
 });
 

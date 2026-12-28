@@ -95,14 +95,17 @@ export async function decodeWithin(bytes: ArrayBuffer | Uint8Array, opts: Decode
  * Streaming decode in chunks. Real signature, real behaviour for the WAV path
  * (it slices the decoded channels into windows); compressed formats currently
  * decode whole then chunk, which keeps the streaming-peaks call sites working
- * today and leaves room for a true chunked codec path later.
+ * today and leaves room for a true chunked codec path later. `chunkFrames` is a
+ * positive integer, by default the frames of a second.
  */
 export async function* decodeAudioChunked(
   bytes: ArrayBuffer | Uint8Array,
   opts: DecodeOptions & {chunkFrames?: number} = {},
 ): AsyncGenerator<DecodedAudio, void, unknown> {
+  const {chunkFrames} = opts;
+  if (chunkFrames !== undefined && !(Number.isSafeInteger(chunkFrames) && chunkFrames > 0)) throw new RangeError('decodeAudioChunked chunkFrames must be a positive integer');
   const decoded = await decodeAudio(bytes, opts);
-  const chunk = Math.max(1, opts.chunkFrames ?? decoded.sampleRate); // ~1s windows
+  const chunk = chunkFrames ?? decoded.sampleRate; // ~1s windows
   const total = decoded.channelData[0]?.length ?? 0;
   for (let start = 0; start < total; start += chunk) {
     const end = Math.min(total, start + chunk);

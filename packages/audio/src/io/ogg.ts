@@ -15,23 +15,33 @@ export function oggCodec(bytes: Uint8Array, at = 0): 'opus' | 'vorbis' | 'flac' 
   return found.sort((a, b) => a.index - b.index)[0]?.codec;
 }
 
+/** Damage in every page reads the file once. A page whose length is damaged reads a few that follow it, too. */
+const FAILED_READS = 8;
+
 /**
  * The file without the pages that are cut or whose checksum fails, as the Ogg
  * specification asks. The optional decoders check neither, and Safari not
  * always: from the bytes that are missing at the end of a broken download they
  * make seconds of noise, and from damaged ones a sound many times beyond full
  * scale.
+ *
+ * Anything that begins like a page is checked, and each may claim 64 KB: a
+ * file made of such beginnings would take minutes. Once the checks that failed
+ * have read `FAILED_READS` times its length, the rest counts as damaged.
  */
 export function wholeOggPages(bytes: Uint8Array): Uint8Array {
   const pages: Uint8Array[] = [];
-  let kept = 0;
+  let kept = 0, budget = FAILED_READS * bytes.length;
   for (let at = 0; at + 27 <= bytes.length;) {
     const end = pageEnd(bytes, at);
     if (end > 0 && checksum(bytes, at, end) === (bytes[at + 22] | bytes[at + 23] << 8 | bytes[at + 24] << 16 | bytes[at + 25] << 24)) {
       pages.push(bytes.subarray(at, end));
       kept += end - at;
       at = end;
-    } else at++;
+      continue;
+    }
+    if (end > 0 && (budget -= end - at) < 0) break;
+    at++;
   }
   if (kept === bytes.length) return bytes;
   const out = new Uint8Array(kept);
@@ -75,9 +85,9 @@ function lastGranule(bytes: Uint8Array): number {
   return granule.getUint32(0, true) + granule.getUint32(4, true) * 2 ** 32;
 }
 
-/** Where the page that begins at `at` ends, or 0 when none does or it is cut. */
+/** Where the page that begins at `at` ends, or 0 when none does or it is cut. The one version there is comes after "OggS". */
 function pageEnd(bytes: Uint8Array, at: number): number {
-  if (bytes[at] !== 0x4f || bytes[at + 1] !== 0x67 || bytes[at + 2] !== 0x67 || bytes[at + 3] !== 0x53) return 0;
+  if (bytes[at] !== 0x4f || bytes[at + 1] !== 0x67 || bytes[at + 2] !== 0x67 || bytes[at + 3] !== 0x53 || bytes[at + 4] !== 0) return 0;
   const segments = bytes[at + 26];
   let end = at + 27 + segments;
   if (end > bytes.length) return 0;

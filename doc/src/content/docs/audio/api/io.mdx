@@ -81,6 +81,10 @@ Chrome's own entry is not from this trial), Firefox 140 and WebKit 26.
   short is mostly refused, since its index often stands at the end. The other
   formats give the music up to the cut.
 - Firefox refused one of the 16 WebM files, a mono one with Opus.
+- Only the whole pages of an Ogg file reach a decoder: one that is cut or fails
+  its checksum is left out. A file made to look like pages everywhere is not
+  searched to its end; past eight times its length in failed checks, the rest
+  counts as damaged.
 - An Ogg file may hold several recordings in a row, as a recorded radio stream
   does. Safari gives the first alone, and does not apply the output gain of an
   Opus file. Chrome, Firefox and the decoder peers do both; the peers leave out
@@ -103,7 +107,7 @@ const { sampleRate, channelData } = await decodeAudio(bytes, { context: ctx });
 | `detectAudioFormat` | `(buffer) → AudioFormat \| undefined` | The format the bytes show, behind an ID3 tag if there is one. |
 | `formatFromExtension` | `(url) → AudioFormat \| undefined` | Infer from the path extension. |
 | `decodeAudio` | `(bytes, opts?) → Promise<DecodedAudio>` | `{ sampleRate, channelData }`. WAV and AIFF pure-JS → native → WASM. |
-| `decodeAudioChunked` | `(bytes, opts?) → AsyncGenerator<DecodedAudio>` | ~1 s windows; `chunkFrames` to tune. |
+| `decodeAudioChunked` | `(bytes, opts?) → AsyncGenerator<DecodedAudio>` | ~1 s windows; `chunkFrames` to tune. Anything but a positive integer is a `RangeError`, before the file is decoded. |
 
 ### Failures and their types
 
