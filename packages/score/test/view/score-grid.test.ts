@@ -357,6 +357,23 @@ describe('score grid settings', () => {
     expect(view.querySelector('select')).toBeNull();
   });
 
+  it('keeps Tab inside its note-values card, in the page and in a shadow tree', () => {
+    // jsdom lays nothing out: what the card holds counts as shown.
+    vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body);
+    for (const shadow of [false, true]) {
+      const {view, part} = grid();
+      if (shadow) { const outer = document.createElement('div'); document.body.append(outer); outer.attachShadow({mode: 'open'}).append(view); }
+      view.querySelector<HTMLButtonElement>('[part~="values-toggle"] button')!.click();
+      const fields = [...part('card').querySelectorAll<HTMLButtonElement>('button, select, input')].filter(field => !field.disabled), last = fields.at(-1)!;
+      const focused = () => (view.getRootNode() as Document | ShadowRoot).activeElement;
+      last.focus();
+      expect([key(last, {key: 'Tab'}).defaultPrevented, focused() === fields[0]]).toEqual([true, true]);
+      expect([key(fields[0]!, {key: 'Tab', shiftKey: true}).defaultPrevented, focused() === last]).toEqual([true, true]);
+      // Between them the browser moves it.
+      expect(key(last, {key: 'Tab', shiftKey: true}).defaultPrevented).toBe(false);
+    }
+  });
+
   it('zooms with the toolbar and modified wheel within bounds, reflecting attributes', async () => {
     const {view, surface} = grid();
     const changed: string[] = [];

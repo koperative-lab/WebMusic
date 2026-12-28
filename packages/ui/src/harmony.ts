@@ -4202,9 +4202,9 @@ export function mountWheel(
     if (!id) return;
     try {
       const state = binding.snapshot();
-      const segment =
-        state.outer?.find((entry) => entry.id === id) ??
-        state.inner?.find((entry) => entry.id === id);
+      // Both rings may have a segment of this ID: it is the pressed ring's.
+      const ring = target?.getAttribute('data-ring') === 'inner' ? state.inner : state.outer;
+      const segment = ring?.find((entry) => entry.id === id);
       if (segment) void Promise.resolve(binding.selectSegment(id, segment)).catch(report);
     } catch (error) {
       report(error);

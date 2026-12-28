@@ -1006,6 +1006,22 @@ describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
     handle.destroy();
   });
 
+  it('curve keeps the focus on its handle when it has a point more or less', () => {
+    const state = store({points: [{x: 0, y: 0}, {x: .5, y: 1}, {x: 1, y: 0}] as {x: number; y: number; bend?: number}[]});
+    const {element} = mountCurve(host(), {snapshot: () => state.get(), subscribe: state.subscribe, setPoints: points => state.set({points})});
+    const dots = () => [...element.querySelectorAll<HTMLElement>('[part~="curve-point"]')], bends = () => [...element.querySelectorAll<HTMLElement>('[part~="curve-bend"]')];
+    dots()[1]!.focus();
+    key(dots()[1]!, 'Enter');
+    expect([dots().length, dots().indexOf(document.activeElement as HTMLElement)]).toEqual([4, 1]);
+    bends()[2]!.focus();
+    state.set({points: state.get().points.slice(1)});
+    expect([bends().length, bends().indexOf(document.activeElement as HTMLElement)]).toEqual([2, 1]);
+    // Its own handles only: it takes no focus that is elsewhere.
+    (document.activeElement as HTMLElement).blur();
+    state.set({points: state.get().points.slice(1)});
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('curve shows the value of the handle it is pointed at, with guides to the edges, and a square where its cycle is (DEC-177)', () => {
     const frames: FrameRequestCallback[] = [];
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.push(callback); return frames.length; });
@@ -1757,5 +1773,154 @@ describe('a document field (DEC-186)', () => {
     handle.destroy();
     await late();
     expect(told).toEqual(['small', 'typed since']);
+  });
+});
+
+describe('a range whose step does not divide it', () => {
+  const pointer = (target: Element, type: string, clientX: number, init: MouseEventInit = {}) => {
+    const event = new MouseEvent(type, {clientX, clientY: 10, button: 0, bubbles: true, cancelable: true, ...init});
+    Object.defineProperty(event, 'pointerId', {value: 1});
+    target.dispatchEvent(event);
+  };
+  const RANGES: [min: number, max: number, step: number, float: boolean][] = [[1, 100, 5, false], [0, 10, 4, false], [1, 97, 5, false], [20, 20000, 50, true], [0, 1, .4, true], [0, 1.2, .4, true]];
+  const bound = (min: number, max: number, step: number, float: boolean, value: number) => {
+    const state = store<RangeState>({value, min, max, step, float}), told: number[] = [];
+    return {state, told, binding: {snapshot: () => state.get(), subscribe: state.subscribe, setValue: (next: number) => { told.push(next); state.set({...state.get(), value: next}); }}};
+  };
+
+  it.each(RANGES)('is a slider, a dial and a number box that reach %d and %d and never pass them, by steps of %d', (min, max, step, float) => {
+    for (const [mount, part] of [[mountSlider, 'slider'], [mountDial, 'slider'], [mountNumber, 'spinbutton']] as const) {
+      const {told, binding} = bound(min, max, step, float, min);
+      const control = mount(host(), binding).element.querySelector<HTMLElement>(`[role="${part}"]`)!;
+      const said: number[] = [];
+      for (let press = 0; press < 600; press++) { key(control, press % 2 ? 'ArrowUp' : 'PageUp'); said.push(Number(control.getAttribute('aria-valuetext'))); }
+      expect([told.at(-1), said.at(-1)]).toEqual([max, max]);
+      expect(Math.max(...told, ...said)).toBe(max);
+      // And back on the steps, down to the other end.
+      for (let press = 0; press < 600; press++) key(control, 'ArrowDown');
+      expect([told.at(-1), Math.min(...told)]).toEqual([min, min]);
+      if (part === 'spinbutton') continue;
+      key(control, 'End');
+      expect([told.at(-1), Number(control.getAttribute('aria-valuetext'))]).toEqual([max, max]);
+    }
+  });
+
+  it('gives a slider and a range slider the same steps, with the far end for the last', () => {
+    const {told, binding} = bound(1, 100, 5, false, 1);
+    const fader = mountSlider(host(), binding, {keyStep: 5}).element.querySelector<HTMLElement>('.wui-fader')!;
+    const span = store({low: 1, high: 1, min: 1, max: 100, step: 5}), highs: number[] = [];
+    const range = mountRangeSlider(host(), {snapshot: () => span.get(), subscribe: span.subscribe, setSpan: (low, high) => { highs.push(high); span.set({...span.get(), low, high}); }});
+    const high = range.element.querySelector<HTMLElement>('[data-end="high"]')!;
+    for (const name of [...Array<string>(21).fill('ArrowRight'), 'ArrowLeft', 'End', 'ArrowLeft']) { key(fader, name); key(high, name); }
+    expect(highs.slice(0, 3)).toEqual([6, 11, 16]);
+    expect(highs.slice(-5)).toEqual([96, 100, 96, 100, 96]);
+    // At its end a slider tells its value again; a range slider has nothing to say.
+    expect(told.filter((value, at) => value !== told[at - 1])).toEqual(highs);
+  });
+
+  it('is a range slider that moves one end and leaves the other, and keeps the distance of both', () => {
+    const state = store({low: 1, high: 98, min: 1, max: 100, step: 5});
+    const {element} = mountRangeSlider(host(), {snapshot: () => state.get(), subscribe: state.subscribe, setSpan: (low, high) => state.set({...state.get(), low, high})});
+    const [low, high] = [...element.querySelectorAll<HTMLElement>('[part~="range-thumb"]')] as [HTMLElement, HTMLElement];
+    // The upper end stands between two steps: a key on the lower one does not carry it to either.
+    key(low, 'ArrowRight');
+    expect(state.get()).toMatchObject({low: 6, high: 98});
+    key(low, 'End');
+    expect(state.get()).toMatchObject({low: 98, high: 98});
+    key(high, 'End');
+    expect([state.get().high, high.getAttribute('aria-valuenow')]).toEqual([100, '100']);
+    // Both, with Shift, as far as the range goes and no further.
+    state.set({...state.get(), low: 41, high: 81});
+    const track = element.querySelector<HTMLElement>('[part~="range-track"]')!;
+    track.getBoundingClientRect = () => new DOMRect(0, 0, 99, 32);
+    pointer(high, 'pointerdown', 80);
+    pointer(track, 'pointermove', 86, {shiftKey: true});
+    expect(state.get()).toMatchObject({low: 46, high: 86});
+    pointer(track, 'pointermove', 400, {shiftKey: true});
+    expect(state.get()).toMatchObject({low: 60, high: 100});
+    pointer(track, 'pointerup', 400);
+  });
+
+  it('gives a whole number within the ends when these are not whole', () => {
+    const told: number[] = [], state = {min: .6, max: 10.5};
+    const number = mountNumber(host(), {snapshot: () => ({...state, value: 10}), setValue: value => told.push(value)}).element.querySelector('input')!;
+    const bars = mountMultislider(host(), {snapshot: () => ({...state, values: [10]}), setValues: ([value]) => told.push(value!)}).element.querySelector('[role="slider"]')!;
+    const knob = mountDial(host(), {snapshot: () => ({...state, value: 10}), setValue: value => told.push(value)}).element.querySelector('[role="slider"]')!;
+    for (const control of [number, bars, knob]) key(control, 'PageUp');
+    expect(told).toEqual([10, 10, 10]);
+  });
+});
+
+describe('one tab stop, always', () => {
+  const stops = (root: HTMLElement, part: string) => [...root.querySelectorAll<HTMLElement>(`[part~="${part}"]`)].map(node => node.tabIndex);
+
+  it('a multislider that was empty has one again with its values', () => {
+    const state = store({values: [1, 2, 3], min: 0, max: 4});
+    const {element} = mountMultislider(host(), {snapshot: () => state.get(), subscribe: state.subscribe, setValues: () => {}});
+    element.querySelectorAll<HTMLElement>('[part~="multislider-bar"]')[2]!.focus();
+    state.set({...state.get(), values: []});
+    state.set({...state.get(), values: [4, 5, 6]});
+    expect(stops(element, 'multislider-bar')).toEqual([0, -1, -1]);
+  });
+
+  it('tabs and a list have it on the first item while the chosen one is not among them', () => {
+    for (const [mount, part] of [[mountTabs, 'tabs-cell'], [mountList, 'list-cell']] as const) {
+      const state = store({items: ['Opening', 'Theme', 'Coda'], index: 2});
+      const {element} = mount(host(), {snapshot: () => state.get(), subscribe: state.subscribe, select: () => {}});
+      expect(stops(element, part), part).toEqual([-1, -1, 0]);
+      state.set({items: ['Opening', 'Theme'], index: 2});
+      expect(stops(element, part), part).toEqual([0, -1]);
+      state.set({items: ['Opening', 'Theme'], index: -1});
+      expect(stops(element, part), part).toEqual([0, -1]);
+    }
+  });
+
+  it('a row of a modulation matrix has it on a cell that takes something, and again where it was', () => {
+    const columns = (first: boolean) => [{label: 'Cutoff', disabled: first}, {label: 'Pitch'}, {label: 'Pan'}];
+    const state = store({rows: [{label: 'LFO'}, {label: 'Wheel', disabled: false}], columns: columns(true), depths: [[0, 0, 0], [0, 0, 0]]});
+    const {element} = mountModulationMatrix(host(), {snapshot: () => state.get(), subscribe: state.subscribe, setDepth: () => {}});
+    expect(stops(element, 'modmatrix-cell')).toEqual([-1, 0, -1, -1, 0, -1]);
+    state.set({...state.get(), columns: columns(false)});
+    expect(stops(element, 'modmatrix-cell')).toEqual([0, -1, -1, 0, -1, -1]);
+    // A row that takes nothing at all has none.
+    state.set({...state.get(), rows: [{label: 'LFO'}, {label: 'Wheel', disabled: true}]});
+    expect(stops(element, 'modmatrix-cell')).toEqual([0, -1, -1, -1, -1, -1]);
+  });
+});
+
+// A document names only the host of a shadow tree whose element has the focus.
+describe('the focus in a shadow tree', () => {
+  const shadow = () => host().attachShadow({mode: 'open'});
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is where the arrows and Tab of a menu\'s card go on from', () => {
+    const root = shadow(), window = root.appendChild(document.createElement('div'));
+    mountMenu(root, {snapshot: () => ({items: ['Opening', 'Theme', 'Coda'], index: 0}), select: () => {}}, {label: 'Part', cardHost: window});
+    root.querySelector<HTMLElement>('[part~="menu-cell"]')!.click();
+    const at = () => root.activeElement?.textContent || root.activeElement?.getAttribute('aria-label');
+    const seen = [at()];
+    for (const [name, init] of [['ArrowDown'], ['ArrowDown'], ['ArrowUp'], ['Tab'], ['Tab'], ['Tab', {shiftKey: true}]] as [string, KeyboardEventInit?][]) {
+      key(root.activeElement!, name, init);
+      seen.push(at());
+    }
+    expect(seen).toEqual(['Opening', 'Theme', 'Coda', 'Theme', 'Coda', 'Close', 'Coda']);
+  });
+
+  it('stays on a slider that turns and on a target that is drawn again', () => {
+    let turned = () => {};
+    vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { turned = callback; } observe(): void {} disconnect(): void {} });
+    const root = shadow();
+    const slider = mountSlider(root, {snapshot: () => ({value: 1, min: 0, max: 4}), setValue: () => {}}, {orientation: 'auto'});
+    slider.element.querySelector<HTMLElement>('.wui-fader')!.focus();
+    Object.defineProperties(slider.element, {clientWidth: {value: 20}, clientHeight: {value: 200}});
+    turned();
+    expect(root.activeElement?.getAttribute('aria-orientation')).toBe('vertical');
+    const window = root.appendChild(document.createElement('div')), targets = ['f', 'q'].map(id => ({id, label: id, element: window}));
+    const state = store<{active: boolean; targets: typeof targets; learning?: string}>({active: true, targets});
+    mountMappingOverlay(window, {snapshot: () => state.get(), subscribe: state.subscribe, learn: learning => state.set({...state.get(), learning}), unmap: () => {}});
+    const second = () => window.querySelector<HTMLElement>('[data-target="q"]')!;
+    second().focus();
+    second().click();
+    expect([root.activeElement === second(), second().getAttribute('aria-pressed')]).toEqual([true, 'true']);
   });
 });

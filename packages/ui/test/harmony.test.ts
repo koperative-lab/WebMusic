@@ -393,6 +393,19 @@ describe('mountWheel', () => {
     handle.destroy();
   });
 
+  it('gives the segment of the ring that was pressed when both have one of its ID', () => {
+    const select = vi.fn();
+    const handle = mountWheel(host(), {
+      snapshot: () => circle({inner: KEYS.map((id) => ({id, label: `${id} minor`}))}),
+      selectSegment: select,
+    });
+    for (const ring of ['inner', 'outer']) {
+      handle.element.querySelector(`[data-ring="${ring}"][data-segment="C"]`)!.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+    }
+    expect(select.mock.calls.map(([id, segment]) => [id, segment.label])).toEqual([['C', 'C minor'], ['C', 'C']]);
+    handle.destroy();
+  });
+
   it('draws whatever number of segments it is given, and never assumes twelve', () => {
     const handle = mountWheel(host(), {
       snapshot: () => ({

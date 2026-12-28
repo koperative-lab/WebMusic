@@ -272,6 +272,20 @@ describe('mountAudioClip', () => {
     expect(scrim.hidden).toBe(true);
   });
 
+  it('moves Tab from field to field in its card, in the page and in a shadow tree', () => {
+    for (const shadow of [false, true]) {
+      const {host} = mount();
+      if (shadow) { const outer = document.createElement('div'); document.body.append(outer); outer.attachShadow({mode: 'open'}).append(host); }
+      action(host, 'values').click();
+      const card = host.querySelector('[part~="card"]')!, fields = [...card.querySelectorAll<HTMLElement>('button:not(:disabled), input')];
+      const focused = () => fields.indexOf((host.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement);
+      const tab = (shiftKey = false) => { card.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', shiftKey, bubbles: true, cancelable: true})); return focused(); };
+      expect(fields.length).toBeGreaterThan(3);
+      fields[1]!.focus();
+      expect([tab(), tab(), tab(true), tab(true), tab(true), tab(true), tab()]).toEqual([2, 3, 2, 1, 0, fields.length - 1, 0]);
+    }
+  });
+
   it('toggles grid snap with one click and snaps to the ruler quarter ticks without a beat grid', () => {
     const {host, editing, handle} = mount();
     action(host, 'snap').click();

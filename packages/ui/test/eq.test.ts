@@ -391,4 +391,66 @@ describe("mountEq", () => {
     expect(onError).toHaveBeenCalledWith(error);
     expect(input.value).toBe("0.5");
   });
+
+  it("moves a band by a key at every frequency, up and down, and leaves what the key does not set", () => {
+    const host = document.createElement("div");
+    const binding = new FakeEq();
+    mountEq(host, binding);
+    const range = (axis: string) => host.querySelector<HTMLInputElement>(`input[data-i="0"][data-axis="${axis}"]`)!;
+    /** An arrow on a native range: one of its steps from where it stands. */
+    const press = (axis: string, way: number) => {
+      const input = range(axis), next = Math.min(1, Math.max(0, Number(input.value) + way * Number(input.step)));
+      input.value = String(next);
+      input.dispatchEvent(new Event("input", {bubbles: true}));
+      return binding.state.bands[0]!;
+    };
+    /** Every place a held arrow stops moving the band, on its way to `end`. */
+    const walk = (way: number, end: number) => {
+      const stuck: number[] = [];
+      for (let presses = 0; binding.state.bands[0]!.frequency !== end && !stuck.length && presses < 2_000; presses++) {
+        const from = binding.state.bands[0]!.frequency;
+        if ((press("frequency", way).frequency - from) * way <= 0) stuck.push(from);
+      }
+      return stuck;
+    };
+    for (const frequency of [30, 31, 40.4, 72, 120.5]) {
+      binding.state.bands[0] = {frequency, gain: 1.3, q: 0.8};
+      binding.setBand(1, {frequency: 1_000, gain: 3});
+      expect(press("frequency", 1).frequency).toBeGreaterThan(frequency);
+      expect(press("frequency", 1).gain).toBe(1.3);
+    }
+    binding.setBand(0, {frequency: 30, gain: 0});
+    expect([walk(1, 18_000), binding.state.bands[0]!.frequency]).toEqual([[], 18_000]);
+    expect([walk(-1, 30), binding.state.bands[0]!.frequency]).toEqual([[], 30]);
+    // Its gain is another field: the frequency stays what it is, a fraction too.
+    binding.setBand(0, {frequency: 440.5, gain: 0});
+    const {frequency, gain} = press("gain", 1);
+    expect([frequency, gain > 0]).toEqual([440.5, true]);
+  });
+
+  it("ends a drag when its band is taken away, and goes on when another is", () => {
+    const frames = installFrames();
+    const host = document.createElement("div");
+    const binding = new FakeEq();
+    binding.state.bands.push({frequency: 6_000, gain: -3, q: 1}, {frequency: 9_000, gain: -6, q: 1});
+    const handle = mountEq(host, binding);
+    vi.spyOn(handle.svg, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 100));
+    const drag = (clientX: number, clientY: number) => { pointer(handle.svg, "pointermove", {pointerId: 1, clientX, clientY}); frames.flush(); };
+    const take = (index: number) => { binding.state = {...binding.state, bands: binding.state.bands.filter((_, at) => at !== index)}; binding.subscribers.forEach((notify) => notify()); };
+    pointer(host.querySelector('[data-i="1"]')!, "pointerdown", {pointerId: 1, button: 0});
+    drag(40, 20);
+    expect(binding.writes.at(-1)?.index).toBe(1);
+    // The last one: the band in the hand is where it was.
+    take(3);
+    drag(45, 25);
+    expect(binding.writes).toHaveLength(2);
+    // The one in the hand: the next has its place, and nothing holds it.
+    take(1);
+    const next = {...binding.state.bands[1]!};
+    drag(10, 10);
+    expect(binding.writes).toHaveLength(2);
+    expect(binding.state.bands[1]).toEqual(next);
+    expect(host.querySelector(".is-dragging")).toBeNull();
+    handle.destroy();
+  });
 });

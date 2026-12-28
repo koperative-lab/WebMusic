@@ -1,3 +1,11 @@
+/**
+ * What has the focus where `node` is: the page, or the shadow tree it stands
+ * in. A page names only the host of a tree whose element has the focus.
+ */
+export function focusedIn(node: Node): Element | null {
+  return (node.getRootNode() as Document | ShadowRoot).activeElement ?? null;
+}
+
 /** What a focus that leaves and comes back tells. */
 const FOCUS_EVENTS = ['blur', 'focusout', 'focus', 'focusin'] as const;
 

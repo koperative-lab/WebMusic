@@ -7,7 +7,7 @@ import {controlHeight, focusRing} from './internal/control';
 import {followPresses, holdTogether, type Gesture} from './internal/press';
 import {neutralColor} from './internal/palette';
 import {onPixelRatioChange} from './internal/canvas-ink';
-import {letTabLeave} from './internal/tab';
+import {focusedIn, letTabLeave} from './internal/tab';
 import {ICON_PATHS, iconMarkup, strokeIcon, visuallyHiddenDeclarations} from './internal/icons';
 import {createFader, faderStyle} from './fader';
 import {attachSkin} from './internal/skin';
@@ -789,9 +789,8 @@ export function mountNumber(host: HTMLElement | ShadowRoot, binding: NumberBindi
     let shown = '';
     const state = () => binding.snapshot();
     const clampValue = (value: number) => {
-      const current = state();
-      const bounded = Math.min(current.max ?? Infinity, Math.max(current.min ?? -Infinity, value));
-      return current.float ? bounded : Math.round(bounded);
+      const {min = -Infinity, max = Infinity, float} = state();
+      return withinEnds({min, max, float}, value);
     };
     const step = () => { const current = state(); return current.step ?? (current.float ? 0.01 : 1); };
     const set = (value: number) => command(report, () => binding.setValue(clampValue(value)));
@@ -1008,12 +1007,26 @@ function followModulation(root: HTMLElement, binding: RangeBinding, show: (modul
 /** The pixels a drag on a dial travels for its whole range, whether it sets the value or a depth. */
 const DIAL_DRAG_DISTANCE = 160;
 
-const fromFraction = (state: RangeState, level: number) => {
-  const raw = byRatio(state) ? state.min * Math.pow(state.max / state.min, level) : state.min + level * (state.max - state.min);
-  const step = state.step ?? (state.float ? 0 : 1);
-  const snapped = step > 0 ? state.min + Math.round((raw - state.min) / step) * step : raw;
-  return state.float ? snapped : Math.round(snapped);
+/** `value` within its two ends, and whole unless it is a float: then the whole numbers within them. */
+const withinEnds = ({min, max, float}: {min: number; max: number; float?: boolean}, value: number): number => {
+  const low = Math.min(min, max), high = Math.max(min, max);
+  return float ? Math.min(high, Math.max(low, value)) : Math.min(Math.floor(high), Math.max(Math.ceil(low), Math.round(value)));
 };
+
+/**
+ * `value` on the nearest of its steps, which are counted from `min`. The far end is one of them too, however long the
+ * last step to it is: it can be reached, as in a number box, and nothing past it is ever given.
+ */
+const onStep = (state: {min: number; max: number; step?: number; float?: boolean}, value: number): number => {
+  const step = state.step ?? (state.float ? 0 : 1);
+  if (!(step > 0)) return withinEnds(state, value);
+  const stepped = state.min + Math.round((value - state.min) / step) * step;
+  // To twelve digits, so that three steps of 0.1 are 0.3.
+  return withinEnds(state, Math.abs(state.max - value) < Math.abs(stepped - value) ? state.max : Number(stepped.toPrecision(12)));
+};
+
+const fromFraction = (state: RangeState, level: number) =>
+  onStep(state, byRatio(state) ? state.min * Math.pow(state.max / state.min, level) : state.min + level * (state.max - state.min));
 
 /**
  * How far a key moves a slider or a dial, as a share of its way: what `keyStep` asks for, else a twentieth of the
@@ -1070,7 +1083,7 @@ export function mountSlider(host: HTMLElement | ShadowRoot, binding: RangeBindin
         const next = root.clientHeight > root.clientWidth;
         if (next === upright || !root.clientWidth || !root.clientHeight) return;
         upright = next;
-        const focused = root.contains(root.ownerDocument.activeElement);
+        const focused = root.contains(focusedIn(root));
         fader.destroy();
         fader = make(upright ? 'vertical' : 'horizontal');
         paint();
@@ -1352,13 +1365,13 @@ export function mountMenu(host: HTMLElement | ShadowRoot, binding: ChoiceBinding
       const keys = (event: KeyboardEvent) => {
         if (event.key === 'Escape') { event.preventDefault(); finish(); return; }
         const focusables = [close, ...options_];
-        const at = focusables.indexOf(document.activeElement as HTMLButtonElement);
+        const at = focusables.indexOf(focusedIn(dialog) as HTMLButtonElement);
         if (event.key === 'Tab') {
           event.preventDefault();
           focusables[(at + (event.shiftKey ? -1 : 1) + focusables.length) % focusables.length]!.focus();
         } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
           event.preventDefault();
-          const current = options_.indexOf(document.activeElement as HTMLButtonElement);
+          const current = options_.indexOf(focusedIn(dialog) as HTMLButtonElement);
           options_[(current + (event.key === 'ArrowDown' ? 1 : -1) + options_.length) % options_.length]?.focus();
         }
       };
@@ -1430,10 +1443,10 @@ export function mountTabs(host: HTMLElement | ShadowRoot, binding: ChoiceBinding
         });
         root.replaceChildren(...cells);
       }
+      const stop = cells[state.index] ? state.index : 0;
       cells.forEach((button, index) => {
-        const current = index === state.index;
-        button.setAttribute('aria-checked', String(current));
-        button.tabIndex = current || (state.index < 0 && index === 0) ? 0 : -1;
+        button.setAttribute('aria-checked', String(index === state.index));
+        button.tabIndex = index === stop ? 0 : -1;
         button.disabled = state.disabled === true;
       });
     };
@@ -1510,10 +1523,8 @@ export function mountList(host: HTMLElement | ShadowRoot, binding: ListBinding, 
       return node;
     };
     const roving = (state: ListState) => {
-      const active = focus >= 0 && focus < rows.length ? focus : state.index;
-      rows.forEach(({row}, index) => {
-        row.tabIndex = index === active || (active < 0 && index === 0) ? 0 : -1;
-      });
+      const stop = rows[focus] ? focus : rows[state.index] ? state.index : 0;
+      rows.forEach(({row}, index) => { row.tabIndex = index === stop ? 0 : -1; });
     };
     const reveal = () => {
       const row = rows[current]?.row;
@@ -1640,15 +1651,11 @@ export function mountMultislider(host: HTMLElement | ShadowRoot, binding: Multis
     root.setAttribute('aria-label', options.label ?? 'Multislider');
     let bars: {bar: HTMLElement; fill: HTMLElement}[] = [];
     let focus = 0;
-    const snap = (state: MultisliderState, value: number) => {
-      const bounded = Math.min(Math.max(state.min, state.max), Math.max(Math.min(state.min, state.max), value));
-      return state.float ? bounded : Math.round(bounded);
-    };
     const setAt = (index: number, value: number) => {
       const state = binding.snapshot();
       if (index < 0 || index >= state.values.length) return;
       const values = [...state.values];
-      values[index] = snap(state, value);
+      values[index] = withinEnds(state, value);
       command(report, () => binding.setValues(values));
     };
     const fromPointer = (event: PointerEvent) => {
@@ -1691,7 +1698,7 @@ export function mountMultislider(host: HTMLElement | ShadowRoot, binding: Multis
           return {bar, fill};
         });
         root.replaceChildren(...bars.map(item => item.bar));
-        focus = Math.min(focus, bars.length - 1);
+        focus = Math.max(0, Math.min(focus, bars.length - 1));
       }
       root.dataset.disabled = String(state.disabled === true);
       bars.forEach(({bar, fill}, index) => {
@@ -2641,6 +2648,7 @@ export function mountCurve(host: HTMLElement | ShadowRoot, binding: CurveBinding
       if (state.disabled) for (const drag of drags) drag.letGo();
       if (points.length !== now.length) {
         stopDrags();
+        const taken = focusedIn(root) as HTMLElement, point = points.indexOf(taken), bend = bends.indexOf(taken);
         for (const node of [...points, ...bends]) node.remove();
         active = hover = focused = undefined;
         points = now.map((_, index) => dot('point', index));
@@ -2649,6 +2657,8 @@ export function mountCurve(host: HTMLElement | ShadowRoot, binding: CurveBinding
         area.insertBefore(head, null);
         area.append(...bends, ...points);
         tag.hide();
+        // The keys go on where they were.
+        (point >= 0 ? points[Math.min(point, points.length - 1)] : bend >= 0 ? bends[Math.min(bend, bends.length - 1)] : undefined)?.focus({preventScroll: true});
       }
       let path = '';
       now.forEach((point, index) => {
@@ -3060,22 +3070,15 @@ export function mountRangeSlider(host: HTMLElement | ShadowRoot, binding: SpanBi
       return {...state, min, max, low, high};
     };
     const stepOf = (state: SpanState): number => state.step ?? (state.float ? 0 : 1);
-    const snap = (state: SpanState, value: number): number => {
-      const step = stepOf(state), bounded = Math.min(state.max, Math.max(state.min, value));
-      const snapped = step > 0 ? state.min + Math.round((bounded - state.min) / step) * step : bounded;
-      return state.float ? Number(snapped.toPrecision(12)) : Math.round(snapped);
-    };
     const set = (low: number, high: number): void => {
       const state = read();
-      if (state.disabled) return;
-      const from = snap(state, low), to = snap(state, high);
-      if (from === state.low && to === state.high) return;
-      command(report, () => binding.setSpan(Math.min(from, to), Math.max(from, to)));
+      if (state.disabled || (low === state.low && high === state.high)) return;
+      command(report, () => binding.setSpan(low, high));
     };
     const move = (which: 'low' | 'high', value: number): void => {
-      const state = read();
-      // An end stops at the other: they never cross.
-      if (which === 'low') set(Math.min(value, state.high), state.high); else set(state.low, Math.max(value, state.low));
+      const state = read(), to = onStep(state, value);
+      // An end stops at the other, which stays where it is: they never cross.
+      if (which === 'low') set(Math.min(to, state.high), state.high); else set(state.low, Math.max(to, state.low));
     };
     const valueAt = (state: SpanState, clientX: number): number => {
       const box = track.getBoundingClientRect();
@@ -3098,8 +3101,8 @@ export function mountRangeSlider(host: HTMLElement | ShadowRoot, binding: SpanBi
           // Both, as far as the nearer limit lets them, their distance kept.
           const box = track.getBoundingClientRect();
           const wanted = box.width ? (event.clientX - press.clientX) / box.width * (state.max - state.min) : 0;
-          const by = Math.min(state.max - from.high, Math.max(state.min - from.low, wanted));
-          set(from.low + by, from.high + by);
+          const width = from.high - from.low, low = Math.min(state.max - width, onStep(state, from.low + wanted));
+          set(low, Math.min(state.max, Number((low + width).toPrecision(12))));
         },
       };
     });
@@ -3183,7 +3186,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
     let cells: Cell[][] = [];
     let names: {columns: HTMLElement[]; rows: HTMLElement[]} = {columns: [], rows: []};
     let shape = '';
-    /** The column each row was last focused in: the row's one tab stop. */
+    /** The column each row was last focused in: the row's one tab stop, unless its cell takes nothing now. */
     let focus: number[] = [];
     const stopDrags = (): void => { for (const {drag} of cells.flat()) drag.stop(); };
     const bounded = (value: number): number => Math.min(1, Math.max(-1, Number.isFinite(value) ? value : 0));
@@ -3265,6 +3268,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
         if (node.textContent !== axis.label) { node.textContent = axis.label; node.title = axis.label; }
         node.setAttribute('aria-disabled', String(axis.disabled === true));
       });
+      const stops = cells.map((line, row) => off(state, focus[row] ?? 0, row) ? line.findIndex((_, column) => !off(state, column, row)) : focus[row]);
       cells.forEach((line, row) => line.forEach(({cell: node, fill, drag}, column) => {
         if (off(state, column, row)) drag.letGo();
         const depth = depthOf(state, column, row);
@@ -3279,7 +3283,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
         node.setAttribute('aria-valuenow', String(percent));
         node.setAttribute('aria-valuetext', state.texts?.[row]?.[column] ?? `${percent}%`);
         node.setAttribute('aria-disabled', String(off(state, column, row)));
-        node.tabIndex = off(state, column, row) ? -1 : column === focus[row] ? 0 : -1;
+        node.tabIndex = column === stops[row] ? 0 : -1;
       }));
     };
     return {paint, destroy: stopDrags};
@@ -3325,7 +3329,7 @@ export function mountMappingOverlay(host: HTMLElement, binding: MappingOverlayBi
       root.hidden = !state.active;
       if (!state.active) { root.replaceChildren(); return; }
       const origin = host.getBoundingClientRect();
-      const focused = root.ownerDocument.activeElement instanceof HTMLElement ? root.ownerDocument.activeElement.dataset.target : undefined;
+      const at = focusedIn(root), focused = root.contains(at) ? (at as HTMLElement).dataset.target : undefined;
       root.replaceChildren(...state.targets.map(target => {
         const rect = target.element.getBoundingClientRect();
         const outline = cell(root.ownerDocument, 'mapping', `${target.label}${target.mapped ? `, mapped to ${target.mapped}` : ', not mapped'}`);

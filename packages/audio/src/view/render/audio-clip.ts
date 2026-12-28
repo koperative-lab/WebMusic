@@ -10,7 +10,7 @@ import {
 } from '../core/clip-edits';
 import {TAP_RESET_GAP, appendTap, formatTime, snapToTempoGrid, tapTempo, tempoGridLines, type TempoGrid} from '@webmusic/kernel/transport';
 import {mountButton, mountDial, mountMenu, mountNumber, mountToggle, type ControlGlyph, type ControlHandle} from '@webmusic/ui/controls';
-import {colorWatch, letTabLeave, onColorChange, onPixelRatioChange} from '@webmusic/ui/stage';
+import {colorWatch, focusedIn, letTabLeave, onColorChange, onPixelRatioChange} from '@webmusic/ui/stage';
 import type {AudioViewEditing} from '../headless/audio-editing';
 import {createAudioSequenceWaveform, type AudioSequenceWaveform} from '../headless/sequence-waveform';
 
@@ -470,7 +470,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
     if (event.key === 'Escape') { event.preventDefault(); closeCard(); return; }
     if (event.key !== 'Tab') return;
     const focusable = [...card.querySelectorAll<HTMLElement>('button:not(:disabled), input')];
-    const index = focusable.indexOf(document.activeElement as HTMLElement);
+    const index = focusable.indexOf(focusedIn(card) as HTMLElement);
     event.preventDefault();
     focusable[event.shiftKey ? (index <= 0 ? focusable.length - 1 : index - 1) : (index + 1) % focusable.length]?.focus();
   });

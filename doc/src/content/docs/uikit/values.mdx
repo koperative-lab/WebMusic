@@ -184,9 +184,13 @@ Importing the entry needs no DOM.
 Every binding may add `subscribe(notify)`, returning its unsubscribe function.
 Values without `float` are whole numbers: number boxes, sliders, dials and
 multisliders round what they send. `step` defaults to 1 for whole numbers and
-0.01 for a float number box. A number box sends what is typed into it, on
-Enter or when the field is left; text left as the box wrote it sends nothing,
-so looking at a value never rounds it to the digits shown.
+0.01 for a float number box. A slider, a dial and a range slider count their
+steps from `min`; when these do not divide the range, `max` comes after the
+last whole one. Both ends can be reached in every control, and none sends a
+value beyond them. A range slider moves the handle that is taken and leaves
+the other where it is. A number box sends what is typed into it, on Enter or
+when the field is left; text left as the box wrote it sends nothing, so
+looking at a value never rounds it to the digits shown.
 
 **Options**
 

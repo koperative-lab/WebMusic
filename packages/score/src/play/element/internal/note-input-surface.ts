@@ -6,6 +6,7 @@
 // kit's.
 import {mountButton, mountToggle, type ControlHandle} from '@webmusic/ui/controls';
 import {mountKeyboard, type KeyboardHandle} from '@webmusic/ui/keyboard';
+import {focusedIn} from '@webmusic/ui/stage';
 import {QWERTY_GRID_COLS} from '../../core/note-input-model';
 
 export type NoteInputSurfaceLayout = 'piano' | 'grid' | 'chords';
@@ -237,8 +238,8 @@ export function mountNoteInputSurface(
 
   /** The element in this surface that has focus, if any. */
   const focused = (): HTMLElement | undefined => {
-    const active = (root.getRootNode() as Document | ShadowRoot).activeElement as HTMLElement | null;
-    return active && root.contains(active) ? active : undefined;
+    const active = focusedIn(root);
+    return active && root.contains(active) ? active as HTMLElement : undefined;
   };
 
   const setTyping = (on: boolean): void => {

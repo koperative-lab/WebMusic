@@ -4,7 +4,7 @@ import type {ScoreViewEditing} from '../headless/score-editing';
 import {staffMeasureGrid} from '../core/staff-notation';
 import {mountButton, mountMenu, mountNumber, mountText, mountToggle, type ControlGlyph, type ControlHandle} from '@webmusic/ui/controls';
 import {mountKeyboard, type KeyboardHandle} from '@webmusic/ui/keyboard';
-import {letTabLeave} from '@webmusic/ui/stage';
+import {focusedIn, letTabLeave} from '@webmusic/ui/stage';
 import {mountTimeline, type TimelineHandle, type TimelineTick} from '@webmusic/ui/timeline';
 
 /** Editing features a grid can offer. Selection is always available while editing. */
@@ -517,8 +517,8 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
     const focusable = [...card.querySelectorAll<HTMLElement>('button, select, input')].filter((node) => !(node as HTMLButtonElement).disabled && node.offsetParent !== null);
     if (!focusable.length) return;
     const first = focusable[0]; const last = focusable[focusable.length - 1];
-    if (event.shiftKey && owner.activeElement === first) { event.preventDefault(); last.focus(); }
-    else if (!event.shiftKey && owner.activeElement === last) { event.preventDefault(); first.focus(); }
+    if (event.shiftKey && focusedIn(card) === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && focusedIn(card) === last) { event.preventDefault(); first.focus(); }
   });
 
   let disposed = false;

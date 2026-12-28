@@ -40,7 +40,7 @@ shape.destroy(); filter.destroy();
 
 | Object | Pointer | Keyboard |
 | --- | --- | --- |
-| Curve | Drag a point — Shift lands it on the grid; drag the diamond in the middle of a segment to bend it; double-click the surface to add a point, a point to take it out, a diamond to straighten it | On a point: arrow keys move it (Shift: farther), Enter adds a point halfway to the next, Delete takes it out. On a diamond: arrow keys bend, Home straightens |
+| Curve | Drag a point — Shift lands it on the grid; drag the diamond in the middle of a segment to bend it; double-click the surface to add a point, a point to take it out, a diamond to straighten it | On a point: arrow keys move it (Shift: farther), Enter adds a point halfway to the next, Delete takes it out; the focus stays at that place. On a diamond: arrow keys bend, Home straightens |
 | Pad | Press or drag anywhere: the point goes there | Arrow keys move the point (Shift: farther); with `setPressed`, Space or Enter holds it |
 | Nodes | Drag the cursor; with `moveNode`, Shift-drag a node | Arrow keys move the cursor (Shift: farther) |
 | Wavetable | With `setValue`: drag up or down to move the position | Arrow keys, Page Up/Down, Home and End |
@@ -128,7 +128,8 @@ is half the cell's width of travel and never less than 96 pixels — so a
 press alone changes nothing; Shift drags a tenth as far and a double-click
 sets zero. Arrow Up/Down and Page Up/Down change the focused cell, Delete
 zeroes it, Arrow Left/Right move along its row and Tab moves to the next row.
-A cell whose row or column is `disabled` takes neither the pointer nor focus.
+A cell whose row or column is `disabled` takes neither the pointer nor focus;
+when it is the one Tab would reach, Tab reaches the first of its row that is not.
 Each cell is a `slider` from −100 to 100 named `<row> to <column>`.
 
 | Binding | Contract |
@@ -335,6 +336,7 @@ from +18 dB at the top to −18 dB at the bottom. Dragging paints the band optim
 rounded frequency plus clamped gain; `q` and per-band disabled state remain caller-owned. A drag
 repaints and calls `setBand()` at most once per animation frame with the latest pointer position;
 releasing the pointer applies the final position at once, and a cancelled drag drops a pending one.
+A drag ends when its band is taken away.
 
 `response` already contains normalized x positions and gain values. The presenter clamps x to
 `0…1`, converts gain to y, and connects the points; it never calculates a filter response. The
@@ -405,7 +407,8 @@ no crosshair.
 
 **Accessibility.** The root is a named `role="group"` and reflects disabled state through
 `aria-disabled`. Every band has two visually hidden, focusable native ranges: frequency and gain.
-Tab selects a range and the native arrow keys edit it; `aria-valuetext` announces hertz or
+Tab selects a range and the native arrow keys edit it, a frequency by a hertz at least and without
+touching the gain, a gain without touching the frequency; `aria-valuetext` announces hertz or
 decibels rather than normalized coordinates. While a range has the focus the whole EQ is outlined,
 and its band's point is filled. With `addBand` or `removeBand` each frequency field names Enter and
 Delete in `aria-keyshortcuts`. SVG graphics are decorative pointer targets.

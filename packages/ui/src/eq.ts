@@ -188,6 +188,8 @@ function normalizeBand(band: EqBandState | undefined): EqBandState {
   };
 }
 
+const sameBand = (a: EqBandState, b: EqBandState): boolean => a.frequency === b.frequency && a.gain === b.gain && a.q === b.q;
+
 function normalizeState(state: EqState | null | undefined): EqState {
   return {
     bands: (state?.bands ?? []).map(normalizeBand),
@@ -338,10 +340,13 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
       gain.dataset.axis = "gain";
       gain.setAttribute("aria-label", `Band ${index + 1} gain`);
       frequency.addEventListener("input", () => {
-        submit(index, Number(frequency.value), gainToY(current.bands[index]?.gain ?? 0));
+        const from = current.bands[index]?.frequency ?? MIN_FREQUENCY, x = Number(frequency.value), to = Math.round(xToFrequency(x));
+        const way = Math.sign(x - frequencyToX(from));
+        // Down low a key moves the range by less than half a hertz, which rounds to where the band was: it goes one on.
+        submit(index, {frequency: way > 0 ? Math.max(to, Math.floor(from) + 1) : way < 0 ? Math.min(to, Math.ceil(from) - 1) : from});
       });
       gain.addEventListener("input", () => {
-        submit(index, frequencyToX(current.bands[index]?.frequency ?? MIN_FREQUENCY), 1 - Number(gain.value));
+        submit(index, {gain: yToGain(1 - Number(gain.value))});
       });
       controls.push(frequency, gain);
     });
@@ -414,10 +419,13 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
     pass: () => {
       try {
         const next = normalizeState(binding.snapshot());
+        // With a band more or less, the one in the hand is known by its values: where it stood another may stand now.
+        const held = lastGood.bands[dragIndex], there = next.bands[dragIndex];
+        const gone = held !== undefined && next.bands.length !== lastGood.bands.length && !(there && sameBand(held, there));
         paint(next);
         current = next;
         lastGood = next;
-        if (dragIndex >= 0 && (next.disabled || next.bands[dragIndex]?.disabled)) hand.letGo();
+        if (dragIndex >= 0 && (gone || next.disabled || there?.disabled)) hand.letGo();
       } catch (error) {
         report(error);
         try {
@@ -433,17 +441,13 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   });
   const update = (): void => updateLoop.run();
 
-  const submit = (index: number, x: number, y: number): void => {
+  const submit = (index: number, change: {frequency?: number; gain?: number}): void => {
     if (!isCurrent() || current.disabled || current.bands[index]?.disabled) return;
     const previous = current.bands[index];
     if (!previous) return;
     const revision = (commandRevisions.get(index) ?? 0) + 1;
     commandRevisions.set(index, revision);
-    const band = normalizeBand({
-      ...previous,
-      frequency: Math.round(xToFrequency(x)),
-      gain: yToGain(y),
-    });
+    const band = normalizeBand({...previous, ...change});
     const bands = current.bands.map((entry, entryIndex) => entryIndex === index ? band : entry);
     const optimistic = {...current, bands};
     try {
@@ -508,7 +512,7 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   const dragFrame = createDragFrame<{x: number; y: number}>(
     document.defaultView,
     ({x, y}) => {
-      if (dragIndex >= 0) submit(dragIndex, x, y);
+      if (dragIndex >= 0) submit(dragIndex, {frequency: Math.round(xToFrequency(x)), gain: yToGain(y)});
     },
     report,
   );
