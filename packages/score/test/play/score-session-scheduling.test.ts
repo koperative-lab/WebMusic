@@ -9,14 +9,14 @@ import {Sound, SoundModule} from '../../src/play/headless';
 import type {HeadlessSynth} from '../../src/play/headless/audio-contracts';
 import {FakeAudioContext} from '../../../../test/web-audio';
 
-function score(notes: Array<{start: number; duration: number; midi?: number; id?: string}> = [{start: 0, duration: 1}]) {
+function score(notes: Array<{start: number; duration: number; midi?: number; id?: string; velocity?: number}> = [{start: 0, duration: 1}]) {
   const builder = new ScoreBuilder();
   const part = builder.addPart({id: PartId('part'), name: 'Part'});
   builder.addTempo({atQuarters: Rational.ZERO, bpm: 120});
   for (const note of notes) builder.addNote(part, {
     id: note.id ? NoteId(note.id) : builder.newNoteId(), voice: VoiceId('voice'), pitch: Pitch.fromMidi(note.midi ?? 60),
     onsetQuarters: Rational.ZERO, duration: Duration.quarter(),
-    performed: {onsetSec: note.start, durationSec: note.duration, velocity: 100},
+    performed: {onsetSec: note.start, durationSec: note.duration, velocity: note.velocity ?? 100},
   });
   return builder.build();
 }
@@ -66,7 +66,7 @@ function fixture(options: {offset?: number; scale?: number; lookahead?: number; 
   const clean = () => { module.dispose(); session.dispose(); player.dispose(); audio.dispose(); };
   cleanups.push(clean);
   return {player, module, session, context, ons, cancel, off, retime,
-    at(time: number) { now = time; tick?.(); }, suspend() { state = 'suspended'; },
+    at(time: number) { now = time; tick?.(); }, betweenTicks(time: number) { now = time; }, suspend() { state = 'suspended'; },
     resume() { state = 'running'; tick?.(); }};
 }
 
@@ -86,6 +86,16 @@ describe('Score consumes one Session scheduling authority', () => {
     const synth = f.ons.map(note => [`on ${note.midi}@${Math.round(note.time * 1000)}`, `off ${note.midi}@${Math.round((note.time + note.duration) * 1000)}`]).flat();
     expect(heard).toEqual(synth);
     expect(heard.slice(0, 2)).toEqual(['on 62@200', 'off 62@300']);
+  });
+
+  it('gives the softest note of MIDI its own velocity, not the loudest one', async () => {
+    const f = fixture({notes: [1, 2, 127].map((velocity, index) => ({start: index / 10, duration: 0.1, velocity})), lookahead: 0.5});
+    const stream: number[] = [], player: number[] = [];
+    f.module.scored.subscribe(event => { if (event.gate === 'on') stream.push(event.velocity); });
+    f.player.onScheduledNote(note => player.push(note.velocity));
+    await f.session.play();
+    expect(stream).toEqual([1 / 127, 2 / 127, 1]);
+    expect(player).toEqual(stream);
   });
 
   it('gives each note of the stream the audio clock\'s axis and the epoch it was scheduled in, so a seek tells old notes from new (DEC-192)', async () => {
@@ -450,6 +460,73 @@ describe('Score consumes one Session scheduling authority', () => {
     f.at(2);
     expect(f.ons).toHaveLength(count);
     expect(f.context.close).not.toHaveBeenCalled();
+  });
+
+  /** What a player tells while its Session goes on in steps of 25 ms. */
+  const told = (f: ReturnType<typeof fixture>) => {
+    const events: string[] = [];
+    f.player.on('noteOn', note => events.push(`on ${note.pitch.midi}`));
+    f.player.on('noteOff', note => events.push(`off ${note.pitch.midi}`));
+    f.player.on('end', () => events.push('end'));
+    let step = 0;
+    return {events, until: async (seconds: number) => { while (step * 0.025 < seconds - 1e-9) { f.at(++step * 0.025); await flush(); } }};
+  };
+
+  it('strikes a note that began and ended between two ticks at the next one, for its whole length, where the synth plays when it is told to', async () => {
+    const f = fixture({scheduled: false, lookahead: 0.1, notes: [{start: 0, duration: 0.2, midi: 60}, {start: 0.055, duration: 0.01, midi: 36}, {start: 0.31, duration: 0.01, midi: 62}]});
+    const {events, until} = told(f), scored: string[] = [];
+    f.module.scored.subscribe(event => scored.push(`${event.gate} ${event.pitch.midi}@${Math.round(event.time * 1000)}`));
+    await f.session.play();
+    await until(0.6);
+    expect(f.ons.map(({midi, time, duration}) => [midi, Math.round(time * 1000), Math.round(duration * 1000)])).toEqual([[60, 100, 200], [36, 175, 10], [62, 425, 10]]);
+    // Let go where its length ends behind the late attack.
+    expect(f.off.mock.calls.map(([handle, time]) => [handle, Math.round((time as number) * 1000)])).toEqual([[2, 185], [1, 300], [3, 435]]);
+    expect(scored).toEqual(['on 60@100', 'off 60@300', 'on 36@175', 'off 36@185', 'on 62@425', 'off 62@435']);
+    // The last one is shorter than a tick, and the end comes behind it, once.
+    expect(events).toEqual(['on 60', 'on 36', 'off 36', 'off 60', 'on 62', 'off 62', 'end']);
+  });
+
+  it('tells the begin and the end of such a note once where the synth has had it since it was planned', async () => {
+    const f = fixture({lookahead: 0.1, notes: [{start: 0, duration: 0.2, midi: 60}, {start: 0.055, duration: 0.01, midi: 36}, {start: 0.31, duration: 0.01, midi: 62}]});
+    const {events, until} = told(f);
+    await f.session.play();
+    await until(0.6);
+    expect(f.ons.map(({midi, time}) => [midi, Math.round(time * 1000)])).toEqual([[60, 100], [36, 155], [62, 410]]);
+    expect(events).toEqual(['on 60', 'on 36', 'off 36', 'off 60', 'on 62', 'off 62', 'end']);
+    expect([f.off.mock.calls.length, f.cancel.mock.calls.length]).toEqual([0, 0]);
+  });
+
+  it.each([true, false])('has such a note in every pass of a loop, planned ahead: %s', async (scheduled) => {
+    const f = fixture({scheduled, lookahead: 0.1, notes: [{start: 0.03, duration: 0.01, midi: 36}, {start: 0.1, duration: 0.2, midi: 60}]});
+    const {events, until} = told(f);
+    await f.session.setLoop({startSeconds: 0, endSeconds: 0.2});
+    await f.session.play();
+    await until(0.7);
+    expect(events).toEqual(Array.from({length: 3}, () => ['on 36', 'off 36', 'on 60', 'off 60']).flat());
+    expect(f.ons.filter(({midi, time}) => midi === 36 && time < 0.7)).toHaveLength(3);
+  });
+
+  it.each(['seek', 'pause', 'loop'] as const)('strikes nothing of what a %s has taken back', async (command) => {
+    const f = fixture({scheduled: false, lookahead: 0.1, notes: [{start: 0.055, duration: 0.01, midi: 36}, {start: 1, duration: 0.2, midi: 60}]});
+    const {events, until} = told(f);
+    await f.session.play();
+    await until(0.15);
+    // The note has gone by, and no tick has found it.
+    f.betweenTicks(0.17);
+    if (command === 'seek') await f.session.seek(0.5);
+    else if (command === 'pause') f.session.pause();
+    else await f.session.setLoop({startSeconds: 0.5, endSeconds: 0.9});
+    f.at(0.17);
+    expect([f.ons, events]).toEqual([[], []]);
+  });
+
+  it('strikes no note long after its time, as where the page stood still', async () => {
+    const f = fixture({scheduled: false, lookahead: 0.1, notes: [{start: 0.055, duration: 0.01, midi: 36}, {start: 1, duration: 0.2, midi: 60}]});
+    const {events, until} = told(f);
+    await f.session.play();
+    await until(0.15);
+    f.at(1);
+    expect([f.ons, events]).toEqual([[], []]);
   });
 
   it('preload leaves a suspended context alone and play activates it before establishing the origin', async () => {

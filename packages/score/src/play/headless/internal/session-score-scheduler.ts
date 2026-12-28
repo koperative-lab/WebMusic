@@ -12,7 +12,7 @@ interface SessionVoice {
   readonly entry: ScheduledScoreNote;
   readonly id: number;
   readonly synth: HeadlessSynth;
-  readonly start: number;
+  start: number;
   end: number;
   /** The nominal position it sounds from, past its beginning when it is taken up in its middle. */
   readonly position: number;
@@ -118,9 +118,12 @@ export class SessionScoreScheduler {
     // A command, or the Session's own end, may come before the tick that would find the end of the piece.
     if (snapshot.phase === 'invalidated' && this.running && !this.loops && this.binding.positionAt(now) >= duration - SAME_PLACE) {
       this.over = true;
-      // Its last notes are let ring, as that tick would.
-      if (cause === 'end') for (const voice of [...this.records.values()]) if (voice.end <= now + SAME_PLACE) this.retire(voice, voice.end, false);
-      if (generation !== this.generation || this.disposed) return;
+      // Its last notes are let ring, as that tick would, and those that no tick has found are heard as well.
+      if (cause === 'end') for (const voice of [...this.records.values()]) {
+        if (!voice.started) this.start(voice, now);
+        this.retire(voice, voice.end, false);
+        if (generation !== this.generation || this.disposed) return;
+      }
     }
     this.active = false;
     this.changed();
@@ -172,7 +175,7 @@ export class SessionScoreScheduler {
     const epoch = this.binding.epoch;
     for (const voice of [...this.records.values()]) {
       if (voice.epoch !== epoch) this.retire(voice, now, true);
-      else if (voice.end <= now) this.retire(voice, voice.end, false);
+      else if (voice.started && voice.end <= now) this.retire(voice, voice.end, false);
       if (generation !== this.generation) return;
     }
     const segments = this.binding.segments(now, now + this.options.lookaheadSeconds);
@@ -209,12 +212,7 @@ export class SessionScoreScheduler {
       }
     }
     for (const voice of [...this.records.values()]) {
-      if (!voice.started && voice.start <= now && voice.end > now) {
-        if (!voice.scheduled) this.attack(voice, now, voice.end - now);
-        if (!this.records.has(voice.key) || generation !== this.generation) continue;
-        voice.started = true;
-        this.host.onNoteOn(voice.entry.note, {id: voice.id, entry: voice.entry});
-      }
+      if (!voice.started && voice.start <= now) this.start(voice, now);
       if (generation !== this.generation || !this.running) return;
     }
     const iteration = segments[0]?.iteration;
@@ -265,7 +263,29 @@ export class SessionScoreScheduler {
     }
   }
 
+  /**
+   * A note begins to sound, and is told: its synth has had it since it was planned, or is given it now. One that began and
+   * ended between two ticks is given its whole length, but not long after its time, as where the page stood still.
+   */
+  private start(voice: SessionVoice, now: number): void {
+    const generation = this.generation;
+    if (!voice.scheduled) {
+      const late = now - voice.start;
+      if (voice.end <= now) {
+        if (late > Math.max(this.options.lookaheadSeconds, this.options.schedulerIntervalMs / 1000)) { this.retire(voice, now, false); return; }
+        voice.start += late;
+        voice.end += late;
+      }
+      this.attack(voice, now, voice.end - now);
+    }
+    if (!this.records.has(voice.key) || generation !== this.generation) return;
+    voice.started = true;
+    this.host.onNoteOn(voice.entry.note, {id: voice.id, entry: voice.entry});
+    if (voice.end <= now) this.retire(voice, voice.end, false);
+  }
+
   private attack(voice: SessionVoice, when: number, duration: number): void {
+    const epoch = this.binding.epoch;
     let handle: unknown;
     try { handle = voice.synth.noteOn(voice.entry.midi, voice.entry.velocity, when, duration); } catch (error) {
       this.records.delete(voice.key);
@@ -281,7 +301,7 @@ export class SessionScoreScheduler {
     voice.handle = handle;
     voice.attacked = true;
     this.announce(voice, when, duration, voice.position + (when - voice.start) * this.binding.clock.rate);
-    if (!this.records.has(voice.key) || this.disposed || voice.epoch !== this.binding.epoch) this.release(voice, this.host.getContext()?.currentTime ?? when, true);
+    if (!this.records.has(voice.key) || this.disposed || epoch !== this.binding.epoch) this.release(voice, this.host.getContext()?.currentTime ?? when, true);
   }
 
   /** Committed to sound (DEC-143): a judge or a lane view hears it now, with its time and the nominal position it sounds from. */

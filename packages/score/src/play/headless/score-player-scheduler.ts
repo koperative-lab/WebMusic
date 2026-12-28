@@ -762,7 +762,7 @@ export class ScorePlayerScheduler {
   private endDueRecords(now: number): void {
     const revision = this.transportRevision;
     for (const record of [...this.records]) {
-      if (!record.started || record.end > this.nominalNow()) continue;
+      if (!record.started || record.end > this.transport.positionAt(now)) continue;
       if (record.endsItself) this.activeVoices.delete(record.voiceId!);
       this.cancelRecord(record, true, now);
       if (!this.playing || revision !== this.transportRevision) return;
@@ -913,10 +913,23 @@ export class ScorePlayerScheduler {
 
     const nominalNow = this.nominalNow();
     const actualStart = Math.max(record.start, nominalNow);
-    const end = Math.min(record.end, this.segmentEndNominal());
+    let end = Math.min(record.end, this.segmentEndNominal());
     if (!(end > actualStart)) {
-      this.cancelRecord(record, false, context.currentTime);
-      return;
+      if (record.clockScheduled) {
+        // It has sounded, whole and in time. Its events come together.
+        record.started = true;
+        if (record.endsItself) this.activeVoices.delete(record.voiceId!);
+        this.host.onNoteOn(record.entry.note, {id: record.voiceId!, entry: record.entry});
+        this.cancelRecord(record, true, context.currentTime);
+        return;
+      }
+      // A note shorter than the lateness of its timer keeps its length. One
+      // whose time is long past, as after a pause of the page, is dropped.
+      if (-remaining > Math.max(this.options.lookaheadSeconds, this.options.schedulerIntervalMs / 1000)) {
+        this.cancelRecord(record, false, context.currentTime);
+        return;
+      }
+      end = actualStart + record.end - record.start;
     }
 
     record.end = end;
@@ -1019,7 +1032,8 @@ export class ScorePlayerScheduler {
       return;
     }
     const now = context.currentTime;
-    const remainingSeconds = (record.end - this.nominalNow()) / this.transport.rate;
+    // A last note that began late ends behind the piece, where nominalNow() stands still.
+    const remainingSeconds = (record.end - this.transport.positionAt(now)) / this.transport.rate;
     if (!(remainingSeconds > 0)) {
       this.cancelRecord(record, true, now);
       return;

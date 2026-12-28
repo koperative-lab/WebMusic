@@ -48,12 +48,12 @@ class FakeRender extends FakeAudioContext {
 // A step of 25 ms is one block of 128 frames at this rate.
 const SAMPLE_RATE = 5120, milliseconds = (seconds: number) => Math.round(seconds * 1000);
 
-/** A note every half second for two seconds, each a quarter of a second long. */
-function score() {
+/** A note every half second for two seconds, each a quarter of a second long, or `seconds`. */
+function score(seconds = 0.25) {
   const builder = new ScoreBuilder(), part = builder.addPart({id: PartId('part'), name: 'Part'});
   builder.addTempo({atQuarters: Rational.ZERO, bpm: 120});
   for (let index = 0; index < 4; index++) builder.addNote(part, {id: builder.newNoteId(), voice: VoiceId('voice'), pitch: Pitch.fromMidi(60 + index),
-    onsetQuarters: new Rational(index), duration: Duration.eighth(), performed: {onsetSec: index / 2, durationSec: 0.25, velocity: 100}});
+    onsetQuarters: new Rational(index), duration: Duration.eighth(), performed: {onsetSec: index / 2, durationSec: seconds, velocity: 100}});
   return builder.build();
 }
 
@@ -108,6 +108,24 @@ describe('a ScorePlayer that a host made itself in an offline render', () => {
     };
     expect(await play(true)).toEqual(['60 at 60 for 250', '61 at 560 for 250', '62 at 1060 for 250', '63 at 1560 for 250']);
     expect(await play(false)).toEqual(['60 at 75', '60 off at 325', '61 at 575', '61 off at 825', '62 at 1075', '62 off at 1325', '63 at 1575', '63 off at 1825']);
+  });
+
+  it.each(['a Session', 'its own transport'])('plays and tells notes that are shorter than a step by %s, the last one too', async (by) => {
+    const play = async (plans: boolean) => {
+      const {synth, heard} = instrument(plans), told: string[] = [];
+      await render(3, async (scope) => {
+        const player = new ScorePlayer(score(0.005), {audioContext: scope.audio.prepare() as AudioContext, synth});
+        for (const event of ['noteOn', 'noteOff'] as const) player.on(event, note => told.push(`${event} ${note.pitch.midi}`));
+        player.on('end', () => told.push('end'));
+        const module = by === 'a Session' ? new ScorePlayerModule(score(0.005), {id: 'drums', context: scope, player}) : undefined;
+        if (module) await module.prepare(); else await player.play(0.06);
+        return () => { module?.dispose(); player.dispose(); };
+      });
+      expect(told).toEqual([...[60, 61, 62, 63].flatMap(midi => [`noteOn ${midi}`, `noteOff ${midi}`]), 'end']);
+      return heard.filter(note => !note.includes('off'));
+    };
+    expect(await play(true)).toEqual(['60 at 60 for 5', '61 at 560 for 5', '62 at 1060 for 5', '63 at 1560 for 5']);
+    expect(await play(false)).toEqual(['60 at 75', '61 at 575', '62 at 1075', '63 at 1575']);
   });
 
   it.each([[true, 0], [false, 0], [true, 40], [false, 40]])('comes back in every pass of its own loop, planned ahead: %s, with %s ms of the page to a step', async (plans, pageTime) => {

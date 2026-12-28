@@ -233,7 +233,7 @@ export class ScorePlayer {
         },
         onScheduled: (entry, time, duration, position) => {
           if (!this.scheduledListeners.size) return;
-          const note: ScoreScheduledNote = Object.freeze({noteId: entry.note.id, partId: entry.partId, midi: entry.midi, velocity: Math.min(1, Math.max(0, entry.velocity > 1 ? entry.velocity / 127 : entry.velocity)),
+          const note: ScoreScheduledNote = Object.freeze({noteId: entry.note.id, partId: entry.partId, midi: entry.midi, velocity: Math.min(1, Math.max(0, entry.velocity / 127)),
             nominalStartSeconds: entry.start, nominalEndSeconds: entry.end, time, duration, continued: position - entry.start > ONSET_SECONDS});
           for (const listener of [...this.scheduledListeners]) { try { listener(note); } catch (error) { this.reportOperationError('scheduled note listener', error); } }
         },

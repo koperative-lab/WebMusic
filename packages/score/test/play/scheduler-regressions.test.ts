@@ -397,6 +397,30 @@ describe('ScorePlayer scheduler regressions', () => {
     player.stop();
   });
 
+  it.each([false, true])('plays and tells notes that are shorter than their timer is late, also the last, planned ahead: %s', async (plans) => {
+    vi.useFakeTimers();
+    const {ctx, advance} = mockAudio(), events: string[] = [], ons: number[][] = [];
+    const round = (seconds: number) => Math.round(seconds * 1000), told = vi.fn();
+    const synth: HeadlessSynth = {
+      noteOn: (midi, _velocity, time, duration) => ons.push([midi, round(time), round(duration)]), noteOffById: told,
+      ...(plans && {supportsScheduledCancellation: true, supportsScheduledDuration: true, cancelScheduledNote: told}),
+    };
+    const short = (midi: number, start: number) => ({pitch: Pitch.fromMidi(midi), onsetQuarters: Rational.ZERO, duration: Duration.quarter(),
+      performed: {onsetSec: start, durationSec: 0.002, velocity: 100}});
+    const player = new ScorePlayer(scoreWith([short(36, 0.05), short(38, 1.998)]), {audioContext: ctx, synth, reverb: false});
+    player.on('noteOn', note => events.push(`on ${note.pitch.midi}`));
+    player.on('noteOff', note => events.push(`off ${note.pitch.midi}`));
+    player.on('end', () => events.push('end'));
+    await player.play();
+    // Each time the audio clock runs 5 ms ahead of the timers of the page.
+    advance(5); run(advance, 1950, 1);
+    advance(5); run(advance, 100, 1);
+    expect(events).toEqual(['on 36', 'off 36', 'on 38', 'off 38', 'end']);
+    expect(ons).toEqual(plans ? [[36, 50, 2], [38, 1998, 2]] : [[36, 55, 2], [38, 2003, 2]]);
+    expect(told).toHaveBeenCalledTimes(plans ? 0 : 2);
+    player.dispose();
+  });
+
   it('starts a starved attack from the tick when its own timer never fires', async () => {
     vi.useFakeTimers();
     const {ctx, advance} = mockAudio();

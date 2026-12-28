@@ -60,6 +60,8 @@ export class ScorePlayerModule implements ModuleHandle {
   readonly source: SourcePublisher<ScorePlaybackSource>;
   private readonly heldNotes = new Set<string>();
   private readonly portNotes = new Map<string, {active: boolean}>();
+  private readonly producers = new WeakMap<NoteOutputPort, number>();
+  private nextProducer = 1;
   private readonly noteTarget: NoteInputTarget;
   private readonly ownsPlayer: boolean;
   private context: ModuleContext;
@@ -105,14 +107,13 @@ export class ScorePlayerModule implements ModuleHandle {
       },
     };
     this.capabilities = new ModuleCapabilities().with(SCORE_NOTE_INPUT, this.noteTarget);
-    this.notes = new NoteInputPort({accept: (event) => this.acceptNote(event)}, {id: 'notes'});
+    this.notes = new NoteInputPort({accept: (event, producer) => this.acceptNote(event, producer)}, {id: 'notes'});
     this.source = new SourcePublisher<ScorePlaybackSource>(SOURCE_SCHEMAS.score, {id: 'source'});
     // The score's notes as a stream (DEC-143): each one as the player commits it, with the time it sounds and its ID in the score.
     this.scored = new NoteOutputPort({id: 'scored'});
     this.stopScored = this.player.onScheduledNote(note => {
       const occurrenceId = `${this.id}:${++this.scoredCount}`;
-      // A note event's velocity is 0 to 1; a score's may be written as MIDI's 0 to 127.
-      const velocity = Math.min(1, Math.max(0, note.velocity > 1 ? note.velocity / 127 : note.velocity));
+      const velocity = Math.min(1, Math.max(0, note.velocity));
       const base = {occurrenceId, sourceId: this.id, ...(note.noteId?.trim() ? {noteId: note.noteId} : {}), pitch: {midi: note.midi}, velocity, axis: 'audio-context-seconds',
         epoch: this.context.session?.scheduling.epoch ?? 0} as const;
       this.scored.emit({...base, gate: 'on', time: note.time, ...(note.continued ? {continued: true} : {})});
@@ -248,9 +249,12 @@ export class ScorePlayerModule implements ModuleHandle {
     this.notify();
   }
 
-  private acceptNote(event: NoteEvent): void {
+  private acceptNote(event: NoteEvent, producer?: NoteOutputPort): void {
     if (this.disposed) return;
-    const id = `${event.sourceId}:${event.occurrenceId}`;
+    let from = producer ? this.producers.get(producer) : 0;
+    if (producer && from === undefined) this.producers.set(producer, from = this.nextProducer++);
+    // Two producers may use the same labels.
+    const id = JSON.stringify([from, event.sourceId, event.occurrenceId]);
     if (event.gate === 'on') {
       if (this.portNotes.has(id)) return;
       const held = {active: true};
@@ -261,7 +265,7 @@ export class ScorePlayerModule implements ModuleHandle {
         this.noteTarget.noteOn({id, midi: Math.round(event.pitch.midi), velocity});
         // A release that arrived during the start already removed the record.
         if (!held.active) this.noteTarget.noteOff(id);
-      }, (error) => {
+      }).catch((error: unknown) => {
         if (this.portNotes.get(id) === held) this.portNotes.delete(id);
         try { this.onError?.(error); } catch { /* Report only. */ }
       });

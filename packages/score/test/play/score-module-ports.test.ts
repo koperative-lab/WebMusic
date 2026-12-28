@@ -108,6 +108,43 @@ describe('ScorePlayerModule ports', () => {
     expect(synth.noteOffById).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the notes of two producers apart that use the same labels', async () => {
+    const {context, synth, scope, session, audio} = fixture();
+    let sequence = 0;
+    Object.assign(synth, {supportsNoteOccurrences: true, noteOn: vi.fn(() => ++sequence), noteOffById: vi.fn()});
+    const player = new ScorePlayer(score(), {audioContext: context, synth});
+    const module = new ScorePlayerModule(score(), {id: 'keys', context: scope, player});
+    cleanups.push(() => audio.dispose(), () => session.dispose(), () => player.dispose(), () => module.dispose());
+    const base = {sourceId: 'keyboard', occurrenceId: '1', velocity: 0.8, axis: 'performance-seconds', time: 0, epoch: 0} as const;
+    const [left, right] = [60, 72].map(midi => {
+      const port = new NoteOutputPort({id: 'keyboard'}), lease = module.notes.connect(port);
+      port.emit({...base, pitch: {midi}, gate: 'on'});
+      return {lease, off: () => port.emit({...base, pitch: {midi}, gate: 'off'})};
+    });
+    await settle();
+    expect(vi.mocked(synth.noteOn).mock.calls.map(([midi]) => midi)).toEqual([60, 72]);
+    left.lease.release();
+    expect(vi.mocked(synth.noteOffById!).mock.calls.map(([handle]) => handle)).toEqual([1]);
+    right.off();
+    expect(vi.mocked(synth.noteOffById!).mock.calls.map(([handle]) => handle)).toEqual([1, 2]);
+  });
+
+  it('reports a live note that its synth refuses, once, and takes the next one of that label', async () => {
+    const {context, synth, scope, session, audio} = fixture(), failure = new Error('No voice is free.'), onError = vi.fn();
+    Object.assign(synth, {supportsNoteOccurrences: true, noteOn: vi.fn(() => 1).mockImplementationOnce(() => { throw failure; }), noteOffById: vi.fn()});
+    const player = new ScorePlayer(score(), {audioContext: context, synth});
+    const module = new ScorePlayerModule(score(), {id: 'keys', context: scope, player, onError});
+    cleanups.push(() => audio.dispose(), () => session.dispose(), () => player.dispose(), () => module.dispose());
+    const note = {sourceId: 'keyboard', occurrenceId: '1', pitch: {midi: 60}, velocity: 0.8, axis: 'performance-seconds', time: 0, epoch: 0, gate: 'on'} as const;
+    module.notes.accept(note);
+    await settle();
+    expect(onError.mock.calls).toEqual([[failure]]);
+    module.notes.accept(note);
+    await settle();
+    expect(synth.noteOn).toHaveBeenCalledTimes(2);
+    expect(onError).toHaveBeenCalledOnce();
+  });
+
   it('re-routes in place when only the destination changes and refuses a scope change', async () => {
     const {context, scope, session, audio} = fixture();
     const first = context.createGain();
