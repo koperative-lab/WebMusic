@@ -244,7 +244,7 @@ See [the mixed module example](/bridge/modular-composition/).
 | `once(event, listener)` | unsubscribe function | One delivery. |
 | `off(event, listener)` | void | Remove listener. |
 | `change` | void payload | Membership or mix changed; reread snapshot. Listener failures are routed to error without blocking later readers. |
-| `end` | void payload | All tracked members have ended, once per start. |
+| `end` | void payload | All tracked members have ended, once per start; also when `remove()` takes away the last one that had not. |
 | `memberEnd` | object | `{id}` for one completed member, once per start. |
 | `error` | Error | Mixer-level failure, including asynchronous seek restart, and the failure of a player that the mixer built. Errors of a `player` that you pass are separate subscriptions. |
 

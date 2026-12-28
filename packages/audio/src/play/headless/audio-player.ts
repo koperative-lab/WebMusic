@@ -9,7 +9,7 @@ import {clipTempoGrid} from '../core/clip-tempo-grid';
 import type {SessionSchedulingBinding} from '@webmusic/kernel/session';
 import type {ConnectionLease} from '@webmusic/kernel/module';
 import {EXTERNAL_TIMING_CAPABILITIES, BUFFER_TIMING_CAPABILITIES, MEDIA_TIMING_CAPABILITIES, type PlaybackTimingCapabilities, type PlaybackSchedulingMode} from './engines/buffer-engine';
-import {AudioClipPlayer, type AudioClipPlayerOptions, type AudioScratchSession, type BeatSyncTarget, type PlayerTimeUpdate, type ScratchHost} from './player';
+import {AudioClipPlayer, engineKindFor, type AudioClipPlayerOptions, type AudioScratchSession, type BeatSyncTarget, type PlayerTimeUpdate, type ScratchHost} from './player';
 import {
   STRETCH_TIMING_CAPABILITIES, stretchPitch, stretchRate, tempoRate,
   validateStretchFormants, validateStretchTuning,
@@ -350,10 +350,8 @@ export class AudioPlayer {
     if (this.borrowed) return this.borrowed.timingCapabilities ?? EXTERNAL_TIMING_CAPABILITIES;
     if (this.engine) return this.engine.timingCapabilities;
     if (!this.selectedClip) return EXTERNAL_TIMING_CAPABILITIES;
-    const kind = this.options.engine ?? 'auto';
-    if (kind === 'stretch') return STRETCH_TIMING_CAPABILITIES;
-    return kind === 'media' || kind === 'auto' && this.selectedClip.sourceUrl && (!this.selectedClip.hasSamples || this.selectedClip.duration > 600)
-      ? MEDIA_TIMING_CAPABILITIES : BUFFER_TIMING_CAPABILITIES;
+    const kind = engineKindFor(this.selectedClip, this.options);
+    return kind === 'stretch' ? STRETCH_TIMING_CAPABILITIES : kind === 'media' ? MEDIA_TIMING_CAPABILITIES : BUFFER_TIMING_CAPABILITIES;
   }
   get followsSession(): boolean { return this.scheduling?.active || this.borrowed?.followsSession || this.engine?.followsSession || false; }
   get schedulingMode(): PlaybackSchedulingMode {

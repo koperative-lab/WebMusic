@@ -51,7 +51,7 @@ export interface AudioClipPlayerOptions {
   moduleContext?: ModuleContext;
   destination?: AudioNode;
   effect?: Effect;
-  /** Auto prefers short decoded buffers or streaming URLs. Stretch is opt-in. */
+  /** Auto plays decoded samples, and streams what has none, or lasts over ten minutes and can be streamed. Stretch is opt-in. */
   engine?: PlayerEngineKind;
   /** Host bridge used by the streaming media engine. */
   mediaAdapterFactory?: MediaPlaybackAdapterFactory;
@@ -152,8 +152,20 @@ export interface AudioClipPlayerEvents {
   error: Error;
 }
 
-/** Threshold for `engine: 'auto'`: clips longer than this prefer the media engine. */
+/** Threshold for `engine: 'auto'`: clips longer than this are streamed where they can be. */
 const AUTO_BUFFER_MAX_SECONDS = 10 * 60;
+
+/**
+ * @internal The engine that plays `clip`: the one asked for, or with `auto`
+ * its samples when it has them. A long one is streamed from its URL instead,
+ * where the host gave a way to stream.
+ */
+export function engineKindFor(clip: AudioClip, {engine, mediaAdapterFactory}: Pick<AudioClipPlayerOptions, 'engine' | 'mediaAdapterFactory'>): Exclude<PlayerEngineKind, 'auto'> {
+  // Anything else, such as a mistake in the attribute of <audio-player>, is `auto`.
+  if (engine === 'buffer' || engine === 'media' || engine === 'stretch') return engine;
+  const long = clip.duration > AUTO_BUFFER_MAX_SECONDS;
+  return clip.sourceUrl && (!clip.hasSamples || long && mediaAdapterFactory) ? 'media' : 'buffer';
+}
 
 export class AudioClipPlayer {
   /** Immutable input borrowed by playback followers; replacement requires a new player. */
@@ -1049,13 +1061,7 @@ export class AudioClipPlayer {
   }
 
   private chooseEngineKind(): Exclude<PlayerEngineKind, 'auto'> {
-    const requested = this.options.engine ?? 'auto';
-    if (requested === 'stretch' || requested === 'buffer') return requested;
-    if (requested === 'media') return 'media';
-    // auto: decoded short clips → buffer; streaming or very long → media.
-    if (this.clip.hasSamples && this.clip.duration <= AUTO_BUFFER_MAX_SECONDS) return 'buffer';
-    if (this.clip.sourceUrl) return 'media';
-    return 'buffer';
+    return engineKindFor(this.clip, this.options);
   }
 
   private ensureGraph(): void {

@@ -209,6 +209,43 @@ describe('AudioPlayer stable source ownership', () => {
   });
 });
 
+describe('the engine that is chosen for a clip', () => {
+  const recorded = (seconds: number) => createAudioClip({sampleRate: 10, channelData: [new Float32Array(seconds * 10)], sourceUrl: 'long.mp3'});
+
+  it('plays a long decoded clip from its samples where nothing can stream it', async () => {
+    const ctx = context(), player = new AudioPlayer(recorded(601), {audioContext: ctx});
+    expect(player.timingCapabilities?.engine).toBe('buffer');
+    await player.play();
+    expect(player.timingCapabilities?.engine).toBe('buffer');
+    expect(ctx.createBufferSource).toHaveBeenCalledOnce();
+    player.dispose();
+    const own = new AudioClipPlayer(recorded(601), {audioContext: ctx});
+    await own.play();
+    expect(own.playing).toBe(true);
+    own.dispose();
+  });
+
+  it('reads an engine that there is not as auto', () => {
+    const engine = 'buffre' as unknown as 'buffer';
+    const player = new AudioPlayer(clip(), {audioContext: context(), engine});
+    expect(player.timingCapabilities?.engine).toBe('buffer');
+    void player.outputPort;
+    expect(player.timingCapabilities?.engine).toBe('buffer');
+    player.dispose();
+  });
+
+  it('streams it where the host can, before and after the player is built', () => {
+    const {factory} = streamFixtures(() => 0), options = {audioContext: context(), mediaAdapterFactory: factory};
+    for (const [seconds, engine] of [[600, 'buffer'], [601, 'media']] as const) {
+      const player = new AudioPlayer(recorded(seconds), options);
+      expect(player.timingCapabilities?.engine).toBe(engine);
+      void player.outputPort;
+      expect(player.timingCapabilities?.engine).toBe(engine);
+      player.dispose();
+    }
+  });
+});
+
 describe('AudioPlayer lazy preparation reentry', () => {
   it.each(['stop', 'dispose'] as const)('retains and releases playback started by an output observer through %s', async (command) => {
     vi.useFakeTimers();

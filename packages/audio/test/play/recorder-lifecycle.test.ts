@@ -350,9 +350,80 @@ describe('AudioRecorder context readiness and channel energy', () => {
   });
 });
 
+describe('AudioRecorder when the microphone ends', () => {
+  /** A device that can be unplugged, and what a block of its sound brings. */
+  function device() {
+    const track = Object.assign(new EventTarget(), {stop: vi.fn(), readyState: 'live'});
+    const unplug = () => { track.readyState = 'ended'; track.dispatchEvent(new Event('ended')); };
+    return {track, unplug, stream: {getTracks: () => [track]} as unknown as MediaStream};
+  }
+  const block = (value: number) => ({
+    inputBuffer: {length: 4, numberOfChannels: 1, getChannelData: () => new Float32Array(4).fill(value)},
+  }) as unknown as AudioProcessingEvent;
+
+  it('ends the take with one error and keeps what came before for stop()', async () => {
+    const {stream, track, unplug} = device();
+    vi.stubGlobal('navigator', {mediaDevices: {getUserMedia: vi.fn(async () => stream)}});
+    const contexts = installAudioContext();
+    const recorder = new AudioRecorder();
+    const events: unknown[] = [];
+    recorder.on('error', (error) => events.push([error.message, recorder.isRecording]));
+    recorder.on('stop', (clip) => events.push(clip.length));
+    await recorder.start();
+    const {processor} = contexts[0]!, listener = processor.onaudioprocess!;
+    listener(block(0.5));
+    unplug();
+    track.dispatchEvent(new Event('ended'));
+    expect(events).toEqual([['The microphone ended: it was unplugged, or its permission was taken back.', false]]);
+    expect([recorder.level, recorder.inputAnalyser, recorder.outputPort, processor.onaudioprocess]).toEqual([0, undefined, undefined, null]);
+    expect(contexts[0]!.close).toHaveBeenCalledOnce();
+    // The browser may still have a block of silence under way.
+    listener(block(0));
+    expect([...(await recorder.stop()).channelData(0)!]).toEqual([0.5, 0.5, 0.5, 0.5]);
+    expect(events.slice(1)).toEqual([4]);
+    await expect(recorder.stop()).rejects.toThrow('not recording');
+  });
+
+  it('keeps that take until the next one begins', async () => {
+    const first = device(), second = device();
+    const getUserMedia = vi.fn<() => Promise<MediaStream>>().mockResolvedValueOnce(first.stream)
+      .mockRejectedValueOnce(new Error('Requested device not found')).mockResolvedValueOnce(second.stream);
+    vi.stubGlobal('navigator', {mediaDevices: {getUserMedia}});
+    const contexts = installAudioContext();
+    const recorder = new AudioRecorder();
+    await recorder.start();
+    contexts[0]!.processor.onaudioprocess!(block(0.5));
+    first.unplug();
+    const refused = recorder.start();
+    await expect(recorder.stop()).rejects.toThrow('not recording');
+    await expect(refused).rejects.toThrow('not found');
+    expect((await recorder.stop()).length).toBe(4);
+    await recorder.start();
+    // The end of the last device is none of this take's business.
+    first.unplug();
+    contexts[1]!.processor.onaudioprocess!(block(0.25));
+    contexts[1]!.processor.onaudioprocess!(block(0.25));
+    expect([recorder.isRecording, (await recorder.stop()).length]).toEqual([true, 8]);
+  });
+
+  it('does not start with one that ended while the context was waited for', async () => {
+    const ready = deferred<void>(), {stream, unplug, track} = device();
+    vi.stubGlobal('navigator', {mediaDevices: {getUserMedia: vi.fn(async () => stream)}});
+    installAudioContext({state: 'suspended', resume: () => ready.promise});
+    const recorder = new AudioRecorder();
+    const started = recorder.start();
+    await Promise.resolve();
+    unplug();
+    ready.resolve();
+    await expect(started).rejects.toThrow('The microphone ended');
+    expect(recorder.isRecording).toBe(false);
+    expect(track.stop).toHaveBeenCalledOnce();
+  });
+});
+
 describe('AudioRecorder as a module source', () => {
   it('captures in a borrowed context, exposes the microphone port and never closes the context', async () => {
-    vi.stubGlobal('navigator', {mediaDevices: {getUserMedia: vi.fn(async () => fakeStream())}});
+    vi.stubGlobal('navigator', {mediaDevices: {getUserMedia: vi.fn(async () => fakeStream().stream)}});
     const contexts = installAudioContext();
     const shared = new (globalThis as unknown as {AudioContext: new () => AudioContext}).AudioContext();
     const recorder = new AudioRecorder({audioContext: () => shared});
@@ -379,7 +450,7 @@ describe('AudioRecorder as a module source', () => {
     shared.state = 'suspended';
     const order: string[] = [];
     vi.mocked(shared.resume).mockImplementation(async () => { order.push('resume'); shared.state = 'running'; });
-    vi.stubGlobal('navigator', {mediaDevices: {getUserMedia: vi.fn(async () => { order.push('microphone'); return fakeStream(); })}});
+    vi.stubGlobal('navigator', {mediaDevices: {getUserMedia: vi.fn(async () => { order.push('microphone'); return fakeStream().stream; })}});
     const recorder = new AudioRecorder({audioContext: shared});
     const started = recorder.start();
     expect(order[0]).toBe('resume');

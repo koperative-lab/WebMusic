@@ -120,4 +120,16 @@ describe('offline pitch shifting', () => {
     expect(() => shift({semitones: 12, maxDecodedFrames: 199})).toThrow(/maxDecodedFrames/);
     expect(() => shift({semitones: 12, maxDecodedBytes: 799})).toThrow(/maxDecodedBytes/);
   });
+
+  it('reads a broken sample as silence in the render, the onsets and the formants', () => {
+    // Four strokes over a tone: the later ones have to be found as well.
+    const clean = tone(333, 16000).map((x, i) => x * .2 + .6 * Math.exp(-(i % 4000) / 150) * Math.sin(i * .9)), broken = clean.slice();
+    clean[6000] = 0;
+    broken[6000] = NaN;
+    for (const options of [{semitones: 3}, {semitones: 3, preservesFormants: true}, {semitones: 0, formantSemitones: 2}, {semitones: 0}]) {
+      const [output] = pitchShift([broken], 16000, options);
+      expect(output.every(Number.isFinite)).toBe(true);
+      expect(output).toEqual(pitchShift([clean], 16000, options)[0]);
+    }
+  });
 });

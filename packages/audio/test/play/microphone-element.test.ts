@@ -105,6 +105,23 @@ describe('<audio-microphone> (DEC-108)', () => {
     expect(element.open).toBe(true);
   });
 
+  it('closes when the microphone is unplugged, says why, and opens another when asked', async () => {
+    const track = Object.assign(new EventTarget(), {stop: vi.fn(), readyState: 'live'});
+    getUserMedia.mockResolvedValueOnce({getTracks: () => [track]} as unknown as MediaStream);
+    const element = mount(), seen: unknown[] = [];
+    element.addEventListener('webaudio:microphonechange', (event) => seen.push((event as CustomEvent<{open: boolean}>).detail.open));
+    element.addEventListener('webaudio:error', (event) => seen.push((event as CustomEvent<Error>).detail.message));
+    await element.start();
+    track.readyState = 'ended';
+    track.dispatchEvent(new Event('ended'));
+    expect(seen).toEqual([true, false, expect.stringContaining('The microphone ended')]);
+    expect([element.open, element.module, element.level, isOn(toggleOf(element))]).toEqual([false, undefined, 0, 'false']);
+    expect(element.shadowRoot!.textContent).toContain('The microphone ended');
+    await element.start();
+    expect([element.open, getUserMedia.mock.calls.length]).toEqual([true, 2]);
+    expect(element.shadowRoot!.textContent).not.toContain('The microphone ended');
+  });
+
   it('borrows the audio context of the scope it is in, and closes when it leaves the page', async () => {
     const audio = new MicrophoneContext() as unknown as AudioContext;
     const scope = new ModuleContext({id: 'scope', audio: new ModuleAudioEnvironment({context: audio})});

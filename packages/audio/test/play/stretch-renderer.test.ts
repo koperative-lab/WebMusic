@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {createAudioClip} from '../../src/core';
+import {stretchPlan} from '../../src/play/core/stretch-plan';
 import {stretchSource} from '../../src/play/core/stretch-source';
 import {StretchRenderer, type StretchSource} from '../../src/play/core/stretch-worklet';
 import {addAttacks, plainSource} from './stretch-music';
@@ -683,4 +684,19 @@ describe('live stretch renderer', () => {
       expect(output[0].every(x => x === .5)).toBe(true);
     },
   );
+
+  it('goes on after a broken sample in the recording', () => {
+    const sr = 44100, wave = Float32Array.from({length: sr}, (_, i) => .2 * Math.sin(i * .05) + .6 * Math.exp(-(i % 11025) / 400) * Math.sin(i * .3));
+    wave[10000] = NaN;
+    // The attacks after it are found as well.
+    expect([...stretchPlan([wave], sr).hits].filter(frame => frame > 10500)).toHaveLength(3);
+    const clip = createAudioClip({sampleRate: sr, channelData: [wave]});
+    const renderer = new StretchRenderer(stretchSource(clip), sr), output = [new Float32Array(sr / 2)];
+    const anchor = {time: 0, position: 0, rate: 1, playing: true, loop: null};
+    renderer.update({anchor, preservesPitch: true, pitchSemitones: 3, preservesFormants: true, revision: 1, reset: true});
+    render(renderer, output, 0, sr / 2, [128]);
+    expect(output[0].every(Number.isFinite)).toBe(true);
+    expect(Math.max(...output[0].subarray(sr / 4))).toBeGreaterThan(.1);
+    expect(clip.channelData(0)![10000]).toBeNaN();
+  });
 });

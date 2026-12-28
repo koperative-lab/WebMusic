@@ -10,6 +10,7 @@
 import {EventEmitter, createAudioClip, type AudioClip} from '../../core';
 import {createWebAudioContext, resumeAudioContext} from '@webmusic/kernel/audio-context';
 import {AudioOutputPort, type ModuleHandle} from '@webmusic/kernel/module';
+import {microphoneEndError, microphoneEnded, onMicrophoneEnd} from './microphone-end';
 
 let recorderModuleSequence = 0;
 
@@ -77,6 +78,9 @@ export class AudioRecorder {
   private recordedFrames = 0;
   private recordedBytes = 0;
   private recordingError: Error | null = null;
+  /** The microphone ended during the take, which waits for `stop()` until the next one begins. */
+  private interrupted = false;
+  private offEnd: (() => void) | null = null;
 
   constructor(options: AudioRecorderOptions = {}) {
     this.options = options;
@@ -178,6 +182,7 @@ export class AudioRecorder {
       // The accumulator also tolerates lower-channel host adapters defensively.
       this.numChannels = 1;
       this.chunks = [[], []];
+      this.interrupted = false;
       this.recordedFrames = 0;
       this.recordedBytes = 0;
       processor.onaudioprocess = (event: AudioProcessingEvent) => {
@@ -244,6 +249,8 @@ export class AudioRecorder {
         throw new Error('AudioRecorder start was cancelled');
       }
       if (context.state !== 'running') throw new Error('AudioRecorder context did not start');
+      if (microphoneEnded(stream)) throw microphoneEndError();
+      this.offEnd = onMicrophoneEnd(stream, () => this.failRecording(microphoneEndError(), true));
       this.state = 'recording';
       this.notifyModule();
       this.emitter.emit('start', undefined);
@@ -262,13 +269,14 @@ export class AudioRecorder {
     }
   }
 
-  /** Assemble completed 4096-frame callbacks; no partial-block flush is available. */
+  /** Assemble completed 4096-frame callbacks; no partial-block flush is available. After the microphone ended it gives what came before. */
   async stop(): Promise<AudioClip> {
-    if (this.state !== 'recording') {
+    if (this.state !== 'recording' && !(this.state === 'idle' && this.interrupted)) {
       if (this.recordingError) throw this.recordingError;
       throw new Error('AudioRecorder.stop() called while not recording');
     }
     this.state = 'idle';
+    this.interrupted = false;
     let clip: AudioClip;
     try {
       const channelData: Float32Array[] = [];
@@ -308,6 +316,7 @@ export class AudioRecorder {
   dispose(): void {
     if (this.state === 'disposed') return;
     this.state = 'disposed';
+    this.interrupted = false;
     this.lifecycleGeneration++;
     this.teardown();
     this.emitter.removeAllListeners();
@@ -324,6 +333,16 @@ export class AudioRecorder {
   }
 
   private teardown(): void {
+    this.releaseMicrophone();
+    this.chunks = [];
+    this.recordedFrames = 0;
+    this.recordedBytes = 0;
+  }
+
+  /** Let the device and its graph go; what was recorded stays. */
+  private releaseMicrophone(): void {
+    this.offEnd?.();
+    this.offEnd = null;
     const port = this.port;
     this.port = undefined;
     try { port?.dispose(); } catch { /* continue releasing the device */ }
@@ -341,18 +360,17 @@ export class AudioRecorder {
     this.analyser = null;
     this.stream = null;
     this.context = null;
-    this.chunks = [];
-    this.recordedFrames = 0;
-    this.recordedBytes = 0;
     this.currentLevel = 0;
   }
 
-  private failRecording(error: unknown): void {
+  /** End the take with an error. It is given up, or `kept` for `stop()`. */
+  private failRecording(error: unknown, kept = false): void {
     const normalized = error instanceof Error ? error : new Error(String(error));
-    this.recordingError = normalized;
+    this.recordingError = kept ? null : normalized;
     this.state = 'idle';
+    this.interrupted = kept;
     this.lifecycleGeneration++;
-    this.teardown();
+    if (kept) this.releaseMicrophone(); else this.teardown();
     try {
       this.emitter.emit('error', normalized);
     } catch {

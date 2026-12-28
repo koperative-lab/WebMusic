@@ -182,6 +182,23 @@ describe('<audio-recorder>', () => {
     expect(element.recorder).toBeUndefined();
   });
 
+  it.each([false, true])('gives what was recorded before the microphone ended as a take, and says why it stopped (next take at once: %s)', async (again) => {
+    const track = Object.assign(new EventTarget(), {stop: vi.fn(), readyState: 'live'});
+    getUserMedia.mockResolvedValueOnce({getTracks: () => [track]} as unknown as MediaStream);
+    const element = mount();
+    const seen: unknown[] = [];
+    element.addEventListener('webaudio:recorded', () => { seen.push(element.take!.length); if (again) void element.start(); });
+    element.addEventListener('webaudio:error', (event) => { seen.push((event as CustomEvent<Error>).detail.message); });
+    await element.start();
+    feed(128);
+    track.readyState = 'ended';
+    track.dispatchEvent(new Event('ended'));
+    expect(seen).toEqual([128, expect.stringContaining('The microphone ended')]);
+    await vi.waitFor(() => expect(element.recording).toBe(again));
+    expect(element.shadowRoot!.textContent!.includes('The microphone ended')).toBe(!again);
+    expect(getUserMedia).toHaveBeenCalledTimes(again ? 2 : 1);
+  });
+
   it('plays the take back and exports it as WAV', async () => {
     const element = mount();
     const exported: AudioRecorderExportedDetail[] = [];

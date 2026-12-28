@@ -143,4 +143,13 @@ describe('timeStretch', () => {
     expect(() => timeStretch([a, a], 8000, {rate: .5, maxDecodedBytes: 127})).toThrow(/maxDecodedBytes/);
     expect(() => timeStretch([a], 8000, {rate: 1e-30})).toThrow();
   });
+
+  it.each(['ola', 'wsola', 'phase-vocoder', 'hybrid'] as const)('reads a broken sample as silence, and leaves the input alone (%s)', algorithm => {
+    const clean = tone(333, 8000).map(x => x * .3), broken = clean.slice();
+    clean.set([0, 0, 0], 4000);
+    broken.set([NaN, Infinity, 1e30], 4000);
+    const before = broken.slice();
+    for (const rate of [1, 1.25]) expect(timeStretch([broken], 8000, {rate, algorithm})).toEqual(timeStretch([clean], 8000, {rate, algorithm}));
+    expect(broken).toEqual(before);
+  });
 });

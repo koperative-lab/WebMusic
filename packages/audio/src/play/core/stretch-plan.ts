@@ -1,4 +1,5 @@
 import {dedicatedWorkerScope} from '@webmusic/kernel/worker';
+import {readable} from '../../core/dsp/analysis-input';
 import {attackCore, attackWidth, stretchAttacks} from './stretch-attacks';
 import {predictionLag} from './waveform-match';
 
@@ -48,6 +49,7 @@ function restBefore(data: Float32Array, frame: number, width: number, clean: num
 // finish on the original PCM before any player separates the residuals.
 export function stretchPlan(samples: Float32Array[], sampleRate: number, progress?: () => void) {
   const width = attackWidth(sampleRate);
+  samples = samples.map(readable);
   const grains = stretchAttacks(samples, sampleRate, width, progress);
   const hits = new Uint32Array(grains.length);
   const lags = new Uint32Array(grains.length);

@@ -135,7 +135,7 @@ export function Tempo() {
 }
 ```
 
-`useAudioRecorder()` captures the microphone into a clip — `{recording, level, clip, error, start, stop}` — as `useScoreRecorder` captures played notes into a score. `useClipFromUrl(src, options?)` loads through [`loadClipFromUrl`](/audio/api/io/), cancelling a superseded request, and returns `{clip, loading, error}`. Without a `context` in its options it decodes with the browser's own decoder. `useModulePorts(module)` and `useSessionSnapshot(session)` are [Kernel's](/kernel/api/), carried here as Score's React entry carries them.
+`useAudioRecorder()` captures the microphone into a clip — `{recording, level, clip, error, start, stop}` — as `useScoreRecorder` captures played notes into a score. When the microphone ends during a take, `recording` is `false` and `error` says so; `stop()` still gives what was recorded. `useClipFromUrl(src, options?)` loads through [`loadClipFromUrl`](/audio/api/io/), cancelling a superseded request, and returns `{clip, loading, error}`. Without a `context` in its options it decodes with the browser's own decoder. `useModulePorts(module)` and `useSessionSnapshot(session)` are [Kernel's](/kernel/api/), carried here as Score's React entry carries them.
 
 ## Customize Individual Components
 

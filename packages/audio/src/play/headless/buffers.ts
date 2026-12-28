@@ -18,6 +18,7 @@ import {
   type ProjectFactoryRequest, type ProjectModuleInstance, type ProjectPluginFactory,
 } from '@webmusic/kernel/module';
 import {AudioClip} from '../../core';
+import {microphoneEndError, microphoneEnded, onMicrophoneEnd} from './microphone-end';
 
 // Keep module IDs on the class. Lowered static field assignments pull the
 // recording and microphone graph into consumers of the shared clip clock, and
@@ -281,6 +282,8 @@ export class BufferPlayer extends GraphModule {
   readonly #output: GainNode;
   readonly #port: AudioOutputPort;
   #source?: AudioBufferSourceNode;
+  /** What was told to stop and has not ended, and when it will. */
+  readonly #stopping = new Map<AudioBufferSourceNode, number>();
   #loop = {start: 0, end: 0, on: false};
   #rate = 1;
   #route?: ConnectionLease;
@@ -320,13 +323,19 @@ export class BufferPlayer extends GraphModule {
   }
   /** Stop at `time` (now by default). */
   stop(time: number = this.#audio.currentTime): void {
-    const audio = this.#audio;
-    const playing = this.#source;
-    if (!playing) return;
+    const at = Math.max(this.#audio.currentTime, time), playing = this.#source;
     this.#source = undefined;
-    // It is let go when it has ended: the context's time is not the page's, and in an offline render runs ahead of it or behind.
-    playing.onended = () => playing.disconnect();
-    try { playing.stop(Math.max(audio.currentTime, time)); } catch { playing.disconnect(); }
+    if (playing) {
+      this.#stopping.set(playing, Infinity);
+      // It is let go when it has ended: the context's time is not the page's, and in an offline render runs ahead of it or behind.
+      playing.onended = () => { this.#stopping.delete(playing); playing.disconnect(); };
+    }
+    // A start at a later time leaves what sounds going until then.
+    for (const [node, until] of this.#stopping) {
+      if (until <= at) continue;
+      this.#stopping.set(node, at);
+      try { node.stop(at); } catch { this.#stopping.delete(node); node.disconnect(); }
+    }
   }
   /** Loop between `start` and `end` seconds; an end of 0 is the buffer's end. */
   setLoop(start: number, end = 0): void {
@@ -462,6 +471,7 @@ export class MicrophoneInput extends GraphModule {
   #source?: MediaStreamAudioSourceNode;
   #shared?: SharedMicrophone;
   #opening?: Promise<void>;
+  #offEnd?: () => void;
 
   constructor(options: GraphModuleOptions = {}) {
     super(MicrophoneInput.type, options);
@@ -479,7 +489,8 @@ export class MicrophoneInput extends GraphModule {
 
   /**
    * Ask for the microphone and connect it. Rejects when the browser gives none or the user refuses; it may
-   * then be called again. A call while one is under way returns the same promise.
+   * then be called again. A call while one is under way returns the same promise. When the microphone ends, as
+   * one that is unplugged does, the module closes and tells `onError`, and this asks anew.
    */
   connect(): Promise<void> {
     if (this.#source || this.disposed) return Promise.resolve();
@@ -488,9 +499,7 @@ export class MicrophoneInput extends GraphModule {
 
   exportOptions(): ModuleOptionsJson { return {}; }
   protected override onDispose(): void {
-    this.#audio.removeEventListener('statechange', this.#listen);
-    this.#port.dispose(); this.#source?.disconnect(); this.#output.disconnect();
-    this.#source = undefined;
+    this.#port.dispose(); this.#output.disconnect();
     this.#release();
   }
 
@@ -504,10 +513,12 @@ export class MicrophoneInput extends GraphModule {
     shared.users += 1;
     this.#shared = shared;
     try {
-      shared.stream = await shared.asked;
+      const stream = shared.stream = await shared.asked;
       if (this.disposed) return;
+      if (microphoneEnded(stream)) throw microphoneEndError();
       this.#listen();
       audio.addEventListener('statechange', this.#listen);
+      this.#offEnd = onMicrophoneEnd(stream, this.#ended);
     } catch (error) {
       this.#release();
       // A refusal is an answer to this request, not to the next one.
@@ -527,8 +538,18 @@ export class MicrophoneInput extends GraphModule {
     this.#source.connect(this.#output);
     former?.disconnect();
   };
-  /** Leave the shared stream, which stops with the last to leave it: at once, or as it arrives when they left before. */
+  /** The stream gives no more sound to anybody: the next to connect, here or in another input, asks for a new one. */
+  readonly #ended = (): void => {
+    if (microphones.get(this.#audio) === this.#shared) microphones.delete(this.#audio);
+    this.#release();
+    this.fail(microphoneEndError());
+  };
+  /** Close, and leave the shared stream, which stops with the last to leave it: at once, or as it arrives when they left before. */
   readonly #release = (): void => {
+    this.#audio.removeEventListener('statechange', this.#listen);
+    this.#offEnd?.();
+    this.#source?.disconnect();
+    this.#offEnd = this.#source = undefined;
     const shared = this.#shared;
     if (!shared) return;
     this.#shared = undefined;

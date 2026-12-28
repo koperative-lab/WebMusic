@@ -468,8 +468,13 @@ export class AudioRecorderElement extends WebMusicElement {
       }),
       recorder.on('error', (error) => {
         if (this.engine !== recorder) return;
-        // The engine already released the stream and the context (a breached
-        // maxRecordedFrames/Bytes ends capture); mirror that state here.
+        // What was recorded before the microphone ended is a take like any
+        // other. A breached maxRecordedFrames/Bytes leaves none.
+        recorder.stop().catch(() => {});
+        // A listener of that take has begun the next one.
+        if (this.engine !== recorder) { this.onRecorderError(error); return; }
+        // The engine already released the stream and the context; mirror that
+        // state here.
         this.releaseEngine();
         this.reportOperationError(error);
       }),

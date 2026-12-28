@@ -50,9 +50,10 @@ supplies a `ModuleHandle` around one.
 
 ## Engine selection
 
-`engine: 'auto'` selects BufferEngine for decoded clips up to ten minutes.
-Otherwise it selects MediaEngine when a source URL is available, and falls back to
-BufferEngine without one. Both `'buffer'` and `'stretch'` support
+`engine: 'auto'` selects BufferEngine for a clip that has its samples, and
+MediaEngine for one that has only its source URL. A clip with both that lasts over
+ten minutes is streamed when the player has a `mediaAdapterFactory`, and plays from
+its samples without one. Both `'buffer'` and `'stretch'` support
 [shared Session scheduling](#shared-session-scheduling). Buffer rate changes
 transpose the sound. Choose `'stretch'` to change speed and pitch independently
 or `'media'` for streaming through a host adapter, whose element keeps the

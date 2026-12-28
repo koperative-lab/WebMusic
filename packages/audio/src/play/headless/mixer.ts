@@ -462,6 +462,8 @@ export class AudioMixer {
     this.releaseMember(member, errors);
     this.follow(member);
     try { this.applyGains(); } catch (error) { errors.push(error); }
+    // Until a start is done, a member that has ended can still be one that it plays again.
+    if (this.starting !== this.generation) this.endWithout();
     if (errors.length) throw errors[0];
   }
 
@@ -874,6 +876,7 @@ export class AudioMixer {
       });
       if (!startsOver) for (const member of over) this.onMemberEnd(member);
       await Promise.all(starts);
+      if (this.isCurrent(generation)) this.endWithout();
     } catch (error) {
       this.rollbackStart(generation);
       throw error;
@@ -1035,6 +1038,17 @@ export class AudioMixer {
     this.emitChange();
   }
 
+  /** Tell the end of the group when only the members that have ended are left of it. */
+  private endWithout(): void {
+    if (this.intent !== 'playing' || !this.members.size || this.endedIds.size < this.members.size) return;
+    this.tellEnd();
+  }
+
+  private tellEnd(): void {
+    this.intent = 'stopped';
+    this.emitter.emitSafely('end', undefined, (error) => this.emitError(error));
+  }
+
   private onMemberEnd(member: MixerMember): void {
     if (this.members.get(member.id) !== member || this.endedIds.has(member.id)) return;
     const generation = this.generation;
@@ -1042,10 +1056,7 @@ export class AudioMixer {
     this.emitter.emitSafely('memberEnd', {id: member.id}, (error) => this.emitError(error));
     if (!this.isCurrent(generation) || this.members.size === 0 ||
       this.members.get(member.id) !== member || !this.endedIds.has(member.id)) return;
-    if (this.endedIds.size >= this.members.size) {
-      this.intent = 'stopped';
-      this.emitter.emitSafely('end', undefined, (error) => this.emitError(error));
-    }
+    if (this.endedIds.size >= this.members.size) this.tellEnd();
   }
 }
 

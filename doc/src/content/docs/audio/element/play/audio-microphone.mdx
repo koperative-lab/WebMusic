@@ -58,8 +58,8 @@ In a graph the box is `mic`: its `output` reaches only what it is cabled to.
 | `.level` | read-only property | RMS level, 0–1; zero while closed. The bar shows four times this, so ordinary speech reaches its middle. |
 | `start()` | method | Ask for the microphone and open it. Resolves once it feeds the output; rejects, with `webaudio:error`, when the browser gives none or the user refuses. A call while one is under way returns the same promise. |
 | `stop()` | method | Close the microphone. |
-| `webaudio:microphonechange` | event | `{open}` after it opens or closes. |
-| `webaudio:error` | event | The browser gives no microphone, or the user refused it; the message also shows in the strip. |
+| `webaudio:microphonechange` | event | `{open}` after it opens or closes, also when the microphone ends by itself. |
+| `webaudio:error` | event | The browser gives no microphone, the user refused it, or it ended while it was open: unplugged, or its permission taken back. The message also shows in the strip, and `start()` asks anew. |
 
 The microphone is asked for without echo cancellation, noise suppression or
 automatic gain, so an analyzer reads the signal as it arrives. The class is

@@ -188,7 +188,7 @@ export class AudioMicrophoneElement extends WebMusicElement {
     const context = this.#context();
     let microphone: MicrophoneInput | undefined;
     try {
-      microphone = new MicrophoneInput({id: this.#id, context});
+      microphone = new MicrophoneInput({id: this.#id, context, onError: (error) => { if (generation === this.#generation) this.#fail(error); }});
       this.#microphone = microphone;
       await microphone.connect();
       if (generation !== this.#generation || this.#microphone !== microphone) { microphone.dispose(); return; }
@@ -219,9 +219,17 @@ export class AudioMicrophoneElement extends WebMusicElement {
     return this.#owned.context;
   }
 
+  /** The open microphone ended, as one that is unplugged does: close, and say why. */
+  #fail(error: unknown): void {
+    const failure = this.#error = error instanceof Error ? error : new Error(String(error));
+    this.stop();
+    this.#dispatch('webaudio:error', failure);
+  }
+
   #release(): void {
     const microphone = this.#microphone;
-    const wasOpen = microphone?.open === true;
+    // One that ended has closed by itself.
+    const wasOpen = this.#tap !== undefined;
     this.#microphone = undefined;
     if (this.#frame) cancelAnimationFrame(this.#frame);
     this.#frame = 0;

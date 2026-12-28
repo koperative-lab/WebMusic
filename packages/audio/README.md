@@ -472,8 +472,9 @@ and a 3-hour stream. Automatic selection uses these two engines.
 | Native gapless loop | Yes (`loopStart`/`loopEnd`) | Range loops polled on a kernel tick |
 | Exposes a `clock` | Yes | No — a buffered media clock cannot sync |
 
-`AudioClipPlayer` picks between them (`engine: 'auto'` → decoded and ≤10 min
-takes the buffer engine, otherwise it prefers media when a URL is available).
+`AudioClipPlayer` picks between them (`engine: 'auto'` → decoded samples take
+the buffer engine; a clip without samples is streamed from its URL, and so is
+one over 10 min where the host gives a `mediaAdapterFactory`).
 An explicit `engine: 'stretch'` adds a third option for decoded audio. Its
 AudioWorklet accepts absolute future starts and handles loops in software.
 Await `preload()` before attaching
@@ -659,11 +660,11 @@ The design buys its properties with real costs. The honest list:
   materializing clip-transform API. `AudioClipEditor` uses reference sequences
   for structural edits/history and bounds explicit processing/export buffers.
   Its history-only asset budget does not cap current content or total browser memory.
-- **`engine: 'auto'` guesses.** Decoded and ≤10 minutes takes the buffer
-  engine; anything else streams. The threshold is a heuristic about memory,
-  not a statement about your clip — pass `engine` explicitly when you know
-  better. Choose `'stretch'` explicitly to preserve pitch while following
-  Session rate changes.
+- **`engine: 'auto'` guesses.** Decoded samples take the buffer engine,
+  except over 10 minutes where there is a URL and a way to stream it. The
+  threshold is a heuristic about memory, not a statement about your clip —
+  pass `engine` explicitly when you know better. Choose `'stretch'`
+  explicitly to preserve pitch while following Session rate changes.
 - **The media engine has no clock.** Range loops are polled, and the wrap is
   bounded by the tick interval rather than being sample-accurate. That is a
   property of `HTMLMediaElement`'s buffered clock, not something the engine

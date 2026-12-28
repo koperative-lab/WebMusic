@@ -419,17 +419,20 @@ describe('the microphone of a project', () => {
     const audio = new Context() as Context & {createMediaStreamSource(stream: unknown): Node};
     const sources: Node[] = [];
     audio.createMediaStreamSource = () => { const node = audio.node('microphone'); sources.push(node); return node; };
-    const streams: {tracks: {stop: ReturnType<typeof vi.fn>}[]}[] = [];
+    const track = () => Object.assign(new EventTarget(), {stop: vi.fn(), readyState: 'live'});
+    const streams: {tracks: ReturnType<typeof track>[]}[] = [];
+    /** The device of the stream given last is unplugged. */
+    const end = (told = true) => { const last = streams.at(-1)!.tracks[0]!; last.readyState = 'ended'; if (told) last.dispatchEvent(new Event('ended')); };
     const answers: {give(): void; refuse(message: string): void}[] = [];
     const getUserMedia = vi.fn(() => new Promise((resolve, reject) => {
       answers.push({
-        give: () => { const tracks = [{stop: vi.fn()}]; streams.push({tracks}); resolve({getTracks: () => tracks}); },
+        give: () => { const tracks = [track()]; streams.push({tracks}); resolve({getTracks: () => tracks}); },
         refuse: message => reject(new Error(message)),
       });
     }));
     vi.stubGlobal('navigator', {mediaDevices: {getUserMedia}});
     const context = new ModuleContext({id: 'scope', audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext})});
-    return {audio, sources, streams, answers, getUserMedia, context, stopped: () => streams.map(({tracks}) => tracks[0]!.stop.mock.calls.length)};
+    return {audio, sources, streams, answers, getUserMedia, context, end, stopped: () => streams.map(({tracks}) => tracks[0]!.stop.mock.calls.length)};
   }
   const project = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'm', contexts: [{id: 'root'}],
     modules: [{id: 'mic', contextId: 'root', plugin: {id: 'webmusic.microphone', version: '1.0.0'}, config: {}}, object('log', 'print', '')], connections: []});
@@ -540,6 +543,70 @@ describe('the microphone of a project', () => {
     answers[0]!.give();
     await expect(opened).rejects.toThrow('another sample rate');
     expect([input.open, stopped()]).toEqual([false, [1]]);
+  });
+
+  it('closes every input of the context when it is unplugged, says so to each, and is asked for anew', async () => {
+    const {audio, context, sources, answers, getUserMedia, stopped, end} = microphone();
+    const told: string[] = [];
+    const make = (id: string) => new MicrophoneInput({context, id, onError: error => { told.push(`${id}: ${(error as Error).message}`); }});
+    const first = make('first'), second = make('second');
+    const both = Promise.all([first.connect(), second.connect()]);
+    answers[0]!.give();
+    await both;
+    end();
+    const reason = 'The microphone ended: it was unplugged, or its permission was taken back.';
+    expect([first.open, second.open, told]).toEqual([false, false, [`first: ${reason}`, `second: ${reason}`]]);
+    // Nothing holds on to the dead stream, also when the context comes back later.
+    audio.dispatchEvent(new Event('statechange'));
+    expect([sources.map(node => node.connections.size), stopped()]).toEqual([[0, 0], [1]]);
+    const again = Promise.all([second.connect(), first.connect()]);
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+    answers[1]!.give();
+    await again;
+    expect([first.open, second.open, stopped()]).toEqual([true, true, [1, 0]]);
+    // It does not hear of a stream that it has left, nor of its own end.
+    first.dispose(); second.dispose();
+    end();
+    expect([told.length, stopped()]).toEqual([2, [1, 1]]);
+  });
+
+  it('refuses a stream that ended before it was heard, and lets the next call ask for another', async () => {
+    const {context, answers, getUserMedia, end} = microphone();
+    const first = new MicrophoneInput({context, id: 'first', onError: () => {}}), second = new MicrophoneInput({context, id: 'second'});
+    const opened = first.connect();
+    answers[0]!.give();
+    await opened;
+    // The browser has not said it yet.
+    end(false);
+    await expect(second.connect()).rejects.toThrow('The microphone ended');
+    const again = second.connect();
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+    answers[1]!.give();
+    await again;
+    expect(second.open).toBe(true);
+    first.dispose(); second.dispose();
+  });
+
+  it('stops what a restart at a later time has left sounding', () => {
+    const audio = new Context();
+    const context = new ModuleContext({id: 'root', audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext})});
+    const buffer = new BufferModule({name: 'loop', seconds: 40, context}), player = new BufferPlayer({name: 'loop', context, id: 'play'});
+    const stops = () => audio.nodes.filter(node => node.kind === 'source').map(node => node.stop.mock.calls.map(call => call[0] as number));
+    player.play(0, 0);
+    audio.currentTime = 1;
+    player.play(0, 11);
+    expect(stops()).toEqual([[11], []]);
+    // A later stop does not make the first go on longer.
+    player.stop(20);
+    expect(stops()).toEqual([[11], [20]]);
+    player.stop();
+    expect(stops()).toEqual([[11, 1], [20, 1]]);
+    // What has ended is told nothing more.
+    for (const node of audio.nodes) node.onended?.();
+    player.play(0, 5);
+    player.dispose();
+    expect(stops()).toEqual([[11, 1], [20, 1], [1]]);
+    buffer.dispose();
   });
 
   it('lets a stopped sound go when it has ended, not when a timer of the page says so', () => {

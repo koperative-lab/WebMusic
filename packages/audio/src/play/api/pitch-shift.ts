@@ -1,3 +1,4 @@
+import {readable} from '../../core/dsp/analysis-input';
 import {resamplePitch} from '../core/pitch-resample';
 import {formantRatio, pitchRatio, validatePreservesFormants} from '../core/stretch-config';
 import {FormantFilter, onsetWeight, restoreOnset} from '../core/formants';
@@ -37,6 +38,7 @@ export function pitchShift(
   const plan = planTimeStretch(channels, sampleRate, {
     ...options, algorithm: 'hybrid', rate: copy ? 1 : 1 / ratio,
   });
+  channels = channels.map(readable);
   // The final PCM is back on the source timeline. Use one onset scan for
   // both the hybrid render and the per-channel formant guard.
   const hits = frames > 1 && ratio !== target ? stretchAttacks(channels, sampleRate) : undefined;

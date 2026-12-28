@@ -1,4 +1,4 @@
-import {hannWindow} from '@webmusic/kernel/processor-worklet';
+import {hannWindow, silenceBroken} from '@webmusic/kernel/processor-worklet';
 import type {AudioClip} from '../../core';
 import {stretchPlan, type StretchPlan} from './stretch-plan';
 import type {StretchSource} from './stretch-worklet';
@@ -7,6 +7,8 @@ import type {StretchSource} from './stretch-worklet';
 // returned Worker PCM. Later consumers apply the same plan to a fresh copy.
 export function stretchSource(clip: AudioClip, samples = clip.channels(), plan?: StretchPlan): StretchSource {
   if (!samples) throw new TypeError('Stretch playback requires decoded PCM.');
+  // In the formant filter one broken sample would silence the rest of the clip.
+  for (const channel of samples) silenceBroken(channel);
   const {sampleRate} = clip;
   const {hits, width, masks, cores, lags, quietFrames} = plan ?? stretchPlan(samples, sampleRate);
   // Each attack is kept as recorded, with 5 ms more on either side for the

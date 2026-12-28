@@ -1,4 +1,5 @@
 import {hannWindow} from '@webmusic/kernel/processor-worklet';
+import {readable} from '../../core/dsp/analysis-input';
 import {renderHybrid} from './hybrid-stretch';
 import type {stretchAttacks} from './stretch-attacks';
 import {align} from './waveform-match';
@@ -53,6 +54,8 @@ export function renderStretch(
   segments: readonly Segment[], frames: number, phaseLocking: boolean,
   attacks?: ReturnType<typeof stretchAttacks>,
 ): Float32Array[] {
+  // One broken sample would go through a phase vocoder into everything after it.
+  channels = channels.map(readable);
   if (segments.every(segment => segment.rate === 1)) return channels.map(channel => channel.slice());
   let index = 0;
   function sourceAt(centre: number): number {

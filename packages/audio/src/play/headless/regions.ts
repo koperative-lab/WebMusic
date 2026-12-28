@@ -17,7 +17,9 @@ export interface BufferRegionPlay {
   /** Where the region starts in the recording, in seconds. */
   readonly offset: number;
   readonly gain: number;
+  /** Seconds over which it rises at its start. Where the two fades overlap, the lower one holds. */
   readonly fadeIn: number;
+  /** Seconds over which it falls to its end, or to that of the recording when that is sooner. */
   readonly fadeOut: number;
   /** The rate the Session plays at; 1 by default. */
   readonly rate?: number;
@@ -33,14 +35,20 @@ export function playBufferRegion(context: BaseAudioContext, destination: AudioNo
   source.buffer = buffer;
   source.playbackRate.value = rate;
   const gain = context.createGain();
-  const level = Math.max(0, region.gain);
-  const at = region.when, length = Math.min(left, buffer.duration - start) / rate;
-  // Fades over the region's own ends; one entered part-way starts where its fade had got to.
-  const inFade = Math.max(0, region.fadeIn - region.from) / rate;
-  gain.gain.setValueAtTime(inFade > 0 ? level * Math.min(1, region.from / Math.max(1e-6, region.fadeIn)) : level, at);
-  if (inFade > 0) gain.gain.linearRampToValueAtTime(level, at + inFade);
-  const outFade = Math.min(region.fadeOut / rate, length);
-  if (outFade > 0) { gain.gain.setValueAtTime(level, at + length - outFade); gain.gain.linearRampToValueAtTime(0, at + length); }
+  const level = Math.max(0, region.gain), at = region.when;
+  // Seconds of the region, from here on. It ends where its recording does when that is sooner, and its fades with it.
+  const end = Math.min(region.duration, buffer.duration - region.offset), length = (end - region.from) / rate;
+  const fadeIn = Math.max(0, region.fadeIn), fadeOut = Math.max(0, Math.min(region.fadeOut, end));
+  // Where the fades overlap the lower one holds: they meet under the full level, and straight ramps draw both exactly.
+  const peak = fadeIn + fadeOut > end ? end / (fadeIn + fadeOut) : 1, rises = fadeIn * peak, falls = end - fadeOut * peak;
+  const heard = (seconds: number) => level * (seconds < rises ? seconds / fadeIn : seconds > falls ? (end - seconds) / fadeOut : peak);
+  const time = (seconds: number) => at + (seconds - region.from) / rate;
+  gain.gain.setValueAtTime(heard(region.from), at);
+  if (region.from < rises) gain.gain.linearRampToValueAtTime(level * peak, time(rises));
+  if (fadeOut > 0) {
+    if (falls > Math.max(region.from, rises)) gain.gain.setValueAtTime(level * peak, time(falls));
+    gain.gain.linearRampToValueAtTime(0, time(end));
+  }
   source.connect(gain).connect(destination);
   source.start(at, start, length * rate);
   let stopped = false;

@@ -822,6 +822,49 @@ describe('AudioMixer stems that stand at their own end', () => {
     mixer.dispose();
   });
 
+  it('ends when the last stem that sounds is removed, and tells it once', async () => {
+    const {context, mixer, short, long, events} = stems();
+    await mixer.play();
+    context.currentTime = 1.06;
+    short.end();
+    mixer.remove('long');
+    expect(events).toEqual(['short', 'all']);
+    // Stopped, as after any other end: the stem that is left starts from 0.
+    await mixer.play();
+    expect(short.starts().at(-1)![1]).toBe(0);
+    short.end();
+    expect(events).toEqual(['short', 'all', 'short', 'all']);
+    expect(long.starts()).toHaveLength(1);
+    mixer.dispose();
+  });
+
+  it('ends when the only stem of a start that has more to play is removed before it', async () => {
+    const {context, mixer, short, events} = stems();
+    await mixer.play();
+    context.currentTime = 1.06;
+    short.end();
+    mixer.pause();
+    const started = mixer.play();
+    mixer.remove('long');
+    expect(events).toEqual(['short']);
+    await started;
+    expect(short.starts()).toHaveLength(1);
+    expect(events).toEqual(['short', 'all']);
+    mixer.dispose();
+  });
+
+  it.each(['pause', 'stop'] as const)('tells no end for a stem that is removed after a %s, nor for the last one', async (command) => {
+    const {context, mixer, short, events} = stems();
+    await mixer.play();
+    context.currentTime = 1.06;
+    short.end();
+    mixer[command]();
+    mixer.remove('long');
+    mixer.remove('short');
+    expect(events).toEqual(['short']);
+    mixer.dispose();
+  });
+
   it('ends a stem that a seek takes past its end, and brings it back with the next one', async () => {
     const {context, mixer, short, long, events} = stems();
     await mixer.play();

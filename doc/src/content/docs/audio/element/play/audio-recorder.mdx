@@ -97,16 +97,16 @@ linked player and its Session.
 | `.playTake()` / `.stopPlayback()` / `.togglePlayback()` | method | Select and audition the take through the linked player. Stop affects that audition only while the player still selects this take. |
 | `.exportTake(options?)` / `.downloadTake(fileName?)` | method | Encode the take as WAV, and hand it to the browser as a download. |
 | `webaudio:recordingstart` | event | Capture actually began — the microphone is open and running. |
-| `webaudio:recorded` | event | `detail = { clip }` — the captured `AudioClip` — after a successful stop. |
+| `webaudio:recorded` | event | `detail = { clip }` — the captured `AudioClip` — after a successful stop, or when the microphone ends during the take. |
 | `webaudio:level` | event | `detail = { level }` — the live input level — while recording. |
 | `webaudio:exported` | event | `detail = { blob, format, clip }` after an export. |
-| `webaudio:error` | event | `detail` is the `Error` if the microphone can't be opened, or a limit is breached. |
+| `webaudio:error` | event | `detail` is the `Error` if the microphone can't be opened, it ends during a take, as one that is unplugged does, or a limit is breached. |
 
 The element's class is `AudioRecorderElement` and its factory is
 `defineAudioRecorderElement()`. The `webaudio:recorded` event carries
 `AudioRecorderRecordedDetail`.
 
-A failure releases the failed engine and commits idle state before `webaudio:error` is dispatched, so an error listener may call `start()` to retry. Live `level` is linear RMS over all retained channels, not a left-channel-only reading or a loudness measurement.
+When the microphone ends during a take, what it recorded becomes the take, `webaudio:recorded` is dispatched, and `webaudio:error` after it. A failure releases the failed engine and commits idle state before `webaudio:error` is dispatched, so an error listener may call `start()` to retry. Live `level` is linear RMS over all retained channels, not a left-channel-only reading or a loudness measurement.
 
 With `input="#session"` or inside a player, take audition delegates to the central player instead
 of creating an independent playback engine. Capture remains recorder-owned.

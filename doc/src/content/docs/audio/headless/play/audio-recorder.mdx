@@ -60,6 +60,11 @@ comes first. The unfinished take is discarded, `error` is emitted, and a later
 cap counts retained Float32 PCM, including channel padding, rather than the
 transient allocations used to assemble a completed clip.
 
+A microphone that is unplugged, or whose permission is taken back, also ends the
+capture: `error` is emitted once, `isRecording` is `false` and the device is
+released. What it recorded until then is kept: `stop()` returns it, until the next
+take begins.
+
 ## Capture backend and measurement
 
 The current backend uses a `ScriptProcessorNode` with 4096-frame callbacks and
@@ -126,13 +131,13 @@ fields into public API.
 | Member | Kind | Description |
 | --- | --- | --- |
 | `start()` | `Promise<void>` | Opens device/context, resumes it when needed and resolves once capture is ready. Rejects unavailable-device, permission, setup, resume or cancellation failures. Concurrent pending calls share one request. |
-| `stop()` | `Promise<AudioClip>` | Assembles and returns the take, emits stop and releases capture resources. Rejects when not recording or after a capture failure. |
+| `stop()` | `Promise<AudioClip>` | Assembles and returns the take, emits stop and releases capture resources. Rejects when not recording or after a capture failure. After the microphone ended, it returns what came before. |
 
 **State**
 
 | Member | Kind | Description |
 | --- | --- | --- |
-| `isRecording` | boolean | Whether recording is active; there is no recording getter. |
+| `isRecording` | boolean | Whether recording is active: `false` as soon as the microphone ends. There is no recording getter. |
 | `level` | number | Latest linear RMS across retained channels, initially zero. |
 | `outputPort` | AudioOutputPort or undefined | The microphone as a source for an effect, mixer or analyser, from `start()` until `stop()` or disposal; it has no default route. The same port as `output` of `.module`. |
 | `inputAnalyser` | AnalyserNode or undefined | Borrowed read access to the live tap during capture; unavailable before start/after cleanup. |
@@ -147,7 +152,7 @@ fields into public API.
 | `start` | void payload | Capture became active. |
 | `stop` | AudioClip | Completed take, also returned by stop(). |
 | `level` | number | Latest input RMS across retained channels. |
-| `error` | Error | Capture processing, retention-cap or clip assembly failure. Device/permission/setup/resume failures reject `start()` without emitting this event; handle rejected commands as well. |
+| `error` | Error | Capture processing, retention-cap or clip assembly failure, or the end of the microphone. Device/permission/setup/resume failures reject `start()` without emitting this event; handle rejected commands as well. |
 
 **Lifecycle and types**
 
